@@ -103,7 +103,7 @@ nonisolated struct Deadline: Sendable {
     }
 }
 
-/// An expired caller frees its place in line. A running system call keeps its slot until it returns.
+/// Limit how many jobs can occupy dispatch workers, including calls whose waiters have left.
 nonisolated final class BlockingExecutor: Sendable {
     static let shared = BlockingExecutor(limit: 16)
 
@@ -122,7 +122,10 @@ nonisolated final class BlockingExecutor: Sendable {
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let limit: Int
 
-    init(limit: Int) { self.limit = limit }
+    init(limit: Int) {
+        precondition(limit > 0)
+        self.limit = limit
+    }
 
     func submit<Value>(
         for attempt: Attempt<Value>, finished: @escaping @Sendable () -> Void = {},

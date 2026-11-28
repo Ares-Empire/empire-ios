@@ -30,9 +30,9 @@ struct RouteTLSTests {
             if (try? connection.current())?.remote != nil { break }
         }
         let paired = try connection.current()
-        #expect(paired.remote?.pin == a.pin)
-        #expect(paired.remote?.url.port == aLoopback.port)
-        let fixtureHost = try #require(paired.remote?.url.host())
+        let enrolled = try #require(paired.remote)
+        try #require(enrolled.pin == a.pin && enrolled.url.port == aLoopback.port)
+        let fixtureHost = try #require(enrolled.url.host())
         let positiveRemote = try #require(FlatdClient(remoteOf: paired)).gated(by: connection, marker: RemoteMarker(read: { true }))
         let devices = try await FlatdTransport.$loopbackFixtureHost.withValue(fixtureHost) {
             try await positiveRemote.devices()
@@ -48,10 +48,9 @@ struct RouteTLSTests {
         #expect(beforeA.contains { $0.method == "GET" && $0.path == "/api/devices" && $0.authorized == true })
         #expect(beforeH.contains { $0.method == "GET" && $0.path == "/api/remote" && $0.authorized == true })
 
-        // The wrong key is at the saved home address.
+        // The home route tries an address that serves the remote key.
         var wrong = paired
         wrong.baseURL = aLoopback
-        try connection.save(wrong)
         let wrongHome = FlatdClient(wrong).gated(by: connection)
         await #expect(throws: FlatdError.unreachable) { try await wrongHome.devices() }
         try #require(await eventually {

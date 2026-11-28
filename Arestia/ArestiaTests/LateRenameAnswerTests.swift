@@ -22,6 +22,7 @@ struct LateRenameAnswerTests {
         do {
             try #require(await eventually { events.isOpen })
             events.send(try Flat.snapshot())
+            // The snapshot is visible before its names are kept. Start with a settled cache version.
             try #require(await eventually { store.link == .live && store.connection.devicesVersion != nil })
             return (store, transport, events)
         } catch {

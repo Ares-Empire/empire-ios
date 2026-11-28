@@ -92,15 +92,16 @@ struct NameFileTests {
         let started = sides.file.url.deletingLastPathComponent().appending(path: "started")
         let go = sides.file.url.deletingLastPathComponent().appending(path: "go")
         let script = """
-        import sys
+        import fcntl, json, os, sys, time, uuid
         lock_path, names_path, marker, go, started = sys.argv[1:6]
         open(started, "w").close()
-        import fcntl, json, os, time, uuid
         with open(lock_path, "a+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             open(marker, "w").close()
-            deadline = time.time() + 60
-            while not os.path.exists(go) and time.time() < deadline:
+            deadline = time.monotonic() + 60
+            while not os.path.exists(go):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("The test did not release the helper")
                 time.sleep(0.02)
             with open(names_path) as file:
                 names = json.load(file)
@@ -293,6 +294,7 @@ private struct OtherProcess {
         guard poll() == nil else { return }
         kill(pid, SIGKILL)
         while waitpid(pid, nil, 0) == -1, errno == EINTR {}
+        exitCode = -1
     }
 }
 #endif

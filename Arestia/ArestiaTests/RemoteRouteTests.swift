@@ -1977,6 +1977,34 @@ struct RenewalDispatchTests {
 }
 
 struct ForgetDispatchTests {
+    @Test func forgetExpiresAtItsLockCapBeforeDeletionIsAdmitted() async throws {
+        let keys = MemoryKeys()
+        try keys.save("made-up invalid pairing", label: "old item")
+        let stall = BlockingStep()
+        defer { stall.release() }
+        keys.beforeRead = { stall.wait() }
+        let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: .processOnly)
+        let clock = TestClock()
+        let deadline = Deadline(after: .seconds(3600), clock: clock.clock)
+        let expired = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        let forget = Task {
+            do {
+                try await connection.forgetSavedPairing(onlyIfInvalid: true, deadline: deadline)
+                expired.withLock { $0 = false }
+            } catch {
+                expired.withLock { $0 = error is Deadline.Expired }
+            }
+        }
+        defer { forget.cancel() }
+        try #require(await eventually { stall.entered })
+        clock.advance(.seconds(11))
+        try #require(await eventually { expired.withLock { $0 } != nil })
+        #expect(expired.withLock { $0 } == true)
+        #expect(!stall.exited)
+        stall.release()
+        #expect(connection.saved == .invalid)
+    }
+
     @MainActor @Test func admittedForgetReachesTheReplacementSession() async throws {
         let keys = MemoryKeys()
         let deletion = BlockingStep()
