@@ -193,13 +193,20 @@ for app in "${apps[@]}"; do
     status=0
     wait "$child" || status=$?
     child=''
-    if ! python3 scripts/test-unit-result.py "$app" "$result" "$status" "$((SECONDS-started))" "$summary"; then
-        failed=1
+    if [[ "$app" == Arestia ]] && (( ! timing )); then
+        log="build/test-unit/$app.log"
+        if ! grep -q 'Suite LiveFlatdTests passed' "$log" || ! grep -q 'Suite RouteTLSTests passed' "$log"; then
+            echo "Arestia: the live TLS suites did not run and pass." >&2
+            status=1
+        fi
+        names_test='aSecondProcessesWriteIsReadUnderTheLock()'
+        if ! grep -Fq "Test $names_test passed" "$log"; then
+            echo "Arestia: NameFileTests/$names_test must run and pass in the unit-test runner." >&2
+            grep -F -e "Test $names_test was cancelled" -e "Test $names_test skipped" "$log" >&2 || true
+            status=1
+        fi
     fi
-    # Arestia's live TLS suite must have run, not been skipped for a missing or unreadable pairing code.
-    if [[ "$app" == Arestia ]] && (( ! timing )) && { ! grep -q 'Suite LiveFlatdTests passed' "build/test-unit/$app.log" ||
-        ! grep -q 'Suite RouteTLSTests passed' "build/test-unit/$app.log"; }; then
-        echo "Arestia: the live TLS suites did not run and pass." >&2
+    if ! python3 scripts/test-unit-result.py "$app" "$result" "$status" "$((SECONDS-started))" "$summary"; then
         failed=1
     fi
 done

@@ -1417,6 +1417,8 @@ struct RouteIsolationTests {
     @Test func stalledHomeProbeDoesNotHoldRemoteWinner() async throws {
         let stall = BlockingStep()
         defer { stall.release() }
+        let allowRemote = AsyncStream<Void>.makeStream()
+        defer { allowRemote.continuation.finish() }
         let choice = Task {
             try await HomeRoute.select(deadline: Deadline(after: .seconds(5)), path: { .localPossible },
                                        home: { cap in
@@ -1424,10 +1426,14 @@ struct RouteIsolationTests {
                     stall.wait()
                     return "home"
                 }
-            }, discover: { _ in nil }, remote: { _ in "remote" })
+            }, discover: { _ in nil }, remote: { _ in
+                for await _ in allowRemote.stream { return "remote" }
+                return nil
+            })
         }
         defer { choice.cancel() }
         try #require(await eventually { stall.entered })
+        allowRemote.continuation.yield(())
         let answer = try await choice.value
         guard case .reached("remote") = answer else {
             Issue.record("The remote probe did not win")
@@ -2002,7 +2008,10 @@ struct ForgetDispatchTests {
         #expect(expired.withLock { $0 } == true)
         #expect(!stall.exited)
         stall.release()
-        #expect(connection.saved == .invalid)
+        let saved = try await Deadline(after: .seconds(1)).blocking { hold in
+            try connection.lock.withLock(until: hold.deadline, hold: hold) { connection.saved }
+        }
+        #expect(saved == .invalid)
     }
 
     @MainActor @Test func admittedForgetReachesTheReplacementSession() async throws {
