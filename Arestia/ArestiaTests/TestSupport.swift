@@ -300,6 +300,7 @@ nonisolated final class BlockingStep: @unchecked Sendable {
 
     var entered: Bool { condition.withLock { didEnter } }
     var exited: Bool { condition.withLock { didEnter && waiters == 0 } }
+    var waitingCount: Int { condition.withLock { waiters } }
 
     func wait() {
         condition.lock()

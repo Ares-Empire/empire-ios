@@ -401,10 +401,12 @@ The default policy allows remote, including on the lock screen.
 `Deadline` uses `ContinuousClock` so time spent suspended counts. An `Attempt` records the first
 ending and whether a commit ran under the same lock. Waiting ends on a result, the cap or caller
 cancellation. An attempt runs its short failure handlers before delivering a failure. The handlers
-can schedule cleanup separately. Synchronous deadline work and Arestia's request admission and enrollment
+can schedule cleanup separately. Synchronous deadline work and Arestia's gated request admission and enrollment
 share a private dispatch queue with 16 worker slots per process. A failed attempt is removed
 while still waiting for a slot. A system call already running keeps its slot until it returns, even when the caller
-has left. An ended attempt refuses a late commit. An admission timer can end an attempt that has yet to commit.
+has left. Arestia's open admission prepares and resumes on the global dispatch queue, so a stalled probe leaves
+the slots available for pairing and marker reads and gated requests. An ended attempt refuses a late commit.
+An admission timer can end an attempt that has yet to commit.
 A blocking operation that must report the result of an admitted change can keep its waiter through cancellation and expiry
 once its commit succeeds. Tests can supply a clock. Request admission and decisions about repeating an action belong
 to the calling app.

@@ -184,7 +184,8 @@ root rebuild.
 
 Shortcuts, Siri and Control Center can select the saved home address, a Bonjour candidate, or the enrolled
 remote listener. Only token-free health probes race. Each route uses its own pinned identity. An intent
-has 15 s from entry, including cold connection setup on a bounded worker and up to 5 s for route choice.
+has 15 s from entry, including cold connection setup and up to 5 s for route choice. Open admission uses
+the global dispatch queue for setup and resume. Gated requests use a bounded worker.
 A write needs 3 s left to start. An expired
 in-flight write may have taken effect and is never replayed. For an action with a deadline, a started
 write without an HTTP reply reports that same uncertainty after a timeout or a dropped connection.

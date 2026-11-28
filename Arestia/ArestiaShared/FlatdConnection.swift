@@ -186,6 +186,11 @@ nonisolated final class FlatdDispatchLock: @unchecked Sendable {
     #if DEBUG
     private var onContention: (@Sendable () -> Void)?
 
+    convenience init(path: String, onContention: (@Sendable () -> Void)?) {
+        self.init(.file(path))
+        self.onContention = onContention
+    }
+
     static func processOnly(onContention: @escaping @Sendable () -> Void) -> FlatdDispatchLock {
         let lock = FlatdDispatchLock(.processOnly)
         lock.onContention = onContention
@@ -246,6 +251,9 @@ nonisolated final class FlatdDispatchLock: @unchecked Sendable {
                     Self.log.error("the dispatch lock could not be taken (\(errno, privacy: .public))")
                     throw Unavailable()
                 }
+                #if DEBUG
+                onContention?()
+                #endif
                 try check()
                 Thread.sleep(forTimeInterval: min(0.01, max(0, deadline.remainingSeconds)))
             }

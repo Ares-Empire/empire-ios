@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Arestia
 
@@ -21,13 +22,13 @@ private struct TwoSides {
     let lockPath: String
     let file: DeviceNameFile
 
-    init() throws {
+    init(onContention: (@Sendable () -> Void)? = nil) throws {
         file = Flat.nameFile()
         lockPath = file.url.deletingLastPathComponent().appending(path: "dispatch.lock").path(percentEncoded: false)
         let keys = MemoryKeys()
         app = FlatdConnection(defaults: nil, names: file, keychain: keys, lock: FlatdDispatchLock(path: lockPath))
         controls = FlatdConnection(defaults: nil, names: DeviceNameFile(url: file.url), keychain: keys,
-                                   lock: FlatdDispatchLock(path: lockPath))
+                                   lock: FlatdDispatchLock(path: lockPath, onContention: onContention))
         try app.save(Flat.pairing())
     }
 }
@@ -84,7 +85,8 @@ struct NameFileTests {
         guard let python = ProcessInfo.processInfo.environment["ARESTIA_HELPER_PYTHON"] else {
             try Test.cancel("Run scripts/test-unit.sh Arestia to supply the host Python interpreter")
         }
-        let sides = try TwoSides()
+        let waiting = OSAllocatedUnfairLock(initialState: false)
+        let sides = try TwoSides(onContention: { waiting.withLock { $0 = true } })
         await sides.app.remember(try Flat.devices([Flat.fan(1), Flat.rollo(1)]), for: Flat.id)
         let begun = sides.controls.devicesVersion
         let marker = sides.file.url.deletingLastPathComponent().appending(path: "locked")
@@ -133,9 +135,12 @@ struct NameFileTests {
             return
         }
         #expect(labels(sides.controls) == ["Fan 1", "Blind 1"])            // the other process holds the lock, unwritten
+        let shade = try Flat.decode(Device.self, named(Flat.rollo(1), "Shade"))
+        let writer = Task { await sides.controls.rememberName(of: shade, for: Flat.id) }
+        defer { writer.cancel() }
+        try #require(await eventually { waiting.withLock { $0 } })
         try #require(FileManager.default.createFile(atPath: go.path(percentEncoded: false), contents: nil))
-        // Waits for the other process to let go, then lays the blind's name over what that one wrote.
-        await sides.controls.rememberName(of: try Flat.decode(Device.self, named(Flat.rollo(1), "Shade")), for: Flat.id)
+        await writer.value
         #expect(labels(sides.controls) == ["Desk fan", "Shade"])
         try #require(await eventually { process.poll() != nil })
         #expect(process.poll() == 0)

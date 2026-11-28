@@ -105,7 +105,12 @@ nonisolated struct Deadline: Sendable {
 
 /// Limit how many jobs can occupy dispatch workers, including calls whose waiters have left.
 nonisolated final class BlockingExecutor: Sendable {
+    #if DEBUG
+    // A test can fill an isolated executor while other tests continue to use the default one.
+    @TaskLocal static var shared = BlockingExecutor(limit: 16)
+    #else
     static let shared = BlockingExecutor(limit: 16)
+    #endif
 
     private struct Job: Sendable {
         let id = UUID()

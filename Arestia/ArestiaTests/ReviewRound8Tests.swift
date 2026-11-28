@@ -38,8 +38,14 @@ struct OneLinePerDeviceTests {
         defer { reply.release() }
         transport.answer("POST /api/devices/fan:fan_1", body: Flat.fan(1, on: true)) { await reply.wait() }
         let first = store.pageRequest("fan:fan_1", body: Data(#"{"on":true}"#.utf8))
-        let second = store.pageRequest("fan:fan_1", body: Data(#"{"on":false}"#.utf8))
         try #require(await eventually { reply.entered })
+        var phase: FlatStore.CommandPhase?
+        store.onCommandPhase = { id, next in
+            if id == "fan:fan_1" { phase = next }
+        }
+        let second = store.pageRequest("fan:fan_1", body: Data(#"{"on":false}"#.utf8))
+        try #require(await eventually { phase != nil })
+        try #require(phase == .waiting)
         #expect(posts(transport, to: "fan:fan_1").map { $0["on"] as? Bool } == [true])
         reply.release()
         #expect(await first.value == nil)
@@ -57,8 +63,14 @@ struct OneLinePerDeviceTests {
             await reply.wait()
         }
         let fromPage = store.pageRequest("rollo:blind_2", body: Data(#"{"command":"down"}"#.utf8))
-        store.moveRollo("rollo:blind_2", .stop)
         try #require(await eventually { reply.entered })
+        var phase: FlatStore.CommandPhase?
+        store.onCommandPhase = { id, next in
+            if id == "rollo:blind_2" { phase = next }
+        }
+        store.moveRollo("rollo:blind_2", .stop)
+        try #require(await eventually { phase != nil })
+        try #require(phase == .waiting)
         #expect(blindCommands(transport) == ["down"])
         reply.release()
         #expect(await fromPage.value == nil)
