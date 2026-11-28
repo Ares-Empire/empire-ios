@@ -275,7 +275,7 @@ struct RediscoveryTests {
         let events = FakeEvents()
         let found = [impostor, moved]
         let store = FlatStore(pairing: connection.pairing, connection: connection, transport: transport,
-                              eventSource: events, rediscover: { found }, paths: { AsyncStream { _ in } }, reloadControls: {})
+                              eventSource: events, rediscover: { found }, paths: { AsyncStream { _ in } }, reloadControl: { _ in })
         store.start()
         #expect(await eventually({ events.requests.last?.url?.host() == "192.0.2.77" }, timeout: .seconds(8)))
         events.send(try Flat.snapshot())

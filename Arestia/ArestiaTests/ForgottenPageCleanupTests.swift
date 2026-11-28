@@ -14,7 +14,7 @@ struct ForgottenPageCleanupTests {
     func session(_ connection: FlatdConnection, cache: ViewerPageCache) -> FlatSession {
         FlatSession(connection: connection, viewerCache: cache, reloadControls: {}) { pairing, changed in
             FlatStore(pairing: pairing, connection: connection, transport: FakeTransport(), eventSource: FakeEvents(),
-                      rediscover: { [] }, reloadControls: {}, pairingChanged: changed)
+                      rediscover: { [] }, reloadControl: { _ in }, pairingChanged: changed)
         }
     }
 

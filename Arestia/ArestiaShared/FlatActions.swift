@@ -301,6 +301,11 @@ nonisolated enum ArestiaControlKind {
     static let cooking = "de.ares-empire.arestia.cooking"
     static let fans = "de.ares-empire.arestia.fans"
     static let rollo = "de.ares-empire.arestia.rollo"
+    static let all = [cooking, fans, rollo]
+
+    static func reload(_ kind: String) {
+        ControlCenter.shared.reloadControls(ofKind: kind)
+    }
 
     static func reloadAll() {
         ControlCenter.shared.reloadAllControls()

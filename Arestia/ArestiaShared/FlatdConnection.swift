@@ -670,13 +670,15 @@ nonisolated struct FlatdConnection: @unchecked Sendable {
     /// pairing's (a late answer of a forgotten flat never clears the next one's). A start sends every device its
     /// command again (flatd's contract), so one where all followed clears any trouble (round 8); ending a mode that is
     /// already off sends nothing to any device, so it never clears a fan left running by the first end (round 7).
+    @discardableResult
     func clearTrouble(mode: String, pairing: UUID, now active: Bool, through date: Date = .now,
-                      hold: Hold) throws {
+                      hold: Hold) throws -> Bool {
         try lock.withLock(until: hold.deadline, hold: hold) {
             guard let saved = savedTrouble, saved.mode == mode, saved.pairing == pairing,
-                  active || saved.active, saved.at <= date else { return }
+                  active || saved.active, saved.at <= date else { return false }
             try hold.commit {}
             defaults?.removeObject(forKey: Self.troubleKey)
+            return saved.active == active && date.timeIntervalSince(saved.at) < ModeTrouble.lasts
         }
     }
 

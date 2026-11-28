@@ -123,9 +123,9 @@ final class FlatStore {
     private let loopClock: Deadline.Clock
     private var pathWatcher: Task<Void, Never>?
     private var networkPath: FlatNetworkPath?
-    private let reloadControls: @MainActor () -> Void
-    @ObservationIgnored private var lastControlReload: ContinuousClock.Instant?
-    @ObservationIgnored private var controlReloadTask: Task<Void, Never>?
+    private let reloadControl: @MainActor (String) -> Void
+    @ObservationIgnored private var lastControlReloads: [String: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private var controlReloadTasks: [String: Task<Void, Never>] = [:]
     /// Tells the session that the saved pairing is no longer this store's (a first pairing was made, or the pairing
     /// went): it builds the store anew from what is saved.
     private let pairingChanged: @MainActor () -> Void
@@ -198,7 +198,7 @@ final class FlatStore {
          marker: RemoteMarker = .live, homeProbeInterval: Duration = .seconds(60),
          loopClock: Deadline.Clock = .continuous,
          allowsCellularHomeOnlyPairing: Bool = FlatdReach.isGateBuild,
-         reloadControls: @escaping @MainActor () -> Void = { ArestiaControlKind.reloadAll() },
+         reloadControl: @escaping @MainActor (String) -> Void = ArestiaControlKind.reload,
          pairingChanged: @escaping @MainActor () -> Void = {}) {
         self.pairingID = pairing?.id
         self.pin = pairing?.pin
@@ -210,8 +210,9 @@ final class FlatStore {
         self.paths = paths
         self.homeProbeInterval = homeProbeInterval
         self.loopClock = loopClock
-        self.reloadControls = reloadControls
+        self.reloadControl = reloadControl
         self.pairingChanged = pairingChanged
+        if let pairing { lastAwayAccess = pairing.remote == nil ? .notSetUp : .ready }
         link = pairing == nil ? .notSetUp : .connecting
     }
 
@@ -300,8 +301,8 @@ final class FlatStore {
         guard !isRetired else { return }
         isRetired = true
         stop()
-        controlReloadTask?.cancel()
-        controlReloadTask = nil
+        controlReloadTasks.values.forEach { $0.cancel() }
+        controlReloadTasks.removeAll()
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
         listeners = [:]
@@ -388,6 +389,7 @@ final class FlatStore {
         var preferredHome = preferredHome
         while owns(generation) {
             var streamEnded = false
+            var healthyStreamEnded = false
             let reading = (try? await readSavedPairing()) ?? .unreadable
             guard owns(generation) else { return }
             switch readPairing(reading) {
@@ -409,10 +411,9 @@ final class FlatStore {
                     case .unreachable, .remoteDenied:
                         link = .offline
                     case let .reached(client):
-                        try await follow(gated(client), streamPairing: pairing, generation: generation) {
-                            failures = 0
-                        } ended: {
-                            streamEnded = true
+                        try await follow(gated(client), streamPairing: pairing, generation: generation) { opened, healthy in
+                            streamEnded = opened
+                            healthyStreamEnded = healthy
                         }
                     }
                 } catch FlatdError.refused {
@@ -430,13 +431,14 @@ final class FlatStore {
                 } catch {}
             }
             guard owns(generation) else { return }
-            if link == .live {
-                link = .connecting
-                continue                         // The first choice after a live stream ends is immediate.
+            if link == .live { link = .connecting }
+            if healthyStreamEnded {
+                failures = 0
+                continue                         // The first choice after a healthy stream ends is immediate.
             }
             failures += 1
             if failures >= 2 || !hasSnapshot { link = .offline }
-            // Allow one immediate retry at cold start too. A live stream already used its immediate re-choice above.
+            // Allow one immediate retry when the first socket closes before the cold-start snapshot.
             if streamEnded && failures == 1 && !hasSnapshot { continue }
             try? await loopClock.sleepUntil(loopClock.now() + Self.pause(after: failures))
         }
@@ -466,7 +468,7 @@ final class FlatStore {
 
     /// Reads scenes, then follows the stream until it ends. A home snapshot refreshes enrollment.
     private func follow(_ client: FlatdClient, streamPairing: FlatdPairing, generation: Int,
-                        live: () -> Void, ended: () -> Void) async throws {
+                        ended: (Bool, Bool) -> Void) async throws {
         var homeProbe: Task<Void, Never>?
         defer {
             homeProbe?.cancel()
@@ -483,7 +485,8 @@ final class FlatStore {
         } catch is Deadline.Expired {
             throw FlatdError.unreachable
         }
-        defer { if prepared.hasOpened { ended() } }
+        var sawSnapshot = false
+        defer { ended(prepared.hasOpened, sawSnapshot && prepared.wasHealthy) }
         for try await event in prepared.stream(route: client.route) {
             guard owns(generation) else { return }
             if case .snapshot = event {
@@ -497,7 +500,7 @@ final class FlatStore {
                 guard owns(generation) else { return }
                 if case .gone = readPairing(reading) { return }
                 apply(event)
-                live()
+                sawSnapshot = true
                 link = .live
                 if let route = client.route {
                     liveBase = LiveBase(address: client.baseURL, route: route, owner: generation)
@@ -533,10 +536,11 @@ final class FlatStore {
     private func clearTrouble(mode: String, pairing: UUID, active: Bool) {
         let connection = connection
         let at = Date.now
-        perform {
-            _ = try? await Deadline(after: .seconds(6)).blocking { hold in
+        perform { [weak self] in
+            let cleared = await Deadline(after: .seconds(6)).bestEffort(default: false) { hold in
                 try connection.clearTrouble(mode: mode, pairing: pairing, now: active, through: at, hold: hold)
             }
+            if cleared, mode == FlatMode.cookingID { self?.requestControlReload(ArestiaControlKind.cooking) }
         }
     }
 
@@ -620,32 +624,47 @@ final class FlatStore {
         case .other:
             return
         }
-        if controlState != before { requestControlReload() }
+        reloadChangedControls(since: before)
     }
 
     /// What the Control Center controls show: when it changes here, they are asked to read again (a blind's control
     /// shows its name too).
-    private var controlState: [String] {
-        [String(isCooking), String(fans.contains { $0.state.on == true })]
-            + rollos.map { $0.id + String(describing: RolloOpenness.isOpen($0.state)) + $0.label }
+    private typealias ControlState = (cooking: Bool, fans: Bool, blinds: [String: RolloControlState])
+
+    private var controlState: ControlState {
+        let blinds = rollos.reduce(into: [String: RolloControlState]()) { states, blind in
+            if let open = RolloOpenness.isOpen(blind.state) {
+                states[blind.id] = .blind(name: blind.label, isOpen: open)
+            } else {
+                states[blind.id] = .unknown(name: blind.label)
+            }
+        }
+        return (isCooking, fans.contains { $0.state.on == true }, blinds)
+    }
+
+    private func reloadChangedControls(since before: ControlState) {
+        let after = controlState
+        if before.cooking != after.cooking { requestControlReload(ArestiaControlKind.cooking) }
+        if before.fans != after.fans { requestControlReload(ArestiaControlKind.fans) }
+        if before.blinds != after.blinds { requestControlReload(ArestiaControlKind.rollo) }
     }
 
     /// Reload at once when possible, with one trailing reload for requests during the five-second interval.
-    private func requestControlReload() {
-        guard !isRetired, controlReloadTask == nil else { return }
+    private func requestControlReload(_ kind: String) {
+        guard !isRetired, controlReloadTasks[kind] == nil else { return }
         let now = loopClock.now()
-        if let lastControlReload, now < lastControlReload + .seconds(5) {
+        if let lastControlReload = lastControlReloads[kind], now < lastControlReload + .seconds(5) {
             let next = lastControlReload + .seconds(5)
-            controlReloadTask = Task { [weak self, loopClock] in
+            controlReloadTasks[kind] = Task { [weak self, loopClock] in
                 do { try await loopClock.sleepUntil(next) } catch { return }
                 guard let self, !Task.isCancelled, !isRetired else { return }
-                controlReloadTask = nil
-                self.lastControlReload = loopClock.now()
-                reloadControls()
+                controlReloadTasks[kind] = nil
+                lastControlReloads[kind] = loopClock.now()
+                reloadControl(kind)
             }
         } else {
-            lastControlReload = now
-            reloadControls()
+            lastControlReloads[kind] = now
+            reloadControl(kind)
         }
     }
 
@@ -673,7 +692,7 @@ final class FlatStore {
         let before = controlState
         devices[index].state = devices[index].state.merging(device.state)
         tell(.state(id: device.id, state: device.state, source: "api"))
-        if controlState != before { requestControlReload() }
+        reloadChangedControls(since: before)
     }
 
     /// A mode as a command's answer brought it, unless the stream brought newer news of it meanwhile.
@@ -682,7 +701,7 @@ final class FlatStore {
         let before = controlState
         store(mode)
         tell(.mode(mode))
-        if controlState != before { requestControlReload() }
+        reloadChangedControls(since: before)
     }
 
     /// A device's names as a rename's answer brought them, unless the stream brought newer news of its name meanwhile.
@@ -705,7 +724,7 @@ final class FlatStore {
             }
         }
         tell(.device(devices[index], source: "api"))
-        if controlState != before { requestControlReload() }
+        reloadChangedControls(since: before)
     }
 
     private func store(_ mode: FlatMode) {
@@ -813,7 +832,7 @@ final class FlatStore {
             if updated {
                 if !FlatSession.completeRenewal(from: self, found: found) {
                     applyRenewal(found)
-                    requestControlReload()
+                    ArestiaControlKind.all.forEach { requestControlReload($0) }
                 }
                 return nil
             }
@@ -857,7 +876,7 @@ final class FlatStore {
         }
         Self.log.notice("paired with a flat")
         handOver()
-        reloadControls()
+        ArestiaControlKind.all.forEach { reloadControl($0) }
         return nil
     }
 
@@ -1220,7 +1239,6 @@ final class FlatStore {
                 }
                 guard !isRetired else { return }
                 done(answer, stamp)
-                requestControlReload()
                 #if DEBUG && ARESTIA_GATE
                 outcome = .ok
                 #endif
@@ -1325,7 +1343,6 @@ final class FlatStore {
             }
             guard !isRetired else { return .notPossible }
             take(device, since: stamp)
-            requestControlReload()
             return nil
         } catch {
             return await pageFailure(error, client: used)
@@ -1344,7 +1361,6 @@ final class FlatStore {
             take(mode, since: stamp)
             if let pairingID, failed.isEmpty { clearTrouble(mode: id, pairing: pairingID, active: mode.active) }
             if let line = failureLine(failed) { offer = UndoOffer(message: line) }
-            requestControlReload()
             return nil
         } catch {
             return await pageFailure(error, client: used)

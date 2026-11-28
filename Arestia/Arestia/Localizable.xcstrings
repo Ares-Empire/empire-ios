@@ -333,22 +333,22 @@
         }
       }
     },
-    "Arestia talks only to the flatd with this identity, encrypted. The pairing stays on this iPhone, in the Keychain; Shortcuts and the Control Center controls use it too." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arestia spricht nur mit dem flatd mit dieser Kennung, verschlüsselt. Die Kopplung bleibt auf diesem iPhone, im Schlüsselbund; Kurzbefehle und die Steuerelemente im Kontrollzentrum nutzen sie auch."
-          }
-        }
-      }
-    },
     "Arestia talks to flatd, the flat service on your home network. No account, only flatd's pairing code." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arestia spricht mit flatd, dem Wohnungsdienst in deinem Heimnetz. Kein Konto, nur der Kopplungscode von flatd."
+          }
+        }
+      }
+    },
+    "At home, Arestia talks only to the flat service with this identity. Away from home, it uses the separate key it learned at home." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Hause spricht Arestia nur mit dem Wohnungsdienst mit dieser Identität. Unterwegs nutzt es den eigenen Schlüssel, den es zu Hause gelernt hat."
           }
         }
       }
@@ -703,22 +703,22 @@
         }
       }
     },
+    "Home identity" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identität zu Hause"
+          }
+        }
+      }
+    },
     "Home network" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Heimnetz"
-          }
-        }
-      }
-    },
-    "Identity" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kennung"
           }
         }
       }

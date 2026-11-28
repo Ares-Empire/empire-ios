@@ -125,7 +125,7 @@ struct StoreReviewTests {
         let connection = Flat.connection()
         let store = FlatStore(pairing: connection.pairing, connection: connection, transport: transport,
                               eventSource: events, rediscover: { await gate.wait(); return [] },
-                              paths: { AsyncStream { _ in } }, reloadControls: {})
+                              paths: { AsyncStream { _ in } }, reloadControl: { _ in })
         store.start()
         defer { store.stop() }
         try #require(await eventually({ gate.entered }, timeout: .seconds(5)))

@@ -26,7 +26,7 @@ struct RouteTLSTests {
         pairing.remote = try #require(listener)
         try connection.save(pairing)
         let store = FlatStore(pairing: pairing, connection: connection, rediscover: { [] },
-                              marker: RemoteMarker(read: { true }), reloadControls: {})
+                              marker: RemoteMarker(read: { true }), reloadControl: { _ in })
         let cache = ViewerPageCache(folder: Flat.nameFile().url.deletingLastPathComponent().appending(path: "viewer"))
         #expect(await cache.page(pairing: pairing.id, pin: home.pin) == nil)
         let page = FlatPage()

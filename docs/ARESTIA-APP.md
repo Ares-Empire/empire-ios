@@ -215,14 +215,15 @@ loaded with the key and never bundled.
 
 Home, the 3D tab and the app's commands use the saved home and remote listeners through the pinned route choice
 in [Arestia's as-built notes](apps/Arestia.md#app-route-switching-b359-p7b). A Wi-Fi change triggers a new choice.
-The app checks for home every minute while using the remote stream on Wi-Fi. If a live stream drops and the next
+The app checks for home every minute while using the remote stream on Wi-Fi. If a healthy stream drops and the next
 choice cannot reach the service, Home and Settings show **Not reachable** immediately. Home keeps the last state
 marked with that status. A new stream begins with a full snapshot.
 
 The 3D tab opens its saved copy first and checks for changes in the background. A first visit away can load the
 page through the remote listener when the phone is unlocked and remote access is enrolled. **Settings → Flat
 service → Away from home** shows **Ready** when the remote listener is enrolled. **Not set up** asks the user to
-connect once at home. **Current route** reports the route of the live stream.
+connect once at home. **Current route** reports the route of the live stream. **Home identity** shows the pin from
+the home pairing code. The remote listener uses its own enrolled key.
 
 ## After build 2 (2026-11-20, the owner's first day with it)
 

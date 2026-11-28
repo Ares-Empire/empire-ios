@@ -36,7 +36,7 @@ struct ConnectionSection: View {
                     SettingsDivider()
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Identity").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+                            Text("Home identity").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
                             Text("The same as under flatd's QR code")
                                 .font(AppFont.text(12)).foregroundStyle(Ink.muted)
                         }
@@ -82,7 +82,7 @@ struct ConnectionSection: View {
                     Text("Arestia forgets the pairing and everything it knows of this flat. The Control Center controls and Shortcuts do nothing until you pair again, and a blind or fan chosen in them is chosen again. Another flat can be paired only after this.")
                 }
             }
-            FormNote(text: String(localized: "Arestia talks only to the flatd with this identity, encrypted. The pairing stays on this iPhone, in the Keychain; Shortcuts and the Control Center controls use it too."))
+            FormNote(text: String(localized: "At home, Arestia talks only to the flat service with this identity. Away from home, it uses the separate key it learned at home."))
         }
         .sheet(isPresented: $connecting) {
             ConnectScreen(store: store, closable: true)

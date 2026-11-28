@@ -105,6 +105,7 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: AsyncThrowingStream<FlatEvent, Error>.Continuation?
     private var snapshotSeen: OSAllocatedUnfairLock<Bool>?
+    private var health: EventStreamHealth?
     private(set) var requests: [URLRequest] = []
 
     private(set) var pins: [FlatdPin] = []
@@ -115,12 +116,14 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
 
     let keepAliveClock: Deadline.Clock?
     let snapshotClock: Deadline.Clock?
+    let clock: Deadline.Clock
     let onPing: @Sendable (HomeRoute?, Duration) -> Void
 
-    init(keepAliveClock: Deadline.Clock? = nil, snapshotClock: Deadline.Clock? = nil,
+    init(keepAliveClock: Deadline.Clock? = nil, snapshotClock: Deadline.Clock? = nil, clock: Deadline.Clock? = nil,
          onPing: @escaping @Sendable (HomeRoute?, Duration) -> Void = { _, _ in }) {
         self.keepAliveClock = keepAliveClock
         self.snapshotClock = snapshotClock
+        self.clock = clock ?? keepAliveClock ?? snapshotClock ?? .continuous
         self.onPing = onPing
     }
 
@@ -128,14 +131,17 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
         onPrepare?()
         let (events, continuation) = AsyncThrowingStream<FlatEvent, Error>.makeStream()
         let snapshotSeen = OSAllocatedUnfairLock(initialState: false)
+        let health = EventStreamHealth(clock: clock)
         return Events(events: events, continuation: continuation, keepAliveClock: keepAliveClock,
-                      snapshotClock: snapshotClock, snapshotSeen: snapshotSeen, onPing: onPing,
+                      snapshotClock: snapshotClock, snapshotSeen: snapshotSeen, onPing: onPing, health: health,
                       request: FakeRequest(onResume: {
+            health.open()
             self.lock.withLock {
                 self.requests.append(request)
                 self.pins.append(pin)
                 self.continuation = continuation
                 self.snapshotSeen = snapshotSeen
+                self.health = health
             }
         }, onCancel: {
             continuation.finish()
@@ -151,8 +157,10 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
         let snapshotClock: Deadline.Clock?
         let snapshotSeen: OSAllocatedUnfairLock<Bool>
         let onPing: @Sendable (HomeRoute?, Duration) -> Void
+        let health: EventStreamHealth
         let request: FakeRequest
-        let hasOpened = true
+        var hasOpened: Bool { health.hasOpened }
+        var wasHealthy: Bool { health.wasHealthy }
 
         func resume() { request.resume() }
         func cancel() { request.cancel() }
@@ -163,6 +171,7 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
                 Task {
                     await WebSocketEvents.keepAlive(route: route, clock: clock) { timeout in
                         onPing(route, timeout)
+                        health.pong()
                         return true
                     }
                 }
@@ -170,11 +179,13 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
             let deadline = snapshotClock.map { clock in
                 Task {
                     if await WebSocketEvents.snapshotTimedOut(clock: clock, snapshotSeen: { snapshotSeen.withLock { $0 } }) {
+                        health.end()
                         continuation.finish(throwing: FlatdError.unreachable)
                     }
                 }
             }
             continuation.onTermination = { _ in
+                health.end()
                 pinger?.cancel()
                 deadline?.cancel()
             }
@@ -186,6 +197,8 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
 
     var isOpen: Bool { lock.withLock { continuation != nil } }
 
+    func pong() { lock.withLock { health?.pong() } }
+
     func send(_ event: FlatEvent) {
         let continuation = lock.withLock {
             if case .snapshot = event { snapshotSeen?.withLock { $0 = true } }
@@ -196,6 +209,7 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
 
     func end(_ error: Error? = nil) {
         let continuation = lock.withLock { () -> AsyncThrowingStream<FlatEvent, Error>.Continuation? in
+            health?.end()
             defer { self.continuation = nil }
             return self.continuation
         }
@@ -318,7 +332,7 @@ enum Flat {
         let reloads = Counter()
         let store = FlatStore(pairing: connection.pairing, connection: connection, transport: transport,
                               eventSource: events, rediscover: rediscover, paths: { AsyncStream { _ in } },
-                              loopClock: loopClock, reloadControls: { reloads.count += 1 })
+                              loopClock: loopClock, reloadControl: { _ in reloads.count += 1 })
         return (store, transport, events, reloads)
     }
 
@@ -329,7 +343,7 @@ enum Flat {
         let reloads = Counter()
         let session = FlatSession(connection: connection, reloadControls: { reloads.count += 1 }) { pairing, changed in
             FlatStore(pairing: pairing, connection: connection, transport: transport, eventSource: events,
-                      rediscover: { [] }, paths: { AsyncStream { _ in } }, reloadControls: { reloads.count += 1 }, pairingChanged: changed)
+                      rediscover: { [] }, paths: { AsyncStream { _ in } }, reloadControl: { _ in reloads.count += 1 }, pairingChanged: changed)
         }
         session.activate()
         return (session, transport, events, reloads)
@@ -471,7 +485,7 @@ nonisolated extension FlatdConnection {
     }
 
     func clearTrouble(mode: String, pairing: UUID, now active: Bool) async throws {
-        try await Deadline(after: .seconds(6)).blocking {
+        _ = try await Deadline(after: .seconds(6)).blocking {
             try clearTrouble(mode: mode, pairing: pairing, now: active, hold: $0)
         }
     }

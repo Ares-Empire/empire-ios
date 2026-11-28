@@ -18,7 +18,7 @@ struct StoreRouteTests {
              marker: RemoteMarker = RemoteMarker(read: { true }),
              homeProbeInterval: Duration = .seconds(60), loopClock: Deadline.Clock = .continuous,
              events: FakeEvents = FakeEvents(), connection: FlatdConnection = Flat.connection(linked: false),
-             transport: FakeTransport = FakeTransport(), reloadControls: @escaping @MainActor () -> Void = {}) throws {
+             transport: FakeTransport = FakeTransport(), reloadControl: @escaping @MainActor (String) -> Void = { _ in }) throws {
             self.events = events
             self.transport = transport
             var pairing = Flat.pairing()
@@ -35,15 +35,15 @@ struct StoreRouteTests {
             store = FlatStore(pairing: pairing, connection: connection, transport: transport, eventSource: events,
                               rediscover: { [] }, paths: { updates }, marker: marker,
                               homeProbeInterval: homeProbeInterval, loopClock: loopClock,
-                              allowsCellularHomeOnlyPairing: gate, reloadControls: reloadControls)
+                              allowsCellularHomeOnlyPairing: gate, reloadControl: reloadControl)
             transport.answer("GET /api/scenes", body: ["scenes": []])
             transport.answer("GET /api/remote", status: 404)
         }
 
-        func snapshot(on route: HomeRoute, stream: Int) async throws {
+        func snapshot(on route: HomeRoute, stream: Int, event: FlatEvent? = nil) async throws {
             let host = route == .home ? home : away
             try #require(await eventually { events.sent.count == stream && events.sent.last?.url?.host() == host })
-            events.send(try Flat.snapshot())
+            events.send(try event ?? Flat.snapshot())
             try #require(await eventually { store.activeRoute == route })
         }
     }
@@ -166,8 +166,10 @@ struct StoreRouteTests {
         #expect(client.route == .remote && client.baseURL == newer.address)
     }
 
-    @Test func firstUnreachableChoiceAfterStreamEndsIsOffline() async throws {
-        let flat = try Fixture(wifi: false)
+    @Test(arguments: [false, true])
+    func firstUnreachableChoiceAfterHealthyStreamEndsIsOffline(pong: Bool) async throws {
+        let clock = RouteClock()
+        let flat = try Fixture(wifi: false, loopClock: clock.clock, events: FakeEvents(clock: clock.clock))
         let health = AsyncStep()
         defer {
             health.release()
@@ -175,6 +177,7 @@ struct StoreRouteTests {
         }
         flat.store.start()
         try await flat.snapshot(on: .remote, stream: 1)
+        if pong { flat.events.pong() } else { clock.advance(by: .seconds(10)) }
 
         flat.transport.answer("GET \(flat.away)/api/health", fails: true) { await health.wait() }
         flat.events.end(FlatdError.unreachable)
@@ -190,11 +193,12 @@ struct StoreRouteTests {
     @Test(arguments: [false, true])
     func replacementEndingBeforeSnapshotWaitsBeforeChoosingAgain(timedOut: Bool) async throws {
         let clock = RouteClock()
-        let events = FakeEvents(snapshotClock: timedOut ? clock.clock : nil)
+        let events = FakeEvents(snapshotClock: timedOut ? clock.clock : nil, clock: clock.clock)
         let flat = try Fixture(wifi: false, loopClock: clock.clock, events: events)
         defer { flat.store.stop() }
         flat.store.start()
         try await flat.snapshot(on: .remote, stream: 1)
+        clock.advance(by: .seconds(10))
         flat.events.end()
         try #require(await eventually { flat.events.sent.count == 2 })
         #expect(flat.store.isReconnecting)
@@ -240,6 +244,29 @@ struct StoreRouteTests {
         let paths = flat.transport.requests(to: flat.away).compactMap { $0.url?.path() }
         #expect(paths.filter { $0 == "/api/health" }.count == 7)
         #expect(paths.filter { $0 == "/api/scenes" }.count == 7)
+    }
+
+    @Test func repeatedClosesJustAfterSnapshotBackOffInTheFirstMinute() async throws {
+        let clock = RouteClock()
+        let flat = try Fixture(wifi: false, loopClock: clock.clock, events: FakeEvents(clock: clock.clock))
+        defer { flat.store.stop() }
+        flat.store.start()
+
+        for (index, seconds) in [1, 2, 4, 8, 15, 30].enumerated() {
+            let attempts = index + 1
+            try #require(await eventually { flat.events.sent.count == attempts })
+            flat.events.send(try Flat.snapshot())
+            flat.events.end()
+            let pause = Duration.seconds(seconds)
+            try #require(await eventually { clock.sleepers(after: pause) == 1 })
+            #expect(flat.store.hasSnapshot)
+            #expect(flat.events.sent.count == attempts)
+            clock.advance(by: index == 5 ? .seconds(29) : pause)
+        }
+        #expect(flat.events.sent.count == 6)
+        let paths = flat.transport.requests(to: flat.away).compactMap { $0.url?.path() }
+        #expect(paths.filter { $0 == "/api/health" }.count == 6)
+        #expect(paths.filter { $0 == "/api/scenes" }.count == 6)
     }
 
     @Test func remoteReturnsToHomeWhenPeriodicProbeAnswersOnWifi() async throws {
@@ -312,18 +339,21 @@ struct StoreRouteTests {
     @Test(arguments: [false, true])
     func settingsPreservesEnrollmentWhenPairingIsUnreadable(enrolled: Bool) throws {
         let flat = try Fixture(enrolled: enrolled)
-        let keys = try #require(flat.store.connection.keychain as? MemoryKeys)
+        let (session, _, _, _) = Flat.session(connection: flat.store.connection)
+        defer { session.end() }
+        let store = try #require(session.store)
+        let keys = try #require(session.connection.keychain as? MemoryKeys)
         keys.failsToRead = true
-        let first = flat.store.settingsConnection().awayAccess
-        #expect(first == .unknown)
-        #expect(FlatWords.awayAccess(first, language: .english) == "Unknown")
-        #expect(FlatWords.awayAccess(first, language: .german) == "Unbekannt")
+        let first = store.settingsConnection().awayAccess
+        #expect(first == (enrolled ? .ready : .notSetUp))
+        #expect(FlatWords.awayAccess(first, language: .english) == (enrolled ? "Ready" : "Not set up\nConnect once at home"))
+        #expect(FlatWords.awayAccess(first, language: .german) == (enrolled ? "Bereit" : "Nicht eingerichtet\nEinmal zu Hause verbinden"))
 
         keys.failsToRead = false
-        let known = flat.store.settingsConnection().awayAccess
+        let known = store.settingsConnection().awayAccess
         #expect(known == (enrolled ? .ready : .notSetUp))
         keys.failsToRead = true
-        #expect(flat.store.settingsConnection().awayAccess == known)
+        #expect(store.settingsConnection().awayAccess == known)
     }
 
     @Test func settingsLearnsEnrollmentBeforeAnUnreadableReadOnRemote() async throws {
@@ -362,22 +392,35 @@ struct StoreRouteTests {
         let transport = FakeTransport()
         let connection = Flat.connection(linked: false)
         let controls = FlatActions(reach: FlatdReach(connection: connection, transport: transport,
-                                                     rediscover: { [] }, path: { .localPossible },
+                                                     rediscover: { [] }, path: { .remoteOnly },
                                                      marker: RemoteMarker(read: { true })))
+        let blinds = (1...5).map { Flat.rollo($0) }
+        let snapshot = FlatEvent.snapshot(devices: try Flat.devices([Flat.fan(1)] + blinds),
+                                          modes: [try Flat.decode(FlatMode.self, Flat.cooking)])
         transport.answer("GET /api/modes", body: ["modes": [Flat.cooking]])
-        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1), Flat.rollo(1)]])
-        var refreshes: [Task<Bool, Error>] = []
-        var reloadTimes: [ContinuousClock.Instant] = []
-        let flat = try Fixture(loopClock: clock.clock, events: events, connection: connection, transport: transport) {
-            reloadTimes.append(clock.now)
-            // Drive the same reads as the three installed controls when iOS handles a reload.
+        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)] + blinds])
+        var refreshes: [Task<Void, Error>] = []
+        var reloads: [(kind: String, at: ContinuousClock.Instant)] = []
+        let flat = try Fixture(loopClock: clock.clock, events: events, connection: connection, transport: transport) { kind in
+            reloads.append((kind, clock.now))
+            // Model iOS servicing each reload with one Cooking, one Fans and five configured Blind controls.
             refreshes.append(Task {
-                async let cooking = controls.cookingState()
-                async let fans = controls.fansRunning()
-                async let blind = controls.rolloControl(SavedDevice.id(for: "rollo:blind_1", of: Flat.id))
-                let (_, running, state) = try await (cooking, fans, blind)
-                if case .blind = state {} else { Issue.record("Expected the configured blind's state") }
-                return running
+                switch kind {
+                case ArestiaControlKind.cooking:
+                    _ = try await controls.cookingState()
+                case ArestiaControlKind.fans:
+                    _ = try await controls.fansRunning()
+                case ArestiaControlKind.rollo:
+                    for number in 1...5 {
+                        let saved = SavedDevice.id(for: "rollo:blind_\(number)", of: Flat.id)
+                        guard case .blind = try await controls.rolloControl(saved) else {
+                            Issue.record("Expected the configured blind's state")
+                            return
+                        }
+                    }
+                default:
+                    Issue.record("Unexpected control kind: \(kind)")
+                }
             })
         }
         defer { flat.store.stop() }
@@ -386,7 +429,7 @@ struct StoreRouteTests {
         events.afterResume = { http.withLock { $0.append(clock.now) } }
 
         flat.store.start()
-        try await flat.snapshot(on: .home, stream: 1)
+        try await flat.snapshot(on: .home, stream: 1, event: snapshot)
         try #require(await eventually { flat.transport.sent.contains { $0.url?.path() == "/api/remote" } })
         let fan = "fan:fan_1"
         let command = "POST /api/devices/\(fan)"
@@ -394,24 +437,20 @@ struct StoreRouteTests {
         flat.store.setFan(fan, on: true, minutes: 10)
         try #require(await eventually { !flat.store.isWorking("power:" + fan) })
         #expect(flat.store.device(fan)?.state.on == true)
-        try #require(refreshes.count == 1)
-        _ = try await refreshes[0].value
+        #expect(reloads.map(\.kind) == [ArestiaControlKind.rollo, ArestiaControlKind.fans])
+        for refresh in refreshes { try await refresh.value }
 
         let homeStart = clock.now
         try #require(await eventually { clock.sleepers(after: .seconds(20)) == 1 })
-        try #require(await eventually { clock.sleepers(after: .seconds(5)) == 1 })
-        clock.advance(by: .seconds(5))
-        try #require(await eventually { refreshes.count == 2 })
-        _ = try await refreshes[1].value
-        clock.advance(by: .seconds(15))
+        clock.advance(by: .seconds(20))
         try #require(await eventually { pings.withLock { $0.count } == 1 })
         #expect(pings.withLock { $0 } == [Ping(at: homeStart + .seconds(20), route: .home, timeout: .seconds(8))])
 
         let homeHealth = "GET \(flat.home)/api/health"
         flat.transport.answer(homeHealth, fails: true)
         flat.events.end()
-        try await flat.snapshot(on: .remote, stream: 2)
-        for refresh in refreshes { _ = try await refresh.value }
+        try await flat.snapshot(on: .remote, stream: 2, event: snapshot)
+        for refresh in refreshes { try await refresh.value }
 
         let remoteStart = clock.now
         let homeProbeCount = { flat.transport.requests(to: flat.home).filter { $0.url?.path() == "/api/health" }.count }
@@ -442,7 +481,7 @@ struct StoreRouteTests {
                     if index > 0 { clock.advance(by: .seconds(1)) }
                     #expect(flat.store.device(fan)?.state.on == !on)
                     flat.transport.answer(command, body: Flat.fan(1, on: on))
-                    flat.transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1, on: on), Flat.rollo(1)]])
+                    flat.transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1, on: on)] + blinds])
                     if index == 1 {
                         let result = await flat.store.pageRequest(fan, body: Data(#"{"on":false}"#.utf8)).value
                         #expect(result == nil)
@@ -452,22 +491,27 @@ struct StoreRouteTests {
                     }
                     #expect(flat.store.device(fan)?.state.on == on)
                     try #require(refreshes.count == before + 1)
-                    _ = try await refreshes[before].value
+                    try await refreshes[before].value
                 }
                 let burstWrites = flat.transport.sent.filter { $0.httpMethod == "POST" }.dropFirst(writesBefore)
                 #expect(burstWrites.compactMap { $0.url?.host() } == [flat.away, flat.away, flat.away])
                 try #require(await eventually { clock.sleepers(after: .seconds(3)) == 1 })
                 clock.advance(by: .seconds(3))
                 try #require(await eventually { refreshes.count == before + 2 })
-                #expect(try await refreshes[before + 1].value)
-                #expect(Array(reloadTimes.suffix(2)) == [burstStart, burstStart + .seconds(5)])
+                try await refreshes[before + 1].value
+                let burst = reloads.dropFirst(before)
+                #expect(burst.map(\.kind) == [ArestiaControlKind.fans, ArestiaControlKind.fans])
+                #expect(burst.map(\.at) == [burstStart, burstStart + .seconds(5)])
             }
         }
 
         let remotePings = (1...12).map { Ping(at: remoteStart + .seconds($0 * 10), route: .remote, timeout: .seconds(5)) }
         #expect(pings.withLock { Array($0.dropFirst()) } == remotePings)
-        for (first, second) in zip(reloadTimes, reloadTimes.dropFirst()) {
-            #expect(first.duration(to: second) >= .seconds(5))
+        for kind in ArestiaControlKind.all {
+            let times = reloads.filter { $0.kind == kind }.map(\.at)
+            for (first, second) in zip(times, times.dropFirst()) {
+                #expect(first.duration(to: second) >= .seconds(5))
+            }
         }
         let requests = http.withLock { $0.sorted() }
         #expect(requests.count == flat.transport.sent.count + events.sent.count)
@@ -480,5 +524,32 @@ struct StoreRouteTests {
         #expect(WebSocketEvents.pongTimeout(for: .home) == .seconds(8))
         #expect(WebSocketEvents.pingInterval(for: .remote) == .seconds(10))
         #expect(WebSocketEvents.pongTimeout(for: .remote) == .seconds(5))
+    }
+
+    @Test(arguments: [false, true])
+    func websocketKeepaliveStaysOnGridAfterLatePong(remote: Bool) async throws {
+        let route: HomeRoute = remote ? .remote : .home
+        let clock = RouteClock()
+        let start = clock.now
+        let interval = Duration.seconds(remote ? 10 : 20)
+        let late = Duration.seconds(4)
+        let sent = OSAllocatedUnfairLock<[ContinuousClock.Instant]>(initialState: [])
+        let pinger = Task {
+            await WebSocketEvents.keepAlive(route: route, clock: clock.clock) { timeout in
+                #expect(timeout == .seconds(remote ? 5 : 8))
+                sent.withLock { $0.append(clock.now) }
+                try? await clock.clock.sleepUntil(clock.now + late)
+                return true
+            }
+        }
+        defer { pinger.cancel() }
+        try #require(await eventually { clock.sleepers(after: interval) == 1 })
+        clock.advance(by: interval)
+        try #require(await eventually { clock.sleepers(after: late) == 1 })
+        clock.advance(by: late)
+        try #require(await eventually { clock.sleepers(after: interval - late) == 1 })
+        clock.advance(by: interval - late)
+        try #require(await eventually { sent.withLock { $0.count } == 2 })
+        #expect(sent.withLock { $0 } == [start + interval, start + interval + interval])
     }
 }

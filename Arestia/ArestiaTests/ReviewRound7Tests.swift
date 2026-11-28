@@ -138,7 +138,7 @@ struct GatedStartTests {
         transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]])
         let store = FlatStore(pairing: connection.pairing, connection: connection,
                               transport: ForgetBeforeStart(connection: connection, transport: transport),
-                              reloadControls: {})
+                              reloadControl: { _ in })
         #expect(await store.connect(to: Flat.base, token: Flat.renewedKey, pin: Flat.pin) == .notPaired)
         #expect(transport.sent.map { $0.url?.path() } == ["/api/health"])
         #expect(connection.pairing == nil)
