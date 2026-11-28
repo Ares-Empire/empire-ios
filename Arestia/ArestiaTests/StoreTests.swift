@@ -6,8 +6,9 @@ import Testing
 @MainActor
 struct StoreTests {
     /// A store following a fake flatd, its first snapshot taken.
-    func liveStore(cookingActive: Bool = false) async throws -> (FlatStore, FakeTransport, FakeEvents, Counter) {
-        let (store, transport, events, reloads) = Flat.store()
+    func liveStore(cookingActive: Bool = false, loopClock: Deadline.Clock = .continuous) async throws
+        -> (FlatStore, FakeTransport, FakeEvents, Counter) {
+        let (store, transport, events, reloads) = Flat.store(loopClock: loopClock)
         transport.answer("GET /api/scenes", body: ["scenes": [["id": "air_out", "label": "Air out"],
                                                               ["id": "all_down", "label": "All blinds down"]]])
         store.start()
@@ -43,12 +44,14 @@ struct StoreTests {
     }
 
     @Test func eventsAreMergedWhoeverMadeThem() async throws {
-        let (store, _, events, reloads) = try await liveStore()
+        let clock = RouteClock()
+        let (store, _, events, reloads) = try await liveStore(loopClock: clock.clock)
         let before = reloads.count
         events.send(.state(id: "fan:fan_2", state: DeviceState(fields: ["on": .bool(true)]), source: "device"))
         #expect(await eventually { store.device("fan:fan_2")?.state.on == true })
         #expect(store.device("fan:fan_2")?.state.online == true)            // the rest of its state stays
-        #expect(reloads.count == before + 1)                                // a fan on: the controls read again
+        clock.advance(by: .seconds(5))
+        #expect(await eventually { reloads.count == before + 1 })          // a fan on: the controls read again
         events.send(.mode(FlatMode(id: "cooking", label: "Cooking", active: true, since: .now)))
         #expect(await eventually { store.isCooking })
         events.send(.state(id: "fan:unknown", state: DeviceState(fields: ["on": .bool(true)]), source: "api"))

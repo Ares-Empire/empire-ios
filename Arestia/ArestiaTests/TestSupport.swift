@@ -313,10 +313,12 @@ enum Flat {
     @MainActor
     static func store(transport: FakeTransport = FakeTransport(), events: FakeEvents = FakeEvents(),
                       connection: FlatdConnection = connection(),
+                      loopClock: Deadline.Clock = .continuous,
                       rediscover: @escaping @Sendable () async -> [URL] = { [] }) -> (FlatStore, FakeTransport, FakeEvents, Counter) {
         let reloads = Counter()
         let store = FlatStore(pairing: connection.pairing, connection: connection, transport: transport,
-                              eventSource: events, rediscover: rediscover, paths: { AsyncStream { _ in } }, reloadControls: { reloads.count += 1 })
+                              eventSource: events, rediscover: rediscover, paths: { AsyncStream { _ in } },
+                              loopClock: loopClock, reloadControls: { reloads.count += 1 })
         return (store, transport, events, reloads)
     }
 
@@ -472,5 +474,32 @@ nonisolated extension FlatdConnection {
         try await Deadline(after: .seconds(6)).blocking {
             try clearTrouble(mode: mode, pairing: pairing, now: active, hold: $0)
         }
+    }
+}
+
+/// Logical time advances only when the test moves it. Track pending sleeps so the test can advance one tick at a time.
+nonisolated final class RouteClock: Sendable {
+    private struct State {
+        var now = ContinuousClock.now
+        var waits: [UUID: ContinuousClock.Instant] = [:]
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    var now: ContinuousClock.Instant { state.withLock { $0.now } }
+    var clock: Deadline.Clock {
+        .init(now: { self.now }, sleepUntil: { instant in
+            let id = UUID()
+            self.state.withLock { $0.waits[id] = instant }
+            defer { self.state.withLock { $0.waits[id] = nil } }
+            while self.now < instant { try await Task.sleep(for: .milliseconds(1)) }
+            try Task.checkCancellation()
+        })
+    }
+
+    func advance(by duration: Duration) { state.withLock { $0.now += duration } }
+
+    func sleepers(after duration: Duration) -> Int {
+        state.withLock { state in state.waits.values.count { $0 == state.now + duration } }
     }
 }

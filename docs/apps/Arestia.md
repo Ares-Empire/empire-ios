@@ -248,22 +248,26 @@ deciding review found none). Each costs reachability or responsiveness, never th
 
 `FlatStore` chooses a pinned home or remote client through the same selector as intents and controls, with an
 eight-second choice cap. Gaining or losing Wi-Fi cancels the current stream and starts a fresh choice immediately.
-While the remote stream is live on Wi-Fi, the store probes home every 60 seconds and switches back when home answers.
+While the remote stream is live on Wi-Fi, the store probes home on a fixed 60-second cadence and switches back when home
+answers.
 Only the loop that published the live address and route can clear them.
 
-A dropped live stream or an opened stream that ends before its snapshot triggers a fresh choice immediately. The
-Home and Settings status changes to **Not reachable** on the first unreachable choice, with the last snapshot still
-on Home. The WebSocket sends pings every 10 seconds
-with a five-second pong timeout away, or every 20 seconds with an eight-second timeout at home in normal builds.
+A dropped live stream triggers one immediate choice. If the first attempt at cold start opens a stream that ends before its
+snapshot, the store also retries immediately. Further failures use the normal backoff, capped at 30 seconds. The Home and
+Settings status changes to **Not reachable** on the first unreachable choice, with the last snapshot still on Home. The
+WebSocket sends pings every 10 seconds with a five-second pong timeout away, or every 20 seconds with an eight-second
+timeout at home in normal builds.
 Home and 3D commands use the live route or choose before dispatch. A marker refusal before a command starts a write
 gives it one home-only choice. A route change never resends an in-flight command.
+The store coalesces control reloads from state changes and command completions into at most one every five seconds,
+with a trailing reload for updates during the interval.
 The B357 dispatch gate still checks the saved pairing and the remote unlock marker before each authenticated request
 starts, including the event stream and the page.
 
 The 3D tab hands a valid cached page to WebKit before selecting a route for the ETag check. With an empty cache it
 can fetch `/viewer` over the remote route. **Settings → Flat service** shows whether away access is enrolled and
 the current stream's route. Two nulls from the home enrollment response clear **Ready**. If the Keychain cannot be
-read, Settings keeps the last enrollment status it could read, or shows **Unknown**.
+read, Settings keeps the last enrollment status the store or Settings read, or shows **Unknown**.
 
 ### Build 4 uploaded 2026-11-26 23:56
 

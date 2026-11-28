@@ -124,6 +124,8 @@ final class FlatStore {
     private var pathWatcher: Task<Void, Never>?
     private var networkPath: FlatNetworkPath?
     private let reloadControls: @MainActor () -> Void
+    @ObservationIgnored private var lastControlReload: ContinuousClock.Instant?
+    @ObservationIgnored private var controlReloadTask: Task<Void, Never>?
     /// Tells the session that the saved pairing is no longer this store's (a first pairing was made, or the pairing
     /// went): it builds the store anew from what is saved.
     private let pairingChanged: @MainActor () -> Void
@@ -146,15 +148,15 @@ final class FlatStore {
     private(set) var liveBase: LiveBase?
     var activeRoute: HomeRoute? { link == .live ? liveBase?.route : nil }
 
-    // Settings rereads the saved pairing when the enrollment worker finishes, including on a null reply.
-    private var enrollmentUpdates = 0
+    // Publish store reads to Settings without invalidating the view from its own read.
+    private var awayAccessUpdates = 0
     enum AwayAccess: Equatable {
         case unknown, ready, notSetUp
     }
     @ObservationIgnored private var lastAwayAccess = AwayAccess.unknown
 
     func settingsConnection() -> (pairing: FlatdPairing?, awayAccess: AwayAccess) {
-        _ = enrollmentUpdates
+        _ = awayAccessUpdates
         switch connection.saved {
         case let .paired(pairing) where pairing.id == pairingID:
             lastAwayAccess = pairing.remote == nil ? .notSetUp : .ready
@@ -165,6 +167,14 @@ final class FlatStore {
             lastAwayAccess = .notSetUp
             return (nil, lastAwayAccess)
         }
+    }
+
+    private func learnEnrollment(_ reading: FlatdConnection.Saved, refreshSettings: Bool = false) {
+        let previous = lastAwayAccess
+        if case let .paired(pairing) = reading, pairing.id == pairingID {
+            lastAwayAccess = pairing.remote == nil ? .notSetUp : .ready
+        }
+        if refreshSettings || lastAwayAccess != previous { awayAccessUpdates += 1 }
     }
 
     /// How often each device or mode changed in the stream, and how many snapshots came: a command's answer is shown
@@ -290,6 +300,8 @@ final class FlatStore {
         guard !isRetired else { return }
         isRetired = true
         stop()
+        controlReloadTask?.cancel()
+        controlReloadTask = nil
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
         listeners = [:]
@@ -326,7 +338,9 @@ final class FlatStore {
 
     private func readPairing(_ reading: FlatdConnection.Saved) -> Reading {
         switch reading {
-        case let .paired(saved) where saved.id == pairingID: return .here(saved)
+        case let .paired(saved) where saved.id == pairingID:
+            learnEnrollment(reading)
+            return .here(saved)
         case .unreadable: return .unreadable
         default:
             handOver()
@@ -404,8 +418,9 @@ final class FlatStore {
                 } catch FlatdError.refused {
                     guard owns(generation) else { return }
                     // Only a refusal of the still-saved key counts.
-                    let current = try? await readSavedPairing()
+                    let current = (try? await readSavedPairing()) ?? .unreadable
                     guard owns(generation) else { return }
+                    learnEnrollment(current)
                     if case let .paired(saved) = current, saved.id == pairing.id, saved.token == pairing.token {
                         Self.log.notice("flatd refused the key")
                         stop()
@@ -421,22 +436,31 @@ final class FlatStore {
             }
             failures += 1
             if failures >= 2 || !hasSnapshot { link = .offline }
-            if streamEnded { continue }          // Even an opened stream without a snapshot gets an immediate choice.
+            // Allow one immediate retry at cold start too. A live stream already used its immediate re-choice above.
+            if streamEnded && failures == 1 && !hasSnapshot { continue }
             try? await loopClock.sleepUntil(loopClock.now() + Self.pause(after: failures))
         }
     }
 
-    private func lookForHome(generation: Int) async {
+    private func lookForHome(since start: ContinuousClock.Instant, generation: Int) async {
+        var next = start + homeProbeInterval
         while owns(generation) {
-            do { try await loopClock.sleepUntil(loopClock.now() + homeProbeInterval) } catch { return }
+            do { try await loopClock.sleepUntil(next) } catch { return }
             guard owns(generation) else { return }
-            guard networkPath?.wifi == true,
-                  case let .paired(pairing) = try? await readSavedPairing(), pairing.id == pairingID else { continue }
-            guard owns(generation) else { return }
-            if case let .reached(home) = try? await selectRoute(pairing, homeOnly: true), owns(generation) {
-                replaceLoop(preferredHome: home.baseURL)
-                return
+            if networkPath?.wifi == true {
+                let reading = (try? await readSavedPairing()) ?? .unreadable
+                guard owns(generation) else { return }
+                if case let .paired(pairing) = reading, pairing.id == pairingID {
+                    learnEnrollment(reading)
+                    if case let .reached(home) = try? await selectRoute(pairing, homeOnly: true), owns(generation) {
+                        replaceLoop(preferredHome: home.baseURL)
+                        return
+                    }
+                }
             }
+            // Skip missed ticks after a stall or suspension without moving the grid.
+            let now = loopClock.now()
+            repeat { next += homeProbeInterval } while next < now
         }
     }
 
@@ -483,12 +507,17 @@ final class FlatStore {
                                                                  connection: connection, transport: transport)
                         Task { [weak self] in
                             await enrollment.value
-                            if let self, !isRetired { enrollmentUpdates += 1 }
+                            guard let self, !isRetired else { return }
+                            let reading = (try? await readSavedPairing()) ?? .unreadable
+                            guard !isRetired else { return }
+                            // Enrollment can also update the saved home address.
+                            learnEnrollment(reading, refreshSettings: true)
                         }
                     case .remote:
                         if homeProbe == nil {
+                            let start = loopClock.now()
                             homeProbe = Task { [weak self] in
-                                await self?.lookForHome(generation: generation)
+                                await self?.lookForHome(since: start, generation: generation)
                             }
                         }
                     }
@@ -591,7 +620,7 @@ final class FlatStore {
         case .other:
             return
         }
-        if controlState != before { reloadControls() }
+        if controlState != before { requestControlReload() }
     }
 
     /// What the Control Center controls show: when it changes here, they are asked to read again (a blind's control
@@ -599,6 +628,25 @@ final class FlatStore {
     private var controlState: [String] {
         [String(isCooking), String(fans.contains { $0.state.on == true })]
             + rollos.map { $0.id + String(describing: RolloOpenness.isOpen($0.state)) + $0.label }
+    }
+
+    /// Reload at once when possible, with one trailing reload for requests during the five-second interval.
+    private func requestControlReload() {
+        guard !isRetired, controlReloadTask == nil else { return }
+        let now = loopClock.now()
+        if let lastControlReload, now < lastControlReload + .seconds(5) {
+            let next = lastControlReload + .seconds(5)
+            controlReloadTask = Task { [weak self, loopClock] in
+                do { try await loopClock.sleepUntil(next) } catch { return }
+                guard let self, !Task.isCancelled, !isRetired else { return }
+                controlReloadTask = nil
+                self.lastControlReload = loopClock.now()
+                reloadControls()
+            }
+        } else {
+            lastControlReload = now
+            reloadControls()
+        }
     }
 
     /// Where the stream stood for a device or mode when a command was sent.
@@ -625,7 +673,7 @@ final class FlatStore {
         let before = controlState
         devices[index].state = devices[index].state.merging(device.state)
         tell(.state(id: device.id, state: device.state, source: "api"))
-        if controlState != before { reloadControls() }
+        if controlState != before { requestControlReload() }
     }
 
     /// A mode as a command's answer brought it, unless the stream brought newer news of it meanwhile.
@@ -634,7 +682,7 @@ final class FlatStore {
         let before = controlState
         store(mode)
         tell(.mode(mode))
-        if controlState != before { reloadControls() }
+        if controlState != before { requestControlReload() }
     }
 
     /// A device's names as a rename's answer brought them, unless the stream brought newer news of its name meanwhile.
@@ -657,7 +705,7 @@ final class FlatStore {
             }
         }
         tell(.device(devices[index], source: "api"))
-        if controlState != before { reloadControls() }
+        if controlState != before { requestControlReload() }
     }
 
     private func store(_ mode: FlatMode) {
@@ -710,8 +758,10 @@ final class FlatStore {
                 let saved = try await Deadline(after: .seconds(candidate.readTimeout)).blocking { _ in
                     try connection.current()
                 }
+                guard !Task.isCancelled, !isRetired else { return .notPossible }
                 guard saved.id == pairingID else { return .notPaired }
                 guard saved.pin == pin else { return .anotherFlat }
+                learnEnrollment(.paired(saved))
                 devices = try await FlatdClient.verifyRenewal(of: saved, at: baseURL, token: token,
                                                                connection: connection, transport: transport)
             } else {
@@ -763,7 +813,7 @@ final class FlatStore {
             if updated {
                 if !FlatSession.completeRenewal(from: self, found: found) {
                     applyRenewal(found)
-                    reloadControls()
+                    requestControlReload()
                 }
                 return nil
             }
@@ -1170,7 +1220,7 @@ final class FlatStore {
                 }
                 guard !isRetired else { return }
                 done(answer, stamp)
-                reloadControls()
+                requestControlReload()
                 #if DEBUG && ARESTIA_GATE
                 outcome = .ok
                 #endif
@@ -1275,7 +1325,7 @@ final class FlatStore {
             }
             guard !isRetired else { return .notPossible }
             take(device, since: stamp)
-            reloadControls()
+            requestControlReload()
             return nil
         } catch {
             return await pageFailure(error, client: used)
@@ -1294,7 +1344,7 @@ final class FlatStore {
             take(mode, since: stamp)
             if let pairingID, failed.isEmpty { clearTrouble(mode: id, pairing: pairingID, active: mode.active) }
             if let line = failureLine(failed) { offer = UndoOffer(message: line) }
-            reloadControls()
+            requestControlReload()
             return nil
         } catch {
             return await pageFailure(error, client: used)
