@@ -64,6 +64,12 @@ final class FlatStore {
     /// movement after Stop; round 8: the same for two taps in 3D, a fan left on after it was tapped off): the last one
     /// given for each thing, which the next one waits for (`inLine`).
     private var lines: [String: Task<Void, Never>] = [:]
+    #if DEBUG
+    enum CommandPhase {
+        case waiting, started
+    }
+    @ObservationIgnored var onCommandPhase: ((String, CommandPhase) -> Void)?
+    #endif
     /// The newest command given for each blind: one still waiting when a newer one comes is not sent at all (a newer
     /// position or Stop supersedes it).
     private var blindNewest: [String: Int] = [:]
@@ -926,8 +932,16 @@ final class FlatStore {
     @discardableResult
     private func inLine(_ thing: String, _ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
         let previous = lines[thing]
-        let task = perform {
-            await previous?.value
+        let task = perform { [weak self] in
+            if let previous {
+                #if DEBUG
+                self?.onCommandPhase?(thing, .waiting)
+                #endif
+                await previous.value
+            }
+            #if DEBUG
+            self?.onCommandPhase?(thing, .started)
+            #endif
             await work()
         }
         lines[thing] = task

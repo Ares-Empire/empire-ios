@@ -104,16 +104,26 @@ struct RemoteRouteTests {
         flat.health(Flat.base.host()!, delay: .seconds(60))
         flat.health(away, delay: .seconds(60))
         let slowCancelled = OSAllocatedUnfairLock(initialState: false)
+        let slowStarted = AsyncStream<Void>.makeStream()
+        let holdSlow = AsyncStream<Void>.makeStream()
+        defer {
+            slowStarted.continuation.finish()
+            holdSlow.continuation.finish()
+        }
         var reach = flat.reach
         reach.rediscover = nil
         reach.bonjour = FlatdBonjour(browse: { ["fast", "slow"] }, resolve: { name in
-            if name == "fast" { return moved }
-            do {
-                try await Task.sleep(for: .seconds(4))
-            } catch {
+            if name == "fast" {
+                for await _ in slowStarted.stream { return moved }
+                return nil
+            }
+            return await withTaskCancellationHandler {
+                slowStarted.continuation.yield(())
+                for await _ in holdSlow.stream {}
+                return nil
+            } onCancel: {
                 slowCancelled.withLock { $0 = true }
             }
-            return nil
         })
         let start = ContinuousClock().now
         let selected = try await reach.run { $0 }
@@ -135,16 +145,12 @@ struct RemoteRouteTests {
         } else {
             flat.transport.answer("GET 192.0.2.10/api/health", fails: true)
         }
-        let release = DispatchSemaphore(value: 0)
-        let (finished, finish) = AsyncStream<Void>.makeStream()
-        let entered = OSAllocatedUnfairLock(initialState: false)
+        let stall = BlockingStep(timeout: 2)
+        defer { stall.release() }
         var reach = flat.reach
         reach.path = { .localPossible }
         reach.marker = RemoteMarker(read: {
-            entered.withLock { $0 = true }
-            _ = release.wait(timeout: .now() + 2)
-            finish.yield(())
-            finish.finish()
+            stall.wait()
             return true
         })
         let start = ContinuousClock().now
@@ -160,10 +166,9 @@ struct RemoteRouteTests {
                 try await reach.run(deadline: deadline) { try await $0.devices() }
             }
         }
-        #expect(entered.withLock { $0 })
+        #expect(stall.entered)
         #expect(start.duration(to: ContinuousClock().now) < .milliseconds(1500))
-        release.signal()
-        for await _ in finished { break }
+        stall.release()
         try await Task.sleep(for: .milliseconds(100))
         #expect(flat.transport.requests(to: away).isEmpty)
     }
@@ -330,7 +335,7 @@ struct ActionDeadlineTests {
             }
         }
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         var reach = flat.reach
         reach.path = { .remoteOnly }
         let reads = OSAllocatedUnfairLock(initialState: 0)
@@ -350,7 +355,7 @@ struct ActionDeadlineTests {
         })
         #expect(!stall.exited)
         #expect(flat.authenticated.isEmpty)
-        stall.release.signal()
+        stall.release()
         #expect(try await action.value.isActive)
         #expect(flat.authenticated.map { $0.url?.host() } == [Flat.base.host(), Flat.base.host()])
         #expect(flat.writes.count == 1)
@@ -364,7 +369,7 @@ struct ActionDeadlineTests {
         reach.path = { .remoteOnly }
         let reads = OSAllocatedUnfairLock(initialState: 0)
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         reach.marker = RemoteMarker(read: {
             let count = reads.withLock { $0 += 1; return $0 }
             if count == 2 { stall.wait() }
@@ -384,7 +389,7 @@ struct ActionDeadlineTests {
         }
         #expect(!stall.exited)
         #expect(flat.transport.sent.count == 1)   // only the remote health probe
-        stall.release.signal()
+        stall.release()
         try #require(await eventually { stall.exited })
         // Wait for the worker to leave the dispatch lock before counting arrivals.
         try await Deadline(after: .seconds(1)).blocking { hold in
@@ -399,7 +404,7 @@ struct ActionDeadlineTests {
         try connection.save(Flat.pairing())
         let clock = TestClock()
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         let reads = OSAllocatedUnfairLock(initialState: 0)
         keys.afterRead = {
             if reads.withLock({ $0 += 1; return $0 }) == readToStall { stall.wait() }
@@ -412,7 +417,7 @@ struct ActionDeadlineTests {
         clock.advance(.seconds(5))
         await #expect(throws: FlatdError.unreachable) { try await task.value }
         #expect(!stall.exited)
-        stall.release.signal()
+        stall.release()
         try #require(await eventually { stall.exited })
         #expect(transport.sent.count == (readToStall == 1 ? 0 : 1))
     }
@@ -447,7 +452,7 @@ struct ActionDeadlineTests {
     @Test(arguments: ["move", "note", "clearTrouble"])
     func cancellationWhileWaitingForBookkeeping(operation: String) async throws {
         let held = HeldDispatchLock()
-        defer { held.stall.release.signal() }
+        defer { held.stall.release() }
         let connection = FlatdConnection(defaults: UserDefaults(suiteName: "arestia-tests-" + UUID().uuidString),
                                         names: nil, keychain: MemoryKeys(), lock: held.lock)
         let pairing = Flat.pairing()
@@ -468,7 +473,7 @@ struct ActionDeadlineTests {
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(!held.stall.exited)
-        held.stall.release.signal()
+        held.stall.release()
         try #require(await eventually { held.stall.exited })
         try await Deadline(after: .seconds(1)).blocking { hold in try held.lock.withLock(until: hold.deadline, hold: hold) {} }
         #expect(connection.pairing == pairing)
@@ -596,7 +601,7 @@ struct ActionDeadlineTests {
 struct RemoteEnrollmentTests {
     @MainActor @Test func failedRefreshKeepsValidatedWithdrawal() async throws {
         let held = HeldDispatchLock()
-        defer { held.stall.release.signal() }
+        defer { held.stall.release() }
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: MemoryKeys(), lock: held.lock)
         var pairing = Flat.pairing()
         pairing.remote = try #require(RemoteListener.parse(url: awayURL, pin: awayPin, homePin: pairing.pin))
@@ -617,7 +622,7 @@ struct RemoteEnrollmentTests {
         events.send(try Flat.snapshot(fans: 2))
         try #require(await eventually { store.fans.count == 2 })
         #expect(connection.pairing?.remote == pairing.remote)
-        held.stall.release.signal()
+        held.stall.release()
 
         try #require(await eventually { connection.pairing?.remote == nil })
         try #require(await eventually { transport.sent.filter { $0.url?.path() == "/api/remote" }.count == 2 })
@@ -629,8 +634,8 @@ struct RemoteEnrollmentTests {
         let held = HeldDispatchLock()
         let stall = BlockingStep()
         defer {
-            held.stall.release.signal()
-            stall.release.signal()
+            held.stall.release()
+            stall.release()
         }
         let keys = MemoryKeys()
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: held.lock)
@@ -658,14 +663,14 @@ struct RemoteEnrollmentTests {
         transport.answer("GET /api/remote", status: 404)
         let refresh = RemoteEnrollment.signal(snapshot: pairing, at: pairing.baseURL, connection: connection,
                                               transport: transport)
-        held.stall.release.signal()
+        held.stall.release()
 
         try #require(await eventually { stall.entered })
         #expect(connection.pairing?.remote == nil)
         await #expect(throws: FlatdError.unreachable) { try await old.devices() }
         #expect(!stall.exited)
         #expect(transport.sent.map { $0.url?.path() } == ["/api/remote"])
-        stall.release.signal()
+        stall.release()
         await refresh.value
     }
 
@@ -702,7 +707,7 @@ struct RemoteEnrollmentTests {
         try connection.save(pairing)
         let reads = OSAllocatedUnfairLock(initialState: 0)
         let stall = BlockingStep(timeout: 12)
-        defer { stall.release.signal() }
+        defer { stall.release() }
         keys.beforeRead = {
             // Only the gate's first read fails. The worker's preceding read succeeded.
             guard reads.withLock({ $0 += 1; return $0 }) == 2 else { return }
@@ -720,7 +725,7 @@ struct RemoteEnrollmentTests {
             #expect(stall.entered && !stall.exited)
             #expect(reads.withLock { $0 } == 2)
             #expect(transport.sent.isEmpty)
-            stall.release.signal()
+            stall.release()
         }
         await enrollment.value
         #expect(cancelled.withLock { $0 })
@@ -730,7 +735,7 @@ struct RemoteEnrollmentTests {
 
     @MainActor @Test func validatedEnrollmentCommitsBeforeNewerWithdrawal() async throws {
         let held = HeldDispatchLock()
-        defer { held.stall.release.signal() }
+        defer { held.stall.release() }
         let keys = MemoryKeys()
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: held.lock)
         let pairing = Flat.pairing()
@@ -743,7 +748,7 @@ struct RemoteEnrollmentTests {
         try #require(await eventually { held.waiting.withLock { $0 } })
         transport.answer("GET /api/remote", body: ["url": NSNull(), "spki_sha256": NSNull()])
         let refresh = RemoteEnrollment.signal(snapshot: pairing, at: pairing.baseURL, connection: connection, transport: transport)
-        held.stall.release.signal()
+        held.stall.release()
         await refresh.value
         #expect(transport.sent.map { $0.url?.path() } == ["/api/remote", "/api/remote"])
         #expect(connection.pairing?.remote == nil)
@@ -755,8 +760,8 @@ struct RemoteEnrollmentTests {
         let commit = BlockingStep()
         let newerReply = BlockingStep()
         defer {
-            commit.release.signal()
-            newerReply.release.signal()
+            commit.release()
+            newerReply.release()
         }
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: .processOnly)
         let pairing = Flat.pairing()
@@ -779,10 +784,10 @@ struct RemoteEnrollmentTests {
         try await Task.sleep(for: .milliseconds(150))
         #expect(reads.withLock { $0 } == before)
         #expect(transport.sent.count == 1)
-        commit.release.signal()
+        commit.release()
         try #require(await eventually { newerReply.entered })
         #expect(connection.pairing?.remote?.url.absoluteString == awayURL)
-        newerReply.release.signal()
+        newerReply.release()
         await refresh.value
         #expect(connection.pairing?.remote == nil)
         #expect(writes.withLock { $0 } == 2)
@@ -790,7 +795,7 @@ struct RemoteEnrollmentTests {
 
     @MainActor @Test func queuedWithdrawalSurvivesReplacingTheSessionAndStore() async throws {
         let held = HeldDispatchLock()
-        defer { held.stall.release.signal() }
+        defer { held.stall.release() }
         let keys = MemoryKeys()
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: held.lock)
         var pairing = Flat.pairing()
@@ -814,7 +819,7 @@ struct RemoteEnrollmentTests {
         #expect(store.isRetired)
         #expect(replacement.store?.pairingID == pairing.id)
         #expect(connection.pairing?.remote == pairing.remote)
-        held.stall.release.signal()
+        held.stall.release()
         try #require(await eventually { connection.pairing?.remote == nil })
         #expect(transport.sent.filter { $0.url?.path() == "/api/remote" }.count == 1)
         #expect(replacementTransport.sent.isEmpty)
@@ -827,7 +832,7 @@ struct RemoteEnrollmentTests {
         try connection.save(pairing)
         let transport = FakeTransport()
         let stall = BlockingStep(timeout: 20)
-        defer { stall.release.signal() }
+        defer { stall.release() }
         let reads = OSAllocatedUnfairLock(initialState: 0)
         keys.afterRead = { reads.withLock { $0 += 1 } }
         keys.beforeUpdate = { stall.wait() }
@@ -842,7 +847,7 @@ struct RemoteEnrollmentTests {
         #expect(!stall.exited)
         #expect(reads.withLock { $0 } == before)
         #expect(transport.sent.count == 1)
-        stall.release.signal()
+        stall.release()
         await refresh.value
         #expect(connection.pairing?.remote?.url.absoluteString == awayURL)
     }
@@ -853,7 +858,7 @@ struct RemoteEnrollmentTests {
         let pairing = Flat.pairing()
         try connection.save(pairing)
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         let reads = OSAllocatedUnfairLock(initialState: 0)
         keys.afterRead = {
             // The first read selects the revision. The second is the request's admission check.
@@ -870,7 +875,7 @@ struct RemoteEnrollmentTests {
         try await Task.sleep(for: .milliseconds(150))
         #expect(reads.withLock { $0 } == 2)
         #expect(transport.sent.isEmpty)
-        stall.release.signal()
+        stall.release()
         await refresh.value
         #expect(transport.sent.count == 1)
         #expect(connection.pairing?.remote?.url.absoluteString == awayURL)
@@ -884,22 +889,21 @@ struct RemoteEnrollmentTests {
         initial.remote = initialRemote
         try connection.save(initial)
         let (store, transport, events, _) = Flat.store(connection: connection)
-        let oldReply = OSAllocatedUnfairLock<CheckedContinuation<Void, Never>?>(initialState: nil)
-        func releaseOldReply() { oldReply.withLock { $0?.resume(); $0 = nil } }
+        let oldReply = AsyncStep()
         defer {
-            releaseOldReply()
+            oldReply.release()
             store.stop()
         }
         let replies = OSAllocatedUnfairLock(initialState: [Int]())
         transport.answer("GET /api/scenes", body: ["scenes": []])
         transport.answer("GET /api/remote", body: ["url": awayURL, "spki_sha256": awayPin]) {
-            await withCheckedContinuation { ready in oldReply.withLock { $0 = ready } }
+            await oldReply.wait()
             replies.withLock { $0.append(1) }
         }
         store.start()
         try #require(await eventually { events.isOpen })
         events.send(try Flat.snapshot())
-        try #require(await eventually { oldReply.withLock { $0 != nil } })
+        try #require(await eventually { oldReply.entered })
         transport.answer("GET /api/remote", body: ["url": NSNull(), "spki_sha256": NSNull()]) {
             replies.withLock { $0.append(2) }
         }
@@ -908,7 +912,7 @@ struct RemoteEnrollmentTests {
         events.send(try Flat.snapshot())
         try #require(await eventually { replies.withLock { $0 } == [2] && connection.pairing?.remote == nil })
         // The newer reply has committed before the server completes the old request.
-        releaseOldReply()
+        oldReply.release()
         try #require(await eventually { replies.withLock { $0 } == [2, 1] })
         try await Task.sleep(for: .milliseconds(100))
         #expect(store.connection.pairing?.remote == nil)
@@ -917,7 +921,7 @@ struct RemoteEnrollmentTests {
     @MainActor @Test(arguments: [false, true])
     func streamEventAppliesWhileEnrollmentCommitWaitsForLock(holdBeyondCap: Bool) async throws {
         let held = HeldDispatchLock()
-        defer { held.stall.release.signal() }
+        defer { held.stall.release() }
         let connection = FlatdConnection(defaults: nil, names: Flat.nameFile(), keychain: MemoryKeys(), lock: held.lock)
         var initial = Flat.pairing()
         if holdBeyondCap {
@@ -952,7 +956,7 @@ struct RemoteEnrollmentTests {
             try await Task.sleep(for: .milliseconds(6300))
             #expect(!held.stall.exited)
         }
-        held.stall.release.signal()
+        held.stall.release()
         try #require(await eventually { connection.knownDevices.first?.label == "Desk fan" })
         if holdBeyondCap {
             try #require(await eventually { connection.pairing?.remote == nil })
@@ -1230,23 +1234,6 @@ struct RemoteEnrollmentTests {
     }
 }
 
-private nonisolated final class BlockingStep: Sendable {
-    let release = DispatchSemaphore(value: 0)
-    private let timeout: TimeInterval
-
-    init(timeout: TimeInterval = 9) { self.timeout = timeout }
-
-    private let status = OSAllocatedUnfairLock(initialState: 0)
-    var entered: Bool { status.withLock { $0 > 0 } }
-    var exited: Bool { status.withLock { $0 == 2 } }
-
-    func wait() {
-        status.withLock { $0 = 1 }
-        _ = release.wait(timeout: .now() + timeout)
-        status.withLock { $0 = 2 }
-    }
-}
-
 private nonisolated struct HeldDispatchLock: Sendable {
     let stall: BlockingStep
     let waiting: OSAllocatedUnfairLock<Bool>
@@ -1260,13 +1247,19 @@ private nonisolated struct HeldDispatchLock: Sendable {
     }
 
     func take() async {
-        Task {
+        let finished = OSAllocatedUnfairLock(initialState: false)
+        let holder = Task {
+            defer { finished.withLock { $0 = true } }
             _ = try? await Deadline(after: .seconds(30)).blocking { hold in
                 try lock.withLock(until: hold.deadline, hold: hold) { stall.wait() }
             }
         }
-        while !stall.entered && !Task.isCancelled {
+        while !stall.entered && !finished.withLock({ $0 }) && !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(10))
+        }
+        if !stall.entered {
+            holder.cancel()
+            if !Task.isCancelled { Issue.record("The lock holder ended before taking the lock") }
         }
     }
 }
@@ -1278,7 +1271,7 @@ struct RouteIsolationTests {
         let heldProbe = AsyncStream<Void>.makeStream()
         let allowWinner = AsyncStream<Void>.makeStream()
         defer {
-            handler.release.signal()
+            handler.release()
             heldProbe.continuation.finish()
             allowWinner.continuation.finish()
         }
@@ -1327,7 +1320,7 @@ struct RouteIsolationTests {
         let allowHome = AsyncStream<Void>.makeStream()
         let nestedReturnedNil = OSAllocatedUnfairLock<Bool?>(initialState: nil)
         defer {
-            prepare.release.signal()
+            prepare.release()
             allowResolution.continuation.finish()
             allowHome.continuation.finish()
         }
@@ -1370,7 +1363,7 @@ struct RouteIsolationTests {
             Issue.record("Home did not win the selection")
             return
         }
-        if prepared { prepare.release.signal() }
+        if prepared { prepare.release() }
         else { allowResolution.continuation.yield(moved) }
         try #require(await eventually { nestedReturnedNil.withLock { $0 != nil } })
         #expect(nestedReturnedNil.withLock { $0 } == true)
@@ -1382,7 +1375,7 @@ struct RouteIsolationTests {
         let flat = try RouteFixture()
         let clock = TestClock()
         let cleanup = BlockingStep()
-        defer { cleanup.release.signal() }
+        defer { cleanup.release() }
         let homeHost = try #require(Flat.base.host())
         let resumed = OSAllocatedUnfairLock(initialState: false)
         let winner = OSAllocatedUnfairLock<URL?>(initialState: nil)
@@ -1423,30 +1416,38 @@ struct RouteIsolationTests {
 
     @Test func stalledHomeProbeDoesNotHoldRemoteWinner() async throws {
         let stall = BlockingStep()
-        defer { stall.release.signal() }
-        let homeEntered = AsyncStream<Void>.makeStream()
+        defer { stall.release() }
+        let allowRemote = AsyncStream<Void>.makeStream()
+        defer { allowRemote.continuation.finish() }
+        let began = ContinuousClock().now                 // the home probe's 2.5 s cap starts with the choice
         let choice = Task {
             try await HomeRoute.select(deadline: Deadline(after: .seconds(5)), path: { .localPossible },
                                        home: { cap in
                 try? await cap.blocking { _ in
-                    homeEntered.continuation.yield(())
                     stall.wait()
                     return "home"
                 }
-            }, discover: { _ in nil }, remote: { _ in "remote" })
+            }, discover: { _ in nil }, remote: { _ in
+                for await _ in allowRemote.stream { return "remote" }
+                return nil
+            })
         }
-        for await _ in homeEntered.stream { break }
+        defer { choice.cancel() }
+        try #require(await eventually { stall.entered })
+        allowRemote.continuation.yield(())
         let answer = try await choice.value
         guard case .reached("remote") = answer else {
             Issue.record("The remote probe did not win")
             return
         }
+        // The winner returns at once, not when the stalled home probe's 2.5 s cap (counted from the choice) runs out.
+        #expect(began.duration(to: ContinuousClock().now) < .milliseconds(2400))
         #expect(!stall.exited)
     }
 
     @Test func stalledSessionCreationDoesNotHoldAnotherPin() async throws {
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         let other = try #require(FlatdPin(awayPin))
         let homePin = Flat.pin
         let pool = PinnedSession(makeSession: { config, pin in
@@ -1459,7 +1460,7 @@ struct RouteIsolationTests {
         let second = try await Deadline(after: .milliseconds(300)).blocking { _ in pool.shared(pin: other) }
         #expect(!stall.exited)
         second.invalidateAndCancel()
-        stall.release.signal()
+        stall.release()
         try await first.value.invalidateAndCancel()
     }
 }
@@ -1522,7 +1523,7 @@ struct LaunchTests {
         try connection.save(saved)
         let clock = TestClock()
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         keys.afterRead = { stall.wait() }
         let transport = FakeTransport()
         var client = FlatdClient(saved, transport: transport).gated(by: connection)
@@ -1532,7 +1533,7 @@ struct LaunchTests {
         clock.advance(.seconds(5))
         await #expect(throws: FlatdError.unreachable) { try await request.value }
         #expect(!stall.exited)
-        stall.release.signal()
+        stall.release()
         let cap = Deadline(after: .seconds(1))
         try await cap.blocking { hold in
             try connection.lock.withLock(until: cap, hold: hold) {}
@@ -1544,7 +1545,7 @@ struct LaunchTests {
         let flat = try RouteFixture()
         let clock = TestClock()
         let stall = BlockingStep(timeout: 5)
-        defer { stall.release.signal() }
+        defer { stall.release() }
         let cancelled = OSAllocatedUnfairLock(initialState: false)
         flat.transport.afterResume = { _ in stall.wait() }
         flat.transport.cancelled = { _ in cancelled.withLock { $0 = true } }
@@ -1576,6 +1577,7 @@ struct LaunchTests {
         let task = Task {
             try await Deadline(after: .seconds(15)).run { try await client.setMode("cooking", active: true) }
         }
+        defer { task.cancel() }
         try #require(await eventually { flat.writes.count == 1 })
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
@@ -1586,7 +1588,7 @@ struct LaunchTests {
         let flat = try RouteFixture()
         let clock = TestClock()
         let cleanup = BlockingStep()
-        defer { cleanup.release.signal() }
+        defer { cleanup.release() }
         let requested = OSAllocatedUnfairLock(initialState: false)
         flat.transport.cancellationRequested = { _ in requested.withLock { $0 = true } }
         flat.transport.cancelled = { _ in cleanup.wait() }
@@ -1595,6 +1597,7 @@ struct LaunchTests {
         client.deadline = Deadline(after: .seconds(4), clock: clock.clock)
         client.action = FlatdActionDispatch()
         let task = Task { try await client.setMode("cooking", active: true) }
+        defer { task.cancel() }
         try #require(await eventually { flat.writes.count == 1 })
         clock.advance(.seconds(5))
 
@@ -1669,7 +1672,7 @@ struct LaunchTests {
         let flat = try RouteFixture()
         let clock = TestClock()
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         let homeHost = Flat.base.host()
         flat.transport.onPrepare = { request in
             if request.url?.host() == homeHost { stall.wait() }
@@ -1772,7 +1775,7 @@ struct OutcomeTests {
         try connection.save(Flat.pairing())
         let reads = OSAllocatedUnfairLock(initialState: 0)
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         keys.afterRead = {
             if reads.withLock({ $0 += 1; return $0 }) == 3 { stall.wait() }
         }
@@ -1795,7 +1798,7 @@ struct OutcomeTests {
 
     @Test(arguments: [false, true]) func confirmedCookingSurvivesTroubleCacheContention(failedFans: Bool) async throws {
         let held = HeldDispatchLock()
-        defer { held.stall.release.signal() }
+        defer { held.stall.release() }
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: MemoryKeys(), lock: held.lock)
         try connection.save(Flat.pairing())
         let transport = FakeTransport()
@@ -1819,7 +1822,7 @@ struct OutcomeTests {
         try connection.save(Flat.pairing())
         let reads = OSAllocatedUnfairLock(initialState: 0)
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         keys.afterRead = {
             if reads.withLock({ $0 += 1; return $0 }) == 3 { stall.wait() }
         }
@@ -1847,7 +1850,7 @@ struct IntentBoundaryTests {
         let flat = try RouteFixture()
         let actions = FlatActions(reach: flat.reach)
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         let clock = TestClock()
         let errors = OSAllocatedUnfairLock<FlatIntentError?>(initialState: nil)
         let deadline = Deadline(after: .seconds(15), clock: clock.clock)
@@ -1870,13 +1873,13 @@ struct IntentBoundaryTests {
         try #require(await eventually { errors.withLock { $0?.underlying is Deadline.Expired } })
         #expect(!stall.exited)
         #expect(flat.transport.sent.isEmpty)
-        stall.release.signal()
+        stall.release()
         try await intent.value
     }
 
     @Test func intentReturnsWhileControlReloadStalls() async throws {
         let reload = BlockingStep()
-        defer { reload.release.signal() }
+        defer { reload.release() }
         let returned = OSAllocatedUnfairLock<Int?>(initialState: nil)
         let intent = Task {
             let answer = try await performFlatIntent(deadline: Deadline(after: .seconds(15)),
@@ -1905,7 +1908,7 @@ struct RenewalDispatchTests {
     func admittedRenewalReconcilesAfterDeadlineOrCancellation(cancel: Bool) async throws {
         let keys = MemoryKeys()
         let update = BlockingStep()
-        defer { update.release.signal() }
+        defer { update.release() }
         keys.beforeUpdate = { update.wait() }
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: .processOnly)
         var pairing = Flat.pairing()
@@ -1926,7 +1929,7 @@ struct RenewalDispatchTests {
         try #require(await eventually { update.entered })
         if cancel { renewal.cancel() } else { clock.advance(.seconds(60)) }
         #expect(connection.pairing == pairing)
-        update.release.signal()
+        update.release()
 
         #expect(await renewal.value == nil)
         #expect(connection.pairing?.token == Flat.renewedKey)
@@ -1942,7 +1945,7 @@ struct RenewalDispatchTests {
     @MainActor @Test func admittedRenewalReachesTheReplacementSession() async throws {
         let keys = MemoryKeys()
         let update = BlockingStep()
-        defer { update.release.signal() }
+        defer { update.release() }
         keys.beforeUpdate = { update.wait() }
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: .processOnly)
         var pairing = Flat.pairing()
@@ -1966,7 +1969,7 @@ struct RenewalDispatchTests {
         #expect(store.isRetired)
         #expect(connection.pairing == pairing)
         #expect(replacementReloads.count == 0)
-        update.release.signal()
+        update.release()
 
         #expect(await renewal.value == nil)
         #expect(connection.pairing?.token == Flat.renewedKey)
@@ -1983,10 +1986,41 @@ struct RenewalDispatchTests {
 }
 
 struct ForgetDispatchTests {
+    @Test func forgetExpiresAtItsLockCapBeforeDeletionIsAdmitted() async throws {
+        let keys = MemoryKeys()
+        try keys.save("made-up invalid pairing", label: "old item")
+        let stall = BlockingStep()
+        defer { stall.release() }
+        keys.beforeRead = { stall.wait() }
+        let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: .processOnly)
+        let clock = TestClock()
+        let deadline = Deadline(after: .seconds(3600), clock: clock.clock)
+        let expired = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        let forget = Task {
+            do {
+                try await connection.forgetSavedPairing(onlyIfInvalid: true, deadline: deadline)
+                expired.withLock { $0 = false }
+            } catch {
+                expired.withLock { $0 = error is Deadline.Expired }
+            }
+        }
+        defer { forget.cancel() }
+        try #require(await eventually { stall.entered })
+        clock.advance(.seconds(11))
+        try #require(await eventually { expired.withLock { $0 } != nil })
+        #expect(expired.withLock { $0 } == true)
+        #expect(!stall.exited)
+        stall.release()
+        let saved = try await Deadline(after: .seconds(1)).blocking { hold in
+            try connection.lock.withLock(until: hold.deadline, hold: hold) { connection.saved }
+        }
+        #expect(saved == .invalid)
+    }
+
     @MainActor @Test func admittedForgetReachesTheReplacementSession() async throws {
         let keys = MemoryKeys()
         let deletion = BlockingStep()
-        defer { deletion.release.signal() }
+        defer { deletion.release() }
         keys.beforeDelete = { deletion.wait() }
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: .processOnly)
         try connection.save(Flat.pairing())
@@ -2001,7 +2035,7 @@ struct ForgetDispatchTests {
         session.end()
         #expect(oldStore.isRetired)
         #expect(visibleStore.pairingID == Flat.id)
-        deletion.release.signal()
+        deletion.release()
 
         #expect(await forget.value)
         #expect(session.store === oldStore && oldStore.isRetired)
@@ -2017,7 +2051,7 @@ struct ForgetDispatchTests {
     func admittedForgetFinishesAfterCancellationOrDeadline(cancel: Bool) async throws {
         let keys = MemoryKeys()
         let stall = BlockingStep()
-        defer { stall.release.signal() }
+        defer { stall.release() }
         keys.beforeDelete = { stall.wait() }
         let connection = FlatdConnection(defaults: nil, names: Flat.nameFile(), keychain: keys, lock: .processOnly)
         try connection.save(Flat.pairing())
@@ -2041,7 +2075,7 @@ struct ForgetDispatchTests {
         #expect(returned.count == 0)
         #expect(session.isForgetting)
         #expect(connection.pairing != nil)
-        stall.release.signal()
+        stall.release()
         #expect(await forget.value)
         #expect(connection.pairing == nil)
         #expect(oldStore.isRetired)
@@ -2052,7 +2086,7 @@ struct ForgetDispatchTests {
 
     @MainActor @Test func forgetTimesOutWithoutDeletingAndCanRetryAfterLockRelease() async throws {
         let held = HeldDispatchLock(timeout: 20)
-        defer { held.stall.release.signal() }
+        defer { held.stall.release() }
         let connection = FlatdConnection(defaults: nil, names: Flat.nameFile(), keychain: MemoryKeys(), lock: held.lock)
         try connection.save(Flat.pairing())
         await connection.remember(try Flat.devices([Flat.fan(1)]), for: Flat.id)
@@ -2075,7 +2109,7 @@ struct ForgetDispatchTests {
         #expect(connection.knownDevices.count == 1)
         #expect(reloads.count == 0)
 
-        held.stall.release.signal()
+        held.stall.release()
         #expect(await session.forget())
         #expect(connection.pairing == nil && connection.knownDevices.isEmpty)
         #expect(reloads.count == 1)

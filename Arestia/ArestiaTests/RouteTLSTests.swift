@@ -30,9 +30,9 @@ struct RouteTLSTests {
             if (try? connection.current())?.remote != nil { break }
         }
         let paired = try connection.current()
-        #expect(paired.remote?.pin == a.pin)
-        #expect(paired.remote?.url.port == aLoopback.port)
-        let fixtureHost = try #require(paired.remote?.url.host())
+        let enrolled = try #require(paired.remote)
+        try #require(enrolled.pin == a.pin && enrolled.url.port == aLoopback.port)
+        let fixtureHost = try #require(enrolled.url.host())
         let positiveRemote = try #require(FlatdClient(remoteOf: paired)).gated(by: connection, marker: RemoteMarker(read: { true }))
         let devices = try await FlatdTransport.$loopbackFixtureHost.withValue(fixtureHost) {
             try await positiveRemote.devices()
@@ -48,11 +48,15 @@ struct RouteTLSTests {
         #expect(beforeA.contains { $0.method == "GET" && $0.path == "/api/devices" && $0.authorized == true })
         #expect(beforeH.contains { $0.method == "GET" && $0.path == "/api/remote" && $0.authorized == true })
 
-        // The wrong key is at the saved home address.
+        // The home route tries an address that serves the remote key.
         var wrong = paired
         wrong.baseURL = aLoopback
         let wrongHome = FlatdClient(wrong).gated(by: connection)
         await #expect(throws: FlatdError.unreachable) { try await wrongHome.devices() }
+        try #require(await eventually {
+            (try? arrivals("remote").dropFirst(beforeA.count).contains { $0.event == "tls_failed" }) == true
+        })
+        let afterWrongHome = try arrivals("remote").count
 
         // The only Bonjour candidate is the genuine remote listener. A locked action cannot use either route.
         var offline = paired
@@ -76,9 +80,9 @@ struct RouteTLSTests {
         }
 
         try #require(await eventually {
-            let rejectedA = (try? arrivals("remote").dropFirst(beforeA.count).filter { $0.event == "tls_failed" }.count) ?? 0
-            let rejectedH = (try? arrivals("home").dropFirst(beforeH.count).filter { $0.event == "tls_failed" }.count) ?? 0
-            return rejectedA >= 2 && rejectedH >= 1
+            let rejectedA = (try? arrivals("remote").dropFirst(afterWrongHome).contains { $0.event == "tls_failed" }) ?? false
+            let rejectedH = (try? arrivals("home").dropFirst(beforeH.count).contains { $0.event == "tls_failed" }) ?? false
+            return rejectedA && rejectedH
         })
         let newA = try arrivals("remote").dropFirst(beforeA.count)
         let newH = try arrivals("home").dropFirst(beforeH.count)

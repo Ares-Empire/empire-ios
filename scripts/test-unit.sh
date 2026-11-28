@@ -155,6 +155,8 @@ for app in "${apps[@]}"; do
     # Use two independently pinned loopback listeners. Port 0 lets the OS assign the ports atomically.
     if [[ "$app" == Arestia ]] && (( ! timing )); then
         python3 scripts/test-arestia-remote-zone.py
+        export TEST_RUNNER_ARESTIA_HELPER_PYTHON
+        TEST_RUNNER_ARESTIA_HELPER_PYTHON=$(python3 -c 'import os, sys; print(os.path.realpath(sys.executable))')
         fake_root="$PWD/build/test-unit/fake-flatd"
         mkdir -p "$fake_root"
         python3 scripts/fake-flatd.py --host 127.0.0.1 --port 0 --no-bonjour \
@@ -191,13 +193,35 @@ for app in "${apps[@]}"; do
     status=0
     wait "$child" || status=$?
     child=''
-    if ! python3 scripts/test-unit-result.py "$app" "$result" "$status" "$((SECONDS-started))" "$summary"; then
-        failed=1
+    if [[ "$app" == Arestia ]] && (( ! timing )); then
+        log="build/test-unit/$app.log"
+        if ! grep -q 'Suite LiveFlatdTests passed' "$log" || ! grep -q 'Suite RouteTLSTests passed' "$log"; then
+            echo "Arestia: the live TLS suites did not run and pass." >&2
+            status=1
+        fi
+        names_test='aSecondProcessesWriteIsReadUnderTheLock()'
+        # The result bundle's own record for exactly this test in its suite: "Passed", not a skip or a cancel.
+        names_result=$(xcrun xcresulttool get test-results tests --path "$result" --compact 2>/dev/null | python3 -c '
+import json, sys
+def find(node, path):
+    if node.get("nodeType") == "Test Case" and path[-1:] == ["NameFileTests"] and node.get("name") == sys.argv[1]:
+        return node.get("result")
+    for child in node.get("children", []):
+        found = find(child, path + [node.get("name")])
+        if found:
+            return found
+try:
+    print(next((r for r in (find(n, []) for n in json.load(sys.stdin).get("testNodes", [])) if r), "missing"))
+except ValueError:
+    print("unreadable")
+' "$names_test")
+        if [[ "$names_result" != Passed ]]; then
+            echo "Arestia: NameFileTests/$names_test must run and pass in the unit-test runner (result: $names_result)." >&2
+            grep -F -e "Test $names_test was cancelled" -e "Test $names_test skipped" "$log" >&2 || true
+            status=1
+        fi
     fi
-    # Arestia's live TLS suite must have run, not been skipped for a missing or unreadable pairing code.
-    if [[ "$app" == Arestia ]] && (( ! timing )) && { ! grep -q 'Suite LiveFlatdTests passed' "build/test-unit/$app.log" ||
-        ! grep -q 'Suite RouteTLSTests passed' "build/test-unit/$app.log"; }; then
-        echo "Arestia: the live TLS suites did not run and pass." >&2
+    if ! python3 scripts/test-unit-result.py "$app" "$result" "$status" "$((SECONDS-started))" "$summary"; then
         failed=1
     fi
 done

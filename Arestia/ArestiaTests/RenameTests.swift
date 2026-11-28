@@ -173,23 +173,35 @@ struct RenameStoreTests {
         let (store, transport, events, reloads) = Flat.store()
         transport.answer("GET /api/scenes", body: ["scenes": []])
         store.start()
-        #expect(await eventually { events.isOpen })
-        events.send(try Flat.snapshot())
-        #expect(await eventually { store.link == .live })
-        return (store, transport, events, reloads)
+        do {
+            try #require(await eventually { events.isOpen })
+            events.send(try Flat.snapshot())
+            // The snapshot is visible before its names are kept. Start with a settled cache version.
+            try #require(await eventually { store.link == .live && store.connection.devicesVersion != nil })
+            return (store, transport, events, reloads)
+        } catch {
+            store.stop()
+            throw error
+        }
     }
 
     @Test func aRenameShowsQuietlyUntilFlatdConfirmsIt() async throws {
         let (store, transport, _, reloads) = try await liveStore()
+        defer { store.stop() }
+        let reply = AsyncStep()
+        defer { reply.release() }
         // flatd's answer carries the blind's state as flatd has it; the stream's stays (the answer names it only).
         transport.answer("PATCH /api/devices/rollo:blind_1",
-                         body: named(Flat.rollo(1, position: 0), "Kitchen blind", default: "Blind 1"),
-                         delay: .milliseconds(150))
+                         body: named(Flat.rollo(1, position: 0), "Kitchen blind", default: "Blind 1")) {
+            await reply.wait()
+        }
         let before = reloads.count
         store.rename("rollo:blind_1", to: "  Kitchen blind ")
+        try #require(await eventually { reply.entered })
         #expect(store.renaming["rollo:blind_1"] == "Kitchen blind")
         #expect(store.isWorking("label:rollo:blind_1"))
         #expect(store.device("rollo:blind_1")?.label == "Blind 1")         // never shown as done before flatd says so
+        reply.release()
         #expect(await eventually { store.device("rollo:blind_1")?.label == "Kitchen blind" })
         #expect(store.renaming["rollo:blind_1"] == nil)
         #expect(store.device("rollo:blind_1")?.state.position == 60)
@@ -200,7 +212,6 @@ struct RenameStoreTests {
             store.connection.knownDevices.first { $0.id == "rollo:blind_1" }?.label == "Kitchen blind"
         })
         #expect(reloads.count > before)
-        store.stop()
     }
 
     @Test func theSameNameSendsNothing() async throws {
@@ -307,10 +318,15 @@ struct RenameStoreTests {
     /// review of the renaming, finding 2).
     @Test func renamingWaitsForFlatdsAnswerAfterTheStreamConfirmedIt() async throws {
         let (store, transport, events, _) = try await liveStore()
+        defer { store.stop() }
+        let reply = AsyncStep()
+        defer { reply.release() }
         let desk = try Flat.decode(Device.self, named(Flat.fan(1), "Desk fan", default: "Fan 1"))
-        transport.answer("PATCH /api/devices/fan:fan_1", body: named(Flat.fan(1), "Desk fan", default: "Fan 1"),
-                         delay: .milliseconds(400))
+        transport.answer("PATCH /api/devices/fan:fan_1", body: named(Flat.fan(1), "Desk fan", default: "Fan 1")) {
+            await reply.wait()
+        }
         store.rename("fan:fan_1", to: "Desk fan")
+        try #require(await eventually { reply.entered })
         events.send(.device(desk, source: "api"))
         #expect(await eventually { store.renaming.isEmpty && store.device("fan:fan_1")?.label == "Desk fan" })
         #expect(store.isRenaming("fan:fan_1"))                              // shown as done, the request still out
@@ -319,29 +335,35 @@ struct RenameStoreTests {
         #expect(!editor.isEditing("fan:fan_1"))
         store.rename("fan:fan_1", to: "Balcony fan")                        // the Original name item's way: not taken
         #expect(store.renaming.isEmpty)
+        reply.release()
         #expect(await eventually { !store.isRenaming("fan:fan_1") })
         editor.begin(try #require(store.device("fan:fan_1")), in: store)
         #expect(editor.isEditing("fan:fan_1"))
         #expect(editor.text == "Desk fan")
         editor.cancel()
         #expect(transport.bodies(for: "PATCH /api/devices/fan:fan_1").count == 1)
-        store.stop()
     }
 
     /// A picker or the Blind control reads flatd's list; a rename reaches the app before that list's answer: the older
     /// list never replaces the newer name in what Shortcuts and the controls show offline (Codex's review, finding 3).
     @Test func anOlderListNeverReplacesANameHeardSince() async throws {
         let (store, transport, events, _) = try await liveStore()
+        defer { store.stop() }
         let connection = store.connection
         let kept = { connection.knownDevices.first { $0.id == "rollo:blind_1" }?.label }
-        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1), Flat.fan(2), Flat.rollo(1), Flat.rollo(2)]],
-                         delay: .milliseconds(300))
+        let reply = AsyncStep()
+        defer { reply.release() }
+        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1), Flat.fan(2), Flat.rollo(1), Flat.rollo(2)]]) {
+            await reply.wait()
+        }
         let reach = FlatdReach(connection: connection, transport: transport, rediscover: { [] })
         let reading = Task { try await FlatActions(reach: reach).rollo(SavedDevice.id(for: "rollo:blind_1", of: Flat.id)) }
-        try await Task.sleep(for: .milliseconds(100))
+        defer { reading.cancel() }
+        try #require(await eventually { reply.entered })
         events.send(.device(try Flat.decode(Device.self, named(Flat.rollo(1), "Kitchen blind", default: "Blind 1")),
                             source: "mcp"))
-        #expect(await eventually { kept() == "Kitchen blind" })
+        try #require(await eventually { kept() == "Kitchen blind" })
+        reply.release()
         #expect(try await reading.value?.label == "Kitchen blind")         // never the late answer's older name
         #expect(kept() == "Kitchen blind")
         // A list read after it is kept, from a picker too.
@@ -350,7 +372,6 @@ struct RenameStoreTests {
         let choices = await DeviceChoices.load(kind: .rollo, connection: connection, reach: reach)
         #expect(choices.map(\.label) == ["Bedroom blind", "Blind 2"])
         #expect(kept() == "Bedroom blind")
-        store.stop()
     }
 
     @Test func aReadingKeepsItsListOnlyWhileNothingNewerWasKept() async throws {

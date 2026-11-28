@@ -639,7 +639,7 @@ struct FlatWebView: UIViewRepresentable {
         /// the simulator, so it is compiled once and kept by WebKit under a name that carries the rules' own hash (a
         /// changed rule set is compiled anew, never an old one used), and held for the app's run.
         private static var noNetwork: WKContentRuleList?
-        private static func noNetworkRules() async -> WKContentRuleList? {
+        static func noNetworkRules() async -> WKContentRuleList? {
             if let noNetwork { return noNetwork }
             let rules = """
             [{"trigger": {"url-filter": "^https?://"}, "action": {"type": "block"}},

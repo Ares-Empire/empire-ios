@@ -33,30 +33,49 @@ struct OneLinePerDeviceTests {
     /// second only once the first was answered, and the page gets one result for each.
     @Test func thePagesTapsOnOneDeviceReachFlatdInTheOrderMade() async throws {
         let (store, transport) = try await liveStore()
-        transport.answer("POST /api/devices/fan:fan_1", body: Flat.fan(1, on: true), delay: .milliseconds(600))
+        defer { store.stop() }
+        let reply = AsyncStep()
+        defer { reply.release() }
+        transport.answer("POST /api/devices/fan:fan_1", body: Flat.fan(1, on: true)) { await reply.wait() }
         let first = store.pageRequest("fan:fan_1", body: Data(#"{"on":true}"#.utf8))
+        try #require(await eventually { reply.entered })
+        var phase: FlatStore.CommandPhase?
+        store.onCommandPhase = { id, next in
+            if id == "fan:fan_1" { phase = next }
+        }
         let second = store.pageRequest("fan:fan_1", body: Data(#"{"on":false}"#.utf8))
-        try await Task.sleep(for: .milliseconds(80))
+        try #require(await eventually { phase != nil })
+        try #require(phase == .waiting)
         #expect(posts(transport, to: "fan:fan_1").map { $0["on"] as? Bool } == [true])
+        reply.release()
         #expect(await first.value == nil)
         #expect(await second.value == nil)
         #expect(posts(transport, to: "fan:fan_1").map { $0["on"] as? Bool } == [true, false])
-        store.stop()
     }
 
     /// A blind sent down from the 3D page, then stopped on Home: Stop waits for the page's command, never overtakes it.
     @Test func thePageAndHomeShareOneLinePerDevice() async throws {
         let (store, transport) = try await liveStore()
-        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 100),
-                         delay: .milliseconds(600))
+        defer { store.stop() }
+        let reply = AsyncStep()
+        defer { reply.release() }
+        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 100)) {
+            await reply.wait()
+        }
         let fromPage = store.pageRequest("rollo:blind_2", body: Data(#"{"command":"down"}"#.utf8))
+        try #require(await eventually { reply.entered })
+        var phase: FlatStore.CommandPhase?
+        store.onCommandPhase = { id, next in
+            if id == "rollo:blind_2" { phase = next }
+        }
         store.moveRollo("rollo:blind_2", .stop)
-        try await Task.sleep(for: .milliseconds(80))
+        try #require(await eventually { phase != nil })
+        try #require(phase == .waiting)
         #expect(blindCommands(transport) == ["down"])
+        reply.release()
         #expect(await fromPage.value == nil)
         #expect(await eventually({ blindCommands(transport).count == 2 }, timeout: .seconds(5)))
         #expect(blindCommands(transport) == ["down", "stop"])
-        store.stop()
     }
 
     /// A page command and a mode change from the page after the store retired: each still gets its one result.
@@ -71,16 +90,20 @@ struct OneLinePerDeviceTests {
     /// check is out sends only Stop.
     @Test func aMovementSupersededWhileFlatdIsFoundIsNeverSent() async throws {
         let (store, transport, _, _) = Flat.store()                // not started: no live address
-        transport.answer("GET /api/health", body: ["ok": true, "version": "1.2.0-test"], delay: .milliseconds(600))
+        defer { store.retire() }
+        let health = AsyncStep()
+        defer { health.release() }
+        transport.answer("GET /api/health", body: ["ok": true, "version": "1.2.0-test"]) { await health.wait() }
         transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2))
         store.setRollo("rollo:blind_2", position: 40)
-        try await Task.sleep(for: .milliseconds(80))              // its turn came: flatd is being found
+        try #require(await eventually { health.entered })
         store.moveRollo("rollo:blind_2", .stop)
-        #expect(await eventually({ !blindCommands(transport).isEmpty }, timeout: .seconds(5)))
-        try await Task.sleep(for: .milliseconds(300))
+        health.release()
+        #expect(await eventually({
+            !blindCommands(transport).isEmpty && !store.isWorking("rollo:rollo:blind_2")
+        }, timeout: .seconds(5)))
         #expect(blindCommands(transport) == ["stop"])
         #expect(store.pending["rollo:blind_2"] == nil)
-        store.retire()
     }
 }
 

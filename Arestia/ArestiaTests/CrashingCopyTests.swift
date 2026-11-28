@@ -42,8 +42,12 @@ struct CrashingCopyTests {
         let viewerAsks = { transport.sent.filter { $0.url?.path() == "/viewer" } }
         let page = FlatPage()
         let coordinator = FlatWebView.Coordinator(store: store, page: page, cache: cache)
+        defer { coordinator.retire() }
         let webView = WKWebView()
         coordinator.webView = webView
+        // The fixture needs WebKit's network fence before exercising page recovery.
+        let rules = await FlatWebView.Coordinator.noNetworkRules()
+        try #require(rules != nil)
 
         coordinator.load("0-0")
         #expect(await eventually { coordinator.shown?.source == "copy" })
@@ -62,19 +66,22 @@ struct CrashingCopyTests {
         #expect(page.problem == String(localized: "The 3D flat didn't start."))
 
         // flatd has a fixed page now, slow to come. Try again: nothing of the copy, flatd's page asked for whole.
-        transport.answer("GET /viewer", body: ["page": "made up, healthy"], delay: .milliseconds(700))
+        let repairedPage = AsyncStream<Void>.makeStream()
+        defer { repairedPage.continuation.finish() }
+        transport.answer("GET /viewer", body: ["page": "made up, healthy"]) {
+            for await _ in repairedPage.stream {}
+        }
         let asked = viewerAsks().count
         page.reload()
         coordinator.load("1-0")
-        #expect(await eventually { viewerAsks().count == asked + 1 })
+        try #require(await eventually { viewerAsks().count == asked + 1 })
         #expect(viewerAsks().last?.value(forHTTPHeaderField: "If-None-Match") == nil)
-        try await Task.sleep(for: .milliseconds(200))
         #expect(coordinator.shown == nil && page.problem == nil)       // still waiting, the copy never shown
+        repairedPage.continuation.finish()
         #expect(await eventually({ coordinator.shown?.source == "flatd" }, timeout: .seconds(4)))
         let healthy = try #require(coordinator.shown?.sha256)
         #expect(healthy != brokenHash)
         #expect(await cache.page(pairing: Flat.id, pin: Flat.pin)?.sha256 == healthy)   // the copy is repaired
-        coordinator.retire()
         _ = webView
     }
 }
