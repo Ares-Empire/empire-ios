@@ -1679,45 +1679,6 @@ struct LaunchTests {
         #expect(!stall.exited)
         #expect(flat.transport.requests(to: try #require(homeHost)).isEmpty)
     }
-
-    @Test func stalledHomeProbeLeavesTheLastSlotForRemoteAdmission() async throws {
-        let executor = BlockingExecutor(limit: 16)
-        let workers = BlockingStep(timeout: 30)
-        let homeProbe = BlockingStep(timeout: 30)
-        defer {
-            homeProbe.release()
-            workers.release()
-        }
-        for _ in 0..<15 { executor.submit { workers.wait() } }
-        try #require(await eventually { workers.waitingCount == 15 })
-
-        let flat = try RouteFixture()
-        flat.health(away)
-        flat.cooking()
-        let homeHost = try #require(Flat.base.host())
-        flat.transport.onPrepare = { request in
-            if request.url?.host() == homeHost { homeProbe.wait() }
-        }
-        let clock = TestClock()
-        let action = Task {
-            try await BlockingExecutor.$shared.withValue(executor) {
-                try await flat.reach.run(deadline: Deadline(after: .seconds(10), clock: clock.clock)) { client in
-                    let (mode, _) = try await client.setMode("cooking", active: true)
-                    return (client.route, mode.active)
-                }
-            }
-        }
-        defer { action.cancel() }
-        try #require(await eventually { homeProbe.entered })
-        clock.advance(.milliseconds(500))
-
-        let (route, active) = try await action.value
-        #expect(route == .remote && active)
-        #expect(flat.writes.map { $0.url?.host() } == [away])
-        #expect(flat.transport.requests(to: homeHost).isEmpty)
-        #expect(!homeProbe.exited)
-        #expect(workers.waitingCount == 15)
-    }
 }
 
 private nonisolated final class StalledHTTP: URLProtocol, @unchecked Sendable {

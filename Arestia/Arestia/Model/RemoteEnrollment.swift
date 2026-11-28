@@ -206,7 +206,7 @@ nonisolated final class RemoteEnrollment: Sendable {
     /// Wait for Security itself to return, even if a system call takes longer than the lock budget.
     private func onWorker<Value: Sendable>(_ operation: @escaping @Sendable () -> Value) async -> Value {
         await withCheckedContinuation { continuation in
-            BlockingExecutor.shared.submit { continuation.resume(returning: operation()) }
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: operation()) }
         }
     }
 }

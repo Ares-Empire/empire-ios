@@ -85,7 +85,8 @@ nonisolated struct Deadline: Sendable {
     ) async -> Attempt<T>.Outcome {
         let attempt = Attempt<T>(until: self, finishAdmittedWork: finishAdmittedWork)
         return await wait(for: attempt) {
-            BlockingExecutor.shared.submit(for: attempt) {
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard attempt.isLive else { return }
                 attempt.end(Result { try body(attempt) })
             }
         }
@@ -100,82 +101,6 @@ nonisolated struct Deadline: Sendable {
         _ body: @escaping @Sendable (Hold) throws -> T
     ) async -> T {
         (try? await capped(by: duration).blocking(body)) ?? fallback
-    }
-}
-
-/// Limit how many jobs can occupy dispatch workers, including calls whose waiters have left.
-nonisolated final class BlockingExecutor: Sendable {
-    #if DEBUG
-    // A test can fill an isolated executor while other tests continue to use the default one.
-    @TaskLocal static var shared = BlockingExecutor(limit: 16)
-    #else
-    static let shared = BlockingExecutor(limit: 16)
-    #endif
-
-    private struct Job: Sendable {
-        let id = UUID()
-        let run: @Sendable () -> Void
-    }
-
-    private struct State: Sendable {
-        var running = 0
-        var pending: [Job] = []
-    }
-
-    private let queue = DispatchQueue(label: "de.ares-empire.home-reach.blocking",
-                                      qos: .userInitiated, attributes: .concurrent)
-    private let state = OSAllocatedUnfairLock(initialState: State())
-    private let limit: Int
-
-    init(limit: Int) {
-        precondition(limit > 0)
-        self.limit = limit
-    }
-
-    func submit<Value>(
-        for attempt: Attempt<Value>, finished: @escaping @Sendable () -> Void = {},
-        _ run: @escaping @Sendable () -> Void
-    ) {
-        let job = Job {
-            defer { finished() }
-            guard attempt.isLive else { return }
-            run()
-        }
-        submit(job)
-        attempt.onFailure { [self, id = job.id] in
-            let removed = state.withLock { state in
-                guard let index = state.pending.firstIndex(where: { $0.id == id }) else { return false }
-                state.pending.remove(at: index)
-                return true
-            }
-            if removed { finished() }
-        }
-    }
-
-    func submit(_ run: @escaping @Sendable () -> Void) { submit(Job(run: run)) }
-
-    private func submit(_ job: Job) {
-        let start = state.withLock { state in
-            guard state.running < limit else {
-                state.pending.append(job)
-                return false
-            }
-            state.running += 1
-            return true
-        }
-        if start { execute(job) }
-    }
-
-    private func execute(_ job: Job) {
-        queue.async { [self] in
-            job.run()
-            let next = state.withLock { state -> Job? in
-                if !state.pending.isEmpty { return state.pending.removeFirst() }
-                state.running -= 1
-                return nil
-            }
-            if let next { execute(next) }
-        }
     }
 }
 

@@ -184,8 +184,7 @@ root rebuild.
 
 Shortcuts, Siri and Control Center can select the saved home address, a Bonjour candidate, or the enrolled
 remote listener. Only token-free health probes race. Each route uses its own pinned identity. An intent
-has 15 s from entry, including cold connection setup and up to 5 s for route choice. Open admission uses
-the global dispatch queue for setup and resume. Gated requests use a bounded worker.
+has 15 s from entry, including cold connection setup and up to 5 s for route choice.
 A write needs 3 s left to start. An expired
 in-flight write may have taken effect and is never replayed. For an action with a deadline, a started
 write without an HTTP reply reports that same uncertainty after a timeout or a dropped connection.
@@ -211,8 +210,9 @@ The app creates the shared Keychain marker in the background on activation with
 remote lock refusal gets one home-only choice within the original deadline. If home answers, the
 action runs there. A marker lookup that times out during choice also withholds remote. Arestia
 consults LocalAuthentication only when it will show the unlock error. Home dispatch works after
-first unlock. Forget waits off the main actor for up to 10 s to acquire the lock. Once deletion starts,
-the worker finishes and the session reports its outcome even if the caller cancels or its deadline passes.
+first unlock. Forget has one deadline of up to 10 s for queueing, acquiring the lock and admitting
+deletion. Once deletion starts, the worker finishes and the session reports its outcome even if the
+caller cancels or its deadline passes.
 After successful deletion the current session retires the store, clears the viewer cache and reloads
 controls, even after a root rebuild.
 If the lock stays busy, Settings shows the existing failure message and

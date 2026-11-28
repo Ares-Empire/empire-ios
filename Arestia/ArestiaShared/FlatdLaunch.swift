@@ -63,43 +63,34 @@ nonisolated enum FlatdLaunch {
         let selection = HomeRoute.admission
         let worker = waitForWorker ? AsyncStream<Void>.makeStream() : nil
         var started = false
-        let launch: @Sendable () -> Void = {
-            do {
-                let prepared = try prepare(attempt)
-                let request = prepared.request
-                attempt.onFailure { request.cancelAndScheduleCleanup() }
-                switch admission {
-                case .open:
-                    try attempt.commit {
-                        try rule.check()
-                        if let selection {
-                            try selection.start { rule.start(request) }
-                        } else {
-                            rule.start(request)
-                        }
-                    }
-                case let .gated(gate):
-                    try gate.admit(attempt, rule: rule, request: request)
-                }
-                request.afterResume()
-                didResume()
-                prepared.afterStart(attempt)
-            } catch {
-                attempt.end(.failure(error))
-            }
-        }
         let outcome = await rule.cap.wait(for: attempt) {
             started = true
-            switch admission {
-            case .open:
-                // Leave the slots for pairing and marker reads and work under the dispatch lock.
-                DispatchQueue.global(qos: .userInitiated).async {
-                    defer { worker?.continuation.finish() }
+            DispatchQueue.global(qos: .userInitiated).async {
+                defer { worker?.continuation.finish() }
+                do {
                     guard attempt.isLive else { return }
-                    launch()
+                    let prepared = try prepare(attempt)
+                    let request = prepared.request
+                    attempt.onFailure { request.cancelAndScheduleCleanup() }
+                    switch admission {
+                    case .open:
+                        try attempt.commit {
+                            try rule.check()
+                            if let selection {
+                                try selection.start { rule.start(request) }
+                            } else {
+                                rule.start(request)
+                            }
+                        }
+                    case let .gated(gate):
+                        try gate.admit(attempt, rule: rule, request: request)
+                    }
+                    request.afterResume()
+                    didResume()
+                    prepared.afterStart(attempt)
+                } catch {
+                    attempt.end(.failure(error))
                 }
-            case .gated:
-                BlockingExecutor.shared.submit(for: attempt, finished: { worker?.continuation.finish() }, launch)
             }
         }
         // Enrollment cannot start another Keychain operation while admission is still reading.
