@@ -155,6 +155,8 @@ for app in "${apps[@]}"; do
     # Use two independently pinned loopback listeners. Port 0 lets the OS assign the ports atomically.
     if [[ "$app" == Arestia ]] && (( ! timing )); then
         python3 scripts/test-arestia-remote-zone.py
+        export TEST_RUNNER_ARESTIA_HELPER_PYTHON
+        TEST_RUNNER_ARESTIA_HELPER_PYTHON=$(python3 -c 'import os, sys; print(os.path.realpath(sys.executable))')
         fake_root="$PWD/build/test-unit/fake-flatd"
         mkdir -p "$fake_root"
         python3 scripts/fake-flatd.py --host 127.0.0.1 --port 0 --no-bonjour \

@@ -79,17 +79,23 @@ struct NameFileTests {
     /// this test says go (a handshake, not a timer: a slow CI machine can take seconds to start Python), replaces the names
     /// file with a rename and lets go. This process waits for the lock, reads what the other one
     /// wrote, lays its own rename over it, and refuses a list read before either.
-    @Test func aSecondProcessesWriteIsReadUnderTheLock() async throws {
+    @MainActor @Test func aSecondProcessesWriteIsReadUnderTheLock() async throws {
         #if targetEnvironment(simulator)
+        guard let python = ProcessInfo.processInfo.environment["ARESTIA_HELPER_PYTHON"] else {
+            try Test.cancel("Run scripts/test-unit.sh Arestia to supply the host Python interpreter")
+        }
         let sides = try TwoSides()
         await sides.app.remember(try Flat.devices([Flat.fan(1), Flat.rollo(1)]), for: Flat.id)
         let begun = sides.controls.devicesVersion
         let marker = sides.file.url.deletingLastPathComponent().appending(path: "locked")
         let said = sides.file.url.deletingLastPathComponent().appending(path: "said")
+        let started = sides.file.url.deletingLastPathComponent().appending(path: "started")
         let go = sides.file.url.deletingLastPathComponent().appending(path: "go")
         let script = """
-        import fcntl, json, os, sys, time, uuid
-        lock_path, names_path, marker, go = sys.argv[1:5]
+        import sys
+        lock_path, names_path, marker, go, started = sys.argv[1:6]
+        open(started, "w").close()
+        import fcntl, json, os, time, uuid
         with open(lock_path, "a+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             open(marker, "w").close()
@@ -105,22 +111,33 @@ struct NameFileTests {
             os.replace(names_path + ".new", names_path)
             fcntl.flock(lock, fcntl.LOCK_UN)
         """
-        let process = try OtherProcess(["/usr/bin/python3", "-c", script, sides.lockPath,
-                                        sides.file.url.path(percentEncoded: false), marker.path(percentEncoded: false),
-                                        go.path(percentEncoded: false)],
-                                       output: said.path(percentEncoded: false))
-        let locked = await eventually({ FileManager.default.fileExists(atPath: marker.path(percentEncoded: false)) },
-                                      timeout: .seconds(60))
-        guard locked else {
-            Issue.record("the other process did not start: exit \(process.wait()), \((try? String(contentsOf: said, encoding: .utf8)) ?? "")")
+        var process: OtherProcess
+        do {
+            process = try OtherProcess([python, "-c", script, sides.lockPath,
+                sides.file.url.path(percentEncoded: false), marker.path(percentEncoded: false),
+                go.path(percentEncoded: false), started.path(percentEncoded: false)],
+                output: said.path(percentEncoded: false))
+        } catch let error as OtherProcess.NotStarted {
+            try Test.cancel("Could not launch host Python for the lock helper (posix_spawn: \(error.code))")
+        }
+        defer { process.stop() }
+        let acquired = { FileManager.default.fileExists(atPath: marker.path(percentEncoded: false)) }
+        _ = await eventually({ acquired() || process.poll() != nil }, timeout: .seconds(60))
+        if !acquired() {
+            let output = (try? String(contentsOf: said, encoding: .utf8)) ?? ""
+            if !FileManager.default.fileExists(atPath: started.path(percentEncoded: false)) {
+                try Test.cancel("Host Python did not start the lock helper. \(output)")
+            }
+            Issue.record("The lock helper started but did not acquire the lock. \(output)")
             return
         }
         #expect(labels(sides.controls) == ["Fan 1", "Blind 1"])            // the other process holds the lock, unwritten
-        FileManager.default.createFile(atPath: go.path(percentEncoded: false), contents: nil)   // now it writes and lets go
+        try #require(FileManager.default.createFile(atPath: go.path(percentEncoded: false), contents: nil))
         // Waits for the other process to let go, then lays the blind's name over what that one wrote.
         await sides.controls.rememberName(of: try Flat.decode(Device.self, named(Flat.rollo(1), "Shade")), for: Flat.id)
         #expect(labels(sides.controls) == ["Desk fan", "Shade"])
-        #expect(process.wait() == 0)
+        try #require(await eventually { process.poll() != nil })
+        #expect(process.poll() == 0)
         #expect(await !sides.controls.remember(try Flat.devices([Flat.fan(1), Flat.rollo(1)]), for: Flat.id, readSince: begun))
         #expect(labels(sides.app) == ["Desk fan", "Shade"])
         #endif
@@ -239,6 +256,7 @@ struct NameFileTests {
 private struct OtherProcess {
     struct NotStarted: Error { let code: Int32 }
     let pid: pid_t
+    private var exitCode: Int32?
 
     /// `output`: where what it prints goes (its errors too), to say why it failed.
     init(_ arguments: [String], output: String) throws {
@@ -259,11 +277,22 @@ private struct OtherProcess {
         self.pid = pid
     }
 
-    /// Its exit code, once it ended.
-    func wait() -> Int32 {
+    mutating func poll() -> Int32? {
+        if let exitCode { return exitCode }
         var status: Int32 = 0
-        while waitpid(pid, &status, 0) == -1, errno == EINTR {}
-        return (status & 0x7f) == 0 ? (status >> 8) & 0xff : -1
+        let result = waitpid(pid, &status, WNOHANG)
+        if result == pid {
+            exitCode = (status & 0x7f) == 0 ? (status >> 8) & 0xff : -1
+        } else if result == -1, errno != EINTR {
+            exitCode = -1
+        }
+        return exitCode
+    }
+
+    mutating func stop() {
+        guard poll() == nil else { return }
+        kill(pid, SIGKILL)
+        while waitpid(pid, nil, 0) == -1, errno == EINTR {}
     }
 }
 #endif

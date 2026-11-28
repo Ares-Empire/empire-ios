@@ -43,9 +43,12 @@ struct OneFlatTests {
     @Test func forgetEndsEverythingOfTheFlatAndNothingOfItReachesTheNextOne() async throws {
         let connection = Flat.connection()
         let (session, transport, events, _) = Flat.session(connection: connection)
+        defer { session.end() }
         let old = try #require(session.store)
-        // Flat A answers slowly, so its work is still on its way when the flat is forgotten.
-        transport.answer("GET \(Flats.hostA)/api/health", body: Flats.health, delay: .milliseconds(400))
+        // Hold Flat A's health replies until Forget has retired its store.
+        let oldHealth = AsyncStep()
+        defer { oldHealth.release() }
+        transport.answer("GET \(Flats.hostA)/api/health", body: Flats.health) { await oldHealth.wait() }
         transport.answer("POST /api/devices/fan:fan_1", body: Flat.fan(1, on: true))
         transport.answer("POST /api/modes/cooking", body: Flat.cooking)
         transport.answer("GET /api/modes", body: ["modes": [Flat.cooking]])
@@ -66,15 +69,19 @@ struct OneFlatTests {
         // Forget: a detached task can start late on a busy machine, and one that starts after Forget acts, by design,
         // on the flat paired then (it failed on a GitHub runner that way, not in the app).
         let shortcutTransport = FakeTransport()
-        shortcutTransport.answer("GET \(Flats.hostA)/api/health", body: Flats.health, delay: .seconds(2))
+        shortcutTransport.answer("GET \(Flats.hostA)/api/health", body: Flats.health) { await oldHealth.wait() }
         shortcutTransport.answer("POST /api/modes/cooking", body: Flat.cooking)
         let shortcutReach = FlatdReach(connection: connection, transport: shortcutTransport, rediscover: { [] })
         let shortcut = Task.detached { try await FlatActions(reach: shortcutReach).setCooking(true) }
-        #expect(await eventually { !shortcutTransport.requests(to: Flats.hostA).isEmpty })
-        try await Task.sleep(for: .milliseconds(50))
+        defer { shortcut.cancel() }
+        try #require(await eventually {
+            oldHealth.entered && !shortcutTransport.requests(to: Flats.hostA).isEmpty
+                && !transport.requests(to: Flats.hostA).isEmpty
+        })
 
         // Forget: the old store is retired at once and a new one without a pairing takes its place.
         #expect(await session.forget())
+        oldHealth.release()
         #expect(old.isRetired && old.working.isEmpty && old.devices.isEmpty && old.offer == nil)
         #expect(connection.saved == .none && connection.knownDevices.isEmpty)
         let unpaired = try #require(session.store)
@@ -92,7 +99,6 @@ struct OneFlatTests {
         #expect(await pageRequest.value == .notPossible)
         #expect(await pageMode.value == .notPossible)
         await #expect(throws: FlatdError.notPaired) { try await shortcut.value }
-        try await Task.sleep(for: .milliseconds(500))
         #expect(await eventually { events.isOpen })
         events.send(.snapshot(devices: try Flat.devices(Flats.devicesB()), modes: []))
         #expect(await eventually { storeB.link == .live })

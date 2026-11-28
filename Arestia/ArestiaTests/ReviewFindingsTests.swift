@@ -117,21 +117,22 @@ struct StoreReviewTests {
 
     @Test func tryAgainDuringABonjourLookupLeavesOneHealthyLoop() async throws {
         // The lookup waits until the test lets it answer; meanwhile Try again replaces the loop.
-        let gate = Gate()
+        let gate = AsyncStep()
+        defer { gate.release() }
         let transport = FakeTransport(), events = FakeEvents()
         transport.answer("GET /api/scenes", fails: true)
         let connection = Flat.connection()
         let store = FlatStore(pairing: connection.pairing, connection: connection, transport: transport,
-                              eventSource: events, rediscover: { await gate.wait() }, reloadControls: {})
+                              eventSource: events, rediscover: { await gate.wait(); return [] }, reloadControls: {})
         store.start()
-        #expect(await eventually({ gate.isWaiting }, timeout: .seconds(5)))
-        store.retry()
-        gate.open()                                   // the old loop's lookup answers nil after its loop was replaced
+        defer { store.stop() }
+        try #require(await eventually({ gate.entered }, timeout: .seconds(5)))
         transport.answer("GET /api/scenes", body: ["scenes": []])
+        store.retry()
+        gate.release()                                // the replaced loop's lookup can answer now
         #expect(await eventually({ events.isOpen }, timeout: .seconds(5)))
         events.send(try Flat.snapshot())
         #expect(await eventually { store.link == .live })
-        store.stop()
     }
 
     @Test func aModeEventIsToldOnce() async throws {
@@ -262,23 +263,5 @@ struct StoreReviewTests {
         #expect(PageMessage.parse(["type": "request", "reqId": "r9", "id": "fan:fan_1", "body": "on"]) == .invalid(reqId: "r9"))
         #expect(PageMessage.parse(["type": "mode", "reqId": "r10", "body": ["active": false]]) == .invalid(reqId: "r10"))
         #expect(PageScript.errorWord(.noAnswer) == "timeout")
-    }
-}
-
-/// A Bonjour lookup that answers only when the test says so.
-@MainActor
-final class Gate: Sendable {
-    private var waiters: [CheckedContinuation<[URL], Never>] = []
-    var isWaiting: Bool { !waiters.isEmpty }
-
-    nonisolated func wait() async -> [URL] {
-        await withCheckedContinuation { continuation in
-            Task { @MainActor in self.waiters.append(continuation) }
-        }
-    }
-
-    func open() {
-        waiters.forEach { $0.resume(returning: []) }
-        waiters = []
     }
 }

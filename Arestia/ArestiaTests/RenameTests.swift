@@ -173,23 +173,33 @@ struct RenameStoreTests {
         let (store, transport, events, reloads) = Flat.store()
         transport.answer("GET /api/scenes", body: ["scenes": []])
         store.start()
-        #expect(await eventually { events.isOpen })
-        events.send(try Flat.snapshot())
-        #expect(await eventually { store.link == .live })
-        return (store, transport, events, reloads)
+        do {
+            try #require(await eventually { events.isOpen })
+            events.send(try Flat.snapshot())
+            try #require(await eventually { store.link == .live && store.connection.devicesVersion != nil })
+            return (store, transport, events, reloads)
+        } catch {
+            store.stop()
+            throw error
+        }
     }
 
     @Test func aRenameShowsQuietlyUntilFlatdConfirmsIt() async throws {
         let (store, transport, _, reloads) = try await liveStore()
+        defer { store.stop() }
+        let reply = AsyncStream<Void>.makeStream()
+        defer { reply.continuation.finish() }
         // flatd's answer carries the blind's state as flatd has it; the stream's stays (the answer names it only).
         transport.answer("PATCH /api/devices/rollo:blind_1",
-                         body: named(Flat.rollo(1, position: 0), "Kitchen blind", default: "Blind 1"),
-                         delay: .milliseconds(150))
+                         body: named(Flat.rollo(1, position: 0), "Kitchen blind", default: "Blind 1")) {
+            for await _ in reply.stream {}
+        }
         let before = reloads.count
         store.rename("rollo:blind_1", to: "  Kitchen blind ")
         #expect(store.renaming["rollo:blind_1"] == "Kitchen blind")
         #expect(store.isWorking("label:rollo:blind_1"))
         #expect(store.device("rollo:blind_1")?.label == "Blind 1")         // never shown as done before flatd says so
+        reply.continuation.finish()
         #expect(await eventually { store.device("rollo:blind_1")?.label == "Kitchen blind" })
         #expect(store.renaming["rollo:blind_1"] == nil)
         #expect(store.device("rollo:blind_1")?.state.position == 60)
@@ -200,7 +210,6 @@ struct RenameStoreTests {
             store.connection.knownDevices.first { $0.id == "rollo:blind_1" }?.label == "Kitchen blind"
         })
         #expect(reloads.count > before)
-        store.stop()
     }
 
     @Test func theSameNameSendsNothing() async throws {

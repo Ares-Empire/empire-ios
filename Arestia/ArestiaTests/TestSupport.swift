@@ -288,6 +288,72 @@ final class Counter {
     var count = 0
 }
 
+/// A one-way gate for tests that deliberately block a synchronous worker.
+nonisolated final class BlockingStep: @unchecked Sendable {
+    private let condition = NSCondition()
+    private let timeout: TimeInterval
+    private var open = false
+    private var waiters = 0
+    private var didEnter = false
+
+    init(timeout: TimeInterval = 9) { self.timeout = timeout }
+
+    var entered: Bool { condition.withLock { didEnter } }
+    var exited: Bool { condition.withLock { didEnter && waiters == 0 } }
+
+    func wait() {
+        condition.lock()
+        defer { condition.unlock() }
+        didEnter = true
+        waiters += 1
+        defer {
+            waiters -= 1
+            condition.broadcast()
+        }
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while !open && condition.wait(until: deadline) {}
+    }
+
+    /// Wake every current waiter and let any late caller through, including a retry of the same hook.
+    func release() {
+        condition.lock()
+        defer { condition.unlock() }
+        open = true
+        condition.broadcast()
+        while waiters > 0 { condition.wait() }
+    }
+}
+
+/// Allows multiple fake replies to wait for the same test step, even through cancellation.
+nonisolated final class AsyncStep: Sendable {
+    private struct State: Sendable {
+        var open = false
+        var waiters: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    var entered: Bool { state.withLock { !$0.waiters.isEmpty } }
+
+    func wait() async {
+        await withCheckedContinuation { waiter in
+            let open = state.withLock { state in
+                if !state.open { state.waiters.append(waiter) }
+                return state.open
+            }
+            if open { waiter.resume() }
+        }
+    }
+
+    func release() {
+        let waiting = state.withLock { state in
+            state.open = true
+            defer { state.waiters.removeAll() }
+            return state.waiters
+        }
+        for waiter in waiting { waiter.resume() }
+    }
+}
+
 /// Waits until a condition holds: the store's work runs in tasks and on background workers. A passing check returns as
 /// soon as the condition holds; the limit only bounds a failing one, and is generous for slow CI runners.
 @MainActor

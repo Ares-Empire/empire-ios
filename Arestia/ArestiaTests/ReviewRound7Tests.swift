@@ -153,8 +153,8 @@ struct GatedStartTests {
         try connection.save(pairing)
 
         let (held, notifyHeld) = AsyncStream<Bool>.makeStream()
-        let release = DispatchSemaphore(value: 0)
-        defer { release.signal() }
+        let stall = BlockingStep(timeout: 2)
+        defer { stall.release() }
         let holding = Task {
             defer { notifyHeld.finish() }
             do {
@@ -162,7 +162,7 @@ struct GatedStartTests {
                 try await cap.blocking { hold in
                     try holder.withLock(until: cap, hold: hold) {
                         notifyHeld.yield(true)
-                        _ = release.wait(timeout: .now() + 2)
+                        stall.wait()
                     }
                 }
             } catch {

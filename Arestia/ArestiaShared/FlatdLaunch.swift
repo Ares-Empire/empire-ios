@@ -65,10 +65,8 @@ nonisolated enum FlatdLaunch {
         var started = false
         let outcome = await rule.cap.wait(for: attempt) {
             started = true
-            DispatchQueue.global(qos: .userInitiated).async {
-                defer { worker?.continuation.finish() }
+            BlockingExecutor.shared.submit(for: attempt, finished: { worker?.continuation.finish() }) {
                 do {
-                    guard attempt.isLive else { return }
                     let prepared = try prepare(attempt)
                     let request = prepared.request
                     attempt.onFailure { request.cancelAndScheduleCleanup() }

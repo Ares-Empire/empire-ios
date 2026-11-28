@@ -51,8 +51,13 @@ struct RouteTLSTests {
         // The wrong key is at the saved home address.
         var wrong = paired
         wrong.baseURL = aLoopback
+        try connection.save(wrong)
         let wrongHome = FlatdClient(wrong).gated(by: connection)
         await #expect(throws: FlatdError.unreachable) { try await wrongHome.devices() }
+        try #require(await eventually {
+            (try? arrivals("remote").dropFirst(beforeA.count).contains { $0.event == "tls_failed" }) == true
+        })
+        let afterWrongHome = try arrivals("remote").count
 
         // The only Bonjour candidate is the genuine remote listener. A locked action cannot use either route.
         var offline = paired
@@ -76,9 +81,9 @@ struct RouteTLSTests {
         }
 
         try #require(await eventually {
-            let rejectedA = (try? arrivals("remote").dropFirst(beforeA.count).filter { $0.event == "tls_failed" }.count) ?? 0
-            let rejectedH = (try? arrivals("home").dropFirst(beforeH.count).filter { $0.event == "tls_failed" }.count) ?? 0
-            return rejectedA >= 2 && rejectedH >= 1
+            let rejectedA = (try? arrivals("remote").dropFirst(afterWrongHome).contains { $0.event == "tls_failed" }) ?? false
+            let rejectedH = (try? arrivals("home").dropFirst(beforeH.count).contains { $0.event == "tls_failed" }) ?? false
+            return rejectedA && rejectedH
         })
         let newA = try arrivals("remote").dropFirst(beforeA.count)
         let newH = try arrivals("home").dropFirst(beforeH.count)
