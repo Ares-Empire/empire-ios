@@ -271,8 +271,14 @@ the current stream's route, and labels the pin from the pairing code **Home iden
 enrollment response clear **Ready**. If the Keychain cannot be read, Settings keeps the last enrollment status it
 learned, including the saved enrollment at launch, or shows **Unknown** if it has no reading yet.
 
-**Known limit:** scene replies report failures without returning device states. If the stream misses a scene's
-effects, the next snapshot supplies them for Home, the viewer and control reloads.
+**Known limits** (owner's decision 2026-11-28, applied to P7b; its deciding review found no security or
+correctness issue):
+- Scene replies report failures without returning device states. If the stream misses a scene's effects, the next
+  snapshot supplies them for Home, the viewer and control reloads.
+- If iOS services every control reload for several changed control kinds and many configured Blind controls at once,
+  a burst can exceed the modelled normal session's request count (normal use stays under 30 HTTP requests in 10 s).
+- Not yet measured on the iPhone: the time from a dead route to "Not reachable" while the box sleeps, and real request
+  counts (the P7b phone test).
 
 ### Build 4 uploaded 2026-11-26 23:56
 
