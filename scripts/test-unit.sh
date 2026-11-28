@@ -200,8 +200,23 @@ for app in "${apps[@]}"; do
             status=1
         fi
         names_test='aSecondProcessesWriteIsReadUnderTheLock()'
-        if ! grep -Fq "Test $names_test passed" "$log"; then
-            echo "Arestia: NameFileTests/$names_test must run and pass in the unit-test runner." >&2
+        # The result bundle's own record for exactly this test in its suite: "Passed", not a skip or a cancel.
+        names_result=$(xcrun xcresulttool get test-results tests --path "$result" --compact 2>/dev/null | python3 -c '
+import json, sys
+def find(node, path):
+    if node.get("nodeType") == "Test Case" and path[-1:] == ["NameFileTests"] and node.get("name") == sys.argv[1]:
+        return node.get("result")
+    for child in node.get("children", []):
+        found = find(child, path + [node.get("name")])
+        if found:
+            return found
+try:
+    print(next((r for r in (find(n, []) for n in json.load(sys.stdin).get("testNodes", [])) if r), "missing"))
+except ValueError:
+    print("unreadable")
+' "$names_test")
+        if [[ "$names_result" != Passed ]]; then
+            echo "Arestia: NameFileTests/$names_test must run and pass in the unit-test runner (result: $names_result)." >&2
             grep -F -e "Test $names_test was cancelled" -e "Test $names_test skipped" "$log" >&2 || true
             status=1
         fi
