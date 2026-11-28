@@ -120,14 +120,16 @@ struct StoreReviewTests {
         let gate = AsyncStep()
         defer { gate.release() }
         let transport = FakeTransport(), events = FakeEvents()
-        transport.answer("GET /api/scenes", fails: true)
+        transport.answer("GET /api/health", fails: true)
+        transport.answer("GET /api/scenes", body: ["scenes": []])
         let connection = Flat.connection()
         let store = FlatStore(pairing: connection.pairing, connection: connection, transport: transport,
-                              eventSource: events, rediscover: { await gate.wait(); return [] }, reloadControls: {})
+                              eventSource: events, rediscover: { await gate.wait(); return [] },
+                              paths: { AsyncStream { _ in } }, reloadControl: { _ in })
         store.start()
         defer { store.stop() }
         try #require(await eventually({ gate.entered }, timeout: .seconds(5)))
-        transport.answer("GET /api/scenes", body: ["scenes": []])
+        transport.answer("GET /api/health", body: ["ok": true, "version": "1.7.0-test"])
         store.retry()
         gate.release()                                // the replaced loop's lookup can answer now
         #expect(await eventually({ events.isOpen }, timeout: .seconds(5)))

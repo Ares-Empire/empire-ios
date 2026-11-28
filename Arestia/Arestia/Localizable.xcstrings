@@ -323,12 +323,12 @@
         }
       }
     },
-    "Arestia talks only to the flatd with this identity, encrypted. The pairing stays on this iPhone, in the Keychain; Shortcuts and the Control Center controls use it too." : {
+    "Arestia keeps trying by itself." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arestia spricht nur mit dem flatd mit dieser Kennung, verschlüsselt. Die Kopplung bleibt auf diesem iPhone, im Schlüsselbund; Kurzbefehle und die Steuerelemente im Kontrollzentrum nutzen sie auch."
+            "value" : "Arestia versucht es von selbst weiter."
           }
         }
       }
@@ -343,12 +343,32 @@
         }
       }
     },
+    "At home, Arestia talks only to the flat service with this identity. Away from home, it uses the separate key it learned at home." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Hause spricht Arestia nur mit dem Wohnungsdienst mit dieser Identität. Unterwegs nutzt es den eigenen Schlüssel, den es zu Hause gelernt hat."
+          }
+        }
+      }
+    },
     "At its favourite spot · %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf Favorit · %@"
+          }
+        }
+      }
+    },
+    "Away from home" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterwegs"
           }
         }
       }
@@ -369,16 +389,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rollos fahren"
-          }
-        }
-      }
-    },
-    "Can't reach the flat" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Wohnung ist nicht erreichbar"
           }
         }
       }
@@ -429,6 +439,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verbinden"
+          }
+        }
+      }
+    },
+    "Connect once at home" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einmal zu Hause verbinden"
           }
         }
       }
@@ -499,6 +519,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kochen wurde außerhalb der App gestartet. Keine Antwort von: %@."
+          }
+        }
+      }
+    },
+    "Current route" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuelle Verbindung"
           }
         }
       }
@@ -673,12 +703,22 @@
         }
       }
     },
-    "Identity" : {
+    "Home identity" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kennung"
+            "value" : "Identität zu Hause"
+          }
+        }
+      }
+    },
+    "Home network" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heimnetz"
           }
         }
       }
@@ -829,6 +869,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht erreichbar"
+          }
+        }
+      }
+    },
+    "Not set up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht eingerichtet"
           }
         }
       }
@@ -999,6 +1049,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verbindet neu …"
+          }
+        }
+      }
+    },
+    "Ready" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit"
+          }
+        }
+      }
+    },
+    "Remote" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernzugriff"
           }
         }
       }
@@ -1183,32 +1253,22 @@
         }
       }
     },
+    "Unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unbekannt"
+          }
+        }
+      }
+    },
     "Up" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoch"
-          }
-        }
-      }
-    },
-    "You may not be at home, or the flat service isn't answering." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vielleicht bist du nicht zu Hause, oder der Wohnungsdienst antwortet nicht."
-          }
-        }
-      }
-    },
-    "You may not be at home, or the flat service isn't answering. Arestia keeps trying by itself." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vielleicht bist du nicht zu Hause, oder der Wohnungsdienst antwortet nicht. Arestia versucht es von selbst weiter."
           }
         }
       }

@@ -12,6 +12,7 @@ struct ConnectionSection: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let (pairing, awayAccess) = store.settingsConnection()
         VStack(alignment: .leading, spacing: 10) {
             SettingsSection(String(localized: "Flat service")) {
                 HStack(spacing: 10) {
@@ -35,7 +36,7 @@ struct ConnectionSection: View {
                     SettingsDivider()
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Identity").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+                            Text("Home identity").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
                             Text("The same as under flatd's QR code")
                                 .font(AppFont.text(12)).foregroundStyle(Ink.muted)
                         }
@@ -46,6 +47,12 @@ struct ConnectionSection: View {
                     .frame(minHeight: 58).padding(.horizontal, 16)
                     .accessibilityElement(children: .combine)
                 }
+                SettingsDivider()
+                SettingsRow(title: String(localized: "Away from home"),
+                            subtitle: FlatWords.awayAccess(awayAccess),
+                            trailing: .none)
+                SettingsDivider()
+                SettingsRow(title: String(localized: "Current route"), subtitle: route, trailing: .none)
                 SettingsDivider()
                 Button { connecting = true } label: {
                     SettingsRow(title: String(localized: "Pair again"),
@@ -75,15 +82,20 @@ struct ConnectionSection: View {
                     Text("Arestia forgets the pairing and everything it knows of this flat. The Control Center controls and Shortcuts do nothing until you pair again, and a blind or fan chosen in them is chosen again. Another flat can be paired only after this.")
                 }
             }
-            FormNote(text: String(localized: "Arestia talks only to the flatd with this identity, encrypted. The pairing stays on this iPhone, in the Keychain; Shortcuts and the Control Center controls use it too."))
+            FormNote(text: String(localized: "At home, Arestia talks only to the flat service with this identity. Away from home, it uses the separate key it learned at home."))
         }
         .sheet(isPresented: $connecting) {
             ConnectScreen(store: store, closable: true)
         }
     }
 
-    /// Read on every pass: the address follows flatd (the store's state changes whenever that happens).
-    private var pairing: FlatdPairing? { store.connection.pairing }
+    private var route: String {
+        switch store.activeRoute {
+        case .home: String(localized: "Home network")
+        case .remote: String(localized: "Remote")
+        case nil: String(localized: "Not connected")
+        }
+    }
 
     private var status: String {
         switch store.link {

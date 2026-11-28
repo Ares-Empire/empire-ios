@@ -1,14 +1,56 @@
 #if ARESTIA_UNIT_TESTS
 import Foundation
 import Testing
+import WebKit
 @testable import Arestia
 
+@Suite(.serialized)
 struct RouteTLSTests {
     private struct Arrival: Decodable {
         let event: String
         let method: String?
         let path: String?
         let authorized: Bool?
+    }
+
+    @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["ARESTIA_ARRIVALS"] != nil))
+    func uncachedColdLaunchAwayLoadsThePage() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let home = try #require(PairingCode.parse(environment["ARESTIA_HOME_FLATD"] ?? ""))
+        let away = try #require(PairingCode.parse(environment["ARESTIA_REMOTE_FLATD"] ?? ""))
+        let port = try #require(away.baseURL?.port)
+        let host = "listener.home.example.net"
+        let connection = Flat.connection(linked: false)
+        var pairing = FlatdPairing(baseURL: URL(string: "https://127.0.0.1:0")!, token: home.token, pin: home.pin)
+        let listener = RemoteListener.parse(url: "https://\(host):\(port)", pin: away.pin.hex, homePin: home.pin)
+        pairing.remote = try #require(listener)
+        try connection.save(pairing)
+        let store = FlatStore(pairing: pairing, connection: connection, rediscover: { [] },
+                              marker: RemoteMarker(read: { true }), reloadControl: { _ in })
+        let cache = ViewerPageCache(folder: Flat.nameFile().url.deletingLastPathComponent().appending(path: "viewer"))
+        #expect(await cache.page(pairing: pairing.id, pin: home.pin) == nil)
+        let page = FlatPage()
+        let coordinator = FlatWebView.Coordinator(store: store, page: page, cache: cache)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.add(coordinator, name: "flat3d")
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = coordinator
+        coordinator.webView = webView
+        defer {
+            webView.configuration.userContentController.removeScriptMessageHandler(forName: "flat3d")
+            coordinator.retire()
+            cache.removeAll()
+        }
+
+        await FlatdTransport.$loopbackFixtureHost.withValue(host) {
+            coordinator.load()
+            #expect(await eventually({ page.isReady || page.problem != nil }, timeout: .seconds(20)))
+        }
+        #expect(page.problem == nil)
+        #expect(page.isReady)
+        #expect(await cache.page(pairing: pairing.id, pin: home.pin) != nil)
+        #expect(store.liveBase == nil)
     }
 
     @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["ARESTIA_ARRIVALS"] != nil))

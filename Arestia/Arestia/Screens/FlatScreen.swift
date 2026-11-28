@@ -249,15 +249,7 @@ struct FlatWebView: UIViewRepresentable {
             cancelLoad()
             let loading = Load(id: document, credentials: store.credentials, started: started)
             activeLoad = loading
-            let client: FlatdClient
-            switch store.pageClient() {
-            case let .success(found):
-                client = found
-            case let .failure(error):
-                fail(error.message(), log: "no client for the page (\(String(describing: error)))")
-                return
-            }
-            guard let pairing = store.pairingID else {
+            guard let pairing = store.pairingID, let pin = store.pin else {
                 fail(FlatdError.notPaired.message(), log: "no pairing for the page")
                 return
             }
@@ -265,7 +257,7 @@ struct FlatWebView: UIViewRepresentable {
             loadTask = Task { [weak self, cache] in
                 guard self?.isLoading(loading) == true else { return }
                 let readStarted = ContinuousClock.now
-                let kept = await cache.page(pairing: pairing, pin: client.pin)
+                let kept = await cache.page(pairing: pairing, pin: pin)
                 let readTime = Self.milliseconds(since: readStarted)
                 guard let self, isLoading(loading) else { return }
                 defer { if activeLoad?.id == loading.id { loadTask = nil } }
@@ -274,26 +266,29 @@ struct FlatWebView: UIViewRepresentable {
                 // and Try again reopened the same bytes first, and the page's end cancelled the fetch each time).
                 guard let kept, earlyEnds.trusts(kept.sha256) else {
                     if kept != nil { Self.log.notice("3D page: the kept copy kept ending WebKit early; fetching flatd's") }
-                    await fetchPage(client, pairing: pairing, kept: nil, loading: loading)
+                    await fetchPage(pairing: pairing, pin: pin, kept: nil, loading: loading)
                     return
                 }
                 guard await handOver(kept.html, from: .copy, sha256: kept.sha256, took: readTime, loading: loading),
                       isLoading(loading) else { return }
-                await fetchPage(client, pairing: pairing, kept: kept, loading: loading)
+                await fetchPage(pairing: pairing, pin: pin, kept: kept, loading: loading)
             }
         }
 
-        private func fetchPage(_ client: FlatdClient, pairing: UUID, kept: ViewerPageCache.Kept?, loading: Load) async {
+        private func fetchPage(pairing: UUID, pin: FlatdPin, kept: ViewerPageCache.Kept?, loading: Load) async {
             let started = ContinuousClock.now
             let answer: FlatdClient.ViewerPage
             do {
+                let client = try await store.pageClient()
+                guard isLoading(loading) else { return }
                 answer = try await client.viewerPage(ifNoneMatch: kept?.etag)
             } catch {
                 guard isLoading(loading) else { return }
                 if kept != nil {
                     logCheck("failed", since: started, loading: loading)
                 } else {
-                    let reason = error as? FlatdError ?? .unreachable
+                    let reason = await store.requestError(error) ?? .unreachable
+                    guard isLoading(loading) else { return }
                     fail(reason == .unknown ? String(localized: "flatd has no 3D flat set up yet.") : reason.message(),
                          log: "the page could not be fetched (\(String(describing: reason)))")
                 }
@@ -309,7 +304,7 @@ struct FlatWebView: UIViewRepresentable {
                 }
             case let .page(html, etag):
                 let downloadTime = Self.milliseconds(since: started)
-                let hash = await cache.save(html, etag: etag, pairing: pairing, pin: client.pin)
+                let hash = await cache.save(html, etag: etag, pairing: pairing, pin: pin)
                 guard isLoading(loading) else { return }
                 if let kept {
                     let same = hash == kept.sha256

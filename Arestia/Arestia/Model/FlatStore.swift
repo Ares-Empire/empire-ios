@@ -1,7 +1,31 @@
 import Foundation
+import Network
 import notify
 import Observation
 import os
+
+/// Route selection also allows a wired path. Reconnection tracks Wi-Fi itself.
+nonisolated struct FlatNetworkPath: Sendable {
+    let wifi: Bool
+    var wired = false
+
+    var routePath: HomeRoute.Path { wifi || wired ? .localPossible : .remoteOnly }
+
+    static func updates() -> AsyncStream<Self> {
+        let monitor = NWPathMonitor()
+        return AsyncStream { continuation in
+            monitor.pathUpdateHandler = { path in
+                continuation.yield(Self(wifi: path.usesInterfaceType(.wifi),
+                                        wired: path.usesInterfaceType(.wiredEthernet)))
+            }
+            continuation.onTermination = { _ in
+                monitor.pathUpdateHandler = nil
+                monitor.cancel()
+            }
+            monitor.start(queue: .global(qos: .userInitiated))
+        }
+    }
+}
 
 /// The flat as the app shows it: flatd's devices, modes and scenes, kept live by its event stream, and every command
 /// the screens send. One store for the home screen and the 3D tab, so both show the same state.
@@ -69,6 +93,8 @@ final class FlatStore {
         case waiting, started
     }
     @ObservationIgnored var onCommandPhase: ((String, CommandPhase) -> Void)?
+    @ObservationIgnored var beforeApplyingSnapshot: (() async -> Void)?
+    var followingTask: Task<Void, Never>? { loop }
     #endif
     /// The newest command given for each blind: one still waiting when a newer one comes is not sent at all (a newer
     /// position or Stop supersedes it).
@@ -91,8 +117,15 @@ final class FlatStore {
     /// Nil: the real transport, which accepts only a server holding the pairing's key (the tests pass a fake).
     private let transport: FlatdTransportOverride?
     private let eventSource: FlatEventSource
-    private let rediscover: @Sendable () async -> [URL]
-    private let reloadControls: @MainActor () -> Void
+    private let reach: FlatdReach
+    private let paths: @Sendable () -> AsyncStream<FlatNetworkPath>
+    private let homeProbeInterval: Duration
+    private let loopClock: Deadline.Clock
+    private var pathWatcher: Task<Void, Never>?
+    private var networkPath: FlatNetworkPath?
+    private let reloadControl: @MainActor (String) -> Void
+    @ObservationIgnored private var lastControlReloads: [String: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private var controlReloadTasks: [String: Task<Void, Never>] = [:]
     /// Tells the session that the saved pairing is no longer this store's (a first pairing was made, or the pairing
     /// went): it builds the store anew from what is saved.
     private let pairingChanged: @MainActor () -> Void
@@ -105,9 +138,45 @@ final class FlatStore {
     private var nameWrite: Task<Void, Never>?
     /// Hears when a control or Shortcut kept a trouble (`FlatdConnection.troubleNotification`) while the app follows.
     private var troubleToken: Int32?
-    /// The address the live loop reached flatd at: commands go there while live; otherwise they check the saved address
-    /// first, as the loop does. (Who answers is settled on every connection by the pin, `FlatdTransport`.)
-    private var liveBase: URL?
+    struct LiveBase: Equatable {
+        let address: URL
+        let route: HomeRoute
+        fileprivate let owner: Int
+    }
+
+    /// Only the follow call that published the address can clear it. Consumers also require a live link.
+    private(set) var liveBase: LiveBase?
+    var activeRoute: HomeRoute? { link == .live ? liveBase?.route : nil }
+
+    // Publish store reads to Settings without invalidating the view from its own read.
+    private var awayAccessUpdates = 0
+    enum AwayAccess: Equatable {
+        case unknown, ready, notSetUp
+    }
+    @ObservationIgnored private var lastAwayAccess = AwayAccess.unknown
+
+    func settingsConnection() -> (pairing: FlatdPairing?, awayAccess: AwayAccess) {
+        _ = awayAccessUpdates
+        switch connection.saved {
+        case let .paired(pairing) where pairing.id == pairingID:
+            lastAwayAccess = pairing.remote == nil ? .notSetUp : .ready
+            return (pairing, lastAwayAccess)
+        case .unreadable:
+            return (nil, lastAwayAccess)
+        default:
+            lastAwayAccess = .notSetUp
+            return (nil, lastAwayAccess)
+        }
+    }
+
+    private func learnEnrollment(_ reading: FlatdConnection.Saved, refreshSettings: Bool = false) {
+        let previous = lastAwayAccess
+        if case let .paired(pairing) = reading, pairing.id == pairingID {
+            lastAwayAccess = pairing.remote == nil ? .notSetUp : .ready
+        }
+        if refreshSettings || lastAwayAccess != previous { awayAccessUpdates += 1 }
+    }
+
     /// How often each device or mode changed in the stream, and how many snapshots came: a command's answer is shown
     /// only when nothing newer came from the stream meanwhile (Codex's review, round 2).
     private var revisions: [String: Int] = [:]
@@ -124,17 +193,26 @@ final class FlatStore {
 
     init(pairing: FlatdPairing?, connection: FlatdConnection, transport: FlatdTransportOverride? = nil,
          eventSource: FlatEventSource = WebSocketEvents(),
-         rediscover: @escaping @Sendable () async -> [URL] = { await FlatdBonjour.candidates() },
-         reloadControls: @escaping @MainActor () -> Void = { ArestiaControlKind.reloadAll() },
+         rediscover: (@Sendable () async -> [URL])? = nil,
+         paths: @escaping @Sendable () -> AsyncStream<FlatNetworkPath> = FlatNetworkPath.updates,
+         marker: RemoteMarker = .live, homeProbeInterval: Duration = .seconds(60),
+         loopClock: Deadline.Clock = .continuous,
+         allowsCellularHomeOnlyPairing: Bool = FlatdReach.isGateBuild,
+         reloadControl: @escaping @MainActor (String) -> Void = ArestiaControlKind.reload,
          pairingChanged: @escaping @MainActor () -> Void = {}) {
         self.pairingID = pairing?.id
         self.pin = pairing?.pin
         self.connection = connection
         self.transport = transport
         self.eventSource = eventSource
-        self.rediscover = rediscover
-        self.reloadControls = reloadControls
+        self.reach = FlatdReach(connection: connection, transport: transport, rediscover: rediscover, marker: marker,
+                                allowsCellularHomeOnlyPairing: allowsCellularHomeOnlyPairing)
+        self.paths = paths
+        self.homeProbeInterval = homeProbeInterval
+        self.loopClock = loopClock
+        self.reloadControl = reloadControl
         self.pairingChanged = pairingChanged
+        if let pairing { lastAwayAccess = pairing.remote == nil ? .notSetUp : .ready }
         link = pairing == nil ? .notSetUp : .connecting
     }
 
@@ -164,9 +242,20 @@ final class FlatStore {
     func start() {
         guard !isRetired, pairingID != nil, loop == nil else { return }
         if link != .live, !hasSnapshot { link = .connecting }
-        loopGeneration += 1
-        let generation = loopGeneration
-        loop = Task { [weak self] in await self?.run(generation: generation) }
+        if pathWatcher == nil {
+            let updates = paths()
+            pathWatcher = Task { [weak self] in
+                for await path in updates {
+                    guard !Task.isCancelled, let self else { return }
+                    let previous = networkPath
+                    networkPath = path
+                    if let previous, previous.wifi != path.wifi {
+                        replaceLoop()
+                    }
+                }
+            }
+        }
+        replaceLoop()
         if troubleToken == nil {
             var token: Int32 = 0
             let status = notify_register_dispatch(FlatdConnection.troubleNotification, &token, .main) { [weak self] _ in
@@ -176,13 +265,23 @@ final class FlatStore {
         }
     }
 
+    private func replaceLoop(preferredHome: URL? = nil) {
+        loopGeneration += 1
+        loop?.cancel()
+        if link == .live || link == .offline { link = .connecting }
+        let generation = loopGeneration
+        loop = Task { [weak self] in await self?.run(generation: generation, preferredHome: preferredHome) }
+    }
+
     /// Stops following (the app went to the background, the screen went away). Whatever was live is only the last state
     /// seen now: back in the foreground the stream is checked again before "Live" shows (Codex's review, round 5).
     func stop() {
         loopGeneration += 1
         loop?.cancel()
         loop = nil
-        liveBase = nil
+        pathWatcher?.cancel()
+        pathWatcher = nil
+        networkPath = nil
         if link == .live { link = .connecting }
         if let troubleToken { notify_cancel(troubleToken) }
         troubleToken = nil
@@ -202,6 +301,8 @@ final class FlatStore {
         guard !isRetired else { return }
         isRetired = true
         stop()
+        controlReloadTasks.values.forEach { $0.cancel() }
+        controlReloadTasks.removeAll()
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
         listeners = [:]
@@ -238,7 +339,9 @@ final class FlatStore {
 
     private func readPairing(_ reading: FlatdConnection.Saved) -> Reading {
         switch reading {
-        case let .paired(saved) where saved.id == pairingID: return .here(saved)
+        case let .paired(saved) where saved.id == pairingID:
+            learnEnrollment(reading)
+            return .here(saved)
         case .unreadable: return .unreadable
         default:
             handOver()
@@ -254,114 +357,173 @@ final class FlatStore {
     /// Whether the loop of `generation` may still change the store.
     private func owns(_ generation: Int) -> Bool { generation == loopGeneration && !Task.isCancelled && !isRetired }
 
-    private func run(generation: Int) async {
-        // However this loop ends, it never stays in `loop` as a finished task that `start` would take for a running one.
+    private var routeReach: FlatdReach {
+        var reach = reach
+        if let path = networkPath?.routePath { reach.path = { path } }
+        return reach
+    }
+
+    private static let choiceLimit = Duration.seconds(8)
+
+    private func selectRoute(_ pairing: FlatdPairing, homeOnly: Bool = false) async throws
+        -> HomeRoute.Selection<FlatdClient> {
+        let limit = Self.choiceLimit
+        return try await routeReach.select(pairing, deadline: Deadline(after: limit), homeOnly: homeOnly, choiceLimit: limit)
+    }
+
+    private func gated(_ client: FlatdClient) -> FlatdClient {
+        var client = client
+        client.deadline = nil                  // The choice cap belongs to the probes, not to later requests.
+        return client.gated(by: connection, marker: reach.marker)
+    }
+
+    private func unlockError() async -> FlatdError {
+        let needsPasscode = reach.needsPasscode
+        return await .awayNeedsUnlock(needsPasscode: Deadline(after: .seconds(1))
+            .bestEffort(default: false) { _ in needsPasscode() })
+    }
+
+    private func run(generation: Int, preferredHome: URL?) async {
         defer { if generation == loopGeneration { loop = nil } }
         var failures = 0
-        /// Where rediscovery found flatd, until the pairing keeps that address.
-        var foundAt: URL?
-        var movedSinceLive = false
+        var preferredHome = preferredHome
         while owns(generation) {
-            let pairing: FlatdPairing
+            var streamEnded = false
+            var healthyStreamEnded = false
             let reading = (try? await readSavedPairing()) ?? .unreadable
             guard owns(generation) else { return }
             switch readPairing(reading) {
-            case let .here(saved):
-                pairing = saved
-            case .unreadable:
-                // A Keychain hiccup is not the end of the pairing: try again with the same growing pauses.
-                Self.log.error("the pairing could not be read; trying again")
-                failures += 1
-                markNotLive(failures)
-                try? await Task.sleep(for: Self.pause(after: failures))
-                continue
             case .gone:
                 return
-            }
-            let client = FlatdClient(pairing, at: foundAt, transport: transport).gated(by: connection)
-            do {
-                try await follow(client, streamPairing: pairing, generation: generation) {
-                    failures = 0
-                    movedSinceLive = false
-                }
-            } catch FlatdError.refused {
-                guard owns(generation) else { return }
-                // A refusal counts only for the key it was sent with: a fresh code of the same flatd brought another
-                // one meanwhile, which the next round uses.
-                let connection = connection
-                let current = try? await Deadline(after: .seconds(client.readTimeout)).blocking { _ in connection.pairing }
-                guard owns(generation) else { return }
-                if current?.token == pairing.token {
-                    Self.log.notice("flatd refused the key")
-                    stop()
-                    link = .refused
-                    return
-                }
-            } catch {}
-            guard owns(generation) else { return }
-            failures += 1
-            if link == .live { link = .connecting }
-            // flatd's address may have changed: after the second miss, look over Bonjour. What it offers are only
-            // candidates; one counts when the server there proved flatd's key and answered.
-            if failures >= 2 {
-                let candidates = await rediscover().filter { $0 != client.baseURL }
-                guard owns(generation) else { return }
-                let found = await FlatdReach.find(pairing, among: candidates, transport: transport)
-                guard owns(generation) else { return }
-                if let found {
-                    Self.log.notice("flatd is at a new address")
-                    foundAt = found.baseURL               // kept in the pairing only once it answered (in `follow`)
-                    // At once the first time; a second move without a live stream in between waits like any retry
-                    // (flatd reachable at two addresses with a failing stream must not spin).
-                    if !movedSinceLive {
-                        movedSinceLive = true
-                        continue
+            case .unreadable:
+                Self.log.error("the pairing could not be read; trying again")
+            case let .here(pairing):
+                do {
+                    let selection: HomeRoute.Selection<FlatdClient>
+                    if let address = preferredHome {
+                        preferredHome = nil
+                        selection = .reached(FlatdClient(pairing, at: address, transport: transport))
+                    } else {
+                        selection = try await selectRoute(pairing)
                     }
-                }
+                    guard owns(generation) else { return }
+                    switch selection {
+                    case .unreachable, .remoteDenied:
+                        link = .offline
+                    case let .reached(client):
+                        try await follow(gated(client), streamPairing: pairing, generation: generation) { opened, healthy in
+                            streamEnded = opened
+                            healthyStreamEnded = healthy
+                        }
+                    }
+                } catch FlatdError.refused {
+                    guard owns(generation) else { return }
+                    // Only a refusal of the still-saved key counts.
+                    let current = (try? await readSavedPairing()) ?? .unreadable
+                    guard owns(generation) else { return }
+                    learnEnrollment(current)
+                    if case let .paired(saved) = current, saved.id == pairing.id, saved.token == pairing.token {
+                        Self.log.notice("flatd refused the key")
+                        stop()
+                        link = .refused
+                        return
+                    }
+                } catch {}
             }
-            markNotLive(failures)
-            try? await Task.sleep(for: Self.pause(after: failures))
+            guard owns(generation) else { return }
+            if link == .live { link = .connecting }
+            if healthyStreamEnded {
+                failures = 0
+                continue                         // The first choice after a healthy stream ends is immediate.
+            }
+            failures += 1
+            if failures >= 2 || !hasSnapshot { link = .offline }
+            // Allow one immediate retry when the first socket closes before the cold-start snapshot.
+            if streamEnded && failures == 1 && !hasSnapshot { continue }
+            try? await loopClock.sleepUntil(loopClock.now() + Self.pause(after: failures))
         }
     }
 
-    /// One quick retry says "Reconnecting" over the last state; after that, or without any state, "Not reachable".
-    private func markNotLive(_ failures: Int) {
-        if failures >= 2 || !hasSnapshot { link = .offline } else if link == .live { link = .connecting }
+    private func lookForHome(since start: ContinuousClock.Instant, generation: Int) async {
+        var next = start + homeProbeInterval
+        while owns(generation) {
+            do { try await loopClock.sleepUntil(next) } catch { return }
+            guard owns(generation) else { return }
+            if networkPath?.wifi == true {
+                let reading = (try? await readSavedPairing()) ?? .unreadable
+                guard owns(generation) else { return }
+                if case let .paired(pairing) = reading, pairing.id == pairingID {
+                    learnEnrollment(reading)
+                    if case let .reached(home) = try? await selectRoute(pairing, homeOnly: true), owns(generation) {
+                        replaceLoop(preferredHome: home.baseURL)
+                        return
+                    }
+                }
+            }
+            // Skip missed ticks after a stall or suspension without moving the grid.
+            let now = loopClock.now()
+            repeat { next += homeProbeInterval } while next < now
+        }
     }
 
-    /// The address checked, scenes over HTTPS (also telling a refused key apart at once), then the event stream until
-    /// it ends. A first snapshot resets the failures and, at a new address, keeps it in the pairing.
-    private func follow(_ client: FlatdClient, streamPairing: FlatdPairing, generation: Int, live: () -> Void) async throws {
-        // However the stream ends, its checked address stops counting at once: a command in the retry's pause checks
-        // the address again (Codex's review, round 3).
-        defer { if generation == loopGeneration { liveBase = nil } }
-        try await client.verify()
+    /// Reads scenes, then follows the stream until it ends. A home snapshot refreshes enrollment.
+    private func follow(_ client: FlatdClient, streamPairing: FlatdPairing, generation: Int,
+                        ended: (Bool, Bool) -> Void) async throws {
+        var homeProbe: Task<Void, Never>?
+        defer {
+            homeProbe?.cancel()
+            if liveBase?.owner == generation { liveBase = nil }
+        }
         let answered: [FlatScene]
         do { answered = try await client.scenes() } catch FlatdError.unknown { answered = [] }   // a flatd without scenes
         guard owns(generation) else { return }
         scenes = answered
         // The stream (with the key in its header) starts inside the gate too: only while this pairing is saved.
-        let stream: AsyncThrowingStream<FlatEvent, Error>
+        let prepared: any PreparedEvents
         do {
-            stream = try await client.openEvents(using: eventSource)
+            prepared = try await client.openEvents(using: eventSource)
         } catch is Deadline.Expired {
             throw FlatdError.unreachable
         }
-        for try await event in stream {
+        var sawSnapshot = false
+        defer { ended(prepared.hasOpened, sawSnapshot && prepared.wasHealthy) }
+        for try await event in prepared.stream(route: client.route) {
             guard owns(generation) else { return }
             if case .snapshot = event {
+                #if DEBUG
+                await beforeApplyingSnapshot?()
+                guard owns(generation) else { return }
+                #endif
                 // Each connection's first word: still this store's pairing? (Forget retires the store before anything
                 // else, so this only guards a pairing changed outside the app's own flow.)
                 let reading = (try? await readSavedPairing()) ?? .unreadable
                 guard owns(generation) else { return }
                 if case .gone = readPairing(reading) { return }
                 apply(event)
-                live()
+                sawSnapshot = true
                 link = .live
-                liveBase = client.baseURL
-                if client.route == .home {
-                    RemoteEnrollment.signal(snapshot: streamPairing, at: client.baseURL,
-                                            connection: connection, transport: transport)
+                if let route = client.route {
+                    liveBase = LiveBase(address: client.baseURL, route: route, owner: generation)
+                    switch route {
+                    case .home:
+                        let enrollment = RemoteEnrollment.signal(snapshot: streamPairing, at: client.baseURL,
+                                                                 connection: connection, transport: transport)
+                        Task { [weak self] in
+                            await enrollment.value
+                            guard let self, !isRetired else { return }
+                            let reading = (try? await readSavedPairing()) ?? .unreadable
+                            guard !isRetired else { return }
+                            // Enrollment can also update the saved home address.
+                            learnEnrollment(reading, refreshSettings: true)
+                        }
+                    case .remote:
+                        if homeProbe == nil {
+                            let start = loopClock.now()
+                            homeProbe = Task { [weak self] in
+                                await self?.lookForHome(since: start, generation: generation)
+                            }
+                        }
+                    }
                 }
                 sayTroubleFromOutside()
             } else {
@@ -374,10 +536,11 @@ final class FlatStore {
     private func clearTrouble(mode: String, pairing: UUID, active: Bool) {
         let connection = connection
         let at = Date.now
-        perform {
-            _ = try? await Deadline(after: .seconds(6)).blocking { hold in
+        perform { [weak self] in
+            let cleared = await Deadline(after: .seconds(6)).bestEffort(default: false) { hold in
                 try connection.clearTrouble(mode: mode, pairing: pairing, now: active, through: at, hold: hold)
             }
+            if cleared, mode == FlatMode.cookingID { self?.requestControlReload(ArestiaControlKind.cooking) }
         }
     }
 
@@ -461,14 +624,48 @@ final class FlatStore {
         case .other:
             return
         }
-        if controlState != before { reloadControls() }
+        reloadChangedControls(since: before)
     }
 
     /// What the Control Center controls show: when it changes here, they are asked to read again (a blind's control
     /// shows its name too).
-    private var controlState: [String] {
-        [String(isCooking), String(fans.contains { $0.state.on == true })]
-            + rollos.map { $0.id + String(describing: RolloOpenness.isOpen($0.state)) + $0.label }
+    private typealias ControlState = (cooking: Bool, fans: Bool, blinds: [String: RolloControlState])
+
+    private var controlState: ControlState {
+        let blinds = rollos.reduce(into: [String: RolloControlState]()) { states, blind in
+            if let open = RolloOpenness.isOpen(blind.state) {
+                states[blind.id] = .blind(name: blind.label, isOpen: open)
+            } else {
+                states[blind.id] = .unknown(name: blind.label)
+            }
+        }
+        return (isCooking, fans.contains { $0.state.on == true }, blinds)
+    }
+
+    private func reloadChangedControls(since before: ControlState) {
+        let after = controlState
+        if before.cooking != after.cooking { requestControlReload(ArestiaControlKind.cooking) }
+        if before.fans != after.fans { requestControlReload(ArestiaControlKind.fans) }
+        if before.blinds != after.blinds { requestControlReload(ArestiaControlKind.rollo) }
+    }
+
+    /// Reload at once when possible, with one trailing reload for requests during the five-second interval.
+    private func requestControlReload(_ kind: String) {
+        guard !isRetired, controlReloadTasks[kind] == nil else { return }
+        let now = loopClock.now()
+        if let lastControlReload = lastControlReloads[kind], now < lastControlReload + .seconds(5) {
+            let next = lastControlReload + .seconds(5)
+            controlReloadTasks[kind] = Task { [weak self, loopClock] in
+                do { try await loopClock.sleepUntil(next) } catch { return }
+                guard let self, !Task.isCancelled, !isRetired else { return }
+                controlReloadTasks[kind] = nil
+                lastControlReloads[kind] = loopClock.now()
+                reloadControl(kind)
+            }
+        } else {
+            lastControlReloads[kind] = now
+            reloadControl(kind)
+        }
     }
 
     /// Where the stream stood for a device or mode when a command was sent.
@@ -495,7 +692,7 @@ final class FlatStore {
         let before = controlState
         devices[index].state = devices[index].state.merging(device.state)
         tell(.state(id: device.id, state: device.state, source: "api"))
-        if controlState != before { reloadControls() }
+        reloadChangedControls(since: before)
     }
 
     /// A mode as a command's answer brought it, unless the stream brought newer news of it meanwhile.
@@ -504,7 +701,7 @@ final class FlatStore {
         let before = controlState
         store(mode)
         tell(.mode(mode))
-        if controlState != before { reloadControls() }
+        reloadChangedControls(since: before)
     }
 
     /// A device's names as a rename's answer brought them, unless the stream brought newer news of its name meanwhile.
@@ -527,7 +724,7 @@ final class FlatStore {
             }
         }
         tell(.device(devices[index], source: "api"))
-        if controlState != before { reloadControls() }
+        reloadChangedControls(since: before)
     }
 
     private func store(_ mode: FlatMode) {
@@ -580,8 +777,10 @@ final class FlatStore {
                 let saved = try await Deadline(after: .seconds(candidate.readTimeout)).blocking { _ in
                     try connection.current()
                 }
+                guard !Task.isCancelled, !isRetired else { return .notPossible }
                 guard saved.id == pairingID else { return .notPaired }
                 guard saved.pin == pin else { return .anotherFlat }
+                learnEnrollment(.paired(saved))
                 devices = try await FlatdClient.verifyRenewal(of: saved, at: baseURL, token: token,
                                                                connection: connection, transport: transport)
             } else {
@@ -633,7 +832,7 @@ final class FlatStore {
             if updated {
                 if !FlatSession.completeRenewal(from: self, found: found) {
                     applyRenewal(found)
-                    reloadControls()
+                    ArestiaControlKind.all.forEach { requestControlReload($0) }
                 }
                 return nil
             }
@@ -677,7 +876,7 @@ final class FlatStore {
         }
         Self.log.notice("paired with a flat")
         handOver()
-        reloadControls()
+        ArestiaControlKind.all.forEach { reloadControl($0) }
         return nil
     }
 
@@ -867,13 +1066,18 @@ final class FlatStore {
     /// The store's part ended under a command: it is dropped.
     private struct Retired: Error {}
 
-    /// The client a command goes through, built from one reading of the saved pairing (its newest key and address): at
-    /// the live loop's address, or at the saved one once flatd answered there. Throws `Retired` once the store's part
-    /// ended, `.pairingUnreadable` while the Keychain cannot be read.
+    /// Commands and page fetches use the current stream's route, or choose one before sending any authenticated
+    /// request. The saved pairing is reread so each client carries current credentials for that route.
     private func readyClient() async throws -> FlatdClient {
+        try await readyRoute().client
+    }
+
+    private func readyRoute() async throws -> (client: FlatdClient, pairing: FlatdPairing) {
         guard !isRetired else { throw Retired() }
         let pairing: FlatdPairing
-        let reading = try await readSavedPairing()
+        let reading: FlatdConnection.Saved
+        do { reading = try await readSavedPairing() }
+        catch is Deadline.Expired { throw FlatdError.pairingUnreadable }
         try Task.checkCancellation()
         guard !isRetired else { throw Retired() }
         switch readPairing(reading) {
@@ -882,12 +1086,42 @@ final class FlatStore {
         case .gone: throw Retired()
         }
         if link == .live, let liveBase {
-            return FlatdClient(pairing, at: liveBase, transport: transport).gated(by: connection)
+            switch liveBase.route {
+            case .home: return (gated(FlatdClient(pairing, at: liveBase.address, transport: transport)), pairing)
+            case .remote:
+                if let client = FlatdClient(remoteOf: pairing, transport: transport), client.baseURL == liveBase.address {
+                    return (gated(client), pairing)
+                }
+            }
         }
-        let client = FlatdClient(pairing, transport: transport).gated(by: connection)
-        try await client.verify()
+        let selection = try await selectRoute(pairing)
         guard !isRetired else { throw Retired() }
-        return client
+        switch selection {
+        case let .reached(client): return (gated(client), pairing)
+        case .unreachable: throw FlatdError.unreachable
+        case .remoteDenied: throw await unlockError()
+        }
+    }
+
+    private func runCommand<T: Sendable>(_ work: (FlatdClient) async throws -> T) async throws -> T {
+        let route = try await readyRoute()
+        var client = route.client
+        let dispatch = FlatdActionDispatch(reportsUnansweredWrite: false)
+        client.action = dispatch
+        do {
+            return try await work(client)
+        } catch let denied as FlatdGate.RemoteDenied {
+            let outcome = FlatdOutcome<T>.resolve(.failure(denied), writeStarted: dispatch.writeStarted,
+                                                  pairing: .same, cancelled: Task.isCancelled)
+            let limit = Self.choiceLimit
+            guard let home = try await routeReach.homeAfterDenial(outcome, pairing: route.pairing,
+                                                                   deadline: Deadline(after: limit), choiceLimit: limit) else {
+                try Task.checkCancellation()
+                throw denied
+            }
+            guard !isRetired else { throw Retired() }
+            return try await work(gated(home))
+        }
     }
 
     private func enqueueNameWrite<T: Sendable>(
@@ -995,41 +1229,42 @@ final class FlatStore {
             var used: FlatdClient?
             var sentAt: Stamp?
             do {
-                let client = try await readyClient()
-                used = client
-                // Superseded while flatd was being found (reconnecting asks it first): never sent (round 8).
-                guard stillWanted() else {
-                    failed()
-                    return
+                let (answer, stamp) = try await runCommand { client in
+                    // A newer command can supersede this one while either route is being found.
+                    guard stillWanted() else { throw Superseded() }
+                    used = client
+                    let stamp = stamp(affects)
+                    sentAt = stamp
+                    return (try await work(client), stamp)
                 }
-                let stamp = stamp(affects)
-                sentAt = stamp
-                let answer = try await work(client)
                 guard !isRetired else { return }
                 done(answer, stamp)
-                reloadControls()
                 #if DEBUG && ARESTIA_GATE
                 outcome = .ok
                 #endif
             } catch is Retired {
                 return
-            } catch let error as FlatdError {
-                guard !isRetired else { return }
+            } catch is Superseded {
                 failed()
-                handle(error, client: used)
-                if let used, let sentAt { await recover?(error, used, sentAt) }
-                #if DEBUG && ARESTIA_GATE
-                outcome = GateOutcome(error)
-                #endif
             } catch {
+                let reason = await requestError(error)
                 guard !isRetired else { return }
                 failed()
+                if let reason { handle(reason, client: used) }
+                if let reason, let used, let sentAt { await recover?(reason, used, sentAt) }
                 #if DEBUG && ARESTIA_GATE
-                outcome = GateOutcome(error)
+                outcome = reason.map { GateOutcome($0) } ?? GateOutcome(error)
                 #endif
             }
         }
         return true
+    }
+
+    private struct Superseded: Error {}
+
+    func requestError(_ error: Error) async -> FlatdError? {
+        if error is FlatdGate.RemoteDenied { return await unlockError() }
+        return error as? FlatdError
     }
 
     /// What a failed command does to the store: a refused key stops it (only while that key is the saved one: a fresh
@@ -1043,27 +1278,23 @@ final class FlatStore {
             link = .refused
         case .unreachable:
             offer = UndoOffer(message: error.message())
-            if link == .live, loop != nil { retry() }
+            if isUsing(client) { retry() }
         default:
             offer = UndoOffer(message: error.message())
         }
     }
 
+    private func isUsing(_ client: FlatdClient?) -> Bool {
+        guard let client, let liveBase, link == .live, loop != nil else { return false }
+        return client.route == liveBase.route && client.baseURL == liveBase.address
+    }
+
     // MARK: the 3D page (BRIDGE.md: bodies forwarded unchanged, one result each)
 
-    /// The client for fetching the 3D page, or why there is none (`.pairingUnreadable`: the Keychain could not be read
-    /// just now, so the page offers Try again).
-    func pageClient() -> Result<FlatdClient, FlatdError> {
-        guard !isRetired, pairingID != nil else { return .failure(.notPaired) }
-        switch readPairing(connection.saved) {
-        case let .here(pairing):
-            return .success(FlatdClient(pairing, at: link == .live ? liveBase : nil, transport: transport)
-                .gated(by: connection))
-        case .unreadable:
-            return .failure(.pairingUnreadable)
-        case .gone:
-            return .failure(.notPaired)
-        }
+    func pageClient() async throws -> FlatdClient {
+        guard pairingID != nil else { throw FlatdError.notPaired }
+        do { return try await readyClient() }
+        catch is Retired { throw FlatdError.notPaired }
     }
 
     /// A device command from the 3D page, in line behind that device's earlier commands (the page's and Home's alike):
@@ -1105,44 +1336,45 @@ final class FlatStore {
     private func sendPageRequest(_ id: String, body: Data) async -> FlatdError? {
         var used: FlatdClient?
         do {
-            let client = try await readyClient()
-            used = client
-            let stamp = stamp(id)
-            let device = try await client.send(body: body, to: id)
+            let (device, stamp) = try await runCommand { client in
+                used = client
+                let stamp = stamp(id)
+                return (try await client.send(body: body, to: id), stamp)
+            }
             guard !isRetired else { return .notPossible }
             take(device, since: stamp)
-            reloadControls()
             return nil
         } catch {
-            return pageFailure(error, client: used)
+            return await pageFailure(error, client: used)
         }
     }
 
     private func sendPageMode(_ id: String, body: Data) async -> FlatdError? {
         var used: FlatdClient?
         do {
-            let client = try await readyClient()
-            used = client
-            let stamp = stamp("mode:" + id)
-            let (mode, failed) = try await client.setMode(id, body: body)
+            let ((mode, failed), stamp) = try await runCommand { client in
+                used = client
+                let stamp = stamp("mode:" + id)
+                return (try await client.setMode(id, body: body), stamp)
+            }
             guard !isRetired else { return .notPossible }
             take(mode, since: stamp)
             if let pairingID, failed.isEmpty { clearTrouble(mode: id, pairing: pairingID, active: mode.active) }
             if let line = failureLine(failed) { offer = UndoOffer(message: line) }
-            reloadControls()
             return nil
         } catch {
-            return pageFailure(error, client: used)
+            return await pageFailure(error, client: used)
         }
     }
 
     /// A page's failed command: the bridge's error, and the store's reaction while it has not retired.
-    private func pageFailure(_ error: Error, client: FlatdClient?) -> FlatdError {
+    private func pageFailure(_ error: Error, client: FlatdClient?) async -> FlatdError {
+        let reason = await requestError(error)
         if error is Retired || isRetired { return .notPossible }
-        let error = error as? FlatdError ?? .unreachable
+        let error = reason ?? .unreachable
         if error == .refused {
             handle(.refused, client: client)
-        } else if error == .unreachable, link == .live, loop != nil {
+        } else if error == .unreachable, isUsing(client) {
             retry()
         }
         return error

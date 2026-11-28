@@ -3,6 +3,15 @@ import Foundation
 /// The app's words for the flat's state, in English and German (pure, so the tests pin both languages). Device names
 /// come from flatd and stay as they are; mode and scene names are the app's own for the ones it knows.
 enum FlatWords {
+    static func awayAccess(_ access: FlatStore.AwayAccess, language: AppLanguage = .current) -> String {
+        switch access {
+        case .unknown: language.string("Unknown")
+        case .ready: language.string("Ready")
+        case .notSetUp:
+            [language.string("Not set up"), language.string("Connect once at home")].joined(separator: "\n")
+        }
+    }
+
     // MARK: fans
 
     /// "On · 24 min left", "On", "Off", "Offline".

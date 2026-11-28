@@ -9,7 +9,7 @@ nonisolated enum FlatdRequestTimeout {
 #endif
 /// Why a request to flatd failed, in the terms the app shows (never a raw error).
 nonisolated enum FlatdError: Error, Equatable, Sendable {
-    /// No connection at all: the Mac is asleep, flatd is not running, or the phone is not on the home network.
+    /// No connection at all: the flat service did not answer on an available route.
     case unreachable
     case awayNeedsUnlock(needsPasscode: Bool)
     case partialFans(needsUnlock: Bool)
@@ -41,7 +41,7 @@ nonisolated enum FlatdError: Error, Equatable, Sendable {
     func message(language: AppLanguage = .current) -> String {
         switch self {
         case .unreachable:
-            language.string(LocalizedStringResource("Can't reach the flat. You may not be at home, or the flat service isn't answering.",
+            language.string(LocalizedStringResource("Can't reach the flat service.",
                                                     table: "ArestiaShared"))
         case .awayNeedsUnlock(needsPasscode: true):
             language.string(LocalizedStringResource("Set a passcode on your iPhone to control the flat from away.",
@@ -448,7 +448,7 @@ nonisolated struct FlatdClient: Sendable {
         if waitForWorker, !outcome.committed, case let .failure(error) = outcome.result, error is Deadline.Expired {
             throw error
         }
-        return try Self.classify(outcome, isWrite: rule.isWrite, inAction: action != nil)
+        return try Self.classify(outcome, isWrite: rule.isWrite, inAction: action?.reportsUnansweredWrite == true)
     }
 
     static func classify(_ outcome: Attempt<HTTPReply>.Outcome, isWrite: Bool, inAction: Bool) throws -> HTTPReply {
@@ -494,7 +494,13 @@ nonisolated struct FlatdClient: Sendable {
 
 /// All clients built for one action share this record, including concurrent writes in a fan batch.
 nonisolated final class FlatdActionDispatch: Sendable {
+    let reportsUnansweredWrite: Bool
     private let written = OSAllocatedUnfairLock(initialState: false)
+
+    init(reportsUnansweredWrite: Bool = true) {
+        self.reportsUnansweredWrite = reportsUnansweredWrite
+    }
+
     var writeStarted: Bool { written.withLock { $0 } }
     func startingWrite() { written.withLock { $0 = true } }
 }

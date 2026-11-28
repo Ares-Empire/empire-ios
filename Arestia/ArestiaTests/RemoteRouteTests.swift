@@ -1935,7 +1935,7 @@ struct RenewalDispatchTests {
         #expect(connection.pairing?.token == Flat.renewedKey)
         #expect(connection.pairing?.remote == nil)
         #expect(store.credentials == 1)
-        #expect(reloads.count == 1)
+        #expect(reloads.count == ArestiaControlKind.all.count)
         try #require(await eventually { events.isOpen })
         #expect(events.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer \(Flat.renewedKey)")
         events.send(try Flat.snapshot())

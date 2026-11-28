@@ -8,7 +8,8 @@ real flatd. The name: Arestia (Ares + Hestia,
 goddess of the hearth and home), confirmed by the owner on 2026-11-19.
 
 Arestia is the flat on the iPhone: the fans, the blinds (Rollos), the modes and scenes and the flat in 3D, all through
-the owner's own flat service **flatd** on the home network. The app talks only to flatd, never to a device; flatd is the
+the owner's own flat service **flatd** on the home network or through its enrolled remote listener. The app talks
+only to flatd, never to a device; flatd is the
 one place for drivers, modes, timers and history, and Claude, the desktop viewer, NFC tags and the app all use it.
 flatd's contract and the flat itself are private (they are not in any Ares Empire repo); this repo holds no flat data:
 devices, their names, rooms, modes and scenes come from flatd at runtime, and the 3D page is flatd's `GET /viewer`,
@@ -209,6 +210,20 @@ loaded with the key and never bundled.
   which he found ugly or too close to Artemis): the icon a flame on black, the header's mark the same flame on clear,
   with a light-appearance variant whose core is gold instead of white and whose fringe is orange instead of pink, so it
   reads on the light wall. Generic fire, nothing of the flat.
+
+## Using the app away from home (B359)
+
+Home, the 3D tab and the app's commands use the saved home and remote listeners through the pinned route choice
+in [Arestia's as-built notes](apps/Arestia.md#app-route-switching-b359-p7b). A Wi-Fi change triggers a new choice.
+The app checks for home every minute while using the remote stream on Wi-Fi. If a healthy stream drops and the next
+choice cannot reach the service, Home and Settings show **Not reachable** immediately. Home keeps the last state
+marked with that status. A new stream begins with a full snapshot.
+
+The 3D tab opens its saved copy first and checks for changes in the background. A first visit away can load the
+page through the remote listener when the phone is unlocked and remote access is enrolled. **Settings → Flat
+service → Away from home** shows **Ready** when the remote listener is enrolled. **Not set up** asks the user to
+connect once at home. **Current route** reports the route of the live stream. **Home identity** shows the pin from
+the home pairing code. The remote listener uses its own enrolled key.
 
 ## After build 2 (2026-11-20, the owner's first day with it)
 

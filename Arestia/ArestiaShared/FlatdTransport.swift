@@ -152,11 +152,12 @@ nonisolated enum FlatdSession {
         factory.shared(pin: pin)
     }
 
-    static func events(pin: FlatdPin) -> URLSession {
+    static func events(pin: FlatdPin, socketOpened: @escaping @Sendable () -> Void = {}) -> URLSession {
         #if DEBUG && ARESTIA_GATE
-        PinnedSession.events(pin: pin, requestTimeout: FlatdRequestTimeout.gate)
+        let timeout = FlatdRequestTimeout.gate
         #else
-        PinnedSession.events(pin: pin, requestTimeout: 3600)
+        let timeout: TimeInterval = 3600
         #endif
+        return PinnedSession.events(pin: pin, requestTimeout: timeout, socketOpened: socketOpened)
     }
 }

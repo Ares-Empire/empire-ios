@@ -169,8 +169,8 @@ struct DeviceNamesTests {
 /// that keeps names (Shortcuts' choices, the Blind control, the 3D page) hearing it.
 @MainActor
 struct RenameStoreTests {
-    func liveStore() async throws -> (FlatStore, FakeTransport, FakeEvents, Counter) {
-        let (store, transport, events, reloads) = Flat.store()
+    func liveStore(loopClock: Deadline.Clock = .continuous) async throws -> (FlatStore, FakeTransport, FakeEvents, Counter) {
+        let (store, transport, events, reloads) = Flat.store(loopClock: loopClock)
         transport.answer("GET /api/scenes", body: ["scenes": []])
         store.start()
         do {
@@ -186,7 +186,8 @@ struct RenameStoreTests {
     }
 
     @Test func aRenameShowsQuietlyUntilFlatdConfirmsIt() async throws {
-        let (store, transport, _, reloads) = try await liveStore()
+        let clock = RouteClock()
+        let (store, transport, _, reloads) = try await liveStore(loopClock: clock.clock)
         defer { store.stop() }
         let reply = AsyncStep()
         defer { reply.release() }
@@ -211,7 +212,8 @@ struct RenameStoreTests {
         #expect(await eventually {
             store.connection.knownDevices.first { $0.id == "rollo:blind_1" }?.label == "Kitchen blind"
         })
-        #expect(reloads.count > before)
+        clock.advance(by: .seconds(5))
+        #expect(await eventually { reloads.count > before })
     }
 
     @Test func theSameNameSendsNothing() async throws {
@@ -226,7 +228,8 @@ struct RenameStoreTests {
     }
 
     @Test func aRenameFromElsewhereArrivesLive() async throws {
-        let (store, transport, events, reloads) = try await liveStore()
+        let clock = RouteClock()
+        let (store, transport, events, reloads) = try await liveStore(loopClock: clock.clock)
         var heard: [String] = []
         _ = store.listen { event in
             if case let .device(device, source) = event { heard.append(device.label + " · " + (source ?? "none")) }
@@ -240,7 +243,8 @@ struct RenameStoreTests {
         #expect(await eventually {
             store.connection.knownDevices.first { $0.id == "rollo:blind_1" }?.label == "Kitchen blind"
         })
-        #expect(reloads.count == before + 1)                                // the Blind control shows the name
+        clock.advance(by: .seconds(5))
+        #expect(await eventually { reloads.count == before + 1 })          // the Blind control shows the name
         // A device flatd does not list here is no news.
         events.send(.device(Device(id: "fan:elsewhere", kind: .fan, label: "Somewhere"), source: "api"))
         try await Task.sleep(for: .milliseconds(50))
