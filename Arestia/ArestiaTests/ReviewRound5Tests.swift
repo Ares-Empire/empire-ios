@@ -75,16 +75,17 @@ struct KeychainHiccupTests {
 struct FlatPageLoadingTests {
     /// The 3D tab never stays on "Loading the flat": without a pairing reading it shows Try again with the reason at
     /// once (it used to return before the deadline or the card was set up).
-    @Test func thePageWithoutAPairingReadingShowsTryAgain() throws {
+    @Test func thePageWithoutAPairingReadingShowsTryAgain() async throws {
         let (connection, keys) = try flakyConnection()
         let (store, _, _, _) = Flat.store(connection: connection)
         let page = FlatPage()
-        let coordinator = FlatWebView.Coordinator(store: store, page: page)
+        let cache = ViewerPageCache(folder: Flat.nameFile().url.deletingLastPathComponent().appending(path: "viewer"))
+        let coordinator = FlatWebView.Coordinator(store: store, page: page, cache: cache)
         let webView = WKWebView()
         coordinator.webView = webView
         keys.failsToRead = true
         coordinator.load("0-0")
-        #expect(page.problem == FlatdError.pairingUnreadable.message() && !page.isReady)
+        #expect(await eventually { page.problem == FlatdError.pairingUnreadable.message() && !page.isReady })
         // Try again once the Keychain answers: loading, the card gone.
         keys.failsToRead = false
         page.reload()

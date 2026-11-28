@@ -1,6 +1,6 @@
 # Arestia (iPhone)
 
-The owner's flat through his flat service flatd on the home network. Decisions and details: `docs/ARESTIA-APP.md`. Rules for every app: `CLAUDE.md`. Owner decisions are tagged "(owner, date)"; when one changes, change its line (git keeps the old one).
+The owner's flat through his flat service flatd on the home network and through its enrolled remote listener. Decisions and details: `docs/ARESTIA-APP.md`. Rules for every app: `CLAUDE.md`. Owner decisions are tagged "(owner, date)"; when one changes, change its line (git keeps the old one).
 
 ## Decisions and rules in force
 
@@ -76,8 +76,7 @@ A completed timing run also requires seeing the result on the phone.
 ### Arestia app
 
 **Arestia app** (2026-11-19, `Arestia/`, bundle id `de.ares-empire.arestia`, URL scheme `arestia`; decisions
-`docs/ARESTIA-APP.md`): the owner's flat through his own flat service **flatd** on the home network (its contract and the
-flat stay private, outside every repo; nothing of the flat is in this one: devices, names, modes and the 3D page come
+`docs/ARESTIA-APP.md`): the owner's flat through his own flat service **flatd** (its contract and the flat stay private, outside every repo; nothing of the flat is in this one: devices, names, modes and the 3D page come
 from flatd at runtime). **No Ares account** (owner: "no account needed, just me"): `EmpireAppIdentity.arestia`
 (`hasAccount` false, not in `all`), no login, no account section in Settings, the contact form without a login; its
 own App Group `group.de.ares-empire.arestia` and Keychain group `de.ares-empire.arestia` (device names, language;
@@ -98,7 +97,7 @@ Center ones in the extension (`ArestiaControls/ControlIntents.swift`); an intent
 the extension, which has no `AppShortcutsProvider`, so Spotlight's App Shortcut failed with "Couldn't find shortcut"
 (2026-11-19; checked after the split: Spotlight's Lüften ran in the app and reached flatd, the Cooking control in
 Control Center toggled flatd's mode). The
-app: `FlatStore` (the event stream's snapshot and events, reconnecting with growing pauses and 20 s pings, commands
+app: `FlatStore` (the event stream's snapshot and events, route selection, reconnecting with growing pauses and route-specific pings, commands
 with their answers shown at once, listeners for the 3D page), `FlatWords` and `DeviceNames` (the words and a name's rules, pure),
 `ViewerBridge` (the viewer's `BRIDGE.md` v1: handler `flat3d`, `flat3d.receive`, one `result` per request), screens
 Home, Flat (the WKWebView with one protected, ETag-checked copy per pairing), Connect, Settings' Flat service and 3D
@@ -169,7 +168,7 @@ through lock contention until it commits or the pairing changes. A revision chan
 Transient pairing read failures and expiry before dispatch retry with a pause in the same worker. The stream applies events
 while enrollment and name-cache writes wait for the lock in the background. Two nulls clear enrollment
 and a 404 leaves it as it was. Re-enrolling after a clearance creates a fresh generation even for the same
-listener. The app's screens and event stream use the home route.
+listener. B359 extends route selection to the app's screens and event stream.
 
 A pending enrollment change lives only in the app process. If the process ends before the write, the next
 home snapshot refreshes the cache. Enrollment stores public facts about the listener, its URL and public-key
@@ -244,6 +243,24 @@ deciding review found none). Each costs reachability or responsiveness, never th
   (the action then ends without sending; probes carry no token).
 - Not yet measured on the iPhone: how long after locking the marker still reads, passcode removal, the public route,
   background completion of controls (the P7a phone tests).
+
+### App route switching (B359, P7b)
+
+`FlatStore` chooses a pinned home or remote client through the same selector as intents and controls, with an
+eight-second choice cap. Gaining or losing Wi-Fi cancels the current stream and starts a fresh choice immediately.
+While the remote stream is live on Wi-Fi, the store probes home every 60 seconds and switches back when home answers.
+Only the loop that published the live address and route can clear them.
+
+A dropped live stream triggers a fresh choice immediately. The Home and Settings status changes to **Not reachable**
+on the first unreachable choice, with the last snapshot still on Home. The WebSocket sends pings every 10 seconds
+with a five-second pong timeout away, or every 20 seconds with an eight-second timeout at home in normal builds.
+Home and 3D commands use the live route or choose before dispatch. A route change never resends an in-flight command.
+The B357 dispatch gate still checks the saved pairing and the remote unlock marker before each authenticated request
+starts, including the event stream and the page.
+
+The 3D tab hands a valid cached page to WebKit before selecting a route for the ETag check. With an empty cache it
+can fetch `/viewer` over the remote route. **Settings → Flat service** shows whether away access is enrolled and
+the current stream's route. Two nulls from the home enrollment response clear **Ready**.
 
 ### Build 4 uploaded 2026-11-26 23:56
 

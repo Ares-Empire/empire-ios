@@ -9,7 +9,7 @@ nonisolated enum FlatdRequestTimeout {
 #endif
 /// Why a request to flatd failed, in the terms the app shows (never a raw error).
 nonisolated enum FlatdError: Error, Equatable, Sendable {
-    /// No connection at all: the Mac is asleep, flatd is not running, or the phone is not on the home network.
+    /// No connection at all: the flat service did not answer on an available route.
     case unreachable
     case awayNeedsUnlock(needsPasscode: Bool)
     case partialFans(needsUnlock: Bool)
@@ -41,7 +41,7 @@ nonisolated enum FlatdError: Error, Equatable, Sendable {
     func message(language: AppLanguage = .current) -> String {
         switch self {
         case .unreachable:
-            language.string(LocalizedStringResource("Can't reach the flat. You may not be at home, or the flat service isn't answering.",
+            language.string(LocalizedStringResource("Can't reach the flat service.",
                                                     table: "ArestiaShared"))
         case .awayNeedsUnlock(needsPasscode: true):
             language.string(LocalizedStringResource("Set a passcode on your iPhone to control the flat from away.",

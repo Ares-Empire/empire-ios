@@ -208,7 +208,8 @@ nonisolated struct FlatdReach: Sendable {
         }
     }
 
-    private func select(_ pairing: FlatdPairing, deadline: Deadline, homeOnly: Bool) async throws
+    func select(_ pairing: FlatdPairing, deadline: Deadline, homeOnly: Bool,
+                choiceLimit: Duration = .seconds(5)) async throws
         -> HomeRoute.Selection<FlatdClient> {
         let remote = FlatdClient(remoteOf: pairing, transport: transport)
         let remoteProbe: (@Sendable (Deadline) async -> FlatdClient?)? = remote.map { client in
@@ -238,7 +239,7 @@ nonisolated struct FlatdReach: Sendable {
             #endif
             return await HomeRoute.currentPath()
         }
-        return try await HomeRoute.select(deadline: deadline, homeOnly: homeOnly, path: readPath,
+        return try await HomeRoute.select(deadline: deadline, choiceLimit: choiceLimit, homeOnly: homeOnly, path: readPath,
                                           home: home, discover: discovery, remote: remoteProbe,
                                           allowsRemote: marker.read)
     }

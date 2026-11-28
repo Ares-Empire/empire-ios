@@ -270,12 +270,12 @@ struct RediscoveryTests {
     @Test @MainActor func theStoreFollowsFlatdToANewAddressPastAnImpostor() async throws {
         scene()
         transport.answer("GET /api/scenes", body: ["scenes": []])
-        transport.answer("GET 192.0.2.10/api/scenes", fails: true)
+        transport.answer("GET 192.0.2.10/api/health", fails: true)
         let connection = Flat.connection()
         let events = FakeEvents()
         let found = [impostor, moved]
         let store = FlatStore(pairing: connection.pairing, connection: connection, transport: transport,
-                              eventSource: events, rediscover: { found }, reloadControls: {})
+                              eventSource: events, rediscover: { found }, paths: { AsyncStream { _ in } }, reloadControls: {})
         store.start()
         #expect(await eventually({ events.requests.last?.url?.host() == "192.0.2.77" }, timeout: .seconds(8)))
         events.send(try Flat.snapshot())

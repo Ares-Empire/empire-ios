@@ -136,8 +136,10 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
         func cancel() { request.cancel() }
         func cleanupAfterCancellation() { request.cleanupAfterCancellation() }
         func afterResume() { request.afterResume() }
-        func stream() -> AsyncThrowingStream<FlatEvent, Error> { events }
+        func stream(route: HomeRoute?) -> AsyncThrowingStream<FlatEvent, Error> { events }
     }
+
+    var sent: [URLRequest] { lock.withLock { requests } }
 
     var isOpen: Bool { lock.withLock { continuation != nil } }
 
@@ -265,7 +267,7 @@ enum Flat {
                       rediscover: @escaping @Sendable () async -> [URL] = { [] }) -> (FlatStore, FakeTransport, FakeEvents, Counter) {
         let reloads = Counter()
         let store = FlatStore(pairing: connection.pairing, connection: connection, transport: transport,
-                              eventSource: events, rediscover: rediscover, reloadControls: { reloads.count += 1 })
+                              eventSource: events, rediscover: rediscover, paths: { AsyncStream { _ in } }, reloadControls: { reloads.count += 1 })
         return (store, transport, events, reloads)
     }
 
@@ -276,7 +278,7 @@ enum Flat {
         let reloads = Counter()
         let session = FlatSession(connection: connection, reloadControls: { reloads.count += 1 }) { pairing, changed in
             FlatStore(pairing: pairing, connection: connection, transport: transport, eventSource: events,
-                      rediscover: { [] }, reloadControls: { reloads.count += 1 }, pairingChanged: changed)
+                      rediscover: { [] }, paths: { AsyncStream { _ in } }, reloadControls: { reloads.count += 1 }, pairingChanged: changed)
         }
         session.activate()
         return (session, transport, events, reloads)

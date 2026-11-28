@@ -12,6 +12,7 @@ struct ConnectionSection: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let pairing = store.settingsPairing
         VStack(alignment: .leading, spacing: 10) {
             SettingsSection(String(localized: "Flat service")) {
                 HStack(spacing: 10) {
@@ -46,6 +47,12 @@ struct ConnectionSection: View {
                     .frame(minHeight: 58).padding(.horizontal, 16)
                     .accessibilityElement(children: .combine)
                 }
+                SettingsDivider()
+                SettingsRow(title: String(localized: "Away from home"),
+                            subtitle: remoteStatus(ready: pairing?.remote != nil),
+                            trailing: .none)
+                SettingsDivider()
+                SettingsRow(title: String(localized: "Current route"), subtitle: route, trailing: .none)
                 SettingsDivider()
                 Button { connecting = true } label: {
                     SettingsRow(title: String(localized: "Pair again"),
@@ -82,8 +89,18 @@ struct ConnectionSection: View {
         }
     }
 
-    /// Read on every pass: the address follows flatd (the store's state changes whenever that happens).
-    private var pairing: FlatdPairing? { store.connection.pairing }
+    private func remoteStatus(ready: Bool) -> String {
+        if ready { return String(localized: "Ready") }
+        return [String(localized: "Not set up"), String(localized: "Connect once at home")].joined(separator: "\n")
+    }
+
+    private var route: String {
+        switch store.activeRoute {
+        case .home: String(localized: "Home network")
+        case .remote: String(localized: "Remote")
+        case nil: String(localized: "Not connected")
+        }
+    }
 
     private var status: String {
         switch store.link {

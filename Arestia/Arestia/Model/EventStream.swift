@@ -15,7 +15,7 @@ typealias FlatEventSource = WebSocketEvents
 #endif
 
 nonisolated protocol PreparedEvents: SuspendedRequest {
-    func stream() -> AsyncThrowingStream<FlatEvent, Error>
+    func stream(route: HomeRoute?) -> AsyncThrowingStream<FlatEvent, Error>
 }
 
 nonisolated extension FlatdClient {
@@ -45,13 +45,22 @@ private nonisolated func openEventStream(
         prepared.cancelAndScheduleCleanup()
         throw CancellationError()
     }
-    return prepared.stream()
+    return prepared.stream(route: route)
 }
 
-/// The real stream over a WebSocket. A sleeping Mac leaves a socket open without answering, so a ping goes every
-/// 20 s and a missing pong ends the stream.
+/// The real stream over a WebSocket. A sleeping Mac can leave a socket open without answering a ping.
 nonisolated struct WebSocketEvents: Sendable {
-    static let pingEvery: Duration = .seconds(20)
+    static func pingInterval(for route: HomeRoute?) -> Duration { route == .remote ? .seconds(10) : .seconds(20) }
+
+    static func pongTimeout(for route: HomeRoute?) -> Duration {
+        if route == .remote { return .seconds(5) }
+        #if DEBUG && ARESTIA_GATE
+        return FlatdRequestTimeout.duration
+        #else
+        return .seconds(8)
+        #endif
+    }
+
     /// flatd sends its snapshot at once; a stream without one this long is not flatd's (or flatd is stuck): it ends.
     #if DEBUG && ARESTIA_GATE
     static let snapshotWithin = FlatdRequestTimeout.duration
@@ -98,7 +107,7 @@ private nonisolated struct SocketEvents: PreparedEvents {
 
     func cleanupAfterCancellation() { session.invalidateAndCancel() }
 
-    func stream() -> AsyncThrowingStream<FlatEvent, Error> {
+    func stream(route: HomeRoute?) -> AsyncThrowingStream<FlatEvent, Error> {
         return AsyncThrowingStream { continuation in
             let snapshotSeen = OSAllocatedUnfairLock(initialState: false)
             let reader = Task {
@@ -132,9 +141,9 @@ private nonisolated struct SocketEvents: PreparedEvents {
             }
             let pinger = Task {
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: WebSocketEvents.pingEvery)
+                    try? await Task.sleep(for: WebSocketEvents.pingInterval(for: route))
                     guard !Task.isCancelled else { return }
-                    let answered = await Self.ping(task)
+                    let answered = await Self.ping(task, timeout: WebSocketEvents.pongTimeout(for: route))
                     if !answered {
                         WebSocketEvents.log.notice("no pong: the stream is gone")
                         task.cancel(with: .goingAway, reason: nil)
@@ -153,8 +162,7 @@ private nonisolated struct SocketEvents: PreparedEvents {
         }
     }
 
-    /// A ping that counts as lost after 8 s.
-    private static func ping(_ task: URLSessionWebSocketTask) async -> Bool {
+    private static func ping(_ task: URLSessionWebSocketTask, timeout: Duration) async -> Bool {
         let answered = OSAllocatedUnfairLock<Bool?>(initialState: nil)
         return await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             let finish: @Sendable (Bool) -> Void = { value in
@@ -167,11 +175,7 @@ private nonisolated struct SocketEvents: PreparedEvents {
             }
             task.sendPing { error in finish(error == nil) }
             Task {
-                #if DEBUG && ARESTIA_GATE
-                try? await Task.sleep(for: FlatdRequestTimeout.duration)
-                #else
-                try? await Task.sleep(for: .seconds(8))
-                #endif
+                try? await Task.sleep(for: timeout)
                 finish(false)
             }
         }
