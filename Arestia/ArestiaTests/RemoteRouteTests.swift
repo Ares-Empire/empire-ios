@@ -1419,6 +1419,7 @@ struct RouteIsolationTests {
         defer { stall.release() }
         let allowRemote = AsyncStream<Void>.makeStream()
         defer { allowRemote.continuation.finish() }
+        let began = ContinuousClock().now                 // the home probe's 2.5 s cap starts with the choice
         let choice = Task {
             try await HomeRoute.select(deadline: Deadline(after: .seconds(5)), path: { .localPossible },
                                        home: { cap in
@@ -1433,15 +1434,14 @@ struct RouteIsolationTests {
         }
         defer { choice.cancel() }
         try #require(await eventually { stall.entered })
-        let released = ContinuousClock().now
         allowRemote.continuation.yield(())
         let answer = try await choice.value
         guard case .reached("remote") = answer else {
             Issue.record("The remote probe did not win")
             return
         }
-        // The winner returns at once, not when the stalled home probe's 2.5 s cap runs out.
-        #expect(released.duration(to: ContinuousClock().now) < .seconds(2))
+        // The winner returns at once, not when the stalled home probe's 2.5 s cap (counted from the choice) runs out.
+        #expect(began.duration(to: ContinuousClock().now) < .milliseconds(2400))
         #expect(!stall.exited)
     }
 
