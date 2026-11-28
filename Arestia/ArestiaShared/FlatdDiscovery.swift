@@ -134,6 +134,13 @@ nonisolated struct FlatdReach: Sendable {
     var needsPasscode: @Sendable () -> Bool = RemoteUnlock.needsPasscode
     var bonjour = FlatdBonjour()
 
+    #if DEBUG && ARESTIA_GATE
+    static let isGateBuild = true
+    #else
+    static let isGateBuild = false
+    #endif
+    var allowsCellularHomeOnlyPairing = Self.isGateBuild
+
     @TaskLocal static var intentBudget: Deadline?
 
     static func intentDeadline() -> Deadline {
@@ -196,16 +203,24 @@ nonisolated struct FlatdReach: Sendable {
 
         var outcome = await execute(client)
         try Task.checkCancellation()
-        if case .retryHome = outcome {
-            let home = try await select(pairing, deadline: deadline, homeOnly: true)
-            try Task.checkCancellation()
-            if case let .reached(client) = home { outcome = await execute(client) }
+        if let home = try await homeAfterDenial(outcome, pairing: pairing, deadline: deadline) {
+            outcome = await execute(home)
         }
         try Task.checkCancellation()
         switch outcome {
         case let .finish(result): return try result.get()
         case .retryHome, .needsUnlock: throw try await unlockError()
         }
+    }
+
+    /// Only a marker refusal before any write started can take this second choice.
+    func homeAfterDenial<T>(_ outcome: FlatdOutcome<T>, pairing: FlatdPairing, deadline: Deadline,
+                            choiceLimit: Duration = .seconds(5)) async throws -> FlatdClient? {
+        guard case .retryHome = outcome else { return nil }
+        let home = try await select(pairing, deadline: deadline, homeOnly: true, choiceLimit: choiceLimit)
+        try Task.checkCancellation()
+        if case let .reached(client) = home { return client }
+        return nil
     }
 
     func select(_ pairing: FlatdPairing, deadline: Deadline, homeOnly: Bool,
@@ -229,11 +244,10 @@ nonisolated struct FlatdReach: Sendable {
                 return await Self.probe(client, within: cap, deadline: deadline)
             }
         }
-        let readPath: @Sendable () async -> HomeRoute.Path = path ?? {
-            #if DEBUG && ARESTIA_GATE
+        let readPath: @Sendable () async -> HomeRoute.Path = {
             // The timing probe can be entered as a home pairing and reached over cellular.
-            if remote == nil { return .unknown }
-            #endif
+            if allowsCellularHomeOnlyPairing, remote == nil { return .unknown }
+            if let path { return await path() }
             #if DEBUG
             if transport != nil { return .unknown }
             #endif

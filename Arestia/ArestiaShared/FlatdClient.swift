@@ -448,7 +448,7 @@ nonisolated struct FlatdClient: Sendable {
         if waitForWorker, !outcome.committed, case let .failure(error) = outcome.result, error is Deadline.Expired {
             throw error
         }
-        return try Self.classify(outcome, isWrite: rule.isWrite, inAction: action != nil)
+        return try Self.classify(outcome, isWrite: rule.isWrite, inAction: action?.reportsUnansweredWrite == true)
     }
 
     static func classify(_ outcome: Attempt<HTTPReply>.Outcome, isWrite: Bool, inAction: Bool) throws -> HTTPReply {
@@ -494,7 +494,13 @@ nonisolated struct FlatdClient: Sendable {
 
 /// All clients built for one action share this record, including concurrent writes in a fan batch.
 nonisolated final class FlatdActionDispatch: Sendable {
+    let reportsUnansweredWrite: Bool
     private let written = OSAllocatedUnfairLock(initialState: false)
+
+    init(reportsUnansweredWrite: Bool = true) {
+        self.reportsUnansweredWrite = reportsUnansweredWrite
+    }
+
     var writeStarted: Bool { written.withLock { $0 } }
     func startingWrite() { written.withLock { $0 = true } }
 }

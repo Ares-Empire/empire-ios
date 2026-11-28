@@ -12,7 +12,7 @@ struct ConnectionSection: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let pairing = store.settingsPairing
+        let (pairing, awayAccess) = store.settingsConnection()
         VStack(alignment: .leading, spacing: 10) {
             SettingsSection(String(localized: "Flat service")) {
                 HStack(spacing: 10) {
@@ -49,7 +49,7 @@ struct ConnectionSection: View {
                 }
                 SettingsDivider()
                 SettingsRow(title: String(localized: "Away from home"),
-                            subtitle: remoteStatus(ready: pairing?.remote != nil),
+                            subtitle: FlatWords.awayAccess(awayAccess),
                             trailing: .none)
                 SettingsDivider()
                 SettingsRow(title: String(localized: "Current route"), subtitle: route, trailing: .none)
@@ -87,11 +87,6 @@ struct ConnectionSection: View {
         .sheet(isPresented: $connecting) {
             ConnectScreen(store: store, closable: true)
         }
-    }
-
-    private func remoteStatus(ready: Bool) -> String {
-        if ready { return String(localized: "Ready") }
-        return [String(localized: "Not set up"), String(localized: "Connect once at home")].joined(separator: "\n")
     }
 
     private var route: String {

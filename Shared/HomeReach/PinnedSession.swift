@@ -39,10 +39,12 @@ nonisolated final class PinnedSession: Sendable {
     }
 
     /// The long-lived event stream has its own session and idle timeout.
-    static func events(pin: SPKIPin, requestTimeout: TimeInterval) -> URLSession {
+    static func events(pin: SPKIPin, requestTimeout: TimeInterval,
+                       socketOpened: @escaping @Sendable () -> Void = {}) -> URLSession {
         let configuration = configuration()
         configuration.timeoutIntervalForRequest = requestTimeout
         configuration.waitsForConnectivity = false
-        return URLSession(configuration: configuration, delegate: PinnedServer(pin: pin), delegateQueue: nil)
+        return URLSession(configuration: configuration, delegate: PinnedServer(pin: pin, socketOpened: socketOpened),
+                          delegateQueue: nil)
     }
 }

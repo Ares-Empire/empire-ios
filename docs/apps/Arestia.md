@@ -251,16 +251,19 @@ eight-second choice cap. Gaining or losing Wi-Fi cancels the current stream and 
 While the remote stream is live on Wi-Fi, the store probes home every 60 seconds and switches back when home answers.
 Only the loop that published the live address and route can clear them.
 
-A dropped live stream triggers a fresh choice immediately. The Home and Settings status changes to **Not reachable**
-on the first unreachable choice, with the last snapshot still on Home. The WebSocket sends pings every 10 seconds
+A dropped live stream or an opened stream that ends before its snapshot triggers a fresh choice immediately. The
+Home and Settings status changes to **Not reachable** on the first unreachable choice, with the last snapshot still
+on Home. The WebSocket sends pings every 10 seconds
 with a five-second pong timeout away, or every 20 seconds with an eight-second timeout at home in normal builds.
-Home and 3D commands use the live route or choose before dispatch. A route change never resends an in-flight command.
+Home and 3D commands use the live route or choose before dispatch. A marker refusal before a command starts a write
+gives it one home-only choice. A route change never resends an in-flight command.
 The B357 dispatch gate still checks the saved pairing and the remote unlock marker before each authenticated request
 starts, including the event stream and the page.
 
 The 3D tab hands a valid cached page to WebKit before selecting a route for the ETag check. With an empty cache it
 can fetch `/viewer` over the remote route. **Settings → Flat service** shows whether away access is enrolled and
-the current stream's route. Two nulls from the home enrollment response clear **Ready**.
+the current stream's route. Two nulls from the home enrollment response clear **Ready**. If the Keychain cannot be
+read, Settings keeps the last enrollment status it could read, or shows **Unknown**.
 
 ### Build 4 uploaded 2026-11-26 23:56
 

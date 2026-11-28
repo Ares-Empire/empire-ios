@@ -104,6 +104,7 @@ nonisolated struct FakeRequest: SuspendedRequest {
 nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: AsyncThrowingStream<FlatEvent, Error>.Continuation?
+    private var snapshotSeen: OSAllocatedUnfairLock<Bool>?
     private(set) var requests: [URLRequest] = []
 
     private(set) var pins: [FlatdPin] = []
@@ -112,14 +113,29 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
     var afterResume: (@Sendable () -> Void)?
     var cancelled: (@Sendable () -> Void)?
 
+    let keepAliveClock: Deadline.Clock?
+    let snapshotClock: Deadline.Clock?
+    let onPing: @Sendable (HomeRoute?, Duration) -> Void
+
+    init(keepAliveClock: Deadline.Clock? = nil, snapshotClock: Deadline.Clock? = nil,
+         onPing: @escaping @Sendable (HomeRoute?, Duration) -> Void = { _, _ in }) {
+        self.keepAliveClock = keepAliveClock
+        self.snapshotClock = snapshotClock
+        self.onPing = onPing
+    }
+
     func prepare(_ request: URLRequest, pin: FlatdPin) throws -> any PreparedEvents {
         onPrepare?()
         let (events, continuation) = AsyncThrowingStream<FlatEvent, Error>.makeStream()
-        return Events(events: events, request: FakeRequest(onResume: {
+        let snapshotSeen = OSAllocatedUnfairLock(initialState: false)
+        return Events(events: events, continuation: continuation, keepAliveClock: keepAliveClock,
+                      snapshotClock: snapshotClock, snapshotSeen: snapshotSeen, onPing: onPing,
+                      request: FakeRequest(onResume: {
             self.lock.withLock {
                 self.requests.append(request)
                 self.pins.append(pin)
                 self.continuation = continuation
+                self.snapshotSeen = snapshotSeen
             }
         }, onCancel: {
             continuation.finish()
@@ -130,22 +146,55 @@ nonisolated final class FakeEvents: FlatEventPreparing, @unchecked Sendable {
 
     private struct Events: PreparedEvents {
         let events: AsyncThrowingStream<FlatEvent, Error>
+        let continuation: AsyncThrowingStream<FlatEvent, Error>.Continuation
+        let keepAliveClock: Deadline.Clock?
+        let snapshotClock: Deadline.Clock?
+        let snapshotSeen: OSAllocatedUnfairLock<Bool>
+        let onPing: @Sendable (HomeRoute?, Duration) -> Void
         let request: FakeRequest
+        let hasOpened = true
 
         func resume() { request.resume() }
         func cancel() { request.cancel() }
         func cleanupAfterCancellation() { request.cleanupAfterCancellation() }
         func afterResume() { request.afterResume() }
-        func stream(route: HomeRoute?) -> AsyncThrowingStream<FlatEvent, Error> { events }
+        func stream(route: HomeRoute?) -> AsyncThrowingStream<FlatEvent, Error> {
+            let pinger = keepAliveClock.map { clock in
+                Task {
+                    await WebSocketEvents.keepAlive(route: route, clock: clock) { timeout in
+                        onPing(route, timeout)
+                        return true
+                    }
+                }
+            }
+            let deadline = snapshotClock.map { clock in
+                Task {
+                    if await WebSocketEvents.snapshotTimedOut(clock: clock, snapshotSeen: { snapshotSeen.withLock { $0 } }) {
+                        continuation.finish(throwing: FlatdError.unreachable)
+                    }
+                }
+            }
+            continuation.onTermination = { _ in
+                pinger?.cancel()
+                deadline?.cancel()
+            }
+            return events
+        }
     }
 
     var sent: [URLRequest] { lock.withLock { requests } }
 
     var isOpen: Bool { lock.withLock { continuation != nil } }
 
-    func send(_ event: FlatEvent) { _ = lock.withLock { continuation }?.yield(event) }
+    func send(_ event: FlatEvent) {
+        let continuation = lock.withLock {
+            if case .snapshot = event { snapshotSeen?.withLock { $0 = true } }
+            return self.continuation
+        }
+        continuation?.yield(event)
+    }
 
-    func end(_ error: Error) {
+    func end(_ error: Error? = nil) {
         let continuation = lock.withLock { () -> AsyncThrowingStream<FlatEvent, Error>.Continuation? in
             defer { self.continuation = nil }
             return self.continuation

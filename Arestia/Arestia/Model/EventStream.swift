@@ -15,11 +15,12 @@ typealias FlatEventSource = WebSocketEvents
 #endif
 
 nonisolated protocol PreparedEvents: SuspendedRequest {
+    var hasOpened: Bool { get }
     func stream(route: HomeRoute?) -> AsyncThrowingStream<FlatEvent, Error>
 }
 
 nonisolated extension FlatdClient {
-    func openEvents(using source: FlatEventSource) async throws -> AsyncThrowingStream<FlatEvent, Error> {
+    func openEvents(using source: FlatEventSource) async throws -> any PreparedEvents {
         guard let gate else { throw FlatdError.notPaired }
         return try await openEventStream(eventsRequest, pin: pin, admission: .gated(gate), route: route, source: source)
     }
@@ -27,7 +28,7 @@ nonisolated extension FlatdClient {
 
 private nonisolated func openEventStream(
     _ request: URLRequest, pin: FlatdPin, admission: FlatdAdmission, route: HomeRoute?, source: FlatEventSource
-) async throws -> AsyncThrowingStream<FlatEvent, Error> {
+) async throws -> any PreparedEvents {
     let request = request.withLanguage()
     let cap = Deadline(after: .seconds(request.timeoutInterval))
     let outcome: Attempt<any PreparedEvents>.Outcome = await FlatdLaunch.run(
@@ -45,7 +46,7 @@ private nonisolated func openEventStream(
         prepared.cancelAndScheduleCleanup()
         throw CancellationError()
     }
-    return prepared.stream(route: route)
+    return prepared
 }
 
 /// The real stream over a WebSocket. A sleeping Mac can leave a socket open without answering a ping.
@@ -69,10 +70,24 @@ nonisolated struct WebSocketEvents: Sendable {
     #endif
     fileprivate static let log = Logger(subsystem: "de.ares-empire.arestia", category: "events")
 
+    static func keepAlive(route: HomeRoute?, clock: Deadline.Clock = .continuous,
+                          ping: (Duration) async -> Bool) async {
+        while !Task.isCancelled {
+            do { try await clock.sleepUntil(clock.now() + pingInterval(for: route)) } catch { return }
+            guard !Task.isCancelled, await ping(pongTimeout(for: route)) else { return }
+        }
+    }
+
+    static func snapshotTimedOut(clock: Deadline.Clock = .continuous, snapshotSeen: () -> Bool) async -> Bool {
+        do { try await clock.sleepUntil(clock.now() + snapshotWithin) } catch { return false }
+        return !Task.isCancelled && !snapshotSeen()
+    }
+
     #if DEBUG
     func events(from request: URLRequest, pin: FlatdPin) async -> AsyncThrowingStream<FlatEvent, Error> {
         do {
             return try await openEventStream(request, pin: pin, admission: .open, route: nil, source: self)
+                .stream(route: nil)
         } catch {
             return AsyncThrowingStream { $0.finish(throwing: error) }
         }
@@ -88,8 +103,9 @@ nonisolated struct WebSocketEvents: Sendable {
 
     private func prepareSocket(_ request: URLRequest, pin: FlatdPin) throws -> any PreparedEvents {
         guard request.url?.scheme?.lowercased() == "wss" else { throw FlatdError.unreachable }
-        let session = FlatdSession.events(pin: pin)
-        return SocketEvents(session: session, task: session.webSocketTask(with: request))
+        let opened = OSAllocatedUnfairLock(initialState: false)
+        let session = FlatdSession.events(pin: pin) { opened.withLock { $0 = true } }
+        return SocketEvents(session: session, task: session.webSocketTask(with: request), opened: opened)
     }
 }
 
@@ -100,6 +116,9 @@ extension WebSocketEvents: FlatEventPreparing {}
 private nonisolated struct SocketEvents: PreparedEvents {
     let session: URLSession
     let task: URLSessionWebSocketTask
+    let opened: OSAllocatedUnfairLock<Bool>
+
+    var hasOpened: Bool { opened.withLock { $0 } }
 
     func resume() { task.resume() }
 
@@ -133,24 +152,19 @@ private nonisolated struct SocketEvents: PreparedEvents {
                 }
             }
             let deadline = Task {
-                try? await Task.sleep(for: WebSocketEvents.snapshotWithin)
-                guard !Task.isCancelled, !snapshotSeen.withLock({ $0 }) else { return }
+                guard await WebSocketEvents.snapshotTimedOut(snapshotSeen: { snapshotSeen.withLock { $0 } }) else { return }
                 WebSocketEvents.log.notice("no snapshot in time: the stream ends")
                 task.cancel(with: .goingAway, reason: nil)
                 continuation.finish(throwing: FlatdError.unreachable)
             }
             let pinger = Task {
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: WebSocketEvents.pingInterval(for: route))
-                    guard !Task.isCancelled else { return }
-                    let answered = await Self.ping(task, timeout: WebSocketEvents.pongTimeout(for: route))
-                    if !answered {
-                        WebSocketEvents.log.notice("no pong: the stream is gone")
-                        task.cancel(with: .goingAway, reason: nil)
-                        continuation.finish(throwing: FlatdError.unreachable)
-                        return
-                    }
+                await WebSocketEvents.keepAlive(route: route) { timeout in
+                    await Self.ping(task, timeout: timeout)
                 }
+                guard !Task.isCancelled else { return }
+                WebSocketEvents.log.notice("no pong: the stream is gone")
+                task.cancel(with: .goingAway, reason: nil)
+                continuation.finish(throwing: FlatdError.unreachable)
             }
             continuation.onTermination = { _ in
                 reader.cancel()
