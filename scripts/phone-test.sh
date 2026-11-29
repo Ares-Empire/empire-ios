@@ -13,8 +13,6 @@ Flows:
   shortcut <exact name>
   app-status <seconds>
   quit-app
-  wifi <on|off>
-  nlc <exact profile name|off>
 
 PHONE_TEST_DEVICE can supply the UDID. --simulator supports app-status and quit-app only.
 USAGE
@@ -64,10 +62,6 @@ case "$flow" in
         method=testAppStatus
         [[ "$argument" =~ $positive_seconds && "$argument" =~ [1-9] ]] || fail "Expected positive seconds." ;;
     quit-app) method=testQuitApp ;;
-    wifi)
-        method=testWiFi
-        [[ "$argument" == on || "$argument" == off ]] || fail "Choose Wi-Fi on or off." ;;
-    nlc) method=testNetworkLinkConditioner ;;
     *) usage >&2; fail "Choose a supported flow." ;;
 esac
 [[ "$runs" =~ ^[1-9][0-9]*$ && ${#runs} -le 9 ]] || fail "--runs must be a positive integer of at most nine digits."
@@ -187,12 +181,7 @@ collect_run() {
         xcrun xcresulttool export attachments --path "$result" --output-path "$attachments" \
             --filter 'PHONE-TEST-events*' >>"$log" 2>&1 || true
     fi
-    if (( ! simulator )) && [[ "$flow" == wifi || "$flow" == nlc ]] && (( status != 0 )); then
-        xcrun devicectl device copy from --device "$device" --timeout 10 --domain-type appDataContainer \
-            --domain-identifier de.ares-empire.arestia.phone-ui-tests.xctrunner \
-            --source Documents/phone-test-start.jsonl --destination "$journal" >>"$log" 2>&1 || true
-    fi
-    python3 scripts/phone-test-result.py "$attachments" "$log" "$events" "$flow" "$run" "$journal" "$stamp"
+    python3 scripts/phone-test-result.py "$attachments" "$log" "$events" "$flow" "$run" "$status" "$stamp"
 }
 
 interrupted() {
@@ -214,7 +203,6 @@ for (( run=1; run<=runs; run++ )); do
     result="$base/run-$run.xcresult"
     log="$base/run-$run.log"
     attachments="$base/run-$run-attachments"
-    journal="$base/run-$run-baseline.jsonl"
     printf 'Run %s/%s\n' "$run" "$runs"
     status=0
     TEST_RUNNER_PHONE_TEST_FLOW="$flow" TEST_RUNNER_PHONE_TEST_ARGUMENT="$argument" \
@@ -224,7 +212,7 @@ for (( run=1; run<=runs; run++ )); do
     test_pid=$!
     wait "$test_pid" || status=$?
     test_pid=''
-    if collect_run && (( status == 0 )); then
+    if collect_run; then
         printf 'Run %s passed.\n' "$run"
     else
         fail "Run $run failed or produced no completion record. See $log and $events."

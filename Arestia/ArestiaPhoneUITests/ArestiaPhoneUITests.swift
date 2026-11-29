@@ -73,8 +73,12 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
                 log.record("terminate-app", outcome: "already-stopped")
                 return
             }
-            log.begin("terminate-app")
+            try PhoneUI.requireForeground(app, "Arestia before termination")
+            try log.checkForFailure()
+            let stamp = PhoneTestLog.Stamp()
             app.terminate()
+            log.begin("terminate-app", at: stamp)
+            try log.checkForFailure()
             guard app.wait(for: .notRunning, timeout: 5) else {
                 throw PhoneTestFailure("Arestia did not terminate.")
             }
@@ -147,18 +151,6 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
         }
     }
 
-    @MainActor func testWiFi() throws {
-        try run("wifi", onDeviceOnly: true) { state, log in
-            try NetworkSettingsFlow.wifi(state: state, log: log)
-        }
-    }
-
-    @MainActor func testNetworkLinkConditioner() throws {
-        try run("nlc", onDeviceOnly: true) { profile, log in
-            try NetworkSettingsFlow.conditioner(profile: profile, log: log)
-        }
-    }
-
     @MainActor private func run(_ flow: String, onDeviceOnly: Bool = false,
                      _ action: (String, PhoneTestLog) throws -> Void) throws {
         guard environment["PHONE_TEST_FLOW"] == flow else {
@@ -167,7 +159,7 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
         #if targetEnvironment(simulator)
         if onDeviceOnly { throw XCTSkip("This flow requires a real iPhone.") }
         #endif
-        // XCTest can record an interaction failure without throwing. Keep cleanup reachable in those cases.
+        // XCTest can record an interaction failure without throwing. Keep the event log reachable in those cases.
         continueAfterFailure = true
         let log = PhoneTestLog(flow: flow, test: self)
         defer { log.attach() }

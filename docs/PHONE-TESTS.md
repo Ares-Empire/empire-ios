@@ -7,15 +7,14 @@ regular Arestia scheme, `scripts/test-unit.sh` and CI run the unit tests separat
 
 - Get the owner's OK for **each session**. Use the paired development iPhone, unlocked and kept awake. Enable
   **UI Automation** under **Settings → Developer** (**Einstellungen → Entwickler**).
-- Use a USB cable and keep it connected whenever the test can take the phone off Wi-Fi. The Mac still needs to
-  reach the test runner to confirm and restore the setting.
+- Switch Wi-Fi / the conditioner yourself before the session.
 - Use the team's signed Debug build. A device run installs it over the TestFlight app (the same bundle id, so the
   pairing stays); put TestFlight Arestia back afterwards. A device run builds with the Mac's private remote zone
   (`ARESTIA_REMOTE_ZONE_FILE` if set, else the default file), like the lead's Debug builds.
-  Arestia must already be paired to the intended test service. Add the named
-  Arestia control to the first Control Center page and put the individual Wi-Fi control on that page for Wi-Fi
-  runs. For Shortcuts, leave the named shortcut visible in the library with no dialog open. Use an owner-approved
-  shortcut that only performs the intended Arestia action and shows a result.
+  Arestia must already be paired to the intended test service. Add the named Arestia control to the first
+  Control Center page. For Shortcuts, leave the named shortcut visible in All Shortcuts with no dialog open.
+  Dismiss any previous result. Use an owner-approved shortcut that only performs the intended Arestia
+  action and shows a result.
 - The runner reads the device lock state before building and before each run. A recognized lock or passcode screen
   stops the flow with `LOCKED: unlock the phone`. Credentials and lock-screen interactions stay manual.
 
@@ -26,10 +25,7 @@ scripts/phone-test.sh --device "$PHONE" --flow control Fans --runs 3 --gap 5
 scripts/phone-test.sh --device "$PHONE" --flow shortcut "Demo cooking"
 scripts/phone-test.sh --device "$PHONE" --flow app-status 45
 scripts/phone-test.sh --device "$PHONE" --flow quit-app
-scripts/phone-test.sh --device "$PHONE" --flow wifi off
-scripts/phone-test.sh --device "$PHONE" --flow nlc "Very Bad Network"
-scripts/phone-test.sh --device "$PHONE" --flow nlc off
-scripts/phone-test.sh --flow wifi on --dry-run
+scripts/phone-test.sh --flow control Fans --dry-run
 ```
 
 The runner builds once, then runs the selected method once per iteration. It waits the requested gap after each
@@ -43,23 +39,14 @@ must set their own missing-file override.
 | Flow | Test method | What it does |
 | --- | --- | --- |
 | `control <label>` | `testControl` | Opens Control Center over Arestia and taps the uniquely identified Fans/Ventilatoren or Cooking/Kochen control once after reading its initial value. Records value changes and confirms a changed value that stays stable for 1.5 s. Reports an unconfirmed result after up to 25 s. The flat action is left in effect. |
-| `shortcut <name>` | `testShortcut` | Confirms All Shortcuts, opening it from the library sidebar when needed, and taps a unique tile by exact name. Waits up to 25 s for new text from an identified Shortcuts result. Any alert is recorded as an observation and stops the run for review. The shortcut's action is left in effect. |
+| `shortcut <name>` | `testShortcut` | Confirms All Shortcuts, opening it from the library sidebar when needed, and taps a unique tile by exact name. Waits up to 25 s for an identified Shortcuts result surface, then reads its text. Any alert is recorded as an observation and stops the run for review. The shortcut's action is left in effect. |
 | `app-status <seconds>` | `testAppStatus` | Brings Arestia to Home and records the initial connection status, then each change observed during the requested window. The test aims for a quarter-second poll interval, plus XCTest UI read time. Close any in-app sheets before starting. |
-| `quit-app` | `testQuitApp` | Terminates Arestia and confirms the process stopped. It records an already stopped app as such. |
-| `wifi on\|off` | `testWiFi` | Confirms the initial Control Center Wi-Fi state, the requested state and restoration. Control Center's off action temporarily disconnects from Wi-Fi. If iOS exposes the initial state as fully disabled or ambiguous, the flow cannot safely switch it on and restore it through Control Center. |
-| `nlc <profile>\|off` | `testNetworkLinkConditioner` | Opens **Settings → Developer → Network Link Conditioner**, selects a profile by its exact displayed name and enables it, or disables the switch. Confirms changes and restores the original switch and any changed profile. Start Settings on its main page, Developer or the conditioner page. |
+| `quit-app` | `testQuitApp` | Requires Arestia in the unlocked foreground before terminating it and confirming the process stopped. It records an already stopped app as such. |
 
-`control`, `shortcut`, `wifi` and `nlc` require a real device. A simulator lacks the paired phone's installed
-Control Center controls, prepared Shortcuts library, physical Wi-Fi radio and device Network Link Conditioner
-settings. Control Center taps require its own page container, an unlocked foreground witness and the named
-control's exact identifier. The iOS 27.0 simulator exposed `de.ares-empire.arestia.cooking` on the inner Cooking
-button, separately from the outer tile. The device-only selectors, result surfaces and restoration need a
-real-iPhone pass.
-
-The Wi-Fi and conditioner flows log their starting state before the first change. Cleanup reopens the surface
-if needed and reads the state again after its last restoring action. When restoration cannot be verified, the
-runner prints manual instructions from the starting state it collected. It also attempts to retrieve the
-baseline journal from the test runner's device container when XCTest fails or is interrupted.
+`control` and `shortcut` require the phone's installed Control Center controls and prepared Shortcuts library.
+Control Center taps require its own page container, an unlocked foreground witness and the named control's
+exact identifier. The iOS 27.0 simulator exposed `de.ares-empire.arestia.cooking` on the inner Cooking button.
+The device selectors and Shortcuts result surface need a real-iPhone pass.
 
 ## Simulator
 
@@ -74,7 +61,8 @@ python3 scripts/fake-flatd.py --host 127.0.0.1 --port 0 --no-bonjour
 
 Pass its printed fake pairing JSON in `PHONE_TEST_FAKE_PAIRING` for `app-status`. The test sends it to Debug
 Arestia through the existing `-flatdPairing` and `-tab home` launch arguments. Stop the fake during observation to
-exercise the connection-status change. To exercise termination, launch Arestia on the simulator before `quit-app`.
+exercise the connection-status change. To exercise termination, launch Arestia and keep it in the
+foreground before `quit-app`.
 
 ```bash
 PHONE_TEST_FAKE_PAIRING="$FAKE_PAIRING" scripts/phone-test.sh --simulator --device "$SIM" --flow app-status 30
@@ -84,17 +72,20 @@ scripts/phone-test.sh --simulator --device "$SIM" --flow quit-app
 
 The iOS 27.0 simulator selector check opened Control Center over Arestia and found the exact Cooking
 button. An unrelated identifier returned no element. With Control Center up on the lock screen, the page
-container was still present, but the foreground check stopped the flow. Settings' main list was recognized
-and rejected as the conditioner page. In All Shortcuts, the test found a synthetic Text tile by its run
-button and exact title. A toolbar label returned no tile.
+container was still present and the foreground check stopped the flow. In All Shortcuts, the test found
+a synthetic Text tile by its run button and exact title. A toolbar label, a title prefix and a different
+capitalization returned no tile. With Arestia running in the background, `quit-app` returned `LOCKED`
+and left the process running.
 
 ## Logs
 
 Each `PHONE-TEST ` line carries JSON with UTC wall-clock `time` (ISO 8601 with milliseconds), monotonic
 `elapsed` seconds from the most recent tap or equivalent action, `flow`, `session`, `run`, `step`, `text` when read and
-`outcome`. A tap is stamped immediately before XCTest's `tap()`. A result is stamped when the read first
-detects it. Timestamps are recorded to 1 ms, with observations polling at 250 ms plus XCTest query time.
-Tap dispatch and accessibility updates add latency, so the readings show when XCTest detected a result.
+`outcome`. A tap is stamped immediately before XCTest's `tap()`. Shortcuts stamps the first poll that
+finds a unique, hittable result surface by identifier, then reads its full text. Timestamps are recorded to
+1 ms. Detection resolution is a 250 ms poll interval plus XCTest query time, including the visibility
+check. Tap dispatch and accessibility updates also contribute to the measured interval.
 Match `time` to the service log. The runner merges console and attachment events and
 writes the JSON without the prefix to `build/phone-tests/<flow>-<UTC timestamp>.jsonl`, alongside local build and
-test logs and result bundles. Keep these ignored outputs local. They may contain device metadata and exact UI text.
+test logs and result bundles. A completed ending requires a zero `xcodebuild` exit status and no recorded
+failure. Keep these ignored outputs local. They may contain device metadata and exact UI text.

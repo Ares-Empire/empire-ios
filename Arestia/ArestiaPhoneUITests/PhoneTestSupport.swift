@@ -36,8 +36,6 @@ final class PhoneTestLog {
     }()
     private var start = Stamp()
     private var lines: [String] = []
-    private var allowedFailures = 0
-    var attemptedSettingChange = false
 
     var elapsed: Double { ProcessInfo.processInfo.systemUptime - start.uptime }
 
@@ -52,12 +50,10 @@ final class PhoneTestLog {
     }
 
     func checkForFailure() throws {
-        guard failureCount == allowedFailures else {
+        guard failureCount == 0 else {
             throw PhoneTestFailure("XCTest recorded a failure. Stopping the current action.")
         }
     }
-
-    func beginCleanup() { allowedFailures = failureCount }
 
     func begin(_ step: String, text: String? = nil, at stamp: Stamp = Stamp()) {
         start = stamp
@@ -65,50 +61,19 @@ final class PhoneTestLog {
     }
 
     func record(_ step: String, text: String? = nil, outcome: String, at stamp: Stamp = Stamp()) {
-        append(line(step, text: text, outcome: outcome, at: stamp))
-    }
-
-    /// Save the whole baseline before changing any setting. The Mac can retrieve it after a runner crash.
-    func saveStartingState(_ fields: [(step: String, text: String?, outcome: String)]) throws {
-        guard session != nil else {
-            throw PhoneTestFailure("The runner did not supply a session ID for settings recovery.")
-        }
-        let stamp = Stamp()
-        let baseline = fields.map { line($0.step, text: $0.text, outcome: $0.outcome, at: stamp) }
-        do {
-            let folder = URL.documentsDirectory
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let journal = folder.appendingPathComponent("phone-test-start.jsonl")
-            try Data((baseline.joined(separator: "\n") + "\n").utf8).write(to: journal, options: .atomic)
-            let file = try FileHandle(forWritingTo: journal)
-            defer { try? file.close() }
-            try file.synchronize()
-        } catch {
-            throw PhoneTestFailure("Could not save the settings baseline for recovery.")
-        }
-        baseline.forEach(append)
-        attachLines(baseline, name: "PHONE-TEST-events-baseline")
-    }
-
-    func attach() { attachLines(lines, name: "PHONE-TEST-events") }
-
-    private func line(_ step: String, text: String?, outcome: String, at stamp: Stamp) -> String {
         let event = Event(time: formatter.string(from: stamp.date),
                           elapsed: ((stamp.uptime - start.uptime) * 1000).rounded() / 1000,
                           flow: flow, run: run, session: session, step: step, text: text, outcome: outcome)
         // All fields are primitive Codable values and uptime is finite.
         let data = try! JSONEncoder().encode(event)
-        return "PHONE-TEST " + String(decoding: data, as: UTF8.self)
-    }
-
-    private func append(_ line: String) {
+        let line = "PHONE-TEST " + String(decoding: data, as: UTF8.self)
         lines.append(line)
         try? FileHandle.standardOutput.write(contentsOf: Data((line + "\n").utf8))
     }
 
-    private func attachLines(_ lines: [String], name: String) {
+    func attach() {
         let attachment = XCTAttachment(string: lines.joined(separator: "\n") + "\n")
-        attachment.name = name
+        attachment.name = "PHONE-TEST-events"
         attachment.lifetime = .keepAlways
         test.add(attachment)
     }
@@ -120,9 +85,22 @@ enum PhoneUI {
 
     static func matching(in root: XCUIElement, type: XCUIElement.ElementType = .any,
                          ids: [String] = [], labels: [String] = []) -> [XCUIElement] {
+        query(in: root, type: type, ids: ids, labels: labels).allElementsBoundByIndex
+    }
+
+    static func query(in root: XCUIElement, type: XCUIElement.ElementType = .any,
+                      ids: [String] = [], labels: [String] = []) -> XCUIElementQuery {
         root.descendants(matching: type).matching(NSPredicate(
             format: "identifier IN %@ OR label IN %@", ids, labels
-        )).allElementsBoundByIndex
+        ))
+    }
+
+    static func unique(_ query: XCUIElementQuery, _ description: String) throws -> XCUIElement? {
+        switch query.count {
+        case 0: return nil
+        case 1: return query.element
+        default: throw PhoneTestFailure("More than one element matched \(description).")
+        }
     }
 
     static func unique(_ matches: [XCUIElement], _ description: String) throws -> XCUIElement? {
@@ -145,12 +123,12 @@ enum PhoneUI {
     static func requireForeground(_ app: XCUIApplication, _ name: String) throws {
         guard app.state == .runningForeground,
               matching(in: springboard, ids: ["proud-lock"]).isEmpty else {
-            throw PhoneTestFailure("Could not confirm \(name) is in the foreground. Keep the phone unlocked.")
+            throw PhoneTestFailure("LOCKED: unlock the phone. Could not confirm \(name) is in the foreground.")
         }
     }
 
     /// Resolve the element inside its confirmed surface immediately before tapping it.
-    static func tap(_ step: String, log: PhoneTestLog, changesSetting: Bool = false,
+    static func tap(_ step: String, log: PhoneTestLog,
                     resolving: () throws -> XCUIElement?) throws {
         try log.checkForFailure()
         guard let element = try resolving(), springboard.alerts.count == 0,
@@ -159,7 +137,6 @@ enum PhoneUI {
         }
         let label = element.label
         try log.checkForFailure()
-        if changesSetting { log.attemptedSettingChange = true }
         let stamp = PhoneTestLog.Stamp()
         element.tap()
         log.begin(step, text: label, at: stamp)
