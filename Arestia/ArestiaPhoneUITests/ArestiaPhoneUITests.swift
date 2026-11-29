@@ -2,8 +2,7 @@ import Foundation
 import XCTest
 
 nonisolated final class ArestiaPhoneUITests: XCTestCase {
-    @MainActor private var app: XCUIApplication { XCUIApplication(bundleIdentifier: "de.ares-empire.arestia") }
-    @MainActor private var springboard: XCUIApplication { PhoneUI.springboard }
+    @MainActor private var app: XCUIApplication { PhoneUI.arestia }
     private var environment: [String: String] { ProcessInfo.processInfo.environment }
 
     @MainActor func testAppStatus() throws {
@@ -12,7 +11,9 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
                 throw PhoneTestFailure("Expected a positive observation window in seconds.")
             }
             let app = app
-            let status = app.staticTexts["arestia.home.connection-status"]
+            let status = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier == %@", "arestia.home.connection-status"
+            ))
             #if targetEnvironment(simulator)
             if let pairing = environment["PHONE_TEST_FAKE_PAIRING"] {
                 app.launchArguments = ["-tab", "home", "-flatdPairing", pairing]
@@ -26,17 +27,19 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
                 log.begin("launch-app")
                 app.launch()
             }
-            if !status.exists {
-                let tab = try PhoneUI.unique(in: app.tabBars.firstMatch, types: [.button],
-                                             ids: ["arestia.tab.home"], labels: ["Home", "Zuhause"])
-                if let tab, !tab.isSelected {
-                    let label = tab.label
-                    try PhoneUI.tap(tab) { log.begin("tap-home", text: label) }
+            if status.count == 0 {
+                try PhoneUI.tap("tap-home", log: log) {
+                    try PhoneUI.requireForeground(app, "Arestia")
+                    guard app.tabBars.count == 1, app.alerts.count == 0, app.sheets.count == 0 else { return nil }
+                    return try PhoneUI.unique(
+                        PhoneUI.matching(in: app.tabBars.element, type: .button, ids: ["arestia.tab.home"]),
+                        "Arestia’s Home tab"
+                    )
                 }
             }
             guard try PhoneUI.until(12, {
-                try PhoneUI.checkUnlocked()
-                return app.state == .runningForeground && status.exists ? true : nil
+                try PhoneUI.requireForeground(app, "Arestia")
+                return status.count == 1 ? true : nil
             }) != nil else {
                 throw PhoneTestFailure("Home connection status was unavailable. Start with Arestia paired and its sheets closed.")
             }
@@ -45,13 +48,14 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
             var last: String?
             var first = true
             repeat {
-                guard app.state == .runningForeground else {
-                    try PhoneUI.checkUnlocked()
-                    throw PhoneTestFailure("Arestia left the foreground during observation.")
-                }
-                let current = status.exists ? status.label : nil
+                try PhoneUI.requireForeground(app, "Arestia")
+                let current = status.count == 1
+                    ? status.element.label.split(separator: ",", maxSplits: 1).first.map(String.init)
+                    : nil
+                let detected = PhoneTestLog.Stamp()
                 if first || current != last {
-                    log.record("connection-status", text: current, outcome: current == nil ? "unavailable" : "observed")
+                    log.record("connection-status", text: current, outcome: current == nil ? "unavailable" : "observed",
+                               at: detected)
                     last = current
                     first = false
                 }
@@ -87,32 +91,45 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
             guard let (kind, labels) = controls.first(where: { $0.1.contains(argument) }) else {
                 throw PhoneTestFailure("Expected Fans, Ventilatoren, Cooking or Kochen.")
             }
-            try PhoneUI.openControlCenter()
+            var values = ["On", "Off", "An", "Aus"]
+            if kind == "de.ares-empire.arestia.cooking" {
+                values += ["On · not all followed", "Off · not all followed",
+                           "An · nicht alle gefolgt", "Aus · nicht alle gefolgt"]
+            }
+            try ControlCenter.open()
             @MainActor func button() throws -> XCUIElement? {
-                try PhoneUI.unique(in: springboard, types: [.button, .switch], ids: [kind], labels: labels)
+                try ControlCenter.arestiaControl(kind, labels: labels)
             }
-            guard let control = try PhoneUI.until(6, button) else {
-                throw PhoneTestFailure("Put the named Arestia control on the first Control Center page.")
+            func knownValue(_ element: XCUIElement?) -> String? {
+                guard let value = element?.value as? String, values.contains(value) else { return nil }
+                return value
             }
-            let initial = control.value as? String
-            log.record("control-state", text: initial, outcome: initial == nil ? "unavailable" : "starting")
-            let label = control.label
-            try PhoneUI.tap(control) { log.begin("tap-control", text: label) }
+            guard let initial = try PhoneUI.until(6, {
+                try knownValue(button())
+            }) else {
+                throw PhoneTestFailure("The named Arestia control or its initial value was unavailable. No control was tapped.")
+            }
+            log.record("control-state", text: initial, outcome: "starting")
+            try PhoneUI.tap("tap-control", log: log) {
+                guard let control = try button(), knownValue(control) == initial else { return nil }
+                return control
+            }
 
-            var last = initial
-            var first = true
+            var last: String? = initial
             var changedAt: Double?
             let settled = try PhoneUI.until(25) { () throws -> Bool? in
-                try PhoneUI.checkUnlocked()
-                let current = try button()?.value as? String
-                if first || current != last {
-                    log.record("control-state", text: current, outcome: current == nil ? "unavailable" : "observed")
-                    if current != last { changedAt = log.elapsed }
-                    first = false
+                let current = try knownValue(button())
+                let detected = PhoneTestLog.Stamp()
+                if current != last {
+                    let changed = current != nil && current != initial
+                    changedAt = changed ? detected.uptime : nil
+                    log.record("control-state", text: current,
+                               outcome: changed ? "changed" : (current == nil ? "unavailable" : "observed"),
+                               at: detected)
                     last = current
                 }
-                if let changedAt, let current, log.elapsed - changedAt >= 1.5 {
-                    log.record("control-state", text: current, outcome: "settled")
+                if let changedAt, detected.uptime - changedAt >= 1.5 {
+                    log.record("control-state", text: current, outcome: "settled", at: detected)
                     return true
                 }
                 return nil
@@ -152,12 +169,15 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
         #endif
         // XCTest can record an interaction failure without throwing. Keep cleanup reachable in those cases.
         continueAfterFailure = true
-        let log = PhoneTestLog(flow: flow)
-        defer { log.attach(to: self) }
+        let log = PhoneTestLog(flow: flow, test: self)
+        defer { log.attach() }
         do {
-            try PhoneUI.checkUnlocked()
             try action(environment["PHONE_TEST_ARGUMENT"] ?? "", log)
-            log.record("flow-ended", outcome: "completed")
+            if log.failureCount > 0 {
+                log.record("flow-ended", text: "XCTest recorded a failure.", outcome: "failed")
+            } else {
+                log.record("flow-ended", outcome: "completed")
+            }
         } catch let error as PhoneTestFailure {
             log.record("flow-ended", text: error.message, outcome: "failed")
             XCTFail(error.message)

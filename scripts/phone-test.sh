@@ -87,11 +87,6 @@ if (( simulator )); then
     signing=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
 fi
 destination="platform=$platform,id=${device:-<udid>}"
-# Simulator runs never read the private zone. A device run builds Arestia as the lead's Debug builds do: with
-# ARESTIA_REMOTE_ZONE_FILE if the caller set it, else the Mac's default zone file, so the remote route exists.
-if (( simulator )); then
-    export ARESTIA_REMOTE_ZONE_FILE="$PWD/build/phone-tests-missing-remote-zone"
-fi
 options=(-project Arestia/Arestia.xcodeproj -scheme "$target" -configuration Debug -destination "$destination")
 test_options=(-parallel-testing-enabled NO -collect-test-diagnostics never "-only-testing:$test_id")
 if (( ${#signing[@]} )); then options+=("${signing[@]}"); fi
@@ -107,7 +102,8 @@ if (( dry )); then
     fi
     show_command xcodebuild build-for-testing "${options[@]}" -derivedDataPath 'build/phone-tests/<session>/DerivedData'
     show_command env "TEST_RUNNER_PHONE_TEST_FLOW=$flow" "TEST_RUNNER_PHONE_TEST_ARGUMENT=$argument" \
-        'TEST_RUNNER_PHONE_TEST_RUN=<run>' xcodebuild test-without-building "${options[@]}" \
+        'TEST_RUNNER_PHONE_TEST_RUN=<run>' 'TEST_RUNNER_PHONE_TEST_SESSION=<session>' \
+        xcodebuild test-without-building "${options[@]}" \
         -derivedDataPath 'build/phone-tests/<session>/DerivedData' -resultBundlePath '<run.xcresult>' "${test_options[@]}"
     printf 'Collect PHONE-TEST events in build/phone-tests/%s-<UTC timestamp>.jsonl.\n' "$flow"
     exit 0
@@ -118,6 +114,8 @@ stamp=$(python3 -c 'from datetime import datetime, timezone; print(datetime.now(
 base="build/phone-tests/$flow-$stamp"
 mkdir -p build/phone-tests
 mkdir "$base"
+# Use a fresh, missing path. Device runs inherit the caller's override or use the Mac's default.
+if (( simulator )); then export ARESTIA_REMOTE_ZONE_FILE="$PWD/$base/missing-remote-zone"; fi
 events="$base.jsonl"
 : > "$events"
 printf 'Phone test results: %s\n' "$events"
@@ -161,8 +159,9 @@ if (( simulator )); then
     wait_for_test_slot() {
         local active
         while :; do
-            active=$(ps -axo pid=,comm=,args= | awk '
-                $2 ~ /(^|\/)xcodebuild$/ && $0 ~ /(^|[[:space:]])test(-without-building)?([[:space:]]|$)/ {print $1}
+            active=$(ps -ww -axo pid=,args= | awk '
+                $0 ~ /^[[:space:]]*[0-9]+[[:space:]]+([^[:space:]]*\/)?xcodebuild[[:space:]]/ &&
+                $0 ~ /(^|[[:space:]])test(-without-building)?([[:space:]]|$)/ {print $1}
             ')
             [[ -n "$active" ]] || return 0
             printf 'Waiting for the active xcodebuild test process to finish.\n'
@@ -182,6 +181,32 @@ unset TEST_RUNNER_PHONE_TEST_FAKE_PAIRING
 if (( simulator )) && [[ "$flow" == app-status && -n "${PHONE_TEST_FAKE_PAIRING:-}" ]]; then
     export TEST_RUNNER_PHONE_TEST_FAKE_PAIRING="$PHONE_TEST_FAKE_PAIRING"
 fi
+
+collect_run() {
+    if [[ -d "$result" ]]; then
+        xcrun xcresulttool export attachments --path "$result" --output-path "$attachments" \
+            --filter 'PHONE-TEST-events*' >>"$log" 2>&1 || true
+    fi
+    if (( ! simulator )) && [[ "$flow" == wifi || "$flow" == nlc ]] && (( status != 0 )); then
+        xcrun devicectl device copy from --device "$device" --timeout 10 --domain-type appDataContainer \
+            --domain-identifier de.ares-empire.arestia.phone-ui-tests.xctrunner \
+            --source Documents/phone-test-start.jsonl --destination "$journal" >>"$log" 2>&1 || true
+    fi
+    python3 scripts/phone-test-result.py "$attachments" "$log" "$events" "$flow" "$run" "$journal" "$stamp"
+}
+
+interrupted() {
+    trap - INT TERM
+    if [[ -n "${test_pid:-}" ]]; then
+        kill -TERM "$test_pid" 2>/dev/null || true
+        wait "$test_pid" 2>/dev/null || true
+        status=1
+        collect_run || true
+    fi
+    fail "Run interrupted. See $events."
+}
+trap interrupted INT TERM
+
 for (( run=1; run<=runs; run++ )); do
     if (( run > 1 )); then sleep "$gap"; fi
     if (( simulator )); then wait_for_test_slot; fi
@@ -189,16 +214,17 @@ for (( run=1; run<=runs; run++ )); do
     result="$base/run-$run.xcresult"
     log="$base/run-$run.log"
     attachments="$base/run-$run-attachments"
+    journal="$base/run-$run-baseline.jsonl"
     printf 'Run %s/%s\n' "$run" "$runs"
     status=0
-    TEST_RUNNER_PHONE_TEST_FLOW="$flow" TEST_RUNNER_PHONE_TEST_ARGUMENT="$argument" TEST_RUNNER_PHONE_TEST_RUN="$run" \
+    TEST_RUNNER_PHONE_TEST_FLOW="$flow" TEST_RUNNER_PHONE_TEST_ARGUMENT="$argument" \
+        TEST_RUNNER_PHONE_TEST_RUN="$run" TEST_RUNNER_PHONE_TEST_SESSION="$stamp" \
         xcodebuild test-without-building "${options[@]}" "${test_options[@]}" -resultBundlePath "$result" \
-        >"$log" 2>&1 || status=$?
-    if [[ -d "$result" ]]; then
-        xcrun xcresulttool export attachments --path "$result" --output-path "$attachments" \
-            --filter 'PHONE-TEST-events*' >>"$log" 2>&1 || true
-    fi
-    if python3 scripts/phone-test-result.py "$attachments" "$log" "$events" "$flow" "$run" && (( status == 0 )); then
+        >"$log" 2>&1 &
+    test_pid=$!
+    wait "$test_pid" || status=$?
+    test_pid=''
+    if collect_run && (( status == 0 )); then
         printf 'Run %s passed.\n' "$run"
     else
         fail "Run $run failed or produced no completion record. See $log and $events."
