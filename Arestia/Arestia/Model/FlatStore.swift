@@ -121,6 +121,7 @@ final class FlatStore {
     private let paths: @Sendable () -> AsyncStream<FlatNetworkPath>
     private let homeProbeInterval: Duration
     private let loopClock: Deadline.Clock
+    private let choiceClock: Deadline.Clock
     private var pathWatcher: Task<Void, Never>?
     private var networkPath: FlatNetworkPath?
     private let reloadControl: @MainActor (String) -> Void
@@ -196,7 +197,7 @@ final class FlatStore {
          rediscover: (@Sendable () async -> [URL])? = nil,
          paths: @escaping @Sendable () -> AsyncStream<FlatNetworkPath> = FlatNetworkPath.updates,
          marker: RemoteMarker = .live, homeProbeInterval: Duration = .seconds(60),
-         loopClock: Deadline.Clock = .continuous,
+         loopClock: Deadline.Clock = .continuous, choiceClock: Deadline.Clock = .continuous,
          allowsCellularHomeOnlyPairing: Bool = FlatdReach.isGateBuild,
          reloadControl: @escaping @MainActor (String) -> Void = ArestiaControlKind.reload,
          pairingChanged: @escaping @MainActor () -> Void = {}) {
@@ -210,6 +211,7 @@ final class FlatStore {
         self.paths = paths
         self.homeProbeInterval = homeProbeInterval
         self.loopClock = loopClock
+        self.choiceClock = choiceClock
         self.reloadControl = reloadControl
         self.pairingChanged = pairingChanged
         if let pairing { lastAwayAccess = pairing.remote == nil ? .notSetUp : .ready }
@@ -368,7 +370,8 @@ final class FlatStore {
     private func selectRoute(_ pairing: FlatdPairing, homeOnly: Bool = false) async throws
         -> HomeRoute.Selection<FlatdClient> {
         let limit = Self.choiceLimit
-        return try await routeReach.select(pairing, deadline: Deadline(after: limit), homeOnly: homeOnly, choiceLimit: limit)
+        return try await routeReach.select(pairing, deadline: Deadline(after: limit, clock: choiceClock),
+                                           homeOnly: homeOnly, choiceLimit: limit, remoteOnlyChoiceLimit: limit)
     }
 
     private func gated(_ client: FlatdClient) -> FlatdClient {
@@ -1115,7 +1118,8 @@ final class FlatStore {
                                                   pairing: .same, cancelled: Task.isCancelled)
             let limit = Self.choiceLimit
             guard let home = try await routeReach.homeAfterDenial(outcome, pairing: route.pairing,
-                                                                   deadline: Deadline(after: limit), choiceLimit: limit) else {
+                                                                   deadline: Deadline(after: limit, clock: choiceClock),
+                                                                   choiceLimit: limit) else {
                 try Task.checkCancellation()
                 throw denied
             }

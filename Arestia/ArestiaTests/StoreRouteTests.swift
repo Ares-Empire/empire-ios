@@ -17,6 +17,7 @@ struct StoreRouteTests {
         init(wifi: Bool = true, enrolled: Bool = true, gate: Bool = false,
              marker: RemoteMarker = RemoteMarker(read: { true }),
              homeProbeInterval: Duration = .seconds(60), loopClock: Deadline.Clock = .continuous,
+             choiceClock: Deadline.Clock = .continuous,
              events: FakeEvents = FakeEvents(), connection: FlatdConnection = Flat.connection(linked: false),
              transport: FakeTransport = FakeTransport(), reloadControl: @escaping @MainActor (String) -> Void = { _ in }) throws {
             self.events = events
@@ -34,7 +35,7 @@ struct StoreRouteTests {
             paths.yield(FlatNetworkPath(wifi: wifi))
             store = FlatStore(pairing: pairing, connection: connection, transport: transport, eventSource: events,
                               rediscover: { [] }, paths: { updates }, marker: marker,
-                              homeProbeInterval: homeProbeInterval, loopClock: loopClock,
+                              homeProbeInterval: homeProbeInterval, loopClock: loopClock, choiceClock: choiceClock,
                               allowsCellularHomeOnlyPairing: gate, reloadControl: reloadControl)
             transport.answer("GET /api/scenes", body: ["scenes": []])
             transport.answer("GET /api/remote", status: 404)
@@ -46,6 +47,23 @@ struct StoreRouteTests {
             events.send(try event ?? Flat.snapshot())
             try #require(await eventually { store.activeRoute == route })
         }
+    }
+
+    @Test func remoteOnlyStoreGoesLiveAfterSixSecondHealth() async throws {
+        let clock = RouteClock()
+        let flat = try Fixture(wifi: false, choiceClock: clock.clock)
+        defer { flat.store.stop() }
+        flat.transport.answer("GET \(flat.away)/api/health", body: ["ok": true, "version": "1.7.0-test"]) {
+            clock.advance(by: .seconds(6))
+        }
+
+        flat.store.start()
+        try await flat.snapshot(on: .remote, stream: 1)
+
+        let health = flat.transport.sent.filter { $0.url?.path() == "/api/health" }
+        #expect(health.map { $0.url?.host() } == [flat.away])
+        #expect(health.first?.timeoutInterval == 8)
+        #expect(flat.store.link == .live)
     }
 
     @Test(arguments: [false, true], [false, true])

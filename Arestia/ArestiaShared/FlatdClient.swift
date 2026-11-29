@@ -193,9 +193,11 @@ nonisolated struct FlatdClient: Sendable {
 
     /// `GET /api/health`, without the key: whether flatd answers at this address (`{"ok": true, "version": …}`).
     func health(within cap: Deadline? = nil) async throws -> Bool {
+        // A remote-only choice can give health more time than an ordinary read.
+        let timeout = if route == .remote, let cap { max(readTimeout, cap.remainingSeconds) } else { readTimeout }
         let data: Data
         do {
-            data = try await send(request("api/health", timeout: readTimeout, authorized: false), within: cap)
+            data = try await send(request("api/health", timeout: timeout, authorized: false), within: cap)
         } catch let error as FlatdError where error != .unreachable && error != .noAnswer {
             return false                         // something answered, but not flatd's health
         }

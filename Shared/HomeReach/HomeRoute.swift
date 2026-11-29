@@ -50,8 +50,10 @@ nonisolated enum HomeRoute: Sendable {
     }
 
     /// Only health probes race. The caller sends work to the one client that wins.
+    /// Supplying a remote-only choice limit lets the sole probe use that whole choice.
     static func select<Client: Sendable>(
-        deadline: Deadline, choiceLimit: Duration = .seconds(5), homeOnly: Bool = false,
+        deadline: Deadline, choiceLimit: Duration = .seconds(5), remoteOnlyChoiceLimit: Duration? = nil,
+        homeOnly: Bool = false,
         path: @escaping @Sendable () async -> Path = { await currentPath() },
         home: @escaping @Sendable (Deadline) async -> Client?,
         discover: @escaping @Sendable (Deadline) async -> Client?,
@@ -59,10 +61,12 @@ nonisolated enum HomeRoute: Sendable {
         allowsRemote: @escaping @Sendable () -> Bool = { true }
     ) async throws -> Selection<Client> {
         let startTime = deadline.clock.now()
-        let choice = deadline.capped(at: startTime + choiceLimit)
+        let normalChoice = deadline.capped(at: startTime + choiceLimit)
         let routePath = homeOnly ? .localPossible :
-            (try? await choice.capped(at: startTime + .milliseconds(100)).run(path)) ?? .unknown
+            (try? await normalChoice.capped(at: startTime + .milliseconds(100)).run(path)) ?? .unknown
         try Task.checkCancellation()
+        let remoteOnlyLimit = routePath == .remoteOnly ? remoteOnlyChoiceLimit : nil
+        let choice = remoteOnlyLimit.map { deadline.capped(at: startTime + $0) } ?? normalChoice
         let admission = Admission()
         guard choice.remaining > .zero, admission.isOpen else { return .unreachable }
         let (mailbox, messages) = AsyncStream<Candidate<Client>>.makeStream()
@@ -91,7 +95,7 @@ nonisolated enum HomeRoute: Sendable {
             remotePending = false
             remoteAllowed.withLock { $0 = false }
             start {
-                let cap = choice.capped(by: .seconds(4))
+                let cap = remoteOnlyLimit == nil ? choice.capped(by: .seconds(4)) : choice
                 guard (try? await cap.blocking({ _ in allowsRemote() })) == true else { return .remoteDenied }
                 guard cap.remaining > .zero, admission.isOpen else { return .remoteDenied }
                 remoteAllowed.withLock { $0 = true }
