@@ -122,6 +122,7 @@ private struct FlatRoot: View {
                     .tint(Ink.primary)
             } label: {
                 Label { Text("Home") } icon: { Image(systemName: "house") }
+                    .accessibilityIdentifier("arestia.tab.home")
             }
             Tab(value: ArestiaNavigation.Tab.flat) {
                 FlatScreen(store: store, isShown: navigation.tab == .flat)

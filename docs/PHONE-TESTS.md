@@ -1,0 +1,87 @@
+# Arestia phone tests
+
+The Debug-only `ArestiaPhoneUITests` scheme drives Arestia and the named iOS surfaces through XCUITest. The
+regular Arestia scheme, `scripts/test-unit.sh` and CI run the unit tests separately.
+
+## Before a phone session
+
+- Get the owner's OK for **each session**. Use the paired development iPhone, unlocked and kept awake. Enable
+  **UI Automation** under **Settings → Developer** (**Einstellungen → Entwickler**).
+- Use a USB cable and keep it connected whenever the test can take the phone off Wi-Fi. The Mac still needs to
+  reach the test runner to confirm and restore the setting.
+- Use the team's signed Debug build. A device run installs it over the TestFlight app (the same bundle id, so the
+  pairing stays); put TestFlight Arestia back afterwards. A device run builds with the Mac's private remote zone
+  (`ARESTIA_REMOTE_ZONE_FILE` if set, else the default file), like the lead's Debug builds; simulator runs never
+  read it. Arestia must already be paired to the intended test service. Add the named
+  Arestia control to the first Control Center page and put the individual Wi-Fi control on that page for Wi-Fi
+  runs. For Shortcuts, leave the named shortcut visible in the library with no dialog open. Use an owner-approved
+  shortcut that only performs the intended Arestia action and shows a result.
+- The runner reads the device lock state before building and before each run. A recognized lock or passcode screen
+  stops the flow with `LOCKED: unlock the phone`. Credentials and lock-screen interactions stay manual.
+
+Pass the UDID locally with `--device` or set `PHONE_TEST_DEVICE`. Positional flow arguments with spaces take quotes.
+
+```bash
+scripts/phone-test.sh --device "$PHONE" --flow control Fans --runs 3 --gap 5
+scripts/phone-test.sh --device "$PHONE" --flow shortcut "Demo cooking"
+scripts/phone-test.sh --device "$PHONE" --flow app-status 45
+scripts/phone-test.sh --device "$PHONE" --flow quit-app
+scripts/phone-test.sh --device "$PHONE" --flow wifi off
+scripts/phone-test.sh --device "$PHONE" --flow nlc "Very Bad Network"
+scripts/phone-test.sh --device "$PHONE" --flow nlc off
+scripts/phone-test.sh --flow wifi on --dry-run
+```
+
+The runner builds once, then runs the selected method once per iteration. It waits the requested gap after each
+successful iteration and stops on the first failure. A dry run prints the plan without contacting a device.
+Every invocation uses the Debug ATS fallback via a missing `ARESTIA_REMOTE_ZONE_FILE`.
+
+## Flows
+
+| Flow | Test method | What it does |
+| --- | --- | --- |
+| `control <label>` | `testControl` | Opens Control Center from Home Screen and taps Fans/Ventilatoren or Cooking/Kochen once. Records each sampled value change and confirms a changed value that stays stable for 1.5 s. Reports an unconfirmed result after up to 25 s. The flat action is left in effect. |
+| `shortcut <name>` | `testShortcut` | Opens Shortcuts and taps the exact named card once. Records new text from the result dialog or Shortcuts banner for up to 25 s. The shortcut's action is left in effect. |
+| `app-status <seconds>` | `testAppStatus` | Brings Arestia to Home and records the initial connection status, then each change observed during the requested window. The test aims for a quarter-second poll interval, plus XCTest UI read time. Close any in-app sheets before starting. |
+| `quit-app` | `testQuitApp` | Terminates Arestia and confirms the process stopped. It records an already stopped app as such. |
+| `wifi on\|off` | `testWiFi` | Confirms the initial Control Center Wi-Fi state, the requested state and restoration. Control Center's off action temporarily disconnects from Wi-Fi. If iOS exposes the initial state as fully disabled or ambiguous, the flow cannot safely switch it on and restore it through Control Center. |
+| `nlc <profile>\|off` | `testNetworkLinkConditioner` | Opens **Settings → Developer → Network Link Conditioner**, selects a profile by its exact displayed name and enables it, or disables the switch. Confirms changes and restores the original switch and any changed profile. Start Settings on its main page, Developer or the conditioner page. |
+
+`control`, `shortcut`, `wifi` and `nlc` require a real device. A simulator lacks the paired phone's installed
+Control Center controls, prepared Shortcuts library, physical Wi-Fi radio and device Network Link Conditioner
+settings. System controls use accessibility identifiers where available and German and English label fallbacks.
+The device-only selectors, result surfaces and restoration need a real-iPhone pass.
+
+The Wi-Fi and conditioner flows verify and restore inside each iteration, before the gap. They attempt restoration
+after a failure if the test can still reach the control and read its state. If the phone locks, the cable comes
+loose or XCTest is interrupted, check the logged restoration and have the owner restore the starting state manually
+if needed.
+
+## Simulator
+
+Use an owned iPhone 17 simulator with iOS 27.0. Wait for any other `xcodebuild test` or `test-without-building` run
+to finish. Delete the owned simulator after use.
+
+Start the existing fake flatd in a separate terminal.
+
+```bash
+python3 scripts/fake-flatd.py --host 127.0.0.1 --port 0 --no-bonjour
+```
+
+Pass its printed fake pairing JSON in `PHONE_TEST_FAKE_PAIRING` for `app-status`. The test sends it to Debug
+Arestia through the existing `-flatdPairing` and `-tab home` launch arguments. Stop the fake during observation to
+exercise the connection-status change. To exercise termination, launch Arestia on the simulator before `quit-app`.
+
+```bash
+PHONE_TEST_FAKE_PAIRING="$FAKE_PAIRING" scripts/phone-test.sh --simulator --device "$SIM" --flow app-status 30
+xcrun simctl launch "$SIM" de.ares-empire.arestia
+scripts/phone-test.sh --simulator --device "$SIM" --flow quit-app
+```
+
+## Logs
+
+Each `PHONE-TEST ` line carries JSON with UTC wall-clock `time` (ISO 8601 with milliseconds), monotonic
+`elapsed` seconds from the most recent tap or equivalent action, `flow`, `run`, `step`, `text` when read and
+`outcome`. For observations the time is when XCTest read the text. Match `time` to the service log. The runner
+writes the JSON without the prefix to `build/phone-tests/<flow>-<UTC timestamp>.jsonl`, alongside local build and
+test logs and result bundles. Keep these ignored outputs local. They may contain device metadata and exact UI text.

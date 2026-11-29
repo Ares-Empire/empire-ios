@@ -108,6 +108,7 @@ private struct StatusSummary: View {
             HStack(spacing: 7) {
                 LiveDot(live: store.link == .live)
                 SectionHeading(text: linkWord)
+                    .accessibilityIdentifier("arestia.home.connection-status")
             }
             // While cooking, the cooking card below says it; the line would only repeat it.
             if store.hasSnapshot, !store.isCooking {
@@ -126,7 +127,7 @@ private struct StatusSummary: View {
                 }
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private var linkWord: String {
