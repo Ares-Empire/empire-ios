@@ -6,12 +6,11 @@ enum ShortcutsFlow {
     private static let resultIDs = ["ShortcutsResultBanner", "ShortcutResultBanner", "WFRunShortcutResultBanner"]
 
     static func run(name: String, log: PhoneTestLog) throws {
-        let app = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
-        if app.state == .notRunning { app.launch() } else { app.activate() }
-        try rejectAlerts(in: app, log: log)
+        let app = PhoneUI.shortcuts
+        try PhoneUI.bringForward(app, log: log)
 
         if try library(in: app) == nil, try overview(in: app) != nil {
-            try PhoneUI.tap("open-shortcuts-library", log: log) {
+            try PhoneUI.tap("open-shortcuts-library", log: log, foreground: app, surface: "Shortcuts") {
                 guard let overview = try overview(in: app) else { return nil }
                 return try PhoneUI.unique(
                     PhoneUI.query(in: overview, type: .button, labels: allNames), "All Shortcuts in the library sidebar"
@@ -22,8 +21,7 @@ enum ShortcutsFlow {
             throw PhoneTestFailure("Open the All Shortcuts library and close any editor or selection mode.")
         }
 
-        try PhoneUI.tap("tap-shortcut", log: log) {
-            try rejectAlerts(in: app, log: log)
+        try PhoneUI.tap("tap-shortcut", log: log, foreground: app, surface: "Shortcuts") {
             guard let grid = try library(in: app) else { return nil }
             guard try resultSurface(in: app) == nil else {
                 throw PhoneTestFailure("Dismiss the existing Shortcuts result before running the shortcut.")
@@ -34,17 +32,17 @@ enum ShortcutsFlow {
             if let surface = try resultSurface(in: app), surface.isHittable {
                 return (surface, PhoneTestLog.Stamp())
             }
-            try rejectAlerts(in: app, log: log)
+            try PhoneUI.rejectDialogs(in: app, log: log)
             try PhoneUI.requireForeground(app, "Shortcuts")
             return nil
         }) else {
             throw PhoneTestFailure("No identifiable Shortcuts result appeared within 25 seconds.")
         }
         let (surface, detected) = detection
-        try rejectAlerts(in: app, log: log)
+        try PhoneUI.rejectDialogs(in: app, log: log)
         try PhoneUI.requireForeground(app, "Shortcuts")
         let text = surface.staticTexts.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
-        try rejectAlerts(in: app, log: log)
+        try PhoneUI.rejectDialogs(in: app, log: log)
         guard !text.isEmpty else {
             throw PhoneTestFailure("The Shortcuts result did not expose text.")
         }
@@ -81,18 +79,6 @@ enum ShortcutsFlow {
     private static func overview(in app: XCUIApplication) throws -> XCUIElement? {
         guard try navigationBar(in: app, names: sidebarNames) != nil else { return nil }
         return try PhoneUI.unique(PhoneUI.query(in: app, ids: ["library.sidebar"]), "the Shortcuts library sidebar")
-    }
-
-    private static func rejectAlerts(in app: XCUIApplication, log: PhoneTestLog) throws {
-        guard app.alerts.count > 0 || PhoneUI.springboard.alerts.count > 0 else { return }
-        let alerts = [app, PhoneUI.springboard].flatMap { $0.alerts.allElementsBoundByIndex }
-        for alert in alerts {
-            let detected = PhoneTestLog.Stamp()
-            let text = alert.staticTexts.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
-            log.record("shortcut-alert", text: text.isEmpty ? alert.label : text.joined(separator: "\n"),
-                       outcome: "observed", at: detected)
-        }
-        throw PhoneTestFailure("Shortcuts showed an alert. Review the recorded text on the phone.")
     }
 
     private static func resultSurface(in app: XCUIApplication) throws -> XCUIElement? {

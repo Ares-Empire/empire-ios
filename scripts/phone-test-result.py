@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+from tempfile import NamedTemporaryFile
 
 
 PREFIX = "PHONE-TEST "
@@ -65,16 +66,32 @@ def collect(directory, log, destination, flow, run, status, session):
     endings = {e["outcome"] for e in events if e["step"] == "flow-ended"}
     passed = status == 0 and endings == {"completed"} and all(e["outcome"] != "failed" for e in events)
     events.sort(key=lambda event: str(event.get("time", "")))
-    with destination.open("a") as output:
-        for event in events:
-            if not passed and event["step"] == "flow-ended" and event["outcome"] == "completed":
-                if "failed" in endings:
-                    continue
-                reason = f"xcodebuild exited with status {status}." if status else "The run recorded a failure or conflicting ending."
-                event = dict(event, outcome="failed", text=reason)
-            line = json.dumps(event, ensure_ascii=False)
-            print(PREFIX + line)
-            output.write(line + "\n")
+    collected = []
+    for event in events:
+        if not passed and event["step"] == "flow-ended" and event["outcome"] == "completed":
+            if "failed" in endings:
+                continue
+            reason = f"Run exited with status {status}." if status else "The run recorded a failure or conflicting ending."
+            event = dict(event, outcome="failed", text=reason)
+        collected.append(json.dumps(event, ensure_ascii=False))
+
+    # A signal may repeat collection after the normal path writes this run.
+    # Replace only that run, and make the replacement visible in one operation.
+    with NamedTemporaryFile(mode="w", dir=destination.parent, delete=False) as output:
+        replacement = Path(output.name)
+    try:
+        with replacement.open("w") as output:
+            for line in lines(destination):
+                event = json.loads(line)
+                if (event.get("flow"), event.get("run"), event.get("session")) != (flow, run, session):
+                    output.write(line + "\n")
+            for line in collected:
+                output.write(line + "\n")
+        replacement.replace(destination)
+    finally:
+        replacement.unlink(missing_ok=True)
+    for line in collected:
+        print(PREFIX + line)
     return passed
 
 

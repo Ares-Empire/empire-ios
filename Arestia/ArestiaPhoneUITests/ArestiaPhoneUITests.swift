@@ -19,18 +19,11 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
                 app.launchArguments = ["-tab", "home", "-flatdPairing", pairing]
             }
             #endif
-            if app.launchArguments.isEmpty, app.state != .notRunning {
-                log.begin("activate-app")
-                app.activate()
-            } else {
-                if app.launchArguments.isEmpty { app.launchArguments = ["-tab", "home"] }
-                log.begin("launch-app")
-                app.launch()
-            }
+            try PhoneUI.bringForward(app, log: log, coldLaunchArguments: ["-tab", "home"])
             if status.count == 0 {
-                try PhoneUI.tap("tap-home", log: log) {
+                try PhoneUI.tap("tap-home", log: log, foreground: app, surface: "Arestia") {
                     try PhoneUI.requireForeground(app, "Arestia")
-                    guard app.tabBars.count == 1, app.alerts.count == 0, app.sheets.count == 0 else { return nil }
+                    guard app.tabBars.count == 1, app.sheets.count == 0 else { return nil }
                     return try PhoneUI.unique(
                         PhoneUI.matching(in: app.tabBars.element, type: .button, ids: ["arestia.tab.home"]),
                         "Arestia’s Home tab"
@@ -38,6 +31,7 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
                 }
             }
             guard try PhoneUI.until(12, {
+                try PhoneUI.rejectDialogs(in: app, log: log)
                 try PhoneUI.requireForeground(app, "Arestia")
                 return status.count == 1 ? true : nil
             }) != nil else {
@@ -47,12 +41,17 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
             let end = log.elapsed + duration
             var last: String?
             var first = true
+            var observedStatus = false
             repeat {
+                try PhoneUI.rejectDialogs(in: app, log: log)
                 try PhoneUI.requireForeground(app, "Arestia")
-                let current = status.count == 1
-                    ? status.element.label.split(separator: ",", maxSplits: 1).first.map(String.init)
+                let label = status.count == 1
+                    ? status.element.label.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
+                        .first?.trimmingCharacters(in: .whitespacesAndNewlines)
                     : nil
+                let current = label == "" ? nil : label
                 let detected = PhoneTestLog.Stamp()
+                observedStatus = observedStatus || current != nil
                 if first || current != last {
                     log.record("connection-status", text: current, outcome: current == nil ? "unavailable" : "observed",
                                at: detected)
@@ -62,6 +61,9 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
                 let remaining = end - log.elapsed
                 if remaining > 0 { Thread.sleep(forTimeInterval: min(0.25, remaining)) }
             } while log.elapsed < end
+            guard observedStatus else {
+                throw PhoneTestFailure("No non-empty connection status was observed.")
+            }
             log.record("observation-ended", text: last, outcome: "completed")
         }
     }
@@ -73,12 +75,11 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
                 log.record("terminate-app", outcome: "already-stopped")
                 return
             }
-            try PhoneUI.requireForeground(app, "Arestia before termination")
-            try log.checkForFailure()
+            try PhoneUI.rejectDialogs(in: app, log: log)
             let stamp = PhoneTestLog.Stamp()
+            try PhoneUI.requireForeground(app, "Arestia before termination")
             app.terminate()
             log.begin("terminate-app", at: stamp)
-            try log.checkForFailure()
             guard app.wait(for: .notRunning, timeout: 5) else {
                 throw PhoneTestFailure("Arestia did not terminate.")
             }
@@ -100,11 +101,12 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
                 values += ["On · not all followed", "Off · not all followed",
                            "An · nicht alle gefolgt", "Aus · nicht alle gefolgt"]
             }
-            try ControlCenter.open()
+            try ControlCenter.open(log: log)
             @MainActor func button() throws -> XCUIElement? {
-                try ControlCenter.arestiaControl(kind, labels: labels)
+                try PhoneUI.rejectDialogs(in: app, log: log)
+                return try ControlCenter.arestiaControl(kind, labels: labels)
             }
-            func knownValue(_ element: XCUIElement?) -> String? {
+            @MainActor func knownValue(_ element: XCUIElement?) -> String? {
                 guard let value = element?.value as? String, values.contains(value) else { return nil }
                 return value
             }
@@ -114,7 +116,7 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
                 throw PhoneTestFailure("The named Arestia control or its initial value was unavailable. No control was tapped.")
             }
             log.record("control-state", text: initial, outcome: "starting")
-            try PhoneUI.tap("tap-control", log: log) {
+            try PhoneUI.tap("tap-control", log: log, foreground: app, surface: "Arestia behind Control Center") {
                 guard let control = try button(), knownValue(control) == initial else { return nil }
                 return control
             }
@@ -159,17 +161,18 @@ nonisolated final class ArestiaPhoneUITests: XCTestCase {
         #if targetEnvironment(simulator)
         if onDeviceOnly { throw XCTSkip("This flow requires a real iPhone.") }
         #endif
-        // XCTest can record an interaction failure without throwing. Keep the event log reachable in those cases.
-        continueAfterFailure = true
+        continueAfterFailure = false
         let log = PhoneTestLog(flow: flow, test: self)
-        defer { log.attach() }
+        addTeardownBlock { log.attach() }
+        addUIInterruptionMonitor(withDescription: "Fail on an unexpected dialog") { dialog in
+            log.recordDialog(dialog)
+            XCTFail("An unexpected dialog interrupted the flow. Review the recorded text on the phone.")
+            // Claim interruptions that reach this monitor so XCTest does not try another handler.
+            return true
+        }
         do {
             try action(environment["PHONE_TEST_ARGUMENT"] ?? "", log)
-            if log.failureCount > 0 {
-                log.record("flow-ended", text: "XCTest recorded a failure.", outcome: "failed")
-            } else {
-                log.record("flow-ended", outcome: "completed")
-            }
+            log.record("flow-ended", outcome: "completed")
         } catch let error as PhoneTestFailure {
             log.record("flow-ended", text: error.message, outcome: "failed")
             XCTFail(error.message)

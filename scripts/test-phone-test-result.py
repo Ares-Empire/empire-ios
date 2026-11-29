@@ -34,7 +34,7 @@ class CollectorTests(unittest.TestCase):
         return [json.loads(line) for line in self.output.read_text().splitlines()]
 
     def test_merges_partial_attachment_and_console_without_duplicates(self):
-        tap = self.event("tap-shortcut", "started")
+        tap = self.event("tap-shortcut", "tap-dispatching")
         observation = self.event("shortcut-result", "observed")
         completed = self.event("flow-ended", "completed")
         self.write_events(self.console, tap, completed)
@@ -47,7 +47,7 @@ class CollectorTests(unittest.TestCase):
 
     def test_malformed_manifest_keeps_partial_console_and_attachment(self):
         self.manifest.write_text("not JSON")
-        tap = self.event("tap-shortcut", "started")
+        tap = self.event("tap-shortcut", "tap-dispatching")
         observation = self.event("shortcut-result", "observed")
         self.write_events(self.console, tap)
         self.write_events(self.root / "events.txt", observation)
@@ -74,8 +74,22 @@ class CollectorTests(unittest.TestCase):
         self.write_events(self.console, observation, self.event("flow-ended", "completed"))
         self.assertFalse(self.collect(status=65))
         self.assertEqual(self.written_events(), [
-            observation, dict(self.event("flow-ended", "failed"), text="xcodebuild exited with status 65.")
+            observation, dict(self.event("flow-ended", "failed"), text="Run exited with status 65.")
         ])
+
+    def test_interrupted_recollection_replaces_completion_without_duplicates(self):
+        previous = dict(self.event("flow-ended", "completed"), run=0)
+        self.output.write_text(json.dumps(previous) + "\n")
+        dispatched = self.event("tap-shortcut", "tap-dispatching")
+        returned = self.event("tap-shortcut", "tap-returned")
+        completed = self.event("flow-ended", "completed")
+        self.write_events(self.console, dispatched, returned, completed)
+        self.assertTrue(self.collect())
+        self.assertEqual(self.written_events(), [previous, dispatched, returned, completed])
+        self.assertFalse(self.collect(status=143))
+        self.assertFalse(self.collect(status=143))
+        failure = dict(self.event("flow-ended", "failed"), text="Run exited with status 143.")
+        self.assertEqual(self.written_events(), [previous, dispatched, returned, failure])
 
 
 if __name__ == "__main__":

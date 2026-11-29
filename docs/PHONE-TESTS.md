@@ -5,7 +5,8 @@ regular Arestia scheme, `scripts/test-unit.sh` and CI run the unit tests separat
 
 ## Before a phone session
 
-- Get the owner's OK for **each session**. Use the paired development iPhone, unlocked and kept awake. Enable
+- Get the owner's OK for **each session**. The owner stays present and keeps the paired development iPhone
+  unlocked and awake on the desk. Enable
   **UI Automation** under **Settings → Developer** (**Einstellungen → Entwickler**).
 - Switch Wi-Fi / the conditioner yourself before the session.
 - Use the team's signed Debug build. A device run installs it over the TestFlight app (the same bundle id, so the
@@ -15,8 +16,10 @@ regular Arestia scheme, `scripts/test-unit.sh` and CI run the unit tests separat
   Control Center page. For Shortcuts, leave the named shortcut visible in All Shortcuts with no dialog open.
   Dismiss any previous result. Use an owner-approved shortcut that only performs the intended Arestia
   action and shows a result.
-- The runner reads the device lock state before building and before each run. A recognized lock or passcode screen
-  stops the flow with `LOCKED: unlock the phone`. Credentials and lock-screen interactions stay manual.
+- The runner reads the device lock state before building and before each run. Start on the Home Screen, in
+  Arestia or in Shortcuts. `quit-app` needs Arestia in the foreground if it is running. The test requires a
+  confirmed unlocked surface before acting and stops with `LOCKED: unlock the phone` if it cannot confirm one.
+  Credentials and lock-screen interactions stay manual.
 
 Pass the UDID locally with `--device` or set `PHONE_TEST_DEVICE`. Positional flow arguments with spaces take quotes.
 
@@ -39,8 +42,8 @@ must set their own missing-file override.
 | Flow | Test method | What it does |
 | --- | --- | --- |
 | `control <label>` | `testControl` | Opens Control Center over Arestia and taps the uniquely identified Fans/Ventilatoren or Cooking/Kochen control once after reading its initial value. Records value changes and confirms a changed value that stays stable for 1.5 s. Reports an unconfirmed result after up to 25 s. The flat action is left in effect. |
-| `shortcut <name>` | `testShortcut` | Confirms All Shortcuts, opening it from the library sidebar when needed, and taps a unique tile by exact name. Waits up to 25 s for an identified Shortcuts result surface, then reads its text. Any alert is recorded as an observation and stops the run for review. The shortcut's action is left in effect. |
-| `app-status <seconds>` | `testAppStatus` | Brings Arestia to Home and records the initial connection status, then each change observed during the requested window. The test aims for a quarter-second poll interval, plus XCTest UI read time. Close any in-app sheets before starting. |
+| `shortcut <name>` | `testShortcut` | Confirms All Shortcuts, opening it from the library sidebar when needed, and taps a unique tile by exact name. Waits up to 25 s for an identified Shortcuts result surface, then reads its text. If an alert appears, the flow records its text and fails. The shortcut's action is left in effect. |
+| `app-status <seconds>` | `testAppStatus` | Brings Arestia to Home and records the initial connection status, then each change observed during the requested window. The test aims for a quarter-second poll interval, plus XCTest UI read time. The run fails if it never reads non-empty status text. Close any in-app sheets before starting. |
 | `quit-app` | `testQuitApp` | Requires Arestia in the unlocked foreground before terminating it and confirming the process stopped. It records an already stopped app as such. |
 
 `control` and `shortcut` require the phone's installed Control Center controls and prepared Shortcuts library.
@@ -81,11 +84,29 @@ and left the process running.
 
 Each `PHONE-TEST ` line carries JSON with UTC wall-clock `time` (ISO 8601 with milliseconds), monotonic
 `elapsed` seconds from the most recent tap or equivalent action, `flow`, `session`, `run`, `step`, `text` when read and
-`outcome`. A tap is stamped immediately before XCTest's `tap()`. Shortcuts stamps the first poll that
+`outcome`. The runner records `tap-dispatching` before calling XCTest's `tap()` and `tap-returned` when the call
+returns. Shortcuts stamps the first poll that
 finds a unique, hittable result surface by identifier, then reads its full text. Timestamps are recorded to
 1 ms. Detection resolution is a 250 ms poll interval plus XCTest query time, including the visibility
 check. Tap dispatch and accessibility updates also contribute to the measured interval.
 Match `time` to the service log. The runner merges console and attachment events and
 writes the JSON without the prefix to `build/phone-tests/<flow>-<UTC timestamp>.jsonl`, alongside local build and
-test logs and result bundles. A completed ending requires a zero `xcodebuild` exit status and no recorded
-failure. Keep these ignored outputs local. They may contain device metadata and exact UI text.
+test logs and result bundles. The runner also collects the active run after `TERM` or `INT`, even if `xcodebuild`
+has already exited. A completed ending requires a zero `xcodebuild` exit status and no recorded failure.
+Keep these ignored outputs local. They may contain device metadata and exact UI text.
+
+If the last event is `tap-dispatching`, the tap may have reached the phone. Check the flat's state before
+retrying that run.
+
+## Known limits
+
+XCTest checks the unlocked foreground surface just before every tap and app lifecycle action. The check and
+touch delivery are separate operations, so the phone can still lock in between. The lead's session setup
+assumes the owner is present, approves each session and keeps the phone unlocked on the desk. Under design
+decision B, Arestia's controls and intents ask for the passcode on a locked phone and send nothing unless it
+is unlocked. The owner's phone has Control Center access disabled on the lock screen. These are the lead's
+reasons for accepting the remaining window.
+
+Visible alerts stop the run. The UI interruption monitor records the dialog text and fails the test without
+pressing a dialog button. It claims interruptions XCTest routes to it, stopping the monitor chain there.
+XCTest provides no public API that guarantees its default dialog handling is disabled in every path.

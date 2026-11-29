@@ -185,16 +185,20 @@ collect_run() {
 }
 
 interrupted() {
-    trap - INT TERM
+    trap '' INT TERM
     if [[ -n "${test_pid:-}" ]]; then
         kill -TERM "$test_pid" 2>/dev/null || true
         wait "$test_pid" 2>/dev/null || true
-        status=1
+    fi
+    if (( run_pending )); then
+        status=$1
         collect_run || true
     fi
     fail "Run interrupted. See $events."
 }
-trap interrupted INT TERM
+run_pending=0
+trap 'interrupted 130' INT
+trap 'interrupted 143' TERM
 
 for (( run=1; run<=runs; run++ )); do
     if (( run > 1 )); then sleep "$gap"; fi
@@ -205,6 +209,7 @@ for (( run=1; run<=runs; run++ )); do
     attachments="$base/run-$run-attachments"
     printf 'Run %s/%s\n' "$run" "$runs"
     status=0
+    run_pending=1
     TEST_RUNNER_PHONE_TEST_FLOW="$flow" TEST_RUNNER_PHONE_TEST_ARGUMENT="$argument" \
         TEST_RUNNER_PHONE_TEST_RUN="$run" TEST_RUNNER_PHONE_TEST_SESSION="$stamp" \
         xcodebuild test-without-building "${options[@]}" "${test_options[@]}" -resultBundlePath "$result" \
@@ -213,6 +218,7 @@ for (( run=1; run<=runs; run++ )); do
     wait "$test_pid" || status=$?
     test_pid=''
     if collect_run; then
+        run_pending=0
         printf 'Run %s passed.\n' "$run"
     else
         fail "Run $run failed or produced no completion record. See $log and $events."

@@ -22,15 +22,16 @@ enum ControlCenter {
         return root
     }
 
-    static func open() throws {
-        if try surface() != nil { return }
+    static func open(log: PhoneTestLog) throws {
         let app = PhoneUI.arestia
-        if app.state == .notRunning { app.launch() } else { app.activate() }
-        try PhoneUI.requireForeground(app, "Arestia before opening Control Center")
+        try PhoneUI.rejectDialogs(log: log)
+        if try surface() != nil { return }
+        try PhoneUI.bringForward(app, log: log)
         // Opening from an application keeps an independent foreground witness while the overlay is up.
         let board = PhoneUI.springboard
         let corner = board.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.005))
         let end = board.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.58))
+        try PhoneUI.requireForeground(app, "Arestia before opening Control Center")
         corner.press(forDuration: 0, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
         guard try PhoneUI.until(4, { try surface() }) != nil else {
             throw PhoneTestFailure("Could not confirm the Control Center page.")

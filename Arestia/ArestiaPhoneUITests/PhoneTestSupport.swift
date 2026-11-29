@@ -44,20 +44,9 @@ final class PhoneTestLog {
         self.test = test
     }
 
-    var failureCount: Int {
-        guard let run = test.testRun else { return 0 }
-        return run.totalFailureCount
-    }
-
-    func checkForFailure() throws {
-        guard failureCount == 0 else {
-            throw PhoneTestFailure("XCTest recorded a failure. Stopping the current action.")
-        }
-    }
-
-    func begin(_ step: String, text: String? = nil, at stamp: Stamp = Stamp()) {
+    func begin(_ step: String, text: String? = nil, outcome: String = "started", at stamp: Stamp = Stamp()) {
         start = stamp
-        record(step, text: text, outcome: "started", at: stamp)
+        record(step, text: text, outcome: outcome, at: stamp)
     }
 
     func record(_ step: String, text: String? = nil, outcome: String, at stamp: Stamp = Stamp()) {
@@ -77,11 +66,19 @@ final class PhoneTestLog {
         attachment.lifetime = .keepAlways
         test.add(attachment)
     }
+
+    func recordDialog(_ dialog: XCUIElement) {
+        let detected = Stamp()
+        let text = dialog.staticTexts.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
+        record("dialog", text: text.isEmpty ? dialog.label : text.joined(separator: "\n"),
+               outcome: "failed", at: detected)
+    }
 }
 
 enum PhoneUI {
     static let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     static let arestia = XCUIApplication(bundleIdentifier: "de.ares-empire.arestia")
+    static let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
 
     static func matching(in root: XCUIElement, type: XCUIElement.ElementType = .any,
                          ids: [String] = [], labels: [String] = []) -> [XCUIElement] {
@@ -127,19 +124,52 @@ enum PhoneUI {
         }
     }
 
+    // The destination may be stopped. Require a known foreground app or visible Home Screen icons.
+    static func requireLaunchSurface() throws {
+        guard (arestia.state == .runningForeground || shortcuts.state == .runningForeground ||
+               (springboard.state == .runningForeground &&
+                springboard.icons.allElementsBoundByIndex.contains(where: \.isHittable))),
+              matching(in: springboard, ids: ["proud-lock"]).isEmpty else {
+            throw PhoneTestFailure("LOCKED: unlock the phone and show Home, Arestia or Shortcuts.")
+        }
+    }
+
+    static func bringForward(_ app: XCUIApplication, log: PhoneTestLog, coldLaunchArguments: [String] = []) throws {
+        let foregroundApp = [arestia, shortcuts].first { $0.state == .runningForeground }
+        try rejectDialogs(in: foregroundApp, log: log)
+        if !app.launchArguments.isEmpty || app.state == .notRunning {
+            if app.launchArguments.isEmpty { app.launchArguments = coldLaunchArguments }
+            log.begin("launch-app")
+            try requireLaunchSurface()
+            app.launch()
+        } else {
+            log.begin("activate-app")
+            try requireLaunchSurface()
+            app.activate()
+        }
+        try rejectDialogs(in: app, log: log)
+    }
+
+    static func rejectDialogs(in app: XCUIApplication? = nil, log: PhoneTestLog) throws {
+        let alerts = springboard.alerts.allElementsBoundByIndex + (app?.alerts.allElementsBoundByIndex ?? [])
+        guard !alerts.isEmpty else { return }
+        for alert in alerts { log.recordDialog(alert) }
+        throw PhoneTestFailure("A dialog appeared. Review the recorded text on the phone.")
+    }
+
     /// Resolve the element inside its confirmed surface immediately before tapping it.
-    static func tap(_ step: String, log: PhoneTestLog,
+    static func tap(_ step: String, log: PhoneTestLog, foreground app: XCUIApplication, surface: String,
                     resolving: () throws -> XCUIElement?) throws {
-        try log.checkForFailure()
-        guard let element = try resolving(), springboard.alerts.count == 0,
+        try rejectDialogs(in: app, log: log)
+        guard let element = try resolving(),
               element.exists, element.isHittable, element.isEnabled else {
             throw PhoneTestFailure("Could not confirm a unique tappable element for \(step).")
         }
         let label = element.label
-        try log.checkForFailure()
-        let stamp = PhoneTestLog.Stamp()
+        try rejectDialogs(in: app, log: log)
+        try requireForeground(app, surface)
+        log.begin(step, text: label, outcome: "tap-dispatching")
         element.tap()
-        log.begin(step, text: label, at: stamp)
-        try log.checkForFailure()
+        log.record(step, text: label, outcome: "tap-returned")
     }
 }
