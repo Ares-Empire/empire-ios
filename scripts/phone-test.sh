@@ -186,9 +186,14 @@ collect_run() {
 
 interrupted() {
     trap '' INT TERM
-    if [[ -n "${test_pid:-}" ]]; then
-        kill -TERM "$test_pid" 2>/dev/null || true
-        wait "$test_pid" 2>/dev/null || true
+    # A signal can arrive after xcodebuild started but before $! was saved: then stop every background child.
+    local pids=${test_pid:-}
+    if [[ -z "$pids" ]]; then pids=$(jobs -p); fi
+    if [[ -n "$pids" ]]; then
+        # shellcheck disable=SC2086 # one or more PIDs, word-split on purpose
+        kill -TERM $pids 2>/dev/null || true
+        # shellcheck disable=SC2086
+        wait $pids 2>/dev/null || true
     fi
     if (( run_pending )); then
         status=$1

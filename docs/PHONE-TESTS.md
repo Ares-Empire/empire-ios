@@ -95,8 +95,9 @@ test logs and result bundles. The runner also collects the active run after `TER
 has already exited. A completed ending requires a zero `xcodebuild` exit status and no recorded failure.
 Keep these ignored outputs local. They may contain device metadata and exact UI text.
 
-If the last event is `tap-dispatching`, the tap may have reached the phone. Check the flat's state before
-retrying that run.
+A `control` or `shortcut` run that failed or was interrupted after a `tap-dispatching` event may have reached the
+flat, whatever its last event is (for example, the action ran but its result was not recognised). Check the flat's
+state before retrying that run. Retry without checking only when the run has no `tap-dispatching` event.
 
 ## Known limits
 
