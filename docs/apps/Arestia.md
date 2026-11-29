@@ -287,8 +287,8 @@ correctness issue):
 Measured 2026-11-28 and 2026-11-29 on the owner's iPhone, on mobile data unless noted.
 
 - With a dead saved home address and the replacement advertised over Bonjour, 10 of 10 controls reached home.
-- The relayed home listener received zero requests with the token. The test used another Wi-Fi network.
-  The case on home Wi-Fi with the home listener off remains untested.
+- The relayed home listener received zero requests with the token. The test ran on the home Wi-Fi with the
+  home listener off. The design's case on a Wi-Fi network that isn't home remains untested.
 - With the test server delaying health by 3.5 s and the device read by 5.5 s, 10 of 10 Fans control runs
   succeeded. The POST started about 9.3 s into the action.
 - With the POST left unanswered, exactly one POST arrived per run. The action ended at its deadline.
