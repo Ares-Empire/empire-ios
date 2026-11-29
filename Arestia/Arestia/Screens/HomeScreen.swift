@@ -127,6 +127,7 @@ private struct StatusSummary: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("arestia.home.connection-status")
     }
 
     private var linkWord: String {

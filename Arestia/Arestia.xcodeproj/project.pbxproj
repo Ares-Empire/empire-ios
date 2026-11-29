@@ -25,6 +25,13 @@
 			remoteGlobalIDString = 534088DE5BD609D2BC87AF4A;
 			remoteInfo = Arestia;
 		};
+		B36400000000000000000009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 57EE324B193D948D208366A4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 534088DE5BD609D2BC87AF4A;
+			remoteInfo = Arestia;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -45,6 +52,7 @@
 		31C795D30C48EBFBAE07B8CD /* ArestiaControlsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ArestiaControlsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		14B9CDE499F056C68013BE4F /* Arestia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Arestia.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		45CA90208440665E643084D5 /* ArestiaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ArestiaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B36400000000000000000001 /* ArestiaPhoneUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ArestiaPhoneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -97,6 +105,11 @@
 			path = ../Shared;
 			sourceTree = "<group>";
 		};
+		B36400000000000000000002 /* ArestiaPhoneUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ArestiaPhoneUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -121,6 +134,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B36400000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -132,6 +152,7 @@
 				F7802154646B20797104AAF6 /* ArestiaShared */,
 				44CB7B65246A0B02579686F0 /* ArestiaControls */,
 				A259A177A2A3975A7178CB68 /* ArestiaTests */,
+				B36400000000000000000002 /* ArestiaPhoneUITests */,
 				4A3228A75D893C9FB8C85025 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -140,6 +161,7 @@
 			isa = PBXGroup;
 			children = (
 				14B9CDE499F056C68013BE4F /* Arestia.app */,
+				B36400000000000000000001 /* ArestiaPhoneUITests.xctest */,
 				45CA90208440665E643084D5 /* ArestiaTests.xctest */,
 				31C795D30C48EBFBAE07B8CD /* ArestiaControlsExtension.appex */,
 			);
@@ -224,6 +246,25 @@
 			productReference = 45CA90208440665E643084D5;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		B36400000000000000000006 /* ArestiaPhoneUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B36400000000000000000007 /* Build configuration list for ArestiaPhoneUITests */;
+			buildPhases = (
+				B36400000000000000000003 /* Sources */,
+				B36400000000000000000004 /* Frameworks */,
+				B36400000000000000000005 /* Resources */,
+			);
+			dependencies = (
+				B36400000000000000000008 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B36400000000000000000002 /* ArestiaPhoneUITests */,
+			);
+			name = ArestiaPhoneUITests;
+			productName = ArestiaPhoneUITests;
+			productReference = B36400000000000000000001 /* ArestiaPhoneUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -239,6 +280,10 @@
 					};
 					99E39FA359C5471EA95BFE2F = {
 						CreatedOnToolsVersion = 27.1;
+					};
+					B36400000000000000000006 = {
+						CreatedOnToolsVersion = 27.1;
+						TestTargetID = 534088DE5BD609D2BC87AF4A;
 					};
 					CBD3C88951CCBC82CCF05322 = {
 						CreatedOnToolsVersion = 27.1;
@@ -262,6 +307,7 @@
 			projectRoot = "";
 			targets = (
 				534088DE5BD609D2BC87AF4A /* Arestia */,
+				B36400000000000000000006 /* ArestiaPhoneUITests */,
 				CBD3C88951CCBC82CCF05322 /* ArestiaTests */,
 				99E39FA359C5471EA95BFE2F /* ArestiaControlsExtension */,
 			);
@@ -284,6 +330,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		D115500DDBD7B2E8037E7A4B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B36400000000000000000005 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -349,6 +402,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B36400000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -361,6 +421,11 @@
 			isa = PBXTargetDependency;
 			target = 534088DE5BD609D2BC87AF4A /* Arestia */;
 			targetProxy = 8E024EDFD4F2AFF5F25FA4AC /* PBXContainerItemProxy */;
+		};
+		B36400000000000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 534088DE5BD609D2BC87AF4A /* Arestia */;
+			targetProxy = B36400000000000000000009 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -537,6 +602,32 @@
 			};
 			name = Release;
 		};
+		B3640000000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "de.ares-empire.arestia.phone-ui-tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Arestia;
+			};
+			name = Debug;
+		};
+		B3640000000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "de.ares-empire.arestia.phone-ui-tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Arestia;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -572,6 +663,15 @@
 			buildConfigurations = (
 				A8F3BD5BCF9EA241C5569292 /* Debug */,
 				9043BFEC9D68702763169F03 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B36400000000000000000007 /* Build configuration list for ArestiaPhoneUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B3640000000000000000000A /* Debug */,
+				B3640000000000000000000B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

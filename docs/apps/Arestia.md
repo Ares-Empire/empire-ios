@@ -14,6 +14,10 @@ The owner's flat through his flat service flatd on the home network and through 
 - "Always daylight" setting (owner, 2026-11-19); the mark is real fire, busts were rejected (owner, 2026-11-20); no
   Automations card (owner, 2026-11-20).
 
+## Phone tests
+
+The dedicated XCUITest scheme and Mac runner are described in [Arestia phone tests](../PHONE-TESTS.md).
+
 ## Gate build (tests only)
 
 The P3 iPhone gate uses a disposable flatd probe. The commands below build Debug with `ARESTIA_GATE`. The gate

@@ -48,6 +48,7 @@ struct CookingControl: ControlWidget {
         StaticControlConfiguration(kind: ArestiaControlKind.cooking, provider: CookingValue()) { state in
             ControlWidgetToggle(isOn: state.active, action: SetCookingIntent()) {
                 Label(ControlWords.cooking, systemImage: "flame")
+                    .accessibilityIdentifier(ArestiaControlKind.cooking)
             } valueLabel: { isOn in
                 // Devices that did not follow the last change outside the app: said while it still describes cooking.
                 if state.notFollowed.isEmpty {
@@ -79,6 +80,7 @@ struct FansControl: ControlWidget {
         StaticControlConfiguration(kind: ArestiaControlKind.fans, provider: FansValue()) { running in
             ControlWidgetToggle(isOn: running, action: SetFansIntent()) {
                 Label(ControlWords.fans, systemImage: "fan")
+                    .accessibilityIdentifier(ArestiaControlKind.fans)
             } valueLabel: { isOn in
                 Text(verbatim: isOn ? ControlWords.on : ControlWords.off)
             }
