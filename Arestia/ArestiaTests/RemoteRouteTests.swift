@@ -192,19 +192,25 @@ struct RemoteRouteTests {
 
     @Test func hangingProbeIsCancelledAtCapAndChoiceRespectsDeadline() async throws {
         let flat = try RouteFixture()
-        flat.health(Flat.base.host()!, delay: .seconds(60))
-        flat.health(away, delay: .seconds(60))
+        let clock = RouteClock()
+        let reply = AsyncStep()
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
+        flat.health(away) { await reply.wait() }
+        flat.transport.cancellationRequested = { _ in cancelled.withLock { $0 = true } }
         var reach = flat.reach
         reach.path = { .remoteOnly }
-        var start = ContinuousClock().now
-        await #expect(throws: FlatdError.unreachable) { try await reach.run { $0.route } }
-        let elapsed = start.duration(to: ContinuousClock().now)
-        #expect(elapsed >= .seconds(4) && elapsed < .seconds(5))
-        start = ContinuousClock().now
-        await #expect(throws: FlatdError.unreachable) {
-            try await reach.run(deadline: Deadline(after: .milliseconds(150))) { $0.route }
+        let deadline = Deadline(after: .seconds(3), clock: clock.clock)
+        let action = Task { try await reach.run(deadline: deadline) { $0.route } }
+        defer {
+            action.cancel()
+            reply.release()
         }
-        #expect(start.duration(to: ContinuousClock().now) < .milliseconds(600))
+        try #require(await eventually { reply.entered })
+        #expect(flat.transport.sent.first?.timeoutInterval == 3)
+        clock.advance(by: .seconds(3))
+        try #require(await eventually { cancelled.withLock { $0 } })
+        await #expect(throws: FlatdError.unreachable) { try await action.value }
+        #expect(flat.authenticated.isEmpty)
     }
 
     @Test func markerDeniesRemoteAtChoiceAndDispatchButAllowsHome() async throws {
@@ -227,10 +233,13 @@ struct RemoteRouteTests {
     }
 
     @Test func sharedDefaultAllowsRemoteAndChoiceHonorsPolicy() async throws {
-        let selected = try await HomeRoute.select(deadline: Deadline(after: .seconds(1)), path: { .remoteOnly },
+        let clock = RouteClock()
+        let selected = try await HomeRoute.select(deadline: Deadline(after: .seconds(15), clock: clock.clock),
+                                                 path: { .remoteOnly },
                                                  home: { _ in nil }, discover: { _ in nil },
-                                                 remote: { _ in "remote" })
-        guard case .reached("remote") = selected else { Issue.record("The default policy withheld remote"); return }
+                                                 remote: { $0.remaining })
+        guard case let .reached(cap) = selected else { Issue.record("The default policy withheld remote"); return }
+        #expect(cap == .seconds(4))
     }
 
     @Test(arguments: [true, false]) func lockAfterRemoteWinsRetriesHomeOnlyOnce(homeAnswers: Bool) async throws {
@@ -323,6 +332,121 @@ private nonisolated struct TestClock: Sendable {
 }
 
 struct ActionDeadlineTests {
+    @Test func remoteOnlyFansWritesOnceAfterSlowHealth() async throws {
+        let flat = try RouteFixture()
+        let clock = RouteClock()
+        flat.health(away) { clock.advance(by: .milliseconds(5500)) }
+        flat.transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]])
+        flat.transport.answer("POST /api/devices/fan:fan_1", body: Flat.fan(1, on: true))
+        var reach = flat.reach
+        reach.path = { .remoteOnly }
+        let actions = FlatActions(reach: reach)
+        let deadline = Deadline(after: .seconds(15), clock: clock.clock)
+
+        let fans = try await FlatdReach.$intentBudget.withValue(deadline) { try await actions.setFans(on: true) }
+
+        #expect(fans.count == 1)
+        #expect(flat.transport.sent.map { $0.url?.host() } == [away, away, away])
+        #expect(flat.transport.sent.map { $0.url?.path() } == ["/api/health", "/api/devices", "/api/devices/fan:fan_1"])
+        #expect(flat.writes.count == 1)
+        #expect(flat.authenticated.count == 2)
+    }
+
+    @Test func remoteOnlyHealthTimesOutAtSevenSecondsBeforeLateReply() async throws {
+        let flat = try RouteFixture()
+        let clock = RouteClock()
+        let reply = AsyncStep()
+        let finished = OSAllocatedUnfairLock(initialState: false)
+        flat.health(away) { await reply.wait() }
+        var reach = flat.reach
+        reach.path = { .remoteOnly }
+        let actions = FlatActions(reach: reach)
+        let deadline = Deadline(after: .seconds(15), clock: clock.clock)
+        let action = Task {
+            defer { finished.withLock { $0 = true } }
+            return try await FlatdReach.$intentBudget.withValue(deadline) { try await actions.setFans(on: true) }
+        }
+        defer {
+            action.cancel()
+            reply.release()
+        }
+        try #require(await eventually { reply.entered })
+        #expect(flat.transport.sent.first?.timeoutInterval == 7)
+        try #require(await eventually { clock.sleepers(after: .seconds(7)) >= 2 })
+        clock.advance(by: .seconds(7))
+        try #require(await eventually { finished.withLock { $0 } })
+        await #expect(throws: FlatdError.unreachable) { try await action.value }
+        #expect(deadline.remaining == .seconds(8))
+        clock.advance(by: .milliseconds(500))
+        reply.release()
+        #expect(flat.transport.sent.map { $0.url?.path() } == ["/api/health"])
+        #expect(flat.authenticated.isEmpty)
+    }
+
+    @Test(arguments: [HomeRoute.Path.localPossible, .unknown])
+    func remoteRaceKeepsFourSecondProbeAndHomeSchedule(path: HomeRoute.Path) async throws {
+        let flat = try RouteFixture()
+        let clock = RouteClock()
+        let homeReply = AsyncStep()
+        let bonjourReply = AsyncStep()
+        let remoteReply = AsyncStep()
+        let cancelled = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let home = try #require(Flat.base.host())
+        let bonjour = try #require(moved.host())
+        flat.health(home) { await homeReply.wait() }
+        flat.health(bonjour) { await bonjourReply.wait() }
+        flat.health(away) { await remoteReply.wait() }
+        flat.transport.cancellationRequested = { request in
+            if let host = request.url?.host() { cancelled.withLock { $0.append(host) } }
+        }
+        var reach = flat.reach
+        reach.path = { path }
+        reach.rediscover = { [moved] }
+        let deadline = Deadline(after: .seconds(15), clock: clock.clock)
+        let action = Task { try await reach.run(deadline: deadline) { $0.baseURL } }
+        defer {
+            action.cancel()
+            homeReply.release()
+            bonjourReply.release()
+            remoteReply.release()
+        }
+        try #require(await eventually { homeReply.entered })
+        #expect(flat.transport.sent.map { $0.url?.host() } == [home])
+        #expect(flat.transport.sent.first?.timeoutInterval == 2.5)
+        clock.advance(by: .milliseconds(300))
+        try #require(await eventually { bonjourReply.entered })
+        #expect(flat.transport.sent.map { $0.url?.host() } == [home, bonjour])
+        clock.advance(by: .milliseconds(200))
+        try #require(await eventually { remoteReply.entered })
+        #expect(flat.transport.sent.last?.timeoutInterval == 4)
+        clock.advance(by: .seconds(4))
+        try #require(await eventually { cancelled.withLock { Set($0) } == [home, away] })
+        bonjourReply.release()
+        #expect(try await action.value == moved)
+        #expect(flat.authenticated.isEmpty)
+    }
+
+    @Test func slowRemoteChoiceStillRefusesWriteWithLessThanThreeSecondsLeft() async throws {
+        let flat = try RouteFixture()
+        let clock = RouteClock()
+        flat.health(away) { clock.advance(by: .milliseconds(6500)) }
+        flat.transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]]) {
+            clock.advance(by: .milliseconds(5750))
+        }
+        var reach = flat.reach
+        reach.path = { .remoteOnly }
+        let actions = FlatActions(reach: reach)
+        let deadline = Deadline(after: .seconds(15), clock: clock.clock)
+
+        await #expect(throws: FlatdError.unreachable) {
+            try await FlatdReach.$intentBudget.withValue(deadline) { try await actions.setFans(on: true) }
+        }
+
+        #expect(deadline.remaining == .milliseconds(2750))
+        #expect(flat.transport.sent.map { $0.url?.path() } == ["/api/health", "/api/devices"])
+        #expect(flat.writes.isEmpty)
+    }
+
     @Test(arguments: [false, true])
     func stalledRemoteMarkerLeavesTimeForOneHomeAction(capExpiresFirst: Bool) async throws {
         let flat = try RouteFixture()
