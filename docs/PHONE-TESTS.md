@@ -97,7 +97,9 @@ Keep these ignored outputs local. They may contain device metadata and exact UI 
 
 A `control` or `shortcut` run that failed or was interrupted after a `tap-dispatching` event may have reached the
 flat, whatever its last event is (for example, the action ran but its result was not recognised). Check the flat's
-state before retrying that run. Retry without checking only when the run has no `tap-dispatching` event.
+state before retrying that run. Retry without checking only when the run shows that it stopped before any tap:
+a `LOCKED` stop in the preflight, or a failure event recorded before any `tap-dispatching`. An empty or partial
+result file is not such evidence (the Mac can lose the phone's last events): check the flat first.
 
 ## Known limits
 
