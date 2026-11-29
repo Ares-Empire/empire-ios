@@ -183,8 +183,10 @@ root rebuild.
 
 Shortcuts, Siri and Control Center can select the saved home address, a Bonjour candidate, or the enrolled
 remote listener. Only token-free health probes race. Each route uses its own pinned identity. An intent
-has 15 s from entry, including cold connection setup and up to 5 s for route choice.
-A write needs 3 s left to start. An expired
+has 15 s from entry, including cold connection setup and route choice. With Wi-Fi, wired Ethernet or an
+unknown path, choice has up to 5 s and the remote probe gets up to 4 s within it. On a known path with
+neither Wi-Fi nor wired Ethernet, only the remote probe runs and it gets the full choice of up to 7 s (B363).
+Both choices end by the intent's deadline. A write needs 3 s left to start. An expired
 in-flight write may have taken effect and is never replayed. For an action with a deadline, a started
 write without an HTTP reply reports that same uncertainty after a timeout or a dropped connection.
 A completed pairing read that finds the flat gone overrides the result. A stalled read or optional
@@ -214,8 +216,7 @@ deletion. Once deletion starts, the worker finishes and the session reports its 
 caller cancels or its deadline passes.
 After successful deletion the current session retires the store, clears the viewer cache and reloads
 controls, even after a root rebuild.
-If the lock stays busy, Settings shows the existing failure message and
-the owner can retry. Physical lock timing still needs the P7a iPhone measurements.
+If the lock stays busy, Settings shows the existing failure message and the owner can retry.
 
 The app and control extension read their ATS zone from `$ARESTIA_REMOTE_ZONE_FILE`, or
 `~/.config/arestia/remote-zone` when the variable is unset. Use one lowercase DNS name with at least two
@@ -241,13 +242,15 @@ deciding review found none). Each costs reachability or responsiveness, never th
 - If the home connection drops an enrollment reply, remote control may stay unavailable until the next home snapshot.
 - A stall while iOS starts a health probe can delay the route choice and leave too little time to send the action
   (the action then ends without sending; probes carry no token).
-- Not yet measured on the iPhone: how long after locking the marker still reads, passcode removal, the public route,
-  background completion of controls (the P7a phone tests).
+- The length of the window when the marker is still readable after locking and the effect of removing the
+  passcode still need phone tests.
 
 ### App route switching (B359, P7b)
 
 `FlatStore` chooses a pinned home or remote client through the same selector as intents and controls, with an
-eight-second choice cap. Gaining or losing Wi-Fi cancels the current stream and starts a fresh choice immediately.
+eight-second choice cap. The remote probe gets the full choice on a known path without Wi-Fi or wired Ethernet
+(B363). With a possible home route, the remote probe gets up to 4 s. Gaining or losing Wi-Fi cancels the current
+stream and starts a fresh choice immediately.
 While the remote stream is live on Wi-Fi, the store probes home on a fixed 60-second cadence and switches back when home
 answers.
 Only the loop that published the live address and route can clear them.
@@ -277,8 +280,31 @@ correctness issue):
   snapshot supplies them for Home, the viewer and control reloads.
 - If iOS services every control reload for several changed control kinds and many configured Blind controls at once,
   a burst can exceed the modelled normal session's request count (normal use stays under 30 HTTP requests in 10 s).
-- Not yet measured on the iPhone: the time from a dead route to "Not reachable" while the box sleeps, and real request
-  counts (the P7b phone test).
+- Real request counts still need a phone test.
+
+### P7 phone measurements
+
+Measured 2026-11-28 and 2026-11-29 on the owner's iPhone, on mobile data unless noted.
+
+- With a dead saved home address and the replacement advertised over Bonjour, 10 of 10 controls reached home.
+- The relayed home listener received zero requests with the token. The test used another Wi-Fi network.
+  The case on home Wi-Fi with the home listener off remains untested.
+- With the test server delaying health by 3.5 s and the device read by 5.5 s, 10 of 10 Fans control runs
+  succeeded. The POST started about 9.3 s into the action.
+- With the POST left unanswered, exactly one POST arrived per run. The action ended at its deadline.
+  Shortcuts showed "didn't answer in time, may still have done it" after about 16 s in two timed runs.
+  Control Center showed no text. iOS shows a control's error in Shortcuts and Siri.
+- On a locked phone, iOS asked for the passcode before a control or Shortcut ran, at home and away
+  (design 340, section 7.4, decision B). No request was sent. A state read with the key arrived when
+  Control Center opened a few seconds after locking, while the Keychain was still readable.
+- With the route turned off on the server, the Shortcut failed immediately and no request arrived.
+- With the test server and tunnel frozen to simulate the box losing power, the store showed "Not reachable"
+  after 7 to 11 s in two stopwatch runs. It went live 30.7 s, 29.9 s and 6.2 s after service returned.
+  Recovery depends on the store's retry cycle of about 30 s and the tunnel's 5 s reconnect.
+- Before B363, seven slow or near-cap Shortcut runs failed with nothing sent. The phone's route log showed
+  the remote health check still in flight when each action ended at 4.0 s.
+- Removing the passcode needs a spare iPhone. The after-locking window still needs measurements at
+  different delays.
 
 ### Build 4 uploaded 2026-11-26 23:56
 

@@ -192,7 +192,7 @@ nonisolated struct FlatdReach: Sendable {
             return .awayNeedsUnlock(needsPasscode: passcode)
         }
 
-        let selection = try await select(pairing, deadline: deadline, homeOnly: false)
+        let selection = try await select(pairing, deadline: deadline, homeOnly: false, remoteOnlyChoiceLimit: .seconds(7))
         try Task.checkCancellation()
         let client: FlatdClient
         switch selection {
@@ -224,7 +224,7 @@ nonisolated struct FlatdReach: Sendable {
     }
 
     func select(_ pairing: FlatdPairing, deadline: Deadline, homeOnly: Bool,
-                choiceLimit: Duration = .seconds(5)) async throws
+                choiceLimit: Duration = .seconds(5), remoteOnlyChoiceLimit: Duration? = nil) async throws
         -> HomeRoute.Selection<FlatdClient> {
         let remote = FlatdClient(remoteOf: pairing, transport: transport)
         let remoteProbe: (@Sendable (Deadline) async -> FlatdClient?)? = remote.map { client in
@@ -253,7 +253,8 @@ nonisolated struct FlatdReach: Sendable {
             #endif
             return await HomeRoute.currentPath()
         }
-        return try await HomeRoute.select(deadline: deadline, choiceLimit: choiceLimit, homeOnly: homeOnly, path: readPath,
+        return try await HomeRoute.select(deadline: deadline, choiceLimit: choiceLimit,
+                                          remoteOnlyChoiceLimit: remoteOnlyChoiceLimit, homeOnly: homeOnly, path: readPath,
                                           home: home, discover: discovery, remote: remoteProbe,
                                           allowsRemote: marker.read)
     }
