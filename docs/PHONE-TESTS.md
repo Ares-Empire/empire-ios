@@ -55,8 +55,10 @@ exact identifier. The iOS 27.0 simulator exposed `de.ares-empire.arestia.cooking
 First real-iPhone pass (iOS 27, 2026-11-30): all four flows passed. Two device findings are built in: a tap on a
 tile's centre opens the shortcut's page, so the flow taps the tile's nested ▶ (`shortcut.button.run`); the result
 appears as a SpringBoard banner (`junior_link_result_platter_view`), which the flow reads and then closes with its
-Fertig/Done button. Only a platter inside Arestia's attribution (`junior_attribution: Arestia`) counts, only while it
-is the one platter on screen, and the Done tap happens only while it still shows the text just read. The first
+Fertig/Done button only with `--close-results`. By default the owner closes the card; the next run refuses while any
+result card shows. Only a platter inside Arestia's attribution (`junior_attribution: Arestia`) counts, only while it
+is the one platter on screen (one SpringBoard snapshot), and its text leaves out the labels inside its buttons.
+With `--close-results` the Done tap happens only while that snapshot still shows the text just read. The first
 UI-test run also asks the owner for the passcode once to allow UI Automation. When the result does not appear, the
 run records the platter and attribution counts; `--keep-ui-trees` also keeps the full Shortcuts and SpringBoard UI
 trees in the local result bundle (they can hold notification text, so only for a session that needs them).
@@ -113,6 +115,10 @@ or interrupted `control` or `shortcut` run, check the flat first: an empty or pa
 event without a visible `tap-dispatching`, does not prove the tap never happened.
 
 ## Known limits
+
+With `--close-results`, the check that the one Arestia result card still shows the text just read and the Done tap
+are separate operations, as with the lock check below. A second Arestia result card appearing in between could get
+the tap. A result card's Done only closes that card; nothing runs.
 
 XCTest checks the unlocked foreground surface just before every tap and app lifecycle action. The check and
 touch delivery are separate operations, so the phone can still lock in between. The lead's session setup

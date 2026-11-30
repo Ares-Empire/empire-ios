@@ -6,6 +6,9 @@ enum ShortcutsFlow {
     // iOS 27 on a real iPhone shows a shortcut's result as a SpringBoard banner platter inside an attribution element
     // named after the app whose action produced it (seen 2026-11-30). Only Arestia's platter counts as the result.
     private static let platterID = "junior_link_result_platter_view"
+    // Earlier guesses at a result surface: a run is refused while any of these shows anywhere.
+    private static let anyResultIDs = [platterID, "ShortcutsResultBanner", "ShortcutResultBanner",
+                                       "WFRunShortcutResultBanner"]
     private static let arestiaAttributionID = "junior_attribution: Arestia"
     private static let dismissNames = ["Fertig", "Done"]
 
@@ -27,14 +30,15 @@ enum ShortcutsFlow {
 
         try PhoneUI.tap("tap-shortcut", log: log, foreground: app, surface: "Shortcuts") {
             guard let grid = try library(in: app) else { return nil }
-            guard PhoneUI.query(in: PhoneUI.springboard, ids: [platterID]).count == 0 else {
+            guard PhoneUI.query(in: PhoneUI.springboard, ids: anyResultIDs).count == 0,
+                  PhoneUI.query(in: app, ids: anyResultIDs).count == 0 else {
                 throw PhoneTestFailure("Dismiss the existing Shortcuts result before running the shortcut.")
             }
             return try shortcutTile(name, in: grid)
         }
-        guard let detection = try PhoneUI.until(25, { () -> (XCUIElement, PhoneTestLog.Stamp)? in
-            if let surface = try resultSurface(), surface.isHittable {
-                return (surface, PhoneTestLog.Stamp())
+        guard let detection = try PhoneUI.until(25, { () -> (String, PhoneTestLog.Stamp)? in
+            if let text = try arestiaResultText() {
+                return (text, PhoneTestLog.Stamp())
             }
             try PhoneUI.rejectDialogs(in: app, log: log)
             try PhoneUI.requireForeground(app, "Shortcuts")
@@ -50,22 +54,26 @@ enum ShortcutsFlow {
             }
             throw PhoneTestFailure("No identifiable Shortcuts result appeared within 25 seconds.")
         }
-        let (surface, detected) = detection
+        let (text, detected) = detection
         try PhoneUI.rejectDialogs(in: app, log: log)
         try PhoneUI.requireForeground(app, "Shortcuts")
-        let text = resultText(surface)
-        try PhoneUI.rejectDialogs(in: app, log: log)
         guard !text.isEmpty else {
             throw PhoneTestFailure("The Shortcuts result did not expose text.")
         }
         log.record("shortcut-result", text: text, outcome: "observed", at: detected)
 
-        // Close the result card so the next run starts clean. Only the Done button of the one Arestia platter that
-        // still shows the text just read is tapped; anything else (another platter, changed text) taps nothing.
+        // By default the owner closes the card (the next run refuses while one shows). With --close-results the flow
+        // taps the Done button of the one Arestia platter that still shows the text just read, checked in one
+        // snapshot just before the tap. Known limit: a card appearing between that check and the touch could get
+        // the tap; a result card's Done only closes the card.
+        guard ProcessInfo.processInfo.environment["PHONE_TEST_CLOSE_RESULTS"] == "1" else { return }
         try PhoneUI.tap("dismiss-result", log: log, foreground: app, surface: "Shortcuts") {
-            guard let surface = try resultSurface(), resultText(surface) == text else { return nil }
+            guard try arestiaResultText() == text,
+                  let platter = try PhoneUI.unique(
+                    PhoneUI.query(in: PhoneUI.springboard, ids: [platterID]), "the result platter"
+                  ) else { return nil }
             return try PhoneUI.unique(
-                PhoneUI.query(in: surface, type: .button, labels: dismissNames), "the result's Done button"
+                PhoneUI.query(in: platter, type: .button, labels: dismissNames), "the result's Done button"
             )
         }
     }
@@ -106,27 +114,30 @@ enum ShortcutsFlow {
         return try PhoneUI.unique(PhoneUI.query(in: app, ids: ["library.sidebar"]), "the Shortcuts library sidebar")
     }
 
-    /// The result platter, only while it is the one platter on screen and sits inside Arestia's attribution.
-    private static func resultSurface() throws -> XCUIElement? {
-        let springboard = PhoneUI.springboard
-        switch PhoneUI.query(in: springboard, ids: [platterID]).count {
-        case 0: return nil
-        case 1: break
-        default: throw PhoneTestFailure("More than one element matched the Shortcuts result surface.")
+    /// The result's text, read from one SpringBoard snapshot: only while exactly one result platter is on screen and
+    /// it sits inside Arestia's attribution. Static texts inside buttons are left out by ancestry, so a result that
+    /// reads "Fertig" is kept. Nil while there is no such platter; a second platter fails the run.
+    private static func arestiaResultText() throws -> String? {
+        let root = try PhoneUI.springboard.snapshot()
+        var platters: [(node: XCUIElementSnapshot, arestia: Bool)] = []
+        func find(_ node: XCUIElementSnapshot, inArestia: Bool) {
+            let inArestia = inArestia || node.identifier == arestiaAttributionID
+            if node.identifier == platterID { platters.append((node, inArestia)) }
+            node.children.forEach { find($0, inArestia: inArestia) }
         }
-        guard let attribution = try PhoneUI.unique(
-            PhoneUI.query(in: springboard, ids: [arestiaAttributionID]), "Arestia's result attribution"
-        ) else { return nil }
-        return try PhoneUI.unique(PhoneUI.query(in: attribution, ids: [platterID]), "Arestia's result platter")
-    }
-
-    /// The platter's text without the labels inside its buttons (decided by position, so a result that reads
-    /// "Fertig" is kept).
-    private static func resultText(_ surface: XCUIElement) -> String {
-        let buttonFrames = surface.buttons.allElementsBoundByIndex.map(\.frame)
-        return surface.staticTexts.allElementsBoundByIndex
-            .filter { text in !text.label.isEmpty && !buttonFrames.contains { $0.contains(text.frame) } }
-            .map(\.label)
-            .joined(separator: "\n")
+        find(root, inArestia: false)
+        guard !platters.isEmpty else { return nil }
+        guard platters.count == 1 else {
+            throw PhoneTestFailure("More than one element matched the Shortcuts result surface.")
+        }
+        guard platters[0].arestia else { return nil }
+        var lines: [String] = []
+        func read(_ node: XCUIElementSnapshot) {
+            if node.elementType == .button { return }
+            if node.elementType == .staticText, !node.label.isEmpty { lines.append(node.label) }
+            node.children.forEach(read)
+        }
+        read(platters[0].node)
+        return lines.joined(separator: "\n")
     }
 }

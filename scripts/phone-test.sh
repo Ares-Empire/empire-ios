@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 usage() {
     cat <<'USAGE'
-Usage: scripts/phone-test.sh --device <udid> --flow <flow> [--runs N] [--gap seconds] [--keep-ui-trees] [--dry-run]
+Usage: scripts/phone-test.sh --device <udid> --flow <flow> [--runs N] [--gap seconds] [--keep-ui-trees] [--close-results] [--dry-run]
        scripts/phone-test.sh --simulator --device <owned simulator UDID> --flow <flow>
 
 Flows:
@@ -17,6 +17,8 @@ Flows:
 PHONE_TEST_DEVICE can supply the UDID. --simulator supports app-status and quit-app only.
 --keep-ui-trees keeps the full Shortcuts and SpringBoard UI trees of a run whose result never appeared
 (they can hold notification text); without it the run records only selector match counts.
+--close-results lets the shortcut flow tap Done on its own Arestia result card (see docs/PHONE-TESTS.md, Known limits);
+without it the owner closes the card before the next run.
 USAGE
 }
 
@@ -26,7 +28,7 @@ fail() {
 }
 
 device=${PHONE_TEST_DEVICE:-}
-flow='' argument='' runs=1 gap=0 dry=0 simulator=0 keep_trees=0
+flow='' argument='' runs=1 gap=0 dry=0 simulator=0 keep_trees=0 close_results=0
 while (( $# )); do
     case "$1" in
         --device|--runs|--gap)
@@ -49,6 +51,7 @@ while (( $# )); do
             fi ;;
         --dry-run) dry=1; shift ;;
         --keep-ui-trees) keep_trees=1; shift ;;
+        --close-results) close_results=1; shift ;;
         --simulator) simulator=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) fail "Unknown option: $1" ;;
@@ -103,8 +106,11 @@ if (( dry )); then
     fi
     show_command xcodebuild build-for-testing "${options[@]}" ${provisioning[@]+"${provisioning[@]}"} \
         -derivedDataPath 'build/phone-tests/<session>/DerivedData'
+    opt_in=()
+    if (( keep_trees )); then opt_in+=(TEST_RUNNER_PHONE_TEST_KEEP_UI_TREES=1); fi
+    if (( close_results )); then opt_in+=(TEST_RUNNER_PHONE_TEST_CLOSE_RESULTS=1); fi
     show_command env "TEST_RUNNER_PHONE_TEST_FLOW=$flow" "TEST_RUNNER_PHONE_TEST_ARGUMENT=$argument" \
-        'TEST_RUNNER_PHONE_TEST_RUN=<run>' 'TEST_RUNNER_PHONE_TEST_SESSION=<session>' \
+        'TEST_RUNNER_PHONE_TEST_RUN=<run>' 'TEST_RUNNER_PHONE_TEST_SESSION=<session>' ${opt_in[@]+"${opt_in[@]}"} \
         xcodebuild test-without-building "${options[@]}" \
         -derivedDataPath 'build/phone-tests/<session>/DerivedData' -resultBundlePath '<run.xcresult>' "${test_options[@]}"
     printf 'Collect PHONE-TEST events in build/phone-tests/%s-<UTC timestamp>.jsonl.\n' "$flow"
@@ -179,8 +185,9 @@ if ! xcodebuild build-for-testing "${options[@]}" ${provisioning[@]+"${provision
     fail "Build for testing failed. See $base/build.log."
 fi
 
-unset TEST_RUNNER_PHONE_TEST_FAKE_PAIRING TEST_RUNNER_PHONE_TEST_KEEP_UI_TREES
+unset TEST_RUNNER_PHONE_TEST_FAKE_PAIRING TEST_RUNNER_PHONE_TEST_KEEP_UI_TREES TEST_RUNNER_PHONE_TEST_CLOSE_RESULTS
 if (( keep_trees )); then export TEST_RUNNER_PHONE_TEST_KEEP_UI_TREES=1; fi
+if (( close_results )); then export TEST_RUNNER_PHONE_TEST_CLOSE_RESULTS=1; fi
 if (( simulator )) && [[ "$flow" == app-status && -n "${PHONE_TEST_FAKE_PAIRING:-}" ]]; then
     export TEST_RUNNER_PHONE_TEST_FAKE_PAIRING="$PHONE_TEST_FAKE_PAIRING"
 fi
