@@ -17,7 +17,7 @@ Read `README.md` and `docs/DEVELOPMENT.md` first. The decisions behind the apps 
 | Arestia | `docs/apps/Arestia.md`, then `docs/ARESTIA-APP.md` |
 | `Shared/`: login, accounts, Settings, languages, light mode, push, support, switcher cover, tours | `docs/SHARED.md`, the section for it |
 | Setup, signing, a TestFlight upload | `docs/SHARED.md` → Setup and → TestFlight; `docs/APP-STORE.md`; add the build to `docs/BUILDS.md` |
-| A review or a council | `docs/REVIEW.md` |
+| A review or a council | global `~/.claude/CLAUDE.md` → "Reviews" (every change, direct merges too); councils: `~/ares-empire/docs/COUNCIL.md`; iPhone triggers and focuses: `docs/REVIEW.md` |
 
 New as-built notes go into that app's file (or `docs/SHARED.md`), never into this file. An owner decision goes with its
 note, one line, "(owner, YYYY-MM-DD)", no quotes; when it changes, change the line (git keeps the old one). In these
