@@ -97,10 +97,10 @@ and left the process running.
 Each `PHONE-TEST ` line carries JSON with UTC wall-clock `time` (ISO 8601 with milliseconds), monotonic
 `elapsed` seconds from the most recent tap or equivalent action, `flow`, `session`, `run`, `step`, `text` when read and
 `outcome`. The runner records `tap-dispatching` before calling XCTest's `tap()` and `tap-returned` when the call
-returns. Shortcuts stamps the first poll that
-finds a unique, hittable result surface by identifier, then reads its full text. Timestamps are recorded to
-1 ms. Detection resolution is a 250 ms poll interval plus XCTest query time, including the visibility
-check. Tap dispatch and accessibility updates also contribute to the measured interval.
+returns. Shortcuts stamps the first poll whose SpringBoard snapshot holds Arestia's one result platter, with the
+text read from that same snapshot. The platter can be in the accessibility tree a moment before it is fully on screen
+and hittable, so the stamp can be slightly early. Timestamps are recorded to 1 ms. Detection resolution is a 250 ms
+poll interval plus the snapshot time. Tap dispatch and accessibility updates also contribute to the measured interval.
 Match `time` to the service log. The runner merges console and attachment events and
 writes the JSON without the prefix to `build/phone-tests/<flow>-<UTC timestamp>.jsonl`, alongside local build and
 test logs and result bundles. The runner also collects the active run after `TERM` or `INT`, even if `xcodebuild`
