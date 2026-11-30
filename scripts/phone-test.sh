@@ -75,7 +75,8 @@ if [[ -z "$device" ]] && (( ! dry )); then fail "Pass the UDID with --device or 
 target=ArestiaPhoneUITests
 test_id="$target/$target/$method"
 platform=iOS
-signing=()
+# A device build signs the UI-test runner too; its development profile may not exist yet, so let Xcode create it.
+signing=(-allowProvisioningUpdates)
 if (( simulator )); then
     platform='iOS Simulator'
     signing=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)

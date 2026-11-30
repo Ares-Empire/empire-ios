@@ -9,7 +9,8 @@ regular Arestia scheme, `scripts/test-unit.sh` and CI run the unit tests separat
   unlocked and awake on the desk. Enable
   **UI Automation** under **Settings → Developer** (**Einstellungen → Entwickler**).
 - Switch Wi-Fi / the conditioner yourself before the session.
-- Use the team's signed Debug build. A device run installs it over the TestFlight app (the same bundle id, so the
+- Use the team's signed Debug build. Device builds pass `-allowProvisioningUpdates`, so Xcode creates the UI-test
+  runner's development profile on the first run. A device run installs it over the TestFlight app (the same bundle id, so the
   pairing stays); put TestFlight Arestia back afterwards. A device run builds with the Mac's private remote zone
   (`ARESTIA_REMOTE_ZONE_FILE` if set, else the default file), like the lead's Debug builds.
   Arestia must already be paired to the intended test service. Add the named Arestia control to the first
