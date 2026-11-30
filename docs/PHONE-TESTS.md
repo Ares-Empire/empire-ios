@@ -50,7 +50,11 @@ must set their own missing-file override.
 `control` and `shortcut` require the phone's installed Control Center controls and prepared Shortcuts library.
 Control Center taps require its own page container, an unlocked foreground witness and the named control's
 exact identifier. The iOS 27.0 simulator exposed `de.ares-empire.arestia.cooking` on the inner Cooking button.
-The device selectors and Shortcuts result surface need a real-iPhone pass.
+First real-iPhone pass (iOS 27, 2026-11-30): all four flows passed. Two device findings are built in: a tap on a
+tile's centre opens the shortcut's page, so the flow taps the tile's nested ▶ (`shortcut.button.run`); the result
+appears as a SpringBoard banner (`junior_link_result_platter_view`), which the flow reads and then closes with its
+Fertig/Done button. The first UI-test run also asks the owner for the passcode once to allow UI Automation.
+When the result does not appear, the run keeps the Shortcuts and SpringBoard UI trees in its local result bundle.
 
 ## Simulator
 

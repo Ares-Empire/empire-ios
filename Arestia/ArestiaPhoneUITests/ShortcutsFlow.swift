@@ -3,7 +3,10 @@ import XCTest
 enum ShortcutsFlow {
     private static let allNames = ["All Shortcuts", "Alle Kurzbefehle"]
     private static let sidebarNames = ["Library", "Mediathek"]
-    private static let resultIDs = ["ShortcutsResultBanner", "ShortcutResultBanner", "WFRunShortcutResultBanner"]
+    // iOS 27 on a real iPhone shows the result as a SpringBoard banner platter (seen 2026-11-30).
+    private static let resultIDs = ["junior_link_result_platter_view", "ShortcutsResultBanner", "ShortcutResultBanner",
+                                    "WFRunShortcutResultBanner"]
+    private static let dismissNames = ["Fertig", "Done"]
 
     static func run(name: String, log: PhoneTestLog) throws {
         let app = PhoneUI.shortcuts
@@ -36,26 +39,42 @@ enum ShortcutsFlow {
             try PhoneUI.requireForeground(app, "Shortcuts")
             return nil
         }) else {
+            log.attachHierarchy("shortcuts-hierarchy", of: app)
+            log.attachHierarchy("springboard-hierarchy", of: PhoneUI.springboard)
             throw PhoneTestFailure("No identifiable Shortcuts result appeared within 25 seconds.")
         }
         let (surface, detected) = detection
         try PhoneUI.rejectDialogs(in: app, log: log)
         try PhoneUI.requireForeground(app, "Shortcuts")
-        let text = surface.staticTexts.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
+        let buttonLabels = Set(surface.buttons.allElementsBoundByIndex.map(\.label))
+        let text = surface.staticTexts.allElementsBoundByIndex.map(\.label)
+            .filter { !$0.isEmpty && !buttonLabels.contains($0) }
         try PhoneUI.rejectDialogs(in: app, log: log)
         guard !text.isEmpty else {
             throw PhoneTestFailure("The Shortcuts result did not expose text.")
         }
         log.record("shortcut-result", text: text.joined(separator: "\n"), outcome: "observed", at: detected)
+
+        // Close the result card so the next run starts clean. Only its own Done button is tapped.
+        try PhoneUI.tap("dismiss-result", log: log, foreground: app, surface: "Shortcuts") {
+            guard let surface = try resultSurface(in: app) else { return nil }
+            return try PhoneUI.unique(
+                PhoneUI.query(in: surface, type: .button, labels: dismissNames), "the result's Done button"
+            )
+        }
     }
 
     static func shortcutTile(_ name: String, in grid: XCUIElement) throws -> XCUIElement? {
-        // Shortcuts reuses the run identifier on a nested button without the tile's title.
+        // Shortcuts reuses the run identifier on a nested button without the tile's title. On a real iPhone
+        // (iOS 27) a tap on the tile's centre opens the shortcut's page; only the nested ▶ button runs it.
         let title = NSPredicate(
             format: "elementType == %d AND label == %@", Int(XCUIElement.ElementType.staticText.rawValue), name
         )
         let tiles = PhoneUI.query(in: grid, type: .button, ids: ["shortcut.button.run"]).containing(title)
-        return try PhoneUI.unique(tiles, "the exact named tile in All Shortcuts")
+        guard let tile = try PhoneUI.unique(tiles, "the exact named tile in All Shortcuts") else { return nil }
+        return try PhoneUI.unique(
+            PhoneUI.query(in: tile, type: .button, ids: ["shortcut.button.run"]), "the run button in the named tile"
+        )
     }
 
     private static func navigationBar(in app: XCUIApplication, names: [String]) throws -> XCUIElement? {
