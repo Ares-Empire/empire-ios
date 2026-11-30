@@ -9,7 +9,10 @@ regular Arestia scheme, `scripts/test-unit.sh` and CI run the unit tests separat
   unlocked and awake on the desk. Enable
   **UI Automation** under **Settings → Developer** (**Einstellungen → Entwickler**).
 - Switch Wi-Fi / the conditioner yourself before the session.
-- Use the team's signed Debug build. A device run installs it over the TestFlight app (the same bundle id, so the
+- Use the team's signed Debug build. The device build (`build-for-testing` only) passes `-allowProvisioningUpdates`,
+  so Xcode creates the UI-test runner's development profile on the first run. Xcode keeps what it creates (profiles,
+  and a development certificate if the Mac had none) in its profile cache and the login Keychain, outside `build/`,
+  for later builds. Simulator runs and CI never pass it. A device run installs it over the TestFlight app (the same bundle id, so the
   pairing stays); put TestFlight Arestia back afterwards. A device run builds with the Mac's private remote zone
   (`ARESTIA_REMOTE_ZONE_FILE` if set, else the default file), like the lead's Debug builds.
   Arestia must already be paired to the intended test service. Add the named Arestia control to the first
@@ -49,7 +52,16 @@ must set their own missing-file override.
 `control` and `shortcut` require the phone's installed Control Center controls and prepared Shortcuts library.
 Control Center taps require its own page container, an unlocked foreground witness and the named control's
 exact identifier. The iOS 27.0 simulator exposed `de.ares-empire.arestia.cooking` on the inner Cooking button.
-The device selectors and Shortcuts result surface need a real-iPhone pass.
+First real-iPhone pass (iOS 27, 2026-11-30): all four flows passed. Two device findings are built in: a tap on a
+tile's centre opens the shortcut's page, so the flow taps the tile's nested ▶ (`shortcut.button.run`); the result
+appears as a SpringBoard banner (`junior_link_result_platter_view`), which the flow reads and then closes with its
+Fertig/Done button only with `--close-results`. By default the owner closes the card; the next run refuses while any
+result card shows. Only a platter inside Arestia's attribution (`junior_attribution: Arestia`) counts, only while it
+is the one platter on screen (one SpringBoard snapshot), and its text leaves out the labels inside its buttons.
+With `--close-results` the Done tap happens only while that snapshot still shows the text just read. The first
+UI-test run also asks the owner for the passcode once to allow UI Automation. When the result does not appear, the
+run records the platter and attribution counts; `--keep-ui-trees` also keeps the full Shortcuts and SpringBoard UI
+trees in the local result bundle (they can hold notification text, so only for a session that needs them).
 
 ## Simulator
 
@@ -85,10 +97,10 @@ and left the process running.
 Each `PHONE-TEST ` line carries JSON with UTC wall-clock `time` (ISO 8601 with milliseconds), monotonic
 `elapsed` seconds from the most recent tap or equivalent action, `flow`, `session`, `run`, `step`, `text` when read and
 `outcome`. The runner records `tap-dispatching` before calling XCTest's `tap()` and `tap-returned` when the call
-returns. Shortcuts stamps the first poll that
-finds a unique, hittable result surface by identifier, then reads its full text. Timestamps are recorded to
-1 ms. Detection resolution is a 250 ms poll interval plus XCTest query time, including the visibility
-check. Tap dispatch and accessibility updates also contribute to the measured interval.
+returns. Shortcuts stamps the first poll whose SpringBoard snapshot holds Arestia's one result platter, with the
+text read from that same snapshot. The platter can be in the accessibility tree a moment before it is fully on screen
+and hittable, so the stamp can be slightly early. Timestamps are recorded to 1 ms. Detection resolution is a 250 ms
+poll interval plus the snapshot time. Tap dispatch and accessibility updates also contribute to the measured interval.
 Match `time` to the service log. The runner merges console and attachment events and
 writes the JSON without the prefix to `build/phone-tests/<flow>-<UTC timestamp>.jsonl`, alongside local build and
 test logs and result bundles. The runner also collects the active run after `TERM` or `INT`, even if `xcodebuild`
@@ -103,6 +115,10 @@ or interrupted `control` or `shortcut` run, check the flat first: an empty or pa
 event without a visible `tap-dispatching`, does not prove the tap never happened.
 
 ## Known limits
+
+With `--close-results`, the check that the one Arestia result card still shows the text just read and the Done tap
+are separate operations, as with the lock check below. A second Arestia result card appearing in between could get
+the tap. A result card's Done only closes that card; nothing runs.
 
 XCTest checks the unlocked foreground surface just before every tap and app lifecycle action. The check and
 touch delivery are separate operations, so the phone can still lock in between. The lead's session setup

@@ -67,6 +67,14 @@ final class PhoneTestLog {
         test.add(attachment)
     }
 
+    /// Keeps a UI hierarchy in the local result bundle so a missing selector can be found after a failed device run.
+    func attachHierarchy(_ name: String, of app: XCUIApplication) {
+        let attachment = XCTAttachment(string: app.debugDescription)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        test.add(attachment)
+    }
+
     func recordDialog(_ dialog: XCUIElement) {
         let detected = Stamp()
         let text = dialog.staticTexts.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
