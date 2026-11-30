@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 usage() {
     cat <<'USAGE'
-Usage: scripts/phone-test.sh --device <udid> --flow <flow> [--runs N] [--gap seconds] [--dry-run]
+Usage: scripts/phone-test.sh --device <udid> --flow <flow> [--runs N] [--gap seconds] [--keep-ui-trees] [--dry-run]
        scripts/phone-test.sh --simulator --device <owned simulator UDID> --flow <flow>
 
 Flows:
@@ -15,6 +15,8 @@ Flows:
   quit-app
 
 PHONE_TEST_DEVICE can supply the UDID. --simulator supports app-status and quit-app only.
+--keep-ui-trees keeps the full Shortcuts and SpringBoard UI trees of a run whose result never appeared
+(they can hold notification text); without it the run records only selector match counts.
 USAGE
 }
 
@@ -24,7 +26,7 @@ fail() {
 }
 
 device=${PHONE_TEST_DEVICE:-}
-flow='' argument='' runs=1 gap=0 dry=0 simulator=0
+flow='' argument='' runs=1 gap=0 dry=0 simulator=0 keep_trees=0
 while (( $# )); do
     case "$1" in
         --device|--runs|--gap)
@@ -46,6 +48,7 @@ while (( $# )); do
                 shift
             fi ;;
         --dry-run) dry=1; shift ;;
+        --keep-ui-trees) keep_trees=1; shift ;;
         --simulator) simulator=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) fail "Unknown option: $1" ;;
@@ -75,9 +78,12 @@ if [[ -z "$device" ]] && (( ! dry )); then fail "Pass the UDID with --device or 
 target=ArestiaPhoneUITests
 test_id="$target/$target/$method"
 platform=iOS
-# A device build signs the UI-test runner too; its development profile may not exist yet, so let Xcode create it.
-signing=(-allowProvisioningUpdates)
+signing=()
+# Only the device build may create or refresh signing assets: the UI-test runner's development profile may not exist
+# yet. Xcode keeps what it creates in the login Keychain and its profile cache, outside build/, for later builds.
+provisioning=(-allowProvisioningUpdates)
 if (( simulator )); then
+    provisioning=()
     platform='iOS Simulator'
     signing=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
 fi
@@ -95,7 +101,8 @@ if (( dry )); then
         printf 'Check lock state before the build and before each run.\n'
         show_command xcrun devicectl device info lockState --device "${device:-<udid>}" --json-output '<private temporary path>'
     fi
-    show_command xcodebuild build-for-testing "${options[@]}" -derivedDataPath 'build/phone-tests/<session>/DerivedData'
+    show_command xcodebuild build-for-testing "${options[@]}" ${provisioning[@]+"${provisioning[@]}"} \
+        -derivedDataPath 'build/phone-tests/<session>/DerivedData'
     show_command env "TEST_RUNNER_PHONE_TEST_FLOW=$flow" "TEST_RUNNER_PHONE_TEST_ARGUMENT=$argument" \
         'TEST_RUNNER_PHONE_TEST_RUN=<run>' 'TEST_RUNNER_PHONE_TEST_SESSION=<session>' \
         xcodebuild test-without-building "${options[@]}" \
@@ -168,11 +175,12 @@ if (( simulator )); then
     wait_for_test_slot
 fi
 check_lock 1
-if ! xcodebuild build-for-testing "${options[@]}" >"$base/build.log" 2>&1; then
+if ! xcodebuild build-for-testing "${options[@]}" ${provisioning[@]+"${provisioning[@]}"} >"$base/build.log" 2>&1; then
     fail "Build for testing failed. See $base/build.log."
 fi
 
-unset TEST_RUNNER_PHONE_TEST_FAKE_PAIRING
+unset TEST_RUNNER_PHONE_TEST_FAKE_PAIRING TEST_RUNNER_PHONE_TEST_KEEP_UI_TREES
+if (( keep_trees )); then export TEST_RUNNER_PHONE_TEST_KEEP_UI_TREES=1; fi
 if (( simulator )) && [[ "$flow" == app-status && -n "${PHONE_TEST_FAKE_PAIRING:-}" ]]; then
     export TEST_RUNNER_PHONE_TEST_FAKE_PAIRING="$PHONE_TEST_FAKE_PAIRING"
 fi

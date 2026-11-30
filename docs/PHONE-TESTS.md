@@ -9,8 +9,10 @@ regular Arestia scheme, `scripts/test-unit.sh` and CI run the unit tests separat
   unlocked and awake on the desk. Enable
   **UI Automation** under **Settings → Developer** (**Einstellungen → Entwickler**).
 - Switch Wi-Fi / the conditioner yourself before the session.
-- Use the team's signed Debug build. Device builds pass `-allowProvisioningUpdates`, so Xcode creates the UI-test
-  runner's development profile on the first run. A device run installs it over the TestFlight app (the same bundle id, so the
+- Use the team's signed Debug build. The device build (`build-for-testing` only) passes `-allowProvisioningUpdates`,
+  so Xcode creates the UI-test runner's development profile on the first run. Xcode keeps what it creates (profiles,
+  and a development certificate if the Mac had none) in its profile cache and the login Keychain, outside `build/`,
+  for later builds. Simulator runs and CI never pass it. A device run installs it over the TestFlight app (the same bundle id, so the
   pairing stays); put TestFlight Arestia back afterwards. A device run builds with the Mac's private remote zone
   (`ARESTIA_REMOTE_ZONE_FILE` if set, else the default file), like the lead's Debug builds.
   Arestia must already be paired to the intended test service. Add the named Arestia control to the first
@@ -53,8 +55,11 @@ exact identifier. The iOS 27.0 simulator exposed `de.ares-empire.arestia.cooking
 First real-iPhone pass (iOS 27, 2026-11-30): all four flows passed. Two device findings are built in: a tap on a
 tile's centre opens the shortcut's page, so the flow taps the tile's nested ▶ (`shortcut.button.run`); the result
 appears as a SpringBoard banner (`junior_link_result_platter_view`), which the flow reads and then closes with its
-Fertig/Done button. The first UI-test run also asks the owner for the passcode once to allow UI Automation.
-When the result does not appear, the run keeps the Shortcuts and SpringBoard UI trees in its local result bundle.
+Fertig/Done button. Only a platter inside Arestia's attribution (`junior_attribution: Arestia`) counts, only while it
+is the one platter on screen, and the Done tap happens only while it still shows the text just read. The first
+UI-test run also asks the owner for the passcode once to allow UI Automation. When the result does not appear, the
+run records the platter and attribution counts; `--keep-ui-trees` also keeps the full Shortcuts and SpringBoard UI
+trees in the local result bundle (they can hold notification text, so only for a session that needs them).
 
 ## Simulator
 
