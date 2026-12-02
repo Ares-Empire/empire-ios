@@ -257,13 +257,11 @@ private struct CopyBox: View {
     let text: String
     @State private var copies = 0
     @State private var justCopied = false
+    @State private var reset: Task<Void, Never>?
 
     var body: some View {
         let box = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        Button {
-            UIPasteboard.general.string = text
-            copies += 1
-        } label: {
+        Button(action: copy) {
             HStack(alignment: .top, spacing: 0) {
                 Text(verbatim: text).font(AppFont.number(13, weight: .regular)).foregroundStyle(Ink.primary)
                     .lineSpacing(3).lineLimit(12).multilineTextAlignment(.leading)
@@ -283,15 +281,21 @@ private struct CopyBox: View {
         .buttonStyle(.plain)
         .animation(.easeOut(duration: 0.15), value: justCopied)
         .sensoryFeedback(.success, trigger: copies)
-        .task(id: copies) {
-            guard copies > 0 else { return }
-            justCopied = true
-            AccessibilityNotification.Announcement(String(localized: "Copied")).post()
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { justCopied = false }
-        }
         .accessibilityLabel(Text("Copy"))
         .accessibilityValue(Text(verbatim: text))
         .accessibilityIdentifier("board-copy")
+    }
+
+    /// Only a tap shows the tick: a `.task(id:)` would run again whenever the tab comes back.
+    private func copy() {
+        UIPasteboard.general.string = text
+        copies += 1
+        justCopied = true
+        AccessibilityNotification.Announcement(String(localized: "Copied")).post()
+        reset?.cancel()
+        reset = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { justCopied = false }
+        }
     }
 }
