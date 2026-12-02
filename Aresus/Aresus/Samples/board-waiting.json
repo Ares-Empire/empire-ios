@@ -21,7 +21,8 @@
       "sent": null,
       "created": "2026-11-06T10:00:00Z",
       "updated": "2026-11-06T10:00:00Z",
-      "blocking": true
+      "blocking": true,
+      "copy_text": null
     },
     {
       "kind": "ask",
@@ -41,7 +42,8 @@
       "sent": null,
       "created": "2026-11-06T10:00:00Z",
       "updated": "2026-11-06T10:00:00Z",
-      "blocking": false
+      "blocking": false,
+      "copy_text": "lantern keys enable --device demo-phone"
     }
   ],
   "answered": [
@@ -66,7 +68,8 @@
       "sent": null,
       "created": "2026-11-06T10:00:00Z",
       "updated": "2026-11-06T10:00:00Z",
-      "blocking": false
+      "blocking": false,
+      "copy_text": null
     }
   ],
   "unowned": {

@@ -9,6 +9,7 @@ struct BoardTests {
         // The server lists a blocking ask (the session waits for it) first, then by due date.
         #expect(board.asks.map(\.id) == [1, 2])
         #expect(board.asks.map(\.blocking) == [true, false])
+        #expect(board.asks.map(\.copyText) == [nil, "lantern keys enable --device demo-phone"])
         #expect(board.asks[0].options == ["Ship it", "Wait"])
         #expect(board.asks[0].due == "2026-11-07")
         #expect(board.asks[1].options.isEmpty)
@@ -27,7 +28,7 @@ struct BoardTests {
         var closed = original[0]; closed["id"] = 13; closed["state"] = "done"
         var sparse = original[0]
         sparse["id"] = 14
-        for key in ["why", "session", "due", "since", "sent_to", "sent", "answer", "key", "blocking"] {
+        for key in ["why", "session", "due", "since", "sent_to", "sent", "answer", "key", "blocking", "copy_text"] {
             sparse.removeValue(forKey: key)
         }
         json["asks"] = [unknownKind, unknownState, work, closed] + original + [sparse]
@@ -38,6 +39,7 @@ struct BoardTests {
         #expect(decoded.asks.last?.why == nil)
         // An older server sends no `blocking`: not blocking.
         #expect(decoded.asks.last?.blocking == false)
+        #expect(decoded.asks.last?.copyText == nil)
     }
 
     @Test func answeredSortNewestFirstButAsksKeepServerOrder() throws {

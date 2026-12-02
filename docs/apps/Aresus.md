@@ -6,6 +6,7 @@ The owner's own servers and machines at a glance, its widget, the board's For yo
 
 - Aresus and Aresync stay the owner's own tools and never go to others (owner, 2026-10-25).
 - "For you" shows only the asks put to the owner, and every card has a free-text field (owner, 2026-11-07).
+- A session can give a question a text to copy, shown with one copy button (owner, 2026-12-03).
 - Blocking asks are marked in the accent colour, not in the issue red.
 - An answer is sent only when the undo bar ends: the server cannot take one back.
 - Drops are never resent blind: the server's list is checked first.
@@ -57,7 +58,10 @@ Not needed / Ask in Claude ("Claude fragen", `https://claude.ai/code/<session>` 
 Not needed, Ask in Claude. A typed answer stays in its field until the ask leaves the server's list, so Undo brings
 the card back with it. **Blocking asks** (`BoardItem.blocking`, `board ask --blocking`: the session cannot go on
 without the answer; the server lists them first and pushes "Claude is waiting for you"): "CLAUDE IS WAITING" /
-"CLAUDE WARTET" with an hourglass above the question, small caps in the accent, not the issue red. Answered
+"CLAUDE WARTET" with an hourglass above the question, small caps in the accent, not the issue red. **Text to copy**
+(`BoardItem.copyText`, `board ask --copy`; 2026-12-03): a command or a message to paste, in JetBrains Mono in a box of its
+own above the answers (`CopyBox`). The whole box is the button; it copies the text exactly as sent, also what is past the
+twelve lines it shows, and its icon is a tick for two seconds. Copying answers nothing. Answered
 in one card below. **An answer waits for the undo bar** (the server cannot take one back): `BoardStore.perform`
 hides the card and offers Undo (`UndoOffer(message:onDismiss:undoImmediately:)`); it is sent when the bar times
 out, when another answer replaces it, when the tab is left or the app leaves the foreground; a failed send puts the
