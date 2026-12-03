@@ -5497,7 +5497,7 @@ var __AresiumEngine = (() => {
       days: Object.fromEntries(months.map((m) => [m.key, new Array(m.days).fill(0)]))
     });
     const spend = new Map(categories.map((c) => [c.name, makeSeries()]));
-    const income = /* @__PURE__ */ new Map();
+    const income2 = /* @__PURE__ */ new Map();
     const categoryAll = new Map(categories.map((c) => [c.name, 0]));
     const categoryMonths = months.map(() => new Map(categories.map((c) => [c.name, 0])));
     const incomeAll = /* @__PURE__ */ new Map();
@@ -5581,11 +5581,11 @@ var __AresiumEngine = (() => {
         }
       }
       for (const bucket of buckets) {
-        if (!income.has(bucket)) income.set(bucket, makeSeries());
+        if (!income2.has(bucket)) income2.set(bucket, makeSeries());
         add(incomeAll, bucket, amount2);
         if (index !== void 0) {
           add(incomeMonths[index], bucket, amount2);
-          const series = income.get(bucket);
+          const series = income2.get(bucket);
           series.months[index] += amount2;
           if (validDay) series.days[month][day2 - 1] += amount2;
         }
@@ -5609,7 +5609,7 @@ var __AresiumEngine = (() => {
       mo.incomeBuckets = incomeRows(incomeMonths[i2]);
     });
     const roundSeries = (n) => money(Math.max(0, n));
-    for (const map of [spend, income]) {
+    for (const map of [spend, income2]) {
       for (const series of map.values()) {
         series.months = series.months.map(roundSeries);
         for (const m of months) series.days[m.key] = series.days[m.key].map(roundSeries);
@@ -5642,12 +5642,12 @@ var __AresiumEngine = (() => {
       months,
       categories,
       pick: pick2,
-      incomeBuckets: [...income.keys()].map((name) => catByName.get(name) ?? (name === UNSORTED ? UNSORTED_META : void 0) ?? { name, icon: "Tag", color: "#34E27A", kind: "income" }),
+      incomeBuckets: [...income2.keys()].map((name) => catByName.get(name) ?? (name === UNSORTED ? UNSORTED_META : void 0) ?? { name, icon: "Tag", color: "#34E27A", kind: "income" }),
       transactions,
       total,
       byMonth,
       spend: Object.fromEntries(spend),
-      income: Object.fromEntries(income),
+      income: Object.fromEntries(income2),
       overview: {
         expense: months.map((m) => byMonth[m.key].expense),
         income: months.map((m) => byMonth[m.key].income),
@@ -10359,21 +10359,32 @@ var __AresiumEngine = (() => {
     const account = ibanKey(payment.account);
     return IBAN_SHAPE.test(account) ? account : "";
   }
-  var proven = (a, b) => a.other !== "" && a.other === b.iban || b.other !== "" && b.other === a.iban || a.says && b.says;
   function ownTransfers(payments) {
     const result = payments.map(() => null);
+    const accountsByIban = /* @__PURE__ */ new Map();
+    const days = payments.map((p) => {
+      const date2 = parseDay(p.date);
+      return date2 ? dayNumber(date2) : NaN;
+    });
     let paypalStart = Infinity, paypalEnd = -Infinity;
-    for (const p of payments) {
-      const date2 = p.source === "paypal" ? parseDay(p.date) : null;
-      if (!date2) continue;
-      const day2 = dayNumber(date2);
-      paypalStart = Math.min(paypalStart, day2);
-      paypalEnd = Math.max(paypalEnd, day2);
-    }
+    payments.forEach((p, index) => {
+      const day2 = days[index];
+      if (p.account) {
+        const iban = ownIban(p);
+        if (iban) {
+          const accounts2 = accountsByIban.get(iban) ?? /* @__PURE__ */ new Set();
+          accounts2.add(p.account);
+          accountsByIban.set(iban, accounts2);
+        }
+      }
+      if (p.source === "paypal" && Number.isFinite(day2)) {
+        paypalStart = Math.min(paypalStart, day2);
+        paypalEnd = Math.max(paypalEnd, day2);
+      }
+    });
     const conversions = paypalConversionRows(payments.filter((p) => !isPaypalBankFunding({ description: p.description ?? "", raw: p.raw })));
     payments.forEach((p, i2) => {
-      const date2 = parseDay(p.date);
-      const day2 = date2 ? dayNumber(date2) : NaN;
+      const day2 = days[i2];
       const covered = day2 >= paypalStart - TRANSFER_DAYS && day2 <= paypalEnd + TRANSFER_DAYS;
       if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || covered && isPaypalBankLine(p)) result[i2] = { rule: "paypal" };
       if (conversions.has(p)) result[i2] = { rule: "paypal-conversion" };
@@ -10381,19 +10392,20 @@ var __AresiumEngine = (() => {
     const groups2 = /* @__PURE__ */ new Map();
     payments.forEach((p, index) => {
       if (result[index]?.rule === "paypal-conversion" || isPaypalWithdrawalRow(p)) return;
-      const date2 = parseDay(p.date);
+      const day2 = days[index];
       const amount2 = p.amount;
-      if (!p.account || !date2 || typeof amount2 !== "number" || !Number.isFinite(amount2)) return;
+      if (!p.account || !Number.isFinite(day2) || typeof amount2 !== "number" || !Number.isFinite(amount2)) return;
+      const other = ibanKey(p.counterpartyIban);
       const cents7 = Math.round(Math.abs(amount2) * 100);
       if (cents7 === 0) return;
       const group = groups2.get(cents7) ?? { out: [], in: [] };
       (amount2 < 0 ? group.out : group.in).push({
         index,
         account: p.account,
-        day: dayNumber(date2),
+        day: day2,
         currency: p.currency || null,
         iban: ownIban(p),
-        other: ibanKey(p.counterpartyIban),
+        other: accountsByIban.get(other)?.has(p.account) ? "" : other,
         says: saysOwnTransfer(p)
       });
       groups2.set(cents7, group);
@@ -10405,12 +10417,15 @@ var __AresiumEngine = (() => {
           const distance2 = Math.abs(o.day - i2.day);
           if (distance2 > TRANSFER_DAYS || o.account === i2.account) continue;
           if (o.currency && i2.currency && o.currency !== i2.currency) continue;
-          if (!proven(o, i2)) continue;
-          candidates.push({ a: Math.min(o.index, i2.index), b: Math.max(o.index, i2.index), distance: distance2 });
+          const outNamesIn = o.other !== "" && o.other === i2.iban;
+          const inNamesOut = i2.other !== "" && i2.other === o.iban;
+          if (!outNamesIn && !inNamesOut && !(o.says && i2.says)) continue;
+          const rank = outNamesIn && inNamesOut ? 0 : 1;
+          candidates.push({ a: Math.min(o.index, i2.index), b: Math.max(o.index, i2.index), distance: distance2, rank });
         }
       }
     }
-    candidates.sort((x2, y) => x2.distance - y.distance || x2.a - y.a || x2.b - y.b);
+    candidates.sort((x2, y) => x2.rank - y.rank || x2.distance - y.distance || x2.a - y.a || x2.b - y.b);
     const paired = /* @__PURE__ */ new Set();
     for (const { a, b } of candidates) {
       if (paired.has(a) || paired.has(b)) continue;
@@ -10418,6 +10433,12 @@ var __AresiumEngine = (() => {
       result[a] = { rule: "accounts", pairedWith: b };
       result[b] = { rule: "accounts", pairedWith: a };
     }
+    if (accountsByIban.size) payments.forEach((p, index) => {
+      const amount2 = p.amount;
+      if (result[index] || !p.account || !p.counterpartyIban || typeof amount2 !== "number" || !Number.isFinite(amount2) || amount2 <= 0) return;
+      const accounts2 = accountsByIban.get(ibanKey(p.counterpartyIban));
+      if (accounts2 && !accounts2.has(p.account)) result[index] = { rule: "account-iban" };
+    });
     return result;
   }
 
@@ -10680,12 +10701,812 @@ var __AresiumEngine = (() => {
     return specific.length && new Set(specific.map((match) => match.categoryId)).size === 1 && specific[0].categoryId ? specific[0] : null;
   }
 
+  // src/engine/readers/bank-profiles.ts
+  var GH = "https://github.com/";
+  var TRADE_REPUBLIC_MATCH = ["datetime", "date", "category", "type", "amount", "currency", "transaction_id"];
+  var BANK_PROFILES = [
+    {
+      id: "sparkasse-camt",
+      bank: "Sparkasse",
+      variant: "CSV-CAMT V2 / V8",
+      sources: [
+        `${GH}nicolettas-muggelbude/RechnungsFee/blob/main/vorlagen/bank-csv/sparkasse-lzo-camt-v2.csv`,
+        `${GH}nicolettas-muggelbude/RechnungsFee/blob/main/vorlagen/bank-csv/sparkasse-lzo-camt-v8.csv`,
+        `${GH}omarkohl/ofxstatement-sparkasse-freiburg/blob/HEAD/src/ofxstatement/plugins/germany_sparkasse_freiburg.py`,
+        `${GH}barredterra/camt-to-erpnext`,
+        `${GH}firefly-iii/import-configurations/blob/main/de/sparkasse/csv-camt52v8.json`
+      ],
+      separator: ";",
+      match: [
+        "Auftragskonto",
+        "Buchungstag",
+        "Valutadatum",
+        "Buchungstext",
+        "Verwendungszweck",
+        "Kundenreferenz (End-to-End)",
+        "Beguenstigter/Zahlungspflichtiger",
+        "Kontonummer/IBAN",
+        "Betrag",
+        "Info"
+      ],
+      dateFormat: ["DD.MM.YY", "DD.MM.YYYY"],
+      numberFormat: "de",
+      columns: {
+        date: "Buchungstag",
+        valueDate: "Valutadatum",
+        amount: "Betrag",
+        counterparty: ["Beguenstigter/Zahlungspflichtiger"],
+        text: ["Verwendungszweck"],
+        kind: "Buchungstext",
+        iban: "Kontonummer/IBAN",
+        accountIban: "Auftragskonto",
+        currency: "Waehrung",
+        status: "Info"
+      },
+      skipStatus: ["vorgemerkt"]
+    },
+    {
+      id: "sparkasse-mt940",
+      bank: "Sparkasse",
+      variant: "CSV-MT940",
+      sources: [
+        `${GH}nicolettas-muggelbude/RechnungsFee/blob/main/vorlagen/bank-csv/sparkasse-lzo-mt940.csv`,
+        `${GH}firefly-iii/import-configurations/blob/main/de/sparkasse/neubrandenburg-demmin/csv-mt940.json`,
+        `${GH}pretix/pretix/blob/master/src/tests/plugins/banktransfer/csvimport_data_de_sparkassernn.csv`
+      ],
+      unconfirmed: "An older variant (2015) wrote the booking day without its year (09.03); such rows are skipped.",
+      separator: ";",
+      match: [
+        "Auftragskonto",
+        "Buchungstag",
+        "Valutadatum",
+        "Buchungstext",
+        "Verwendungszweck",
+        "Beguenstigter/Zahlungspflichtiger",
+        "Kontonummer",
+        "BLZ",
+        "Betrag",
+        "Info"
+      ],
+      dateFormat: ["DD.MM.YY", "DD.MM.YYYY"],
+      numberFormat: "de",
+      columns: {
+        date: "Buchungstag",
+        valueDate: "Valutadatum",
+        amount: "Betrag",
+        counterparty: ["Beguenstigter/Zahlungspflichtiger"],
+        text: ["Verwendungszweck"],
+        kind: "Buchungstext",
+        iban: "Kontonummer",
+        accountIban: "Auftragskonto",
+        currency: "Waehrung",
+        status: "Info"
+      },
+      skipStatus: ["vorgemerkt"]
+    },
+    {
+      // The eleven Sparda-Banks run on the same platform (Atruvia) since their move, the last in October 2025, and
+      // export this layout too, with their own name in "Bankname Auftragskonto" ("Sparda-Bank West eG").
+      id: "volksbank",
+      bank: "VR Bank",
+      // Volksbanken and Raiffeisenbanken, named as the server names them
+      variant: "Atruvia CSV, since 2022",
+      sources: [
+        `${GH}sercxanto/go-homebank-csv/blob/HEAD/pkg/parser/testfiles/volksbank/Umsaetze_DE12345678901234567890_2023.10.04.csv`,
+        `${GH}nicolettas-muggelbude/RechnungsFee/blob/main/vorlagen/bank-csv/vr-teilhaberbank.csv`,
+        `${GH}Fjanks/beancount-importer-volksbank/blob/HEAD/beancount_importer_volksbank/__init__.py`,
+        `${GH}firefly-iii/import-configurations/blob/main/de/raiffeisenbank/bonn-rhein-sieg/csv-giro.json`,
+        `${GH}nicolettas-muggelbude/RechnungsFee/blob/dd3db03ab5525a99651a09869754eba189286b42/vorlagen/bank-csv/sparda-bank-west.csv`,
+        `${GH}nicolettas-muggelbude/RechnungsFee/blob/dd3db03ab5525a99651a09869754eba189286b42/vorlagen/bank-csv/README.md`,
+        "https://www.it-finanzmagazin.de/systemumstellung-abgeschlossen-sparda-bank-west-vollendet-migration-auf-atruvia-kernbankverfahren-234291/"
+      ],
+      unconfirmed: "Sparda-Banks: one bank's export is public (Sparda-Bank West, December 2025); the other ten are taken to export the same, on the same platform.",
+      separator: ";",
+      match: ["IBAN Auftragskonto", "Buchungstag", "Name Zahlungsbeteiligter", "Betrag"],
+      bankInColumn: { column: "Bankname Auftragskonto", names: ["Sparda-Bank"] },
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungstag",
+        valueDate: "Valutadatum",
+        amount: "Betrag",
+        sign: "Soll/Haben",
+        counterparty: ["Name Zahlungsbeteiligter"],
+        text: ["Verwendungszweck"],
+        kind: "Buchungstext",
+        iban: "IBAN Zahlungsbeteiligter",
+        accountIban: "IBAN Auftragskonto",
+        balance: "Saldo nach Buchung",
+        currency: ["Waehrung", "W\xE4hrung"]
+      },
+      reader: "vrbank"
+    },
+    {
+      id: "volksbank-2021",
+      bank: "VR Bank",
+      // Volksbanken and Raiffeisenbanken, named as the server names them
+      variant: "Fiducia CSV, 2021\u20132022",
+      sources: [
+        `${GH}Fjanks/beancount-importer-volksbank/blob/HEAD/beancount_importer_volksbank/__init__.py`,
+        `${GH}sercxanto/small_scripts/commit/22fa8d5728b5bb0a538f840ade3ae87e4264c257`
+      ],
+      unconfirmed: "The lines above the table and the totals below it are taken from the sources' description, not a file.",
+      separator: ";",
+      match: ["Buchungstag", "Valuta", "Textschl\xFCssel", "Primanota", "Zahlungsempf\xE4nger", "Vorgang/Verwendungszweck", "Umsatz", "Soll/Haben"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungstag",
+        valueDate: "Valuta",
+        amount: "Umsatz",
+        sign: "Soll/Haben",
+        counterparty: ["Zahlungsempf\xE4nger"],
+        text: ["Vorgang/Verwendungszweck"],
+        iban: "Zahlungsempf\xE4ngerIBAN",
+        currency: "W\xE4hrung",
+        status: "Kundenreferenz"
+      },
+      skipStatus: ["anfangssaldo", "endsaldo"]
+      // the opening and closing balance lines below the table
+    },
+    {
+      id: "volksbank-classic",
+      bank: "VR Bank",
+      // Volksbanken and Raiffeisenbanken, named as the server names them
+      variant: "Fiducia CSV, until 2021",
+      sources: [
+        `${GH}leolabs/you-need-a-parser/blob/HEAD/packages/ynap-parsers/src/de/volksbank-eg/test-data/Umsaetze_test_2019.06.19.csv`,
+        `${GH}Fjanks/beancount-importer-volksbank/blob/HEAD/beancount_importer_volksbank/__init__.py`,
+        `${GH}bank2ynab/bank2ynab/blob/master/bank2ynab.conf`
+      ],
+      separator: ";",
+      match: ["Buchungstag", "Valuta", "Auftraggeber/Zahlungsempf\xE4nger", "Empf\xE4nger/Zahlungspflichtiger", "Vorgang/Verwendungszweck", "Umsatz"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungstag",
+        valueDate: "Valuta",
+        amount: "Umsatz",
+        sign: 12,
+        // the S/H column has a blank name
+        counterparty: ["Empf\xE4nger/Zahlungspflichtiger"],
+        text: ["Vorgang/Verwendungszweck"],
+        iban: "IBAN",
+        currency: "W\xE4hrung",
+        status: "Kundenreferenz"
+      },
+      skipStatus: ["anfangssaldo", "endsaldo"]
+    },
+    {
+      id: "ing",
+      bank: "ING",
+      variant: "Umsatzanzeige",
+      sources: [
+        `${GH}nicolasmg-pr/FinAnt/blob/HEAD/docs/import-formats.md`,
+        `${GH}twiederk/finance/blob/HEAD/src/test/resources/Umsatzanzeige_02_rows.csv`,
+        `${GH}leolabs/you-need-a-parser/blob/HEAD/packages/ynap-parsers/src/de/ing-diba/test-data/Umsatzanzeige_DE00000105170000890000_20190403.csv`,
+        `${GH}siddhantgoel/beancount-ing/blob/main/beancount_ing/ec.py`,
+        `${GH}firefly-iii/import-configurations/blob/main/de/ing/Readme.md`
+      ],
+      unconfirmed: 'The "Referenz" column (new in 2026) is not used as an id: no source says it is unique.',
+      separator: ";",
+      match: ["Buchung", "Auftraggeber/Empf\xE4nger", "Buchungstext", "Verwendungszweck", "Betrag"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchung",
+        valueDate: ["Wertstellungsdatum", "Valuta"],
+        amount: "Betrag",
+        counterparty: ["Auftraggeber/Empf\xE4nger"],
+        text: ["Verwendungszweck"],
+        kind: "Buchungstext",
+        balance: "Saldo",
+        currency: ["W\xE4hrung (2)", "W\xE4hrung"]
+        // with a balance, the first "Währung" is the balance's
+      }
+    },
+    {
+      id: "dkb",
+      bank: "DKB",
+      variant: "Girokonto, since 2023",
+      sources: [
+        `${GH}siddhantgoel/beancount-dkb/issues/123`,
+        `${GH}siddhantgoel/beancount-dkb/issues/146`,
+        `${GH}siddhantgoel/beancount-dkb/issues/206`,
+        `${GH}milenvoutchev/2ynab/blob/HEAD/samples/DkbGirokonto2026.csv`,
+        `${GH}d-led/auto-ynab-csv/blob/HEAD/data/samples/dkb-giro.csv`
+      ],
+      separator: [";", ","],
+      // comma-separated for a while in late 2024
+      match: ["Buchungsdatum", "Wertstellung", "Status", "Zahlungspflichtige*r", "Zahlungsempf\xE4nger*in", "Verwendungszweck", "Umsatztyp"],
+      dateFormat: ["DD.MM.YY", "DD.MM.YYYY"],
+      numberFormat: "de",
+      columns: {
+        date: "Buchungsdatum",
+        valueDate: "Wertstellung",
+        amount: ["Betrag (\u20AC)", "Betrag"],
+        payer: "Zahlungspflichtige*r",
+        payee: "Zahlungsempf\xE4nger*in",
+        text: ["Verwendungszweck"],
+        iban: "IBAN",
+        status: "Status"
+      },
+      skipStatus: ["vorgemerkt"]
+    },
+    {
+      id: "dkb-old",
+      bank: "DKB",
+      variant: "Girokonto, until 2023",
+      sources: [
+        `${GH}siddhantgoel/beancount-dkb/issues/123`,
+        `${GH}siddhantgoel/beancount-dkb/blob/main/beancount_dkb/extractors/ec.py`,
+        `${GH}firefly-iii/import-configurations/blob/main/de/dkb/README.md`
+      ],
+      separator: ";",
+      match: ["Buchungstag", "Wertstellung", "Buchungstext", "Auftraggeber / Beg\xFCnstigter", "Verwendungszweck", "Kontonummer", "BLZ", "Betrag (EUR)"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungstag",
+        valueDate: "Wertstellung",
+        amount: "Betrag (EUR)",
+        counterparty: ["Auftraggeber / Beg\xFCnstigter"],
+        text: ["Verwendungszweck"],
+        kind: "Buchungstext",
+        iban: "Kontonummer",
+        status: "Buchungstext"
+      },
+      skipStatus: ["tagessaldo"]
+      // balance lines, not payments
+    },
+    {
+      id: "dkb-visa",
+      bank: "DKB Visa",
+      variant: "Kreditkarte, since 2023",
+      sources: [
+        `${GH}siddhantgoel/beancount-dkb/issues/163`,
+        `${GH}siddhantgoel/beancount-dkb/issues/190`,
+        `${GH}siddhantgoel/beancount-dkb/issues/206`
+      ],
+      unconfirmed: "Date format and the sign of purchases are taken to be as in DKB's Girokonto export (no source states them).",
+      separator: [";", ","],
+      match: ["Belegdatum", "Wertstellung", "Status", "Beschreibung", "Umsatztyp", ["Betrag (\u20AC)", "Betrag"]],
+      dateFormat: ["DD.MM.YY", "DD.MM.YYYY"],
+      numberFormat: "de",
+      columns: {
+        date: "Belegdatum",
+        valueDate: "Wertstellung",
+        amount: ["Betrag (\u20AC)", "Betrag"],
+        counterparty: ["Beschreibung"],
+        status: "Status"
+      },
+      skipStatus: ["vorgemerkt"]
+    },
+    {
+      id: "dkb-visa-old",
+      bank: "DKB Visa",
+      variant: "Kreditkarte, until 2023",
+      sources: [
+        `${GH}siddhantgoel/beancount-dkb/issues/123`,
+        `${GH}siddhantgoel/beancount-dkb/blob/main/beancount_dkb/extractors/credit.py`
+      ],
+      separator: ";",
+      match: ["Umsatz abgerechnet und nicht im Saldo enthalten", "Wertstellung", "Belegdatum", "Beschreibung", "Betrag (EUR)"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: { date: "Belegdatum", valueDate: "Wertstellung", amount: "Betrag (EUR)", counterparty: ["Beschreibung"] }
+    },
+    {
+      id: "comdirect",
+      bank: "comdirect",
+      variant: "Girokonto",
+      sources: [
+        `${GH}leolabs/you-need-a-parser/blob/HEAD/packages/ynap-parsers/src/de/comdirect/test-data/umsaetze_1182395341_20190403-2324.csv`,
+        `${GH}leolabs/you-need-a-parser/blob/HEAD/packages/ynap-parsers/src/de/comdirect/comdirect.ts`,
+        `${GH}pb-/beancount-comdirect/blob/HEAD/beancount_comdirect/accounts.py`,
+        `${GH}sercxanto/go-homebank-csv/blob/HEAD/pkg/parser/testfiles/comdirect/umsaetze_1234567890_20231006_1804.csv`
+      ],
+      unconfirmed: "A file with several account sections is refused; BankFile can represent only one account.",
+      separator: ";",
+      match: ["Buchungstag", "Wertstellung (Valuta)", "Vorgang", "Buchungstext", "Umsatz in EUR"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: { date: "Buchungstag", valueDate: "Wertstellung (Valuta)", amount: "Umsatz in EUR", text: ["Buchungstext"], kind: "Vorgang" },
+      labelledText: {
+        labels: ["Auftraggeber", "Empf\xE4nger", "Zahlungspflichtiger", "Kto/IBAN", "BLZ/BIC", "Buchungstext", "Ref"],
+        counterparty: ["Empf\xE4nger", "Zahlungspflichtiger", "Auftraggeber"],
+        text: ["Buchungstext"]
+      }
+    },
+    {
+      id: "comdirect-visa",
+      bank: "comdirect Visa",
+      variant: "Kreditkarte",
+      sources: [
+        `${GH}pb-/beancount-comdirect/blob/HEAD/tests/test_multi_importer.py`,
+        `${GH}APACGAMONDE/APACGAMONDE-Bank-Public/blob/HEAD/SCSV_Test_2019-08-28_17-14-39-480.csv`
+      ],
+      unconfirmed: "The newest public example of this section is from 2019\u20132021.",
+      separator: ";",
+      match: ["Buchungstag", "Umsatztag", "Vorgang", "Referenz", "Buchungstext", "Umsatz in EUR"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: { date: "Umsatztag", valueDate: "Buchungstag", amount: "Umsatz in EUR", counterparty: ["Buchungstext"], status: "Buchungstag" },
+      skipStatus: ["offen"]
+    },
+    {
+      id: "commerzbank",
+      bank: "Commerzbank",
+      sources: [
+        `${GH}tireminnanzi/HomeExp/blob/92f4f33a87863e7a15007d2b20feb4de23f1a45c/doc%20banca/202404_202505_CMZB.csv`,
+        `${GH}nicolettas-muggelbude/RechnungsFee/blob/cd2a4903031349c3f4c667f993ff6b22956d6f82/vorlagen/bank-csv/commerzbank.csv`,
+        `${GH}siddhantgoel/beancount-commerzbank/blob/604772fcb4e7dc26cf0382990622247cba758e7d/beancount_commerzbank/ec.py`,
+        `${GH}firefly-iii/import-configurations/blob/cea1aa12a6ff5332b5f69a51f409eba5cd4b5135/de/commerzbank/csv-giro.json`,
+        `${GH}bank2ynab/bank2ynab/blob/9f3b3e89ea3d559d6c8e132d21d59659d45b7e82/test/test-data/Umsaetze_KtoNr538917600_EUR_02-03-2018_1503.CSV`
+      ],
+      unconfirmed: "The counterparty has no column of its own; it stays inside the text, which ends where the references start.",
+      separator: ";",
+      match: ["Buchungstag", "Wertstellung", "Umsatzart", "Buchungstext", "Betrag", "W\xE4hrung"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungstag",
+        valueDate: "Wertstellung",
+        amount: "Betrag",
+        text: ["Buchungstext"],
+        kind: "Umsatzart",
+        currency: "W\xE4hrung",
+        accountIban: ["IBAN Kontoinhaber", "IBAN Auftraggeberkonto"]
+        // the account's own IBAN
+      },
+      labelledText: { labels: ["End-to-End-Ref", "Mandatsref", "Gl\xE4ubiger-ID"], counterparty: [], text: [""] }
+    },
+    {
+      id: "deutsche-bank",
+      bank: "Deutsche Bank",
+      variant: "since 2023 at Postbank, 2025 at Deutsche Bank",
+      sources: [
+        `${GH}firefly-iii/import-configurations/blob/cea1aa12a6ff5332b5f69a51f409eba5cd4b5135/de/deutschebank/Readme.md`,
+        `${GH}TMosebach/slowen/blob/62ef0cea419bed876f7b309f5914e843cba97871/test/dtbank-importtest-monat1.csv`,
+        `${GH}RtCryo/cash-cockpit/blob/4e9288ac6a2c77ab55a631ae5f90dcff9aaf683b/handler/src/test/resources/Kontoumsaetze_367_6139117_00_20231218_105036.csv`,
+        `${GH}eschmidt42/fintl/blob/3eb14d22b221b7d15726756b975e52407ef15385/tests/files/csv_files/Postbank/Kontoumsaetze_123_1234567_12_20231028_083011.csv`,
+        `${GH}BananaAccounting/Germany/blob/ff42561a7dbe2a70a7791bb9aba993eebdb48b98/importApps/deutschepostbank_import_bank_statement_csv/test/testcases/csv_deutschepostbank_example_format1_20250414.csv`
+      ],
+      separator: ";",
+      match: ["Buchungstag", "Wert", "Umsatzart", "Beg\xFCnstigter / Auftraggeber", "Verwendungszweck", "IBAN / Kontonummer", "Betrag", "Soll", "Haben"],
+      bankInPreamble: ["Postbank", "Deutsche Bank"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungstag",
+        valueDate: "Wert",
+        amount: "Betrag",
+        counterparty: ["Beg\xFCnstigter / Auftraggeber"],
+        text: ["Verwendungszweck"],
+        kind: "Umsatzart",
+        iban: "IBAN / Kontonummer",
+        currency: "W\xE4hrung"
+      }
+    },
+    {
+      id: "deutsche-bank-old",
+      bank: "Deutsche Bank",
+      variant: "until 2025",
+      sources: [
+        `${GH}BananaAccounting/Germany/blob/ff42561a7dbe2a70a7791bb9aba993eebdb48b98/importApps/deutschebank_import_bank_statement_csv/test/testcases/csv_deutschebank_example_format3_20240131.csv`,
+        `${GH}BananaAccounting/Germany/blob/ff42561a7dbe2a70a7791bb9aba993eebdb48b98/importApps/deutschebank_import_bank_statement_csv/ch.banana.germany.import.deutschebank.js`,
+        `${GH}firefly-iii/import-configurations/commit/6dae608005f27e4fdc249c3cece537736610bcbc`
+      ],
+      separator: ";",
+      match: ["Buchungstag", "Wert", "Umsatzart", "Beg\xFCnstigter / Auftraggeber", "Verwendungszweck", "IBAN", "Soll", "Haben"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungstag",
+        valueDate: "Wert",
+        debit: "Soll",
+        credit: "Haben",
+        counterparty: ["Beg\xFCnstigter / Auftraggeber"],
+        text: ["Verwendungszweck"],
+        kind: "Umsatzart",
+        iban: "IBAN",
+        currency: "W\xE4hrung"
+      }
+    },
+    {
+      id: "deutsche-bank-old-en",
+      bank: "Deutsche Bank",
+      variant: "until 2025, English",
+      sources: [
+        `${GH}mshogin/tx2ledger/blob/c5ff013a410c10e0a6a0e73f9bebe6553f3f1e68/testdata/tx.csv`,
+        `${GH}mafflin/moritz/blob/1d3e85210fa677e24cc20c50785b961403a16466/spec/fixtures/files/db.csv`,
+        `${GH}bank2ynab/bank2ynab/blob/9f3b3e89ea3d559d6c8e132d21d59659d45b7e82/bank2ynab/data/bank2ynab.conf`
+      ],
+      separator: ";",
+      match: ["Booking date", "Value date", "Transaction Type", "Beneficiary / Originator", "Payment Details", "Debit", "Credit"],
+      dateFormat: "MM/DD/YYYY",
+      numberFormat: "en",
+      columns: {
+        date: "Booking date",
+        valueDate: "Value date",
+        debit: "Debit",
+        credit: "Credit",
+        counterparty: ["Beneficiary / Originator"],
+        text: ["Payment Details"],
+        kind: "Transaction Type",
+        iban: "IBAN",
+        currency: "Currency"
+      }
+    },
+    {
+      id: "postbank-old",
+      bank: "Postbank",
+      variant: "Umsatzauskunft, until 2023",
+      sources: [
+        `${GH}eschmidt42/fintl/blob/3eb14d22b221b7d15726756b975e52407ef15385/tests/files/csv_files/Postbank/Umsatzauskunft_KtoNr0123456789_31-12-2021_17-20-43.csv`,
+        `${GH}Corion/Finance-Bank-Postbank_de/blob/70acd3311f203dd4c3a8c3f4e66f51226b715afc/t/accountstatement.txt`
+      ],
+      separator: ";",
+      // The booked table (the upcoming payments above it have no value date and no balance column).
+      match: ["Buchungsdatum", "Wertstellung", "Umsatzart", "Buchungsdetails", "Auftraggeber", "Empf\xE4nger", "Betrag (\u20AC)", "Saldo (\u20AC)"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungsdatum",
+        valueDate: "Wertstellung",
+        amount: "Betrag (\u20AC)",
+        payer: "Auftraggeber",
+        payee: "Empf\xE4nger",
+        text: ["Buchungsdetails"],
+        kind: "Umsatzart",
+        balance: "Saldo (\u20AC)"
+      }
+    },
+    {
+      id: "n26",
+      bank: "N26",
+      variant: "since 2023",
+      sources: [
+        `${GH}leolabs/you-need-a-parser/issues/661`,
+        `${GH}siddhantgoel/beancount-n26/blob/e53796b58805f8396be4002ac373e0e89f613c58/CHANGELOG.md`
+      ],
+      unconfirmed: "No German-language header of this layout was found.",
+      separator: ",",
+      match: ["Booking Date", "Value Date", "Partner Name", "Partner Iban", "Type", "Payment Reference", "Amount (EUR)"],
+      dateFormat: "YYYY-MM-DD",
+      numberFormat: "en",
+      columns: {
+        date: "Booking Date",
+        valueDate: "Value Date",
+        amount: "Amount (EUR)",
+        counterparty: ["Partner Name"],
+        iban: "Partner Iban",
+        text: ["Payment Reference"]
+      }
+    },
+    {
+      id: "n26-old",
+      bank: "N26",
+      variant: "until 2023",
+      sources: [
+        `${GH}leolabs/you-need-a-parser/blob/cacad521a503c0b905bd350cffe4a6dec6930ee7/packages/ynap-parsers/src/de/n26/test-data/n26-csv-transactions-2021.csv`,
+        `${GH}siddhantgoel/beancount-n26/blob/e53796b58805f8396be4002ac373e0e89f613c58/beancount_n26/__init__.py`,
+        `${GH}simonmichael/hledger/blob/6833d59b175974f9d15ecf3f87d134347df9ae3d/examples/csv/banking/n26-main.rules`,
+        `${GH}firefly-iii/import-configurations/blob/cea1aa12a6ff5332b5f69a51f409eba5cd4b5135/de/n26/default.json`
+      ],
+      unconfirmed: "The German header's date and number format are not shown in a file; both forms are accepted.",
+      separator: ",",
+      match: [
+        ["Date", "Datum"],
+        ["Payee", "Empf\xE4nger"],
+        ["Account number", "Kontonummer"],
+        ["Transaction type", "Transaktionstyp"],
+        ["Payment reference", "Verwendungszweck"],
+        ["Amount (EUR)", "Betrag (EUR)"]
+      ],
+      dateFormat: ["YYYY-MM-DD", "DD.MM.YYYY"],
+      numberFormat: "either",
+      columns: {
+        date: ["Date", "Datum"],
+        amount: ["Amount (EUR)", "Betrag (EUR)"],
+        counterparty: [["Payee", "Empf\xE4nger"]],
+        iban: ["Account number", "Kontonummer"],
+        text: [["Payment reference", "Verwendungszweck"]]
+      }
+    },
+    {
+      id: "revolut",
+      bank: "Revolut",
+      sources: [
+        `${GH}mlaitinen/ofxstatement-revolut/tree/c3a3826cc472befd7d1413be10628302d667b314`,
+        `${GH}BananaAccounting/Universal/tree/c231b374a7c9c7d8a6cda33262487d228b45b238/extensions/import/revolut`,
+        `${GH}kelvan/money_parser_rs/blob/31343cbc104ff50e947c924f056af96b5c959fd8/src/locale/revolut.rs`,
+        `${GH}martinzoeller/revolut-grab-exporter/blob/3c172232391bdaaca8fd83e9fdc72d5c14d31036/internal/infrastructure/csv/reader.go`
+      ],
+      unconfirmed: "German status words other than ABGESCHLOSSEN were not found; only completed rows are read.",
+      separator: ",",
+      match: [
+        ["Type", "Art"],
+        ["Product", "Produkt"],
+        ["Started Date", "Datum des Beginns"],
+        ["Completed Date", "Datum des Abschlusses"],
+        ["Description", "Beschreibung"],
+        ["Amount", "Betrag"],
+        ["State", "Status"]
+      ],
+      dateFormat: "YYYY-MM-DD",
+      numberFormat: "en",
+      columns: {
+        date: ["Started Date", "Datum des Beginns"],
+        valueDate: ["Completed Date", "Datum des Abschlusses"],
+        amount: ["Amount", "Betrag"],
+        fees: [["Fee", "Geb\xFChr"]],
+        counterparty: [["Description", "Beschreibung"]],
+        balance: ["Balance", "Kontostand"],
+        currency: ["Currency", "W\xE4hrung"],
+        status: ["State", "Status"]
+      },
+      keepStatus: ["completed", "abgeschlossen"]
+      // pending, reverted and declined rows moved no money (yet)
+    },
+    {
+      id: "trade-republic",
+      bank: "Trade Republic",
+      variant: "Transaktionsexport, since 2026",
+      sources: [
+        `${GH}portfolio-performance/portfolio/blob/2a0ef52a93882c0845596b2c6b834e54f592b7ec/name.abuchen.portfolio/src/name/abuchen/portfolio/datatransfer/traderepublic/TradeRepublicCSVExtractor.java`,
+        `${GH}portfolio-performance/portfolio/tree/2a0ef52a93882c0845596b2c6b834e54f592b7ec/name.abuchen.portfolio.tests/src/name/abuchen/portfolio/datatransfer/traderepublic`,
+        `${GH}VibeNL/GhostfolioSidekick/tree/f894bcdbcd96541353b74daa8edd689cfc7900d5/Parsers.UnitTests/TestFiles/TradeRepublic/CSV`
+      ],
+      unconfirmed: "The comma variant and its columns were confirmed by a real export on 2026-12-03. The semicolon variant is supported from public fixtures.",
+      separator: [",", ";"],
+      match: [...TRADE_REPUBLIC_MATCH],
+      dateFormat: "YYYY-MM-DD",
+      numberFormat: "en",
+      columns: {
+        date: "date",
+        valueDate: "value_date",
+        amount: "amount",
+        addAmounts: ["fee", "tax"],
+        counterparty: ["counterparty_name", "name"],
+        iban: "counterparty_iban",
+        text: ["payment_reference", "description"],
+        currency: "currency",
+        reference: "transaction_id"
+      }
+    },
+    {
+      id: "consorsbank",
+      bank: "Consorsbank",
+      sources: [
+        `${GH}Ralphovi/ofxstatement-consorsbank/tree/c7daaf4e8591e07860f1670d0ba1ed8029e8cb73`,
+        `${GH}aniav/ynab-csv/issues/1#issuecomment-369678842`,
+        `${GH}bank2ynab/bank2ynab/issues/241`
+      ],
+      unconfirmed: "The 2025\u20132026 layout comes from an importer's test file built on real exports, not from a raw export.",
+      separator: ";",
+      match: [
+        "Buchung",
+        "Valuta",
+        "Sender / Empf\xE4nger",
+        ["IBAN", "IBAN / Konto-Nr."],
+        "Buchungstext",
+        "Verwendungszweck",
+        ["Betrag", "Betrag in EUR"]
+      ],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchung",
+        valueDate: "Valuta",
+        amount: ["Betrag", "Betrag in EUR"],
+        counterparty: ["Sender / Empf\xE4nger"],
+        iban: ["IBAN", "IBAN / Konto-Nr."],
+        text: ["Verwendungszweck"],
+        kind: "Buchungstext",
+        currency: "W\xE4hrung"
+      }
+    },
+    {
+      id: "c24",
+      bank: "C24",
+      variant: "Smartkonto",
+      sources: [
+        `${GH}anydef/finreport/blob/bb6aea2c1d14731880d37e94b69d331021b99da8/finreport-rs/c24-csv/src/parser.rs`,
+        `${GH}fer0n/Relay/blob/601c317a2bac55afabf8db6493e3715b30f5dd6e/RelayTests/StatementImportParsingTests.swift`,
+        `${GH}13excite/c24-expences/blob/d18a48a0fda8451c95e5f3b29fd2819da675518a/testdata/transaction.csv.mock`
+      ],
+      unconfirmed: 'Several C24 accounts ("Kontoname") in one file are refused. Pending rows: unknown.',
+      separator: ",",
+      match: ["Transaktionstyp", "Buchungsdatum", "Betrag", "Zahlungsempf\xE4nger", "Verwendungszweck", "Beschreibung"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungsdatum",
+        amount: "Betrag",
+        counterparty: ["Zahlungsempf\xE4nger"],
+        iban: "IBAN",
+        text: ["Verwendungszweck", "Beschreibung"],
+        kind: "Transaktionstyp"
+      }
+    },
+    {
+      id: "amex",
+      bank: "American Express",
+      sources: [
+        `${GH}Viniciussteigleder/CoupleFin/blob/77527b5982ba5b70b6358f74ce2e86f631a20f30/Sample_transaction_import/CSV/Amex/activity%20(8).csv`,
+        `${GH}adrianlemess/AMEX-UI/blob/0f99dcac47f916871a9e18f8fb80e1e07f77b8ff/apps/api/src/amex/activity.test.ts`,
+        `${GH}Galaxy102/openbank-transactions-to-hibiscus/blob/a1c79ef55b38e991a06588267c2a00cb79ead0ca/loaders/amex.py`,
+        "https://help.lexware.de/de-form/articles/548879-lexware-office-american-express-als-konto-ohne-verbindung-fuhren"
+      ],
+      unconfirmed: "How pending rows look, and the header of the English-language site.",
+      separator: ",",
+      match: ["Datum", "Beschreibung", "Karteninhaber", "Konto #", "Betrag", "Betreff"],
+      dateFormat: "DD/MM/YYYY",
+      numberFormat: "de",
+      columns: { date: "Datum", amount: "Betrag", counterparty: ["Beschreibung"], reference: "Betreff" },
+      invertSign: true
+      // purchases are positive, payments to the card negative
+    },
+    {
+      id: "targobank",
+      bank: "Targobank",
+      variant: "Girokonto",
+      sources: [
+        `${GH}nicolettas-muggelbude/RechnungsFee/blob/cd2a4903031349c3f4c667f993ff6b22956d6f82/vorlagen/bank-csv/targobank-duesseldorf.csv`,
+        `${GH}replikativ/kontor/blob/78c94812a63700f048306493d0ecf183a3919f54/modules/bank-de/test/resources/targobank-duesseldorf.csv`,
+        `${GH}Notausstieg0309/MoneyWatch/blob/200101565c93e35ff8a72df8cf3d7a933b2024e4/src/moneywatch/import_plugins/targobank.py`
+      ],
+      unconfirmed: "No header row: recognised by its seven columns with the account's IBAN last. Counterparty, IBAN and text share one column.",
+      separator: ";",
+      match: [],
+      headerless: { columnCount: 7, ibanColumn: 6 },
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "either",
+      // the same account has exported both -5,00 and -5.00
+      columns: { date: 0, text: [1], debit: 2, credit: 3, accountIban: 6 }
+    },
+    {
+      id: "barclays",
+      bank: "Barclays",
+      variant: "Excel export",
+      sources: [
+        `${GH}firefly-iii/import-configurations/blob/main/de/barclays/Readme.md`,
+        `${GH}firefly-iii/import-configurations/blob/main/de/barclays/barclays.json`,
+        `${GH}phdorp/firefly-cash-converter/blob/9a0a940f55f512a89da1ec27a368ecae4fbbcf7d/test/data/barclays.xlsx`,
+        `${GH}sercxanto/go-homebank-csv/blob/5c20f3ed964ceca073fa832f54406703729399ae/pkg/parser/barclaycard.go`
+      ],
+      unconfirmed: 'Barclays (now easybank) offers no CSV, only Excel (.xlsx); this reads the .xlsx itself or the file saved as CSV. Which of the two "Buchungsdatum" columns is the purchase day: sources disagree (here the first).',
+      separator: [";", ","],
+      match: ["Referenznummer", "Buchungsdatum", "Betrag", "Beschreibung", "Typ", "Status", "Kartennummer"],
+      dateFormat: "DD.MM.YYYY",
+      numberFormat: "de",
+      columns: {
+        date: "Buchungsdatum",
+        valueDate: "Buchungsdatum (2)",
+        amount: "Betrag",
+        counterparty: ["Beschreibung"],
+        text: [["Details", "H\xE4ndlerdetails"]],
+        kind: "Typ",
+        reference: "Referenznummer",
+        status: "Status"
+      },
+      skipStatus: ["vorgemerkt"]
+    }
+  ];
+
+  // src/engine/sorting/trade-republic.ts
+  var requiredColumns = [...TRADE_REPUBLIC_MATCH, "asset_class", "symbol"];
+  function tradeRepublicRow(raw) {
+    if (!raw || typeof raw !== "object") return void 0;
+    const cells = raw;
+    if (!requiredColumns.every((column) => Object.hasOwn(cells, column) && typeof cells[column] === "string")) return void 0;
+    if (!cells.category) return void 0;
+    if (Object.hasOwn(cells, "mcc_code") && typeof cells.mcc_code !== "string") return void 0;
+    return cells;
+  }
+  var salesAndPurchases = /* @__PURE__ */ new Set(["PRIVATE_MARKET_BUY", "PRIVATE_MARKET_SELL", "FINAL_MATURITY", "TILG"]);
+  var fees = /* @__PURE__ */ new Set(["CARD_ORDERING_FEE", "FEE"]);
+  var income = /* @__PURE__ */ new Set(["INTEREST_PAYMENT", "DIVIDEND", "DISTRIBUTION", "DIVIDEND_EQUIVALENT_PAYMENT"]);
+  var cards = /* @__PURE__ */ new Set([
+    "CARD_TRANSACTION",
+    "CARD_TRANSACTION_INTERNATIONAL",
+    "CARD_TRANSACTION_REFUND",
+    "CARD_TRANSACTION_REFUND_REVERSAL"
+  ]);
+  var transfers = /* @__PURE__ */ new Set([
+    "CUSTOMER_INBOUND",
+    "CUSTOMER_INPAYMENT",
+    "CUSTOMER_INPAYMENT_REVERSAL",
+    "CUSTOMER_OUTBOUND_REQUEST",
+    "GENERAL_INBOUND",
+    "MANUAL_CASH_TRANSFER",
+    "TRANSFER_IN",
+    "TRANSFER_OUT",
+    "TRANSFER_INBOUND",
+    "TRANSFER_OUTBOUND",
+    "TRANSFER_INSTANT_INBOUND",
+    "TRANSFER_INSTANT_OUTBOUND",
+    "TRANSFER_DIRECT_DEBIT_INBOUND",
+    "VIBAN_TRANSFER_INBOUND",
+    "VIBAN_TRANSFER_OUTBOUND"
+  ]);
+  function tradeRepublicCategory(row) {
+    if (!row) return void 0;
+    const { type } = row;
+    if (row.category === "TRADING") return type === "BUY" || type === "SELL" ? "savings-investing" : null;
+    if (row.category !== "CASH") return null;
+    if (salesAndPurchases.has(type)) return "savings-investing";
+    if (fees.has(type)) return "fees";
+    if (income.has(type)) return "interest-dividends";
+    if (cards.has(type) || transfers.has(type)) return void 0;
+    return row.asset_class.trim() || row.symbol.trim() ? null : void 0;
+  }
+  var merchantCategories = /* @__PURE__ */ new Map([
+    ["4112", "bus-train"],
+    // Passenger rail
+    ["4121", "taxi-sharing"],
+    // Taxis and ride-hailing
+    ["4131", "bus-train"],
+    // Bus lines
+    ["5045", "electronics"],
+    // Computers, peripherals and software
+    ["5411", "groceries"],
+    // Supermarkets and grocery stores
+    ["5541", "car-fuel"],
+    // Service stations
+    ["5542", "car-fuel"],
+    // Automatic fuel dispensers
+    ["5552", "car-fuel"],
+    // EV charging
+    ["5732", "electronics"],
+    // Electronics stores
+    ["5812", "eating-out"],
+    // Restaurants
+    ["5813", "going-out"],
+    // Bars and nightclubs
+    ["5912", "drugstore"],
+    // Drugstores and pharmacies
+    ["8011", "health"],
+    // Doctors
+    ["8021", "health"]
+    // Dentists and orthodontists
+  ]);
+  function tradeRepublicCardCategory(row) {
+    if (row?.category === "CASH" && cards.has(row.type) && Object.hasOwn(row, "mcc_code")) {
+      return merchantCategories.get(row.mcc_code ?? "");
+    }
+  }
+
   // src/engine/sorting/sort.ts
+  var defaultSpending = new Set(DEFAULT_CATEGORIES.filter((category) => category.kind === "spend").map((category) => category.id));
+  var clearSalaryWords = /* @__PURE__ */ new Set([
+    "gehalt",
+    "gehaltszahlung",
+    "lohn",
+    "lohnzahlung",
+    "nettolohn",
+    "nettogehalt",
+    "lohnabrechnung",
+    "gehaltsabrechnung",
+    "entgeltabrechnung",
+    "aushilfslohn",
+    "ausbildungsverguetung",
+    "verdienstabrechnung",
+    "arbeitsentgelt"
+  ]);
+  var reimbursementWord = /^(?:\p{L}*erstattung|auslagen|spesen|reisekosten|fahrtkosten|refund|reimbursement|expenses)/u;
+  function hasClearSalaryWord(payment) {
+    return [payment.description, payment.bookingText].some((text3) => text3 && shopWords(withoutShopReferences(text3)).some((word) => clearSalaryWords.has(word)));
+  }
+  function mentionsReimbursement(payment) {
+    return [payment.counterparty, payment.description, payment.bookingText].some((text3) => text3 && shopWords(withoutShopReferences(text3)).some((word) => reimbursementWord.test(word)));
+  }
   function sortPayments(payments, options) {
     const localPlaces = resolveLocalPlaces(options.localPlaces);
     const allowed = new Set(options.categories.map((c) => c.id));
-    const starterCategories = localPlaces ? [...DEFAULT_CATEGORIES, ...BUILT_IN_CATEGORIES, ...options.categories] : options.categories;
-    const transfers = ownTransfers(payments);
+    const allStarterCategories = [...DEFAULT_CATEGORIES, ...BUILT_IN_CATEGORIES, ...options.categories];
+    const transfers2 = ownTransfers(payments);
     const provenTowns = /* @__PURE__ */ new Set();
     for (const payment of payments) for (const text3 of [payment.counterparty, payment.description, payment.bookingText]) {
       const card = text3 ? cardMerchant(text3) : null;
@@ -10693,7 +11514,7 @@ var __AresiumEngine = (() => {
       if (words2.length === 1) provenTowns.add(words2[0]);
     }
     const towns = [...provenTowns];
-    const keys = payments.map(merchantKey);
+    const keys = options.learned ? payments.map(merchantKey) : [];
     const learned = options.learned ?? {};
     const learnedKeys = Object.keys(learned).sort();
     const distinct = [.../* @__PURE__ */ new Set([...keys, ...learnedKeys])];
@@ -10705,13 +11526,28 @@ var __AresiumEngine = (() => {
       if (identity && allowed.has(learned[key]) && !rememberedShops.has(identity)) rememberedShops.set(identity, learned[key]);
     }
     return payments.map((payment, index) => {
-      if (transfers[index]) return { categoryId: OWN_TRANSFERS, source: "structural" };
+      const bankRow = tradeRepublicRow(payment.raw);
+      const bankCategory = tradeRepublicCategory(bankRow);
+      if (bankCategory && bankRow?.type !== "INTEREST_PAYMENT") {
+        return allowed.has(bankCategory) ? { categoryId: bankCategory, source: "starter" } : { categoryId: null, source: null };
+      }
+      const transfer = bankCategory ? null : transfers2[index];
+      if (transfer && transfer.rule !== "account-iban") return { categoryId: OWN_TRANSFERS, source: "structural" };
+      if (bankCategory === null && !transfer) return { categoryId: null, source: null };
       const key = keys[index];
       const remembered = !key ? null : Object.hasOwn(learned, key) ? learned[key] : rememberedShops.get(identities.get(key));
-      if (remembered && allowed.has(remembered)) return { categoryId: remembered, source: "learned" };
-      const existing = starterCategory(payment, starterCategories, towns);
-      const local = existing === null && localPlaces ? findLocalPlace(payment, localPlaces)?.categoryId : null;
-      const proposed = existing ?? local ?? null;
+      const amount2 = payment.amount ?? 0;
+      const outgoingSalary = remembered === "salary" && Number.isFinite(amount2) && amount2 < 0;
+      if (remembered && allowed.has(remembered) && !outgoingSalary) {
+        if (!bankCategory && Number.isFinite(amount2) && amount2 > 0 && defaultSpending.has(remembered) && hasClearSalaryWord(payment) && starterCategory(payment, allStarterCategories, towns) === "salary" && !mentionsReimbursement(payment)) {
+          return allowed.has("salary") ? { categoryId: "salary", source: "starter" } : { categoryId: null, source: null };
+        }
+        return { categoryId: remembered, source: "learned" };
+      }
+      if (transfer) return { categoryId: OWN_TRANSFERS, source: "structural" };
+      const cardCategory = tradeRepublicCardCategory(bankRow);
+      const starterCategories = localPlaces || cardCategory ? allStarterCategories : options.categories;
+      const proposed = bankCategory ?? starterCategory(payment, starterCategories, towns) ?? cardCategory ?? (localPlaces ? findLocalPlace(payment, localPlaces)?.categoryId : void 0);
       const categoryId = proposed && allowed.has(proposed) ? proposed : null;
       return { categoryId, source: categoryId ? "starter" : null };
     });
@@ -10888,8 +11724,8 @@ var __AresiumEngine = (() => {
     if (!payers.length) return { marks, ignored };
     const byId = new Map(stored.map((p) => [p.id, p]));
     const originalIds = new Set(originals.map((p) => p.id));
-    const transfers = new Set(categories.filter((c) => c.excludeFromTotals).map((c) => c.name));
-    const isTransfer = (p) => p.category != null && transfers.has(p.category);
+    const transfers2 = new Set(categories.filter((c) => c.excludeFromTotals).map((c) => c.name));
+    const isTransfer = (p) => p.category != null && transfers2.has(p.category);
     const received = /* @__PURE__ */ new Map();
     for (const original of payers) {
       const payer = byId.get(original.id);
@@ -12302,699 +13138,6 @@ var __AresiumEngine = (() => {
   // src/engine/readers/xlsx.ts
   var import_fast_xml_parser3 = __toESM(require_fxp(), 1);
 
-  // src/engine/readers/bank-profiles.ts
-  var GH = "https://github.com/";
-  var BANK_PROFILES = [
-    {
-      id: "sparkasse-camt",
-      bank: "Sparkasse",
-      variant: "CSV-CAMT V2 / V8",
-      sources: [
-        `${GH}nicolettas-muggelbude/RechnungsFee/blob/main/vorlagen/bank-csv/sparkasse-lzo-camt-v2.csv`,
-        `${GH}nicolettas-muggelbude/RechnungsFee/blob/main/vorlagen/bank-csv/sparkasse-lzo-camt-v8.csv`,
-        `${GH}omarkohl/ofxstatement-sparkasse-freiburg/blob/HEAD/src/ofxstatement/plugins/germany_sparkasse_freiburg.py`,
-        `${GH}barredterra/camt-to-erpnext`,
-        `${GH}firefly-iii/import-configurations/blob/main/de/sparkasse/csv-camt52v8.json`
-      ],
-      separator: ";",
-      match: [
-        "Auftragskonto",
-        "Buchungstag",
-        "Valutadatum",
-        "Buchungstext",
-        "Verwendungszweck",
-        "Kundenreferenz (End-to-End)",
-        "Beguenstigter/Zahlungspflichtiger",
-        "Kontonummer/IBAN",
-        "Betrag",
-        "Info"
-      ],
-      dateFormat: ["DD.MM.YY", "DD.MM.YYYY"],
-      numberFormat: "de",
-      columns: {
-        date: "Buchungstag",
-        valueDate: "Valutadatum",
-        amount: "Betrag",
-        counterparty: ["Beguenstigter/Zahlungspflichtiger"],
-        text: ["Verwendungszweck"],
-        kind: "Buchungstext",
-        iban: "Kontonummer/IBAN",
-        accountIban: "Auftragskonto",
-        currency: "Waehrung",
-        status: "Info"
-      },
-      skipStatus: ["vorgemerkt"]
-    },
-    {
-      id: "sparkasse-mt940",
-      bank: "Sparkasse",
-      variant: "CSV-MT940",
-      sources: [
-        `${GH}nicolettas-muggelbude/RechnungsFee/blob/main/vorlagen/bank-csv/sparkasse-lzo-mt940.csv`,
-        `${GH}firefly-iii/import-configurations/blob/main/de/sparkasse/neubrandenburg-demmin/csv-mt940.json`,
-        `${GH}pretix/pretix/blob/master/src/tests/plugins/banktransfer/csvimport_data_de_sparkassernn.csv`
-      ],
-      unconfirmed: "An older variant (2015) wrote the booking day without its year (09.03); such rows are skipped.",
-      separator: ";",
-      match: [
-        "Auftragskonto",
-        "Buchungstag",
-        "Valutadatum",
-        "Buchungstext",
-        "Verwendungszweck",
-        "Beguenstigter/Zahlungspflichtiger",
-        "Kontonummer",
-        "BLZ",
-        "Betrag",
-        "Info"
-      ],
-      dateFormat: ["DD.MM.YY", "DD.MM.YYYY"],
-      numberFormat: "de",
-      columns: {
-        date: "Buchungstag",
-        valueDate: "Valutadatum",
-        amount: "Betrag",
-        counterparty: ["Beguenstigter/Zahlungspflichtiger"],
-        text: ["Verwendungszweck"],
-        kind: "Buchungstext",
-        iban: "Kontonummer",
-        accountIban: "Auftragskonto",
-        currency: "Waehrung",
-        status: "Info"
-      },
-      skipStatus: ["vorgemerkt"]
-    },
-    {
-      // The eleven Sparda-Banks run on the same platform (Atruvia) since their move, the last in October 2025, and
-      // export this layout too, with their own name in "Bankname Auftragskonto" ("Sparda-Bank West eG").
-      id: "volksbank",
-      bank: "VR Bank",
-      // Volksbanken and Raiffeisenbanken, named as the server names them
-      variant: "Atruvia CSV, since 2022",
-      sources: [
-        `${GH}sercxanto/go-homebank-csv/blob/HEAD/pkg/parser/testfiles/volksbank/Umsaetze_DE12345678901234567890_2023.10.04.csv`,
-        `${GH}nicolettas-muggelbude/RechnungsFee/blob/main/vorlagen/bank-csv/vr-teilhaberbank.csv`,
-        `${GH}Fjanks/beancount-importer-volksbank/blob/HEAD/beancount_importer_volksbank/__init__.py`,
-        `${GH}firefly-iii/import-configurations/blob/main/de/raiffeisenbank/bonn-rhein-sieg/csv-giro.json`,
-        `${GH}nicolettas-muggelbude/RechnungsFee/blob/dd3db03ab5525a99651a09869754eba189286b42/vorlagen/bank-csv/sparda-bank-west.csv`,
-        `${GH}nicolettas-muggelbude/RechnungsFee/blob/dd3db03ab5525a99651a09869754eba189286b42/vorlagen/bank-csv/README.md`,
-        "https://www.it-finanzmagazin.de/systemumstellung-abgeschlossen-sparda-bank-west-vollendet-migration-auf-atruvia-kernbankverfahren-234291/"
-      ],
-      unconfirmed: "Sparda-Banks: one bank's export is public (Sparda-Bank West, December 2025); the other ten are taken to export the same, on the same platform.",
-      separator: ";",
-      match: ["IBAN Auftragskonto", "Buchungstag", "Name Zahlungsbeteiligter", "Betrag"],
-      bankInColumn: { column: "Bankname Auftragskonto", names: ["Sparda-Bank"] },
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungstag",
-        valueDate: "Valutadatum",
-        amount: "Betrag",
-        sign: "Soll/Haben",
-        counterparty: ["Name Zahlungsbeteiligter"],
-        text: ["Verwendungszweck"],
-        kind: "Buchungstext",
-        iban: "IBAN Zahlungsbeteiligter",
-        accountIban: "IBAN Auftragskonto",
-        balance: "Saldo nach Buchung",
-        currency: ["Waehrung", "W\xE4hrung"]
-      },
-      reader: "vrbank"
-    },
-    {
-      id: "volksbank-2021",
-      bank: "VR Bank",
-      // Volksbanken and Raiffeisenbanken, named as the server names them
-      variant: "Fiducia CSV, 2021\u20132022",
-      sources: [
-        `${GH}Fjanks/beancount-importer-volksbank/blob/HEAD/beancount_importer_volksbank/__init__.py`,
-        `${GH}sercxanto/small_scripts/commit/22fa8d5728b5bb0a538f840ade3ae87e4264c257`
-      ],
-      unconfirmed: "The lines above the table and the totals below it are taken from the sources' description, not a file.",
-      separator: ";",
-      match: ["Buchungstag", "Valuta", "Textschl\xFCssel", "Primanota", "Zahlungsempf\xE4nger", "Vorgang/Verwendungszweck", "Umsatz", "Soll/Haben"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungstag",
-        valueDate: "Valuta",
-        amount: "Umsatz",
-        sign: "Soll/Haben",
-        counterparty: ["Zahlungsempf\xE4nger"],
-        text: ["Vorgang/Verwendungszweck"],
-        iban: "Zahlungsempf\xE4ngerIBAN",
-        currency: "W\xE4hrung",
-        status: "Kundenreferenz"
-      },
-      skipStatus: ["anfangssaldo", "endsaldo"]
-      // the opening and closing balance lines below the table
-    },
-    {
-      id: "volksbank-classic",
-      bank: "VR Bank",
-      // Volksbanken and Raiffeisenbanken, named as the server names them
-      variant: "Fiducia CSV, until 2021",
-      sources: [
-        `${GH}leolabs/you-need-a-parser/blob/HEAD/packages/ynap-parsers/src/de/volksbank-eg/test-data/Umsaetze_test_2019.06.19.csv`,
-        `${GH}Fjanks/beancount-importer-volksbank/blob/HEAD/beancount_importer_volksbank/__init__.py`,
-        `${GH}bank2ynab/bank2ynab/blob/master/bank2ynab.conf`
-      ],
-      separator: ";",
-      match: ["Buchungstag", "Valuta", "Auftraggeber/Zahlungsempf\xE4nger", "Empf\xE4nger/Zahlungspflichtiger", "Vorgang/Verwendungszweck", "Umsatz"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungstag",
-        valueDate: "Valuta",
-        amount: "Umsatz",
-        sign: 12,
-        // the S/H column has a blank name
-        counterparty: ["Empf\xE4nger/Zahlungspflichtiger"],
-        text: ["Vorgang/Verwendungszweck"],
-        iban: "IBAN",
-        currency: "W\xE4hrung",
-        status: "Kundenreferenz"
-      },
-      skipStatus: ["anfangssaldo", "endsaldo"]
-    },
-    {
-      id: "ing",
-      bank: "ING",
-      variant: "Umsatzanzeige",
-      sources: [
-        `${GH}nicolasmg-pr/FinAnt/blob/HEAD/docs/import-formats.md`,
-        `${GH}twiederk/finance/blob/HEAD/src/test/resources/Umsatzanzeige_02_rows.csv`,
-        `${GH}leolabs/you-need-a-parser/blob/HEAD/packages/ynap-parsers/src/de/ing-diba/test-data/Umsatzanzeige_DE00000105170000890000_20190403.csv`,
-        `${GH}siddhantgoel/beancount-ing/blob/main/beancount_ing/ec.py`,
-        `${GH}firefly-iii/import-configurations/blob/main/de/ing/Readme.md`
-      ],
-      unconfirmed: 'The "Referenz" column (new in 2026) is not used as an id: no source says it is unique.',
-      separator: ";",
-      match: ["Buchung", "Auftraggeber/Empf\xE4nger", "Buchungstext", "Verwendungszweck", "Betrag"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchung",
-        valueDate: ["Wertstellungsdatum", "Valuta"],
-        amount: "Betrag",
-        counterparty: ["Auftraggeber/Empf\xE4nger"],
-        text: ["Verwendungszweck"],
-        kind: "Buchungstext",
-        balance: "Saldo",
-        currency: ["W\xE4hrung (2)", "W\xE4hrung"]
-        // with a balance, the first "Währung" is the balance's
-      }
-    },
-    {
-      id: "dkb",
-      bank: "DKB",
-      variant: "Girokonto, since 2023",
-      sources: [
-        `${GH}siddhantgoel/beancount-dkb/issues/123`,
-        `${GH}siddhantgoel/beancount-dkb/issues/146`,
-        `${GH}siddhantgoel/beancount-dkb/issues/206`,
-        `${GH}milenvoutchev/2ynab/blob/HEAD/samples/DkbGirokonto2026.csv`,
-        `${GH}d-led/auto-ynab-csv/blob/HEAD/data/samples/dkb-giro.csv`
-      ],
-      separator: [";", ","],
-      // comma-separated for a while in late 2024
-      match: ["Buchungsdatum", "Wertstellung", "Status", "Zahlungspflichtige*r", "Zahlungsempf\xE4nger*in", "Verwendungszweck", "Umsatztyp"],
-      dateFormat: ["DD.MM.YY", "DD.MM.YYYY"],
-      numberFormat: "de",
-      columns: {
-        date: "Buchungsdatum",
-        valueDate: "Wertstellung",
-        amount: ["Betrag (\u20AC)", "Betrag"],
-        payer: "Zahlungspflichtige*r",
-        payee: "Zahlungsempf\xE4nger*in",
-        text: ["Verwendungszweck"],
-        iban: "IBAN",
-        status: "Status"
-      },
-      skipStatus: ["vorgemerkt"]
-    },
-    {
-      id: "dkb-old",
-      bank: "DKB",
-      variant: "Girokonto, until 2023",
-      sources: [
-        `${GH}siddhantgoel/beancount-dkb/issues/123`,
-        `${GH}siddhantgoel/beancount-dkb/blob/main/beancount_dkb/extractors/ec.py`,
-        `${GH}firefly-iii/import-configurations/blob/main/de/dkb/README.md`
-      ],
-      separator: ";",
-      match: ["Buchungstag", "Wertstellung", "Buchungstext", "Auftraggeber / Beg\xFCnstigter", "Verwendungszweck", "Kontonummer", "BLZ", "Betrag (EUR)"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungstag",
-        valueDate: "Wertstellung",
-        amount: "Betrag (EUR)",
-        counterparty: ["Auftraggeber / Beg\xFCnstigter"],
-        text: ["Verwendungszweck"],
-        kind: "Buchungstext",
-        iban: "Kontonummer",
-        status: "Buchungstext"
-      },
-      skipStatus: ["tagessaldo"]
-      // balance lines, not payments
-    },
-    {
-      id: "dkb-visa",
-      bank: "DKB Visa",
-      variant: "Kreditkarte, since 2023",
-      sources: [
-        `${GH}siddhantgoel/beancount-dkb/issues/163`,
-        `${GH}siddhantgoel/beancount-dkb/issues/190`,
-        `${GH}siddhantgoel/beancount-dkb/issues/206`
-      ],
-      unconfirmed: "Date format and the sign of purchases are taken to be as in DKB's Girokonto export (no source states them).",
-      separator: [";", ","],
-      match: ["Belegdatum", "Wertstellung", "Status", "Beschreibung", "Umsatztyp", ["Betrag (\u20AC)", "Betrag"]],
-      dateFormat: ["DD.MM.YY", "DD.MM.YYYY"],
-      numberFormat: "de",
-      columns: {
-        date: "Belegdatum",
-        valueDate: "Wertstellung",
-        amount: ["Betrag (\u20AC)", "Betrag"],
-        counterparty: ["Beschreibung"],
-        status: "Status"
-      },
-      skipStatus: ["vorgemerkt"]
-    },
-    {
-      id: "dkb-visa-old",
-      bank: "DKB Visa",
-      variant: "Kreditkarte, until 2023",
-      sources: [
-        `${GH}siddhantgoel/beancount-dkb/issues/123`,
-        `${GH}siddhantgoel/beancount-dkb/blob/main/beancount_dkb/extractors/credit.py`
-      ],
-      separator: ";",
-      match: ["Umsatz abgerechnet und nicht im Saldo enthalten", "Wertstellung", "Belegdatum", "Beschreibung", "Betrag (EUR)"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: { date: "Belegdatum", valueDate: "Wertstellung", amount: "Betrag (EUR)", counterparty: ["Beschreibung"] }
-    },
-    {
-      id: "comdirect",
-      bank: "comdirect",
-      variant: "Girokonto",
-      sources: [
-        `${GH}leolabs/you-need-a-parser/blob/HEAD/packages/ynap-parsers/src/de/comdirect/test-data/umsaetze_1182395341_20190403-2324.csv`,
-        `${GH}leolabs/you-need-a-parser/blob/HEAD/packages/ynap-parsers/src/de/comdirect/comdirect.ts`,
-        `${GH}pb-/beancount-comdirect/blob/HEAD/beancount_comdirect/accounts.py`,
-        `${GH}sercxanto/go-homebank-csv/blob/HEAD/pkg/parser/testfiles/comdirect/umsaetze_1234567890_20231006_1804.csv`
-      ],
-      unconfirmed: "A file with several account sections is refused; BankFile can represent only one account.",
-      separator: ";",
-      match: ["Buchungstag", "Wertstellung (Valuta)", "Vorgang", "Buchungstext", "Umsatz in EUR"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: { date: "Buchungstag", valueDate: "Wertstellung (Valuta)", amount: "Umsatz in EUR", text: ["Buchungstext"], kind: "Vorgang" },
-      labelledText: {
-        labels: ["Auftraggeber", "Empf\xE4nger", "Zahlungspflichtiger", "Kto/IBAN", "BLZ/BIC", "Buchungstext", "Ref"],
-        counterparty: ["Empf\xE4nger", "Zahlungspflichtiger", "Auftraggeber"],
-        text: ["Buchungstext"]
-      }
-    },
-    {
-      id: "comdirect-visa",
-      bank: "comdirect Visa",
-      variant: "Kreditkarte",
-      sources: [
-        `${GH}pb-/beancount-comdirect/blob/HEAD/tests/test_multi_importer.py`,
-        `${GH}APACGAMONDE/APACGAMONDE-Bank-Public/blob/HEAD/SCSV_Test_2019-08-28_17-14-39-480.csv`
-      ],
-      unconfirmed: "The newest public example of this section is from 2019\u20132021.",
-      separator: ";",
-      match: ["Buchungstag", "Umsatztag", "Vorgang", "Referenz", "Buchungstext", "Umsatz in EUR"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: { date: "Umsatztag", valueDate: "Buchungstag", amount: "Umsatz in EUR", counterparty: ["Buchungstext"], status: "Buchungstag" },
-      skipStatus: ["offen"]
-    },
-    {
-      id: "commerzbank",
-      bank: "Commerzbank",
-      sources: [
-        `${GH}tireminnanzi/HomeExp/blob/92f4f33a87863e7a15007d2b20feb4de23f1a45c/doc%20banca/202404_202505_CMZB.csv`,
-        `${GH}nicolettas-muggelbude/RechnungsFee/blob/cd2a4903031349c3f4c667f993ff6b22956d6f82/vorlagen/bank-csv/commerzbank.csv`,
-        `${GH}siddhantgoel/beancount-commerzbank/blob/604772fcb4e7dc26cf0382990622247cba758e7d/beancount_commerzbank/ec.py`,
-        `${GH}firefly-iii/import-configurations/blob/cea1aa12a6ff5332b5f69a51f409eba5cd4b5135/de/commerzbank/csv-giro.json`,
-        `${GH}bank2ynab/bank2ynab/blob/9f3b3e89ea3d559d6c8e132d21d59659d45b7e82/test/test-data/Umsaetze_KtoNr538917600_EUR_02-03-2018_1503.CSV`
-      ],
-      unconfirmed: "The counterparty has no column of its own; it stays inside the text, which ends where the references start.",
-      separator: ";",
-      match: ["Buchungstag", "Wertstellung", "Umsatzart", "Buchungstext", "Betrag", "W\xE4hrung"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungstag",
-        valueDate: "Wertstellung",
-        amount: "Betrag",
-        text: ["Buchungstext"],
-        kind: "Umsatzart",
-        currency: "W\xE4hrung",
-        accountIban: ["IBAN Kontoinhaber", "IBAN Auftraggeberkonto"]
-        // the account's own IBAN
-      },
-      labelledText: { labels: ["End-to-End-Ref", "Mandatsref", "Gl\xE4ubiger-ID"], counterparty: [], text: [""] }
-    },
-    {
-      id: "deutsche-bank",
-      bank: "Deutsche Bank",
-      variant: "since 2023 at Postbank, 2025 at Deutsche Bank",
-      sources: [
-        `${GH}firefly-iii/import-configurations/blob/cea1aa12a6ff5332b5f69a51f409eba5cd4b5135/de/deutschebank/Readme.md`,
-        `${GH}TMosebach/slowen/blob/62ef0cea419bed876f7b309f5914e843cba97871/test/dtbank-importtest-monat1.csv`,
-        `${GH}RtCryo/cash-cockpit/blob/4e9288ac6a2c77ab55a631ae5f90dcff9aaf683b/handler/src/test/resources/Kontoumsaetze_367_6139117_00_20231218_105036.csv`,
-        `${GH}eschmidt42/fintl/blob/3eb14d22b221b7d15726756b975e52407ef15385/tests/files/csv_files/Postbank/Kontoumsaetze_123_1234567_12_20231028_083011.csv`,
-        `${GH}BananaAccounting/Germany/blob/ff42561a7dbe2a70a7791bb9aba993eebdb48b98/importApps/deutschepostbank_import_bank_statement_csv/test/testcases/csv_deutschepostbank_example_format1_20250414.csv`
-      ],
-      separator: ";",
-      match: ["Buchungstag", "Wert", "Umsatzart", "Beg\xFCnstigter / Auftraggeber", "Verwendungszweck", "IBAN / Kontonummer", "Betrag", "Soll", "Haben"],
-      bankInPreamble: ["Postbank", "Deutsche Bank"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungstag",
-        valueDate: "Wert",
-        amount: "Betrag",
-        counterparty: ["Beg\xFCnstigter / Auftraggeber"],
-        text: ["Verwendungszweck"],
-        kind: "Umsatzart",
-        iban: "IBAN / Kontonummer",
-        currency: "W\xE4hrung"
-      }
-    },
-    {
-      id: "deutsche-bank-old",
-      bank: "Deutsche Bank",
-      variant: "until 2025",
-      sources: [
-        `${GH}BananaAccounting/Germany/blob/ff42561a7dbe2a70a7791bb9aba993eebdb48b98/importApps/deutschebank_import_bank_statement_csv/test/testcases/csv_deutschebank_example_format3_20240131.csv`,
-        `${GH}BananaAccounting/Germany/blob/ff42561a7dbe2a70a7791bb9aba993eebdb48b98/importApps/deutschebank_import_bank_statement_csv/ch.banana.germany.import.deutschebank.js`,
-        `${GH}firefly-iii/import-configurations/commit/6dae608005f27e4fdc249c3cece537736610bcbc`
-      ],
-      separator: ";",
-      match: ["Buchungstag", "Wert", "Umsatzart", "Beg\xFCnstigter / Auftraggeber", "Verwendungszweck", "IBAN", "Soll", "Haben"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungstag",
-        valueDate: "Wert",
-        debit: "Soll",
-        credit: "Haben",
-        counterparty: ["Beg\xFCnstigter / Auftraggeber"],
-        text: ["Verwendungszweck"],
-        kind: "Umsatzart",
-        iban: "IBAN",
-        currency: "W\xE4hrung"
-      }
-    },
-    {
-      id: "deutsche-bank-old-en",
-      bank: "Deutsche Bank",
-      variant: "until 2025, English",
-      sources: [
-        `${GH}mshogin/tx2ledger/blob/c5ff013a410c10e0a6a0e73f9bebe6553f3f1e68/testdata/tx.csv`,
-        `${GH}mafflin/moritz/blob/1d3e85210fa677e24cc20c50785b961403a16466/spec/fixtures/files/db.csv`,
-        `${GH}bank2ynab/bank2ynab/blob/9f3b3e89ea3d559d6c8e132d21d59659d45b7e82/bank2ynab/data/bank2ynab.conf`
-      ],
-      separator: ";",
-      match: ["Booking date", "Value date", "Transaction Type", "Beneficiary / Originator", "Payment Details", "Debit", "Credit"],
-      dateFormat: "MM/DD/YYYY",
-      numberFormat: "en",
-      columns: {
-        date: "Booking date",
-        valueDate: "Value date",
-        debit: "Debit",
-        credit: "Credit",
-        counterparty: ["Beneficiary / Originator"],
-        text: ["Payment Details"],
-        kind: "Transaction Type",
-        iban: "IBAN",
-        currency: "Currency"
-      }
-    },
-    {
-      id: "postbank-old",
-      bank: "Postbank",
-      variant: "Umsatzauskunft, until 2023",
-      sources: [
-        `${GH}eschmidt42/fintl/blob/3eb14d22b221b7d15726756b975e52407ef15385/tests/files/csv_files/Postbank/Umsatzauskunft_KtoNr0123456789_31-12-2021_17-20-43.csv`,
-        `${GH}Corion/Finance-Bank-Postbank_de/blob/70acd3311f203dd4c3a8c3f4e66f51226b715afc/t/accountstatement.txt`
-      ],
-      separator: ";",
-      // The booked table (the upcoming payments above it have no value date and no balance column).
-      match: ["Buchungsdatum", "Wertstellung", "Umsatzart", "Buchungsdetails", "Auftraggeber", "Empf\xE4nger", "Betrag (\u20AC)", "Saldo (\u20AC)"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungsdatum",
-        valueDate: "Wertstellung",
-        amount: "Betrag (\u20AC)",
-        payer: "Auftraggeber",
-        payee: "Empf\xE4nger",
-        text: ["Buchungsdetails"],
-        kind: "Umsatzart",
-        balance: "Saldo (\u20AC)"
-      }
-    },
-    {
-      id: "n26",
-      bank: "N26",
-      variant: "since 2023",
-      sources: [
-        `${GH}leolabs/you-need-a-parser/issues/661`,
-        `${GH}siddhantgoel/beancount-n26/blob/e53796b58805f8396be4002ac373e0e89f613c58/CHANGELOG.md`
-      ],
-      unconfirmed: "No German-language header of this layout was found.",
-      separator: ",",
-      match: ["Booking Date", "Value Date", "Partner Name", "Partner Iban", "Type", "Payment Reference", "Amount (EUR)"],
-      dateFormat: "YYYY-MM-DD",
-      numberFormat: "en",
-      columns: {
-        date: "Booking Date",
-        valueDate: "Value Date",
-        amount: "Amount (EUR)",
-        counterparty: ["Partner Name"],
-        iban: "Partner Iban",
-        text: ["Payment Reference"]
-      }
-    },
-    {
-      id: "n26-old",
-      bank: "N26",
-      variant: "until 2023",
-      sources: [
-        `${GH}leolabs/you-need-a-parser/blob/cacad521a503c0b905bd350cffe4a6dec6930ee7/packages/ynap-parsers/src/de/n26/test-data/n26-csv-transactions-2021.csv`,
-        `${GH}siddhantgoel/beancount-n26/blob/e53796b58805f8396be4002ac373e0e89f613c58/beancount_n26/__init__.py`,
-        `${GH}simonmichael/hledger/blob/6833d59b175974f9d15ecf3f87d134347df9ae3d/examples/csv/banking/n26-main.rules`,
-        `${GH}firefly-iii/import-configurations/blob/cea1aa12a6ff5332b5f69a51f409eba5cd4b5135/de/n26/default.json`
-      ],
-      unconfirmed: "The German header's date and number format are not shown in a file; both forms are accepted.",
-      separator: ",",
-      match: [
-        ["Date", "Datum"],
-        ["Payee", "Empf\xE4nger"],
-        ["Account number", "Kontonummer"],
-        ["Transaction type", "Transaktionstyp"],
-        ["Payment reference", "Verwendungszweck"],
-        ["Amount (EUR)", "Betrag (EUR)"]
-      ],
-      dateFormat: ["YYYY-MM-DD", "DD.MM.YYYY"],
-      numberFormat: "either",
-      columns: {
-        date: ["Date", "Datum"],
-        amount: ["Amount (EUR)", "Betrag (EUR)"],
-        counterparty: [["Payee", "Empf\xE4nger"]],
-        iban: ["Account number", "Kontonummer"],
-        text: [["Payment reference", "Verwendungszweck"]]
-      }
-    },
-    {
-      id: "revolut",
-      bank: "Revolut",
-      sources: [
-        `${GH}mlaitinen/ofxstatement-revolut/tree/c3a3826cc472befd7d1413be10628302d667b314`,
-        `${GH}BananaAccounting/Universal/tree/c231b374a7c9c7d8a6cda33262487d228b45b238/extensions/import/revolut`,
-        `${GH}kelvan/money_parser_rs/blob/31343cbc104ff50e947c924f056af96b5c959fd8/src/locale/revolut.rs`,
-        `${GH}martinzoeller/revolut-grab-exporter/blob/3c172232391bdaaca8fd83e9fdc72d5c14d31036/internal/infrastructure/csv/reader.go`
-      ],
-      unconfirmed: "German status words other than ABGESCHLOSSEN were not found; only completed rows are read.",
-      separator: ",",
-      match: [
-        ["Type", "Art"],
-        ["Product", "Produkt"],
-        ["Started Date", "Datum des Beginns"],
-        ["Completed Date", "Datum des Abschlusses"],
-        ["Description", "Beschreibung"],
-        ["Amount", "Betrag"],
-        ["State", "Status"]
-      ],
-      dateFormat: "YYYY-MM-DD",
-      numberFormat: "en",
-      columns: {
-        date: ["Started Date", "Datum des Beginns"],
-        valueDate: ["Completed Date", "Datum des Abschlusses"],
-        amount: ["Amount", "Betrag"],
-        fees: [["Fee", "Geb\xFChr"]],
-        counterparty: [["Description", "Beschreibung"]],
-        balance: ["Balance", "Kontostand"],
-        currency: ["Currency", "W\xE4hrung"],
-        status: ["State", "Status"]
-      },
-      keepStatus: ["completed", "abgeschlossen"]
-      // pending, reverted and declined rows moved no money (yet)
-    },
-    {
-      id: "trade-republic",
-      bank: "Trade Republic",
-      variant: "Transaktionsexport, since 2026",
-      sources: [
-        `${GH}portfolio-performance/portfolio/blob/2a0ef52a93882c0845596b2c6b834e54f592b7ec/name.abuchen.portfolio/src/name/abuchen/portfolio/datatransfer/traderepublic/TradeRepublicCSVExtractor.java`,
-        `${GH}portfolio-performance/portfolio/tree/2a0ef52a93882c0845596b2c6b834e54f592b7ec/name.abuchen.portfolio.tests/src/name/abuchen/portfolio/datatransfer/traderepublic`,
-        `${GH}VibeNL/GhostfolioSidekick/tree/f894bcdbcd96541353b74daa8edd689cfc7900d5/Parsers.UnitTests/TestFiles/TradeRepublic/CSV`
-      ],
-      unconfirmed: "Which of the two variants (comma or semicolon) is current; no German column names were found.",
-      separator: [",", ";"],
-      match: ["datetime", "date", "category", "type", "amount", "currency", "transaction_id"],
-      dateFormat: "YYYY-MM-DD",
-      numberFormat: "en",
-      columns: {
-        date: "date",
-        valueDate: "value_date",
-        amount: "amount",
-        addAmounts: ["fee", "tax"],
-        counterparty: ["counterparty_name", "name"],
-        iban: "counterparty_iban",
-        text: ["payment_reference", "description"],
-        currency: "currency",
-        reference: "transaction_id"
-      }
-    },
-    {
-      id: "consorsbank",
-      bank: "Consorsbank",
-      sources: [
-        `${GH}Ralphovi/ofxstatement-consorsbank/tree/c7daaf4e8591e07860f1670d0ba1ed8029e8cb73`,
-        `${GH}aniav/ynab-csv/issues/1#issuecomment-369678842`,
-        `${GH}bank2ynab/bank2ynab/issues/241`
-      ],
-      unconfirmed: "The 2025\u20132026 layout comes from an importer's test file built on real exports, not from a raw export.",
-      separator: ";",
-      match: [
-        "Buchung",
-        "Valuta",
-        "Sender / Empf\xE4nger",
-        ["IBAN", "IBAN / Konto-Nr."],
-        "Buchungstext",
-        "Verwendungszweck",
-        ["Betrag", "Betrag in EUR"]
-      ],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchung",
-        valueDate: "Valuta",
-        amount: ["Betrag", "Betrag in EUR"],
-        counterparty: ["Sender / Empf\xE4nger"],
-        iban: ["IBAN", "IBAN / Konto-Nr."],
-        text: ["Verwendungszweck"],
-        kind: "Buchungstext",
-        currency: "W\xE4hrung"
-      }
-    },
-    {
-      id: "c24",
-      bank: "C24",
-      variant: "Smartkonto",
-      sources: [
-        `${GH}anydef/finreport/blob/bb6aea2c1d14731880d37e94b69d331021b99da8/finreport-rs/c24-csv/src/parser.rs`,
-        `${GH}fer0n/Relay/blob/601c317a2bac55afabf8db6493e3715b30f5dd6e/RelayTests/StatementImportParsingTests.swift`,
-        `${GH}13excite/c24-expences/blob/d18a48a0fda8451c95e5f3b29fd2819da675518a/testdata/transaction.csv.mock`
-      ],
-      unconfirmed: 'Several C24 accounts ("Kontoname") in one file are refused. Pending rows: unknown.',
-      separator: ",",
-      match: ["Transaktionstyp", "Buchungsdatum", "Betrag", "Zahlungsempf\xE4nger", "Verwendungszweck", "Beschreibung"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungsdatum",
-        amount: "Betrag",
-        counterparty: ["Zahlungsempf\xE4nger"],
-        iban: "IBAN",
-        text: ["Verwendungszweck", "Beschreibung"],
-        kind: "Transaktionstyp"
-      }
-    },
-    {
-      id: "amex",
-      bank: "American Express",
-      sources: [
-        `${GH}Viniciussteigleder/CoupleFin/blob/77527b5982ba5b70b6358f74ce2e86f631a20f30/Sample_transaction_import/CSV/Amex/activity%20(8).csv`,
-        `${GH}adrianlemess/AMEX-UI/blob/0f99dcac47f916871a9e18f8fb80e1e07f77b8ff/apps/api/src/amex/activity.test.ts`,
-        `${GH}Galaxy102/openbank-transactions-to-hibiscus/blob/a1c79ef55b38e991a06588267c2a00cb79ead0ca/loaders/amex.py`,
-        "https://help.lexware.de/de-form/articles/548879-lexware-office-american-express-als-konto-ohne-verbindung-fuhren"
-      ],
-      unconfirmed: "How pending rows look, and the header of the English-language site.",
-      separator: ",",
-      match: ["Datum", "Beschreibung", "Karteninhaber", "Konto #", "Betrag", "Betreff"],
-      dateFormat: "DD/MM/YYYY",
-      numberFormat: "de",
-      columns: { date: "Datum", amount: "Betrag", counterparty: ["Beschreibung"], reference: "Betreff" },
-      invertSign: true
-      // purchases are positive, payments to the card negative
-    },
-    {
-      id: "targobank",
-      bank: "Targobank",
-      variant: "Girokonto",
-      sources: [
-        `${GH}nicolettas-muggelbude/RechnungsFee/blob/cd2a4903031349c3f4c667f993ff6b22956d6f82/vorlagen/bank-csv/targobank-duesseldorf.csv`,
-        `${GH}replikativ/kontor/blob/78c94812a63700f048306493d0ecf183a3919f54/modules/bank-de/test/resources/targobank-duesseldorf.csv`,
-        `${GH}Notausstieg0309/MoneyWatch/blob/200101565c93e35ff8a72df8cf3d7a933b2024e4/src/moneywatch/import_plugins/targobank.py`
-      ],
-      unconfirmed: "No header row: recognised by its seven columns with the account's IBAN last. Counterparty, IBAN and text share one column.",
-      separator: ";",
-      match: [],
-      headerless: { columnCount: 7, ibanColumn: 6 },
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "either",
-      // the same account has exported both -5,00 and -5.00
-      columns: { date: 0, text: [1], debit: 2, credit: 3, accountIban: 6 }
-    },
-    {
-      id: "barclays",
-      bank: "Barclays",
-      variant: "Excel export",
-      sources: [
-        `${GH}firefly-iii/import-configurations/blob/main/de/barclays/Readme.md`,
-        `${GH}firefly-iii/import-configurations/blob/main/de/barclays/barclays.json`,
-        `${GH}phdorp/firefly-cash-converter/blob/9a0a940f55f512a89da1ec27a368ecae4fbbcf7d/test/data/barclays.xlsx`,
-        `${GH}sercxanto/go-homebank-csv/blob/5c20f3ed964ceca073fa832f54406703729399ae/pkg/parser/barclaycard.go`
-      ],
-      unconfirmed: 'Barclays (now easybank) offers no CSV, only Excel (.xlsx); this reads the .xlsx itself or the file saved as CSV. Which of the two "Buchungsdatum" columns is the purchase day: sources disagree (here the first).',
-      separator: [";", ","],
-      match: ["Referenznummer", "Buchungsdatum", "Betrag", "Beschreibung", "Typ", "Status", "Kartennummer"],
-      dateFormat: "DD.MM.YYYY",
-      numberFormat: "de",
-      columns: {
-        date: "Buchungsdatum",
-        valueDate: "Buchungsdatum (2)",
-        amount: "Betrag",
-        counterparty: ["Beschreibung"],
-        text: [["Details", "H\xE4ndlerdetails"]],
-        kind: "Typ",
-        reference: "Referenznummer",
-        status: "Status"
-      },
-      skipStatus: ["vorgemerkt"]
-    }
-  ];
-
   // src/engine/readers/profiles.ts
   var formats = (profile) => Array.isArray(profile.dateFormat) ? profile.dateFormat : [profile.dateFormat];
   var names = (column) => Array.isArray(column) ? column : [column];
@@ -13673,8 +13816,8 @@ var __AresiumEngine = (() => {
     if (sign && roles.amount !== void 0 && !anyNegative) taken.add(sign.index);
     else if (roles.amount !== void 0 && !anyNegative) unsure.add("sign");
     for (const col of columns.filter((c) => c.kind === "iban" && !taken.has(c.index))) {
-      const distinct = new Set(col.values.filter(Boolean).map((v) => v.replace(/\s/g, "")));
-      if (distinct.size === 1 && data.length > 1 || wordScore(col.header, "accountIban") > 0) {
+      const distinct = new Set(col.values.map(normalizeIban));
+      if (distinct.size === 1 && !distinct.has(null) && data.length > 1 || wordScore(col.header, "accountIban") > 0) {
         if (roles.accountIban === void 0) take("accountIban", col.index);
       } else if (roles.iban === void 0) take("iban", col.index);
     }
@@ -14193,8 +14336,8 @@ ${line}`;
           offer("sign", withColumns(layout2, { sign: col.index }), unsure.has("sign"));
         }
       }
-      const proven2 = c.balance !== void 0 && balanceFits(guessed.map((t) => t.amount), guessed.map((t) => t.balance ?? null)) >= 0.8;
-      if (!proven2) offer("invertSign", { ...layout2, invertSign: true }, unsure.has("sign"));
+      const proven = c.balance !== void 0 && balanceFits(guessed.map((t) => t.amount), guessed.map((t) => t.balance ?? null)) >= 0.8;
+      if (!proven) offer("invertSign", { ...layout2, invertSign: true }, unsure.has("sign"));
     }
     const party = c.counterparty, text3 = c.text;
     const unsureText = unsure.has("text") || unsure.has("counterparty");
