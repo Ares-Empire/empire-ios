@@ -102,11 +102,10 @@ app and widget.
 - Import → "Choose receipt photo" / "Belegfoto auswählen", also where the receipts page names that button.
 - The guide's Consorsbank entry says Aresium can't read Excel. Keep only the part about the PDF; CSV stays the advice.
 
-## The owner decides (the lead asks before the start)
+## Decided by the owner
 
 1. The third answer, "This and new ones" / "Diese und neue": **decided, yes** (owner, 2026-12-03).
-2. To take a shared PDF, Aresium has to appear in the share list of every PDF on the iPhone. Advice: yes, that is where
-   people first try it.
+2. Aresium appears in the share list of every PDF on the iPhone, to take a shared one: **decided, yes** (owner, 2026-12-03).
 
 ## Settled: do not re-open
 
