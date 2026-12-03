@@ -23,8 +23,12 @@ the built-in list finds an **income** category for this payment by itself (a sal
 
 - that income category, if it is on the person's list; if not, the payment stays not sorted, so it shows up and can be
   corrected, instead of following the spending rule.
+- **The other way round:** for money **out**, a learned Salary is ignored, and the built-in list, the shop code and the
+  places decide. Somebody who corrects the salary teaches the name as Salary, and the next lunch would follow it. Only
+  Salary: other income categories are used for money out on purpose (Parents & family, for example).
 - Everything else stays: a refund from a shop learned as Clothes stays in Clothes (the built-in list finds no income
-  category there); learned income and transfer categories win as today; money out is unchanged.
+  category there); learned income and transfer categories win as today for money in; money out
+  is otherwise unchanged.
 - A person's own categories win as today, whatever side they have: the engine isn't told their side, and an own category
   for a job must not lose to Salary. Known limit, in the comment.
 - What stands before learned rules today stays there (Trade Republic's own types, PayPal, paired transfers), and a credit
@@ -38,7 +42,8 @@ The shape of `learned`, `learn`, the website's results apart from this case, any
 
 The salary with and without a salary word, with Salary on and off the list; a refund, whole and in part, from a learned
 shop; interest and a tax refund from a name learned as spending; an own category; a learned income category; money out to
-the same name; amount 0. Those that show the defect fail before the change. `npm run typecheck`,
+a name learned as Salary and to one learned as Parents & family; lunch, salary, correction, lunch, salary in that order;
+amount 0. Those that show the defect fail before the change. `npm run typecheck`,
 `npm test -- --test-concurrency=1`, `npm run engine` and the sorting evaluation with its numbers before and after. No other
 bank fixture changes its result.
 
