@@ -310,6 +310,14 @@ Measured 2026-11-28 and 2026-11-29 on the owner's iPhone, on mobile data unless 
 - Removing the passcode needs a spare iPhone. The after-locking window still needs measurements at
   different delays.
 
+### Build 5 uploaded 2026-12-03 19:40
+
+**Build 5 uploaded 2026-12-03 19:40** (commit `7ba7d31`: remote access away from home, Settings' "Away from home" and
+"Current route" rows; Release resource audit passed). The same code as the Debug build checked on the owner's iPhone that
+evening: the live stream held 7½ min on mobile data, both off switches (server front, box) closed it and the app came
+back on its own, and after a token rotation the old key got 401 and the re-paired phone worked at home and away. Build 4
+predates remote access: TestFlight's "Install" on build 4 had replaced the Debug build the night before.
+
 ### Build 4 uploaded 2026-11-26 23:56
 
 **Build 4 uploaded 2026-11-26 23:56** (lamp levels and Toggle cooking for flatd 1.6; the offline text names the flat

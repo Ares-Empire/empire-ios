@@ -21,7 +21,8 @@ upload a build. How to upload: `docs/SHARED.md` → TestFlight and App Store Con
    each with an internal group that gets every build automatically (Arestemis's checked: the owner as tester). Original
 
 **Arestia** (its builds in `docs/apps/Arestia.md`): build 2 and build 3 uploaded 2026-11-20; **build 4 uploaded
-2026-11-26 23:56** (lamp levels, Toggle cooking, the offline text naming the flat service).
+2026-11-26 23:56** (lamp levels, Toggle cooking, the offline text naming the flat service). **Build 5 uploaded 2026-12-03 19:40**
+(remote access away from home; tested on the owner's iPhone over mobile data the same evening).
 
 **Aresus build 13** uploaded 2026-12-03 01:41: a question in "For you" can carry a text with its own copy button
 (`docs/apps/Aresus.md`). The owner tried the copy button on his iPhone the same night: it works.
