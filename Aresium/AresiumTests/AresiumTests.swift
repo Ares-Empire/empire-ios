@@ -545,21 +545,58 @@ struct AresiumTests {
         #expect(imports.waitingCount == 0 && imports.banner?.success == true)
     }
 
+    @Test func discardingTheFailedFileKeepsTheSuccessfulImportsOffers() async throws {
+        let phone = try await PhoneTest.backend()
+        let dashboard = DashboardStore(phone: phone)
+        let imports = ImportStore(dashboard: dashboard, bannerScheduler: ImportTestTimer().schedule)
+        let archive = try PhoneTest.fixture("zip-unknown-fiktivbank.zip")
+        imports.debugImport([bank(), archive])
+        await imports.importAndWait()
+        try #require(imports.canRetry && imports.asksForCategories && imports.offersQuickSort)
+
+        imports.discard()
+        #expect(imports.waitingCount == 0 && imports.banner == nil)
+        #expect(imports.asksForCategories && imports.offersQuickSort)
+
+        imports.storeDeleted()
+        #expect(!imports.asksForCategories && !imports.offersQuickSort)
+    }
+
     @Test func backgroundExpirationRetainsBatchAndBalancesActivity() async throws {
         let activity = TestImportActivity()
-        let (dashboard, _, work) = try await phoneImports()
-        let gate = TestSuspension()
-        work.intercept[.importFiles] = { try await gate.sleep() }
+        let phone = try await PhoneTest.backend()
+        let dashboard = DashboardStore(phone: phone)
+        await dashboard.reload()
+        let entered = TestSignal()
+        let resume = TestSignal()
+        phone.beforeWork = { work in
+            guard work == .importFiles else { return }
+            entered.send()
+            // Let the real store work finish even when the import task is cancelled.
+            await resume.wait()
+        }
         let imports = ImportStore(dashboard: dashboard, background: activity, bannerScheduler: ImportTestTimer().schedule)
         imports.debugImport([bank()])
         let task = Task { await imports.importAndWait() }
-        await gate.entered()
+        await entered.wait()
         #expect(activity.begins == 1)
         activity.expiration?()
+        resume.send()
         await task.value
         #expect(activity.ends == 1)
         #expect(imports.canRetry && imports.waitingCount == 1)
         #expect(imports.banner?.message == "Import interrupted. Retry when you return to Aresium.")
+        #expect(try await phone.ledger.payments().count == 1)
+        #expect(dashboard.dashboard?.transactions.isEmpty == true)
+        #expect(!imports.asksForCategories && !imports.offersQuickSort)
+
+        await imports.importAndWait()
+        #expect(activity.begins == 2 && activity.ends == 2)
+        #expect(!imports.canRetry && imports.waitingCount == 0)
+        #expect(imports.banner?.results.first?.added == 0 && imports.banner?.results.first?.already == 1)
+        #expect(try await phone.ledger.payments().count == 1)
+        #expect(dashboard.dashboard?.transactions.count == 1 && dashboard.waitsForCategories)
+        #expect(!imports.asksForCategories && !imports.offersQuickSort)
     }
 
     @Test func sharedInboxCleanupNeverDeletesPickerOriginalsOrOutsideFiles() throws {

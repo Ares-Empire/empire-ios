@@ -147,9 +147,6 @@ final class ImportStore {
 
     func discard() {
         generation += 1
-        addedSoFar = 0
-        asksForCategories = false
-        offersQuickSort = false
         uploadTask?.cancel()
         uploadTask = nil
         uploadID = nil
@@ -163,6 +160,14 @@ final class ImportStore {
         unread.removeAll()
         layoutQueue.removeAll()
         dismiss()
+        finishIfDone()
+    }
+
+    func storeDeleted() {
+        addedSoFar = 0
+        asksForCategories = false
+        offersQuickSort = false
+        discard()
     }
 
     func receive(_ urls: [URL], source: ImportFileSource = .picker) async {

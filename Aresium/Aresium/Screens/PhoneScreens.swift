@@ -29,7 +29,7 @@ struct TileRowDivider: View {
     var body: some View { SettingsDivider().padding(.leading, 48) }
 }
 
-// MARK: - the mode
+// MARK: - opening the store
 
 /// While the phone's store opens (a moment at launch), or when it did not open: a calm centred state (a mark in a thin
 /// circle, as `CalmDone`) with Try again.
@@ -64,16 +64,18 @@ struct StoreStatusScreen: View {
                     .multilineTextAlignment(.center).padding(.top, 22)
                 text.font(AppFont.text(14)).foregroundStyle(palette.secondary).lineSpacing(3)
                     .multilineTextAlignment(.center).padding(.top, 10)
-                // The header's quiet button look (card and line), with words.
-                Button { Task { await holder.retry() } } label: {
-                    Text("Try again").font(AppFont.text(15, weight: .semibold)).foregroundStyle(palette.ink)
-                        .padding(.horizontal, 24).frame(minHeight: 44)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.line))
-                        .contentShape(RoundedRectangle(cornerRadius: 12))
+                if holder.canRetry {
+                    // The header's quiet button look (card and line), with words.
+                    Button { Task { await holder.retry() } } label: {
+                        Text("Try again").font(AppFont.text(15, weight: .semibold)).foregroundStyle(palette.ink)
+                            .padding(.horizontal, 24).frame(minHeight: 44)
+                            .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.line))
+                            .contentShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 26)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 26)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 32).padding(.vertical, 40)

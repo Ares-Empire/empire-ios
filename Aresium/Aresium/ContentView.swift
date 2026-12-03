@@ -126,6 +126,7 @@ struct ContentView: View {
         #endif
         let imports = ImportStore(dashboard: store, outbox: outbox)
         let holder = PhoneStoreHolder(dashboard: store)
+        holder.onStoreDeleted = { imports.storeDeleted() }
         // A kept receipt: its line in the import's result banner, and the dashboard built again.
         let receipts = ReceiptCaptureModel { [holder] in holder.phone }
         receipts.saved = { [imports, store] line in
@@ -286,6 +287,7 @@ struct ContentView: View {
                 if phase == .active {
                     store.appReturned()
                     Task {
+                        await holder.retry()
                         await store.refreshOnForeground()
                         await outbox.sendWaiting()
                     }
@@ -296,7 +298,6 @@ struct ContentView: View {
                 if old == .open, new != .open {
                     place.path = []
                     place.day = nil
-                    imports.discard()
                 }
                 if new == .open { Task { await imports.storeOpened() } }
             }
@@ -410,6 +411,7 @@ struct ContentView: View {
         .onChange(of: place.quickSort != nil) { _, open in if open { imports.quickSortOfferAnswered() } }
         .onChange(of: quickSortOfferExpired) { _, expired in if expired { imports.quickSortOfferAnswered() } }
         .onChange(of: holder.state) { _, _ in routeHeldLink() }
+        .onChange(of: store.dashboard != nil) { _, _ in routeHeldLink() }
         .onChange(of: lock.isLocked) { _, _ in routeHeldLink() }
         .accessibilityHidden(lock.isLocked)
         .background { LockWindowReader(lockWindow: lockWindow) }
@@ -453,11 +455,12 @@ struct ContentView: View {
         if url.isFileURL {
             receiveFromOutside([url])
         } else if let destination = AresiumURL(url: url) {
-            // A cold-launch tap waits for the phone's store; a picker waits for the lock window to open too.
-            if holder.state == .opening || (destination == .importData && lock.isLocked) {
+            // Month links need the first dashboard. The file picker needs the open store and an unlocked window.
+            if holder.state != .open || (destination == .importData ? lock.isLocked : store.dashboard == nil) {
                 heldLink = url
                 return
             }
+            heldLink = nil
             place.current = true
             place.side = .expenses
             place.day = nil
@@ -499,7 +502,6 @@ struct ContentView: View {
 
     private func routeHeldLink() {
         guard let url = heldLink else { return }
-        heldLink = nil
         route(url)
     }
 
@@ -645,13 +647,9 @@ struct ContentView: View {
 
     private var showsDashboard: Bool { store.isSample || holder.state == .open }
 
-    /// "Forgot the code?" removes the lock only after the data is deleted.
     private func handOverForgotCode() {
         let holder = holder, lock = lock
-        lockWindow.forgot = {
-            try await holder.deleteLocalData()
-            lock.reset()
-        }
+        lockWindow.forgot = { try await holder.deleteLocalDataAndReset(lock) }
     }
 
     #if DEBUG

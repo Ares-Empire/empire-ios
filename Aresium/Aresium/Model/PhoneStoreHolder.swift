@@ -14,9 +14,11 @@ final class PhoneStoreHolder {
     private(set) var state: State = .opening
     private(set) var phone: PhoneBackend?
     let dashboard: DashboardStore
+    @ObservationIgnored var onStoreDeleted: (() -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var storage: PhoneStorage
     @ObservationIgnored private let makeEngine: () async throws -> AresiumEngine
+    @ObservationIgnored private let deleteStore: (PhoneStorage) throws -> Void
     @ObservationIgnored private var engine: AresiumEngine?
     @ObservationIgnored private var opening: Task<PhoneBackend, Error>?
     @ObservationIgnored private var deletion: Task<Void, Error>?
@@ -26,10 +28,12 @@ final class PhoneStoreHolder {
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "storage")
 
     init(dashboard: DashboardStore, defaults: UserDefaults = .standard, storage: PhoneStorage = .standard,
+         deleteStore: @escaping (PhoneStorage) throws -> Void = { try $0.delete() },
          makeEngine: @escaping () async throws -> AresiumEngine = { try await AresiumEngine.bundledForPhone() }) {
         self.dashboard = dashboard
         self.defaults = defaults
         self.storage = storage
+        self.deleteStore = deleteStore
         self.makeEngine = makeEngine
     }
 
@@ -38,8 +42,13 @@ final class PhoneStoreHolder {
         await open()
     }
 
+    var canRetry: Bool {
+        guard case .failed = state else { return false }
+        return !fixed
+    }
+
     func retry() async {
-        guard case .failed = state, deletion == nil else { return }
+        guard canRetry, deletion == nil else { return }
         state = .opening
         await open()
     }
@@ -99,11 +108,12 @@ final class PhoneStoreHolder {
             state = .opening
             // A detached storage open may still be touching the files. Let it finish before removing them.
             _ = await oldOpening?.result
-            do { try storage.delete() }
+            do { try deleteStore(storage) }
             catch {
                 reportFailure(error)
                 throw error
             }
+            onStoreDeleted?()
             Self.log.notice("the phone's store was deleted")
             do { try dashboard.widgetPublisher.clear() }
             catch { Self.log.error("the widget snapshot was not deleted: \(String(describing: error), privacy: .public)") }
@@ -112,6 +122,12 @@ final class PhoneStoreHolder {
         deletion = task
         defer { deletion = nil }
         try await task.value
+    }
+
+    /// "Forgot the code?" keeps the lock if deleting the data fails.
+    func deleteLocalDataAndReset(_ lock: AppLock) async throws {
+        try await deleteLocalData()
+        lock.reset()
     }
 
     #if DEBUG

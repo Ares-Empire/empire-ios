@@ -71,9 +71,10 @@ struct UpdateInPlaceTests {
         let entered = TestSignal()
         let finish = TestSignal()
         var openings = 0
+        var deletions = 0
         let dashboard = DashboardStore()
         dashboard.sums.setEverywhere(true)
-        let holder = PhoneStoreHolder(dashboard: dashboard, defaults: PhoneTest.defaults(), storage: storage) {
+        let holder = PhoneStoreHolder(dashboard: dashboard, defaults: PhoneTest.defaults(), storage: storage, makeEngine: {
             openings += 1
             if openings == 1 {
                 entered.send()
@@ -81,20 +82,115 @@ struct UpdateInPlaceTests {
                 if oldOpeningFails { throw CocoaError(.fileReadCorruptFile) }
             }
             return try PhoneTest.engine()
-        }
+        })
+        holder.onStoreDeleted = { deletions += 1 }
         let launch = Task { await holder.start() }
         await entered.wait()
         let delete = Task { try await holder.deleteLocalData() }
         // Deletion clears the sums before it invalidates and waits on the old opening.
         await waitForState { dashboard.sums.choices == SumChoices() }
+        await holder.retry()
+        #expect(openings == 1)
         finish.send()
         try await delete.value
         await launch.value
 
-        #expect(openings == 2)
+        #expect(openings == 2 && deletions == 1)
         #expect(holder.state == .open && holder.phone?.summary.payments == 0)
         #expect(holder.phone?.summary.receipts == 0 && dashboard.dashboard?.transactions.isEmpty == true)
         #expect(storage.hasStore)
+    }
+
+    @Test func failedOpenCanBeRetried() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let error = CocoaError(.fileReadNoPermission)
+        var attempts = 0
+        let holder = PhoneStoreHolder(dashboard: DashboardStore(), defaults: PhoneTest.defaults(), storage: storage, makeEngine: {
+            attempts += 1
+            if attempts == 1 { throw error }
+            return try PhoneTest.engine()
+        })
+
+        await holder.start()
+        #expect(holder.state == .failed(error.localizedDescription))
+        #expect(holder.phone == nil && holder.canRetry)
+        await holder.retry()
+        #expect(attempts == 2 && holder.state == .open)
+        #expect(holder.dashboard.dashboard != nil && !holder.canRetry)
+    }
+
+    @Test func foregroundRetryReadsFilesWaitingAfterFailedOpen() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let dashboard = DashboardStore()
+        let imports = ImportStore(dashboard: dashboard, bannerScheduler: ImportTestTimer().schedule)
+        var attempts = 0
+        let holder = PhoneStoreHolder(dashboard: dashboard, defaults: PhoneTest.defaults(), storage: storage, makeEngine: {
+            attempts += 1
+            if attempts == 1 { throw CocoaError(.fileReadNoPermission) }
+            return try PhoneTest.engine()
+        })
+
+        await holder.start()
+        await holder.start()
+        #expect(attempts == 1 && holder.canRetry)
+        try FileManager.default.createDirectory(at: storage.root, withIntermediateDirectories: true)
+        let file = storage.root.appending(path: "bank.csv")
+        await imports.receive([file])
+        #expect(imports.isBusy && imports.banner == nil)
+        // The file is still unread when the app returns. Its contents only become available now.
+        try PhoneTest.vrBank([("01.10.2026", "Fictional Kiosk", "Purchase", -250)]).data.write(to: file)
+        dashboard.appReturned()
+        await holder.retry()
+        await imports.storeOpened()
+        await imports.pendingImportsFinished()
+        #expect(attempts == 2 && holder.state == .open)
+        #expect(imports.banner?.results.first?.added == 1 && !imports.isBusy)
+        #expect(dashboard.dashboard?.transactions.count == 1)
+    }
+
+    @Test func failedDeletionKeepsTheLockAndTryAgainReopensTheStore() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let error = CocoaError(.fileWriteNoPermission)
+        let holder = PhoneStoreHolder(dashboard: DashboardStore(), defaults: PhoneTest.defaults(), storage: storage,
+                                      deleteStore: { _ in throw error }, makeEngine: { try PhoneTest.engine() })
+        var deletionReported = false
+        holder.onStoreDeleted = { deletionReported = true }
+        let savedLock = LockState(code: LockCodeHash.make("123456", rounds: 1_000))
+        let lockStorage = MemoryLockStorage(savedLock)
+        let lock = AppLock(storage: lockStorage, marker: nil, authenticator: SampleAuthenticator(),
+                           widget: nil, rounds: 1_000)
+        await holder.start()
+        let phone = try #require(holder.phone)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Kiosk", "Purchase", -250)])])
+
+        await #expect(throws: error) { try await holder.deleteLocalDataAndReset(lock) }
+        #expect(lock.isLocked && lock.hasCode && lockStorage.state == savedLock)
+        #expect(holder.state == .failed(error.localizedDescription) && holder.canRetry)
+        #expect(holder.phone == nil && storage.hasStore && !deletionReported)
+
+        await holder.retry()
+        #expect(holder.state == .open && holder.dashboard.dashboard?.transactions.count == 1)
+        #expect(lock.isLocked && lockStorage.state == savedLock)
+    }
+
+    @Test func failedPhoneSampleCannotRetryIntoTheLiveStore() async {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        var attempts = 0
+        let holder = PhoneStoreHolder(dashboard: DashboardStore(), defaults: PhoneTest.defaults(), storage: storage, makeEngine: {
+            attempts += 1
+            return try PhoneTest.engine()
+        })
+        holder.holdForSample()
+        holder.debugShow(.failed("Sample store failed"))
+
+        #expect(!holder.canRetry)
+        await holder.retry()
+        #expect(attempts == 0 && !storage.hasStore)
+        #expect(holder.state == .failed("Sample store failed") && holder.phone == nil)
     }
 
     @Test func widgetKeepsTheBuild27SnapshotAndDiscardsOtherSnapshots() throws {

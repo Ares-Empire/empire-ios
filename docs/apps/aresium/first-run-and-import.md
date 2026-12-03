@@ -100,7 +100,7 @@ number, IBAN, email, date or amount." under the field, for both kinds. The rule 
 which `shareableLayout` applies to a format's words; the bundle exports no `looksPersonal`, so the bridge's
 `personalData` runs it through a one-column `shareableLayout`, `AresiumEngine.personalData`), loaded the first time a
 name is checked (`BankNameCheck`); the server checks again. Sample mode only pretends. The dashboard's own
-"Uncategorised" (engine and server) shows as "Not sorted" in the app and widget through `CategoryName.shown`
+The engine's "Uncategorised" shows as "Not sorted" in the app and widget through `CategoryName.shown`
 (AresiumShared); Switch, Add, routes and links keep the real name.
 
 ## "How do I get my file?"
@@ -202,9 +202,8 @@ background), the category picker follows as after any import, the result line co
 gone; with the lock on (Aresium's own code), from cold and after more than 10 s away, the lock screen shows, the copy
 waits unread and is imported once the code is typed. **Found and fixed:** (1) iOS puts its copy in `tmp/<bundle
 id>-Inbox` (an app with scenes), not `Documents/Inbox`, so the copies were never removed (`ImportFileReader.inboxes`
-names both); (2) a file that opened Aresium from cold was read before the phone's store had opened, with the
-server's types, so an MT940 `.sta` was refused ("Pick a VR Bank or PayPal .csv (or CAMT .xml) export."); files that
-come before the mode is known now wait unread until it is (`ImportStore.unread`, read in `sessionChanged`). AirDrop's
+names both); (2) files that launch Aresium used to be read too early. Files received before the store opens
+wait unread until it opens (`ImportStore.unread`, read in `storeOpened`), including after a retry. AirDrop's
 "open in Aresium" hands the file over the same way; the simulator has no AirDrop, so that is untested.
 
 ## Dropping files

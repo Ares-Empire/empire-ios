@@ -4,7 +4,8 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 
 ## Opening the store
 
-Aresium opens its store on this iPhone (`PhoneStoreHolder.start`). The login code in `Shared/` is compiled into
+Aresium opens its store on this iPhone (`PhoneStoreHolder.start`). If it fails, returning to the app or tapping
+Try again retries the open. Widget month links wait for the first dashboard. The login code in `Shared/` is compiled into
 Aresium and Arestia, and neither app creates a session. The old `aresium.mode.<id>` defaults are left in place.
 `PhoneBackend` reads statements, sorts payments and builds the dashboard with the bundled TypeScript engine
 (`AresiumEngine`, JavaScriptCore). The store holder supplies the backend to the dashboard, payment and import models.
@@ -57,6 +58,13 @@ schema 8 with the receipts, cash entries, corrected shop names, payment names, c
 links of money paid back (brief 202) and fixed-cost marks (brief 208), `Aresium-<date>.json`, through the share sheet), Restore
 from an export (only into an empty store, all or nothing; chosen categories and corrected shop names are replaced;
 schema 1–7 files still restore).
+
+## Known limits
+
+- An import that finishes while deletion is clearing notifications can write its account ID, import time and reminder offer back to defaults, where they survive deletion.
+- Deleting data during a bank outbox retry can still send later entries from that round. If a first Send fails after deletion, it can also recreate the outbox and send that entry on a later retry.
+- If background time expires after an import saves its payments, Aresium reports an interruption and skips the refresh and import bookkeeping. Retry shows the saved payments as duplicates and can miss the automatic category picker and quick sort offer.
+- If Aresium publishes a new widget snapshot between the widget's read and removal of an obsolete one, the cleanup can remove the replacement. The widget can stay blank until Aresium publishes again.
 
 ## Engine, Fonts & licences, sample launch arguments
 

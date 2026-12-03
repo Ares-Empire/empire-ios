@@ -14,7 +14,9 @@ struct ContentView: View {
     @State private var tours = TourRunner()
     private let options: LaunchOptions
     private let restoresOnLaunch: Bool
+    private let followsSharedLogin: Bool
     private let push: PushCenter?
+    @Environment(\.scenePhase) private var scenePhase
     private var session: EmpireSession { store.session }
 
     init(push: PushCenter? = nil, arguments: [String] = LaunchArguments.current) {
@@ -24,18 +26,21 @@ struct ContentView: View {
         let testing = NSClassFromString("XCTestCase") != nil
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         // Screenshots of the login and the no-access screen (`SampleAccount`): a made-up account, no server.
-        let account = SampleAccount.session(app: .arestemis, arguments: arguments)
+        let account = testing ? SampleAccount.session(app: .arestemis, start: .login)
+            : SampleAccount.session(app: .arestemis, arguments: arguments)
         let quiet = options.sample || testing || account != nil
         let sharedDefaults = quiet ? nil : EmpireShared.defaults
         self.push = quiet ? nil : push          // samples and tests never register for push
         let session = account?.session
             ?? EmpireSession(app: .arestemis, restoreOnLaunch: !quiet, sharedDefaults: sharedDefaults)
         restoresOnLaunch = account?.restores ?? !quiet
+        followsSharedLogin = !testing
         #else
         let sharedDefaults = EmpireShared.defaults
         self.push = push
         let session = EmpireSession(app: .arestemis, restoreOnLaunch: true, sharedDefaults: sharedDefaults)
         restoresOnLaunch = true
+        followsSharedLogin = true
         #endif
         _store = State(initialValue: Self.makeStore(session: session, options: options))
         self.options = options
@@ -109,9 +114,13 @@ struct ContentView: View {
             await tours.offer(tourMoment)
         }
         .onChange(of: tours.tour?.phase) { _, _ in tours.clearEnded() }
-        .onEmpireForeground(session: session) {
-            await session.followSharedLogin()        // another Empire app may have logged in or out
-            await store.refreshOnForeground()
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, followsSharedLogin else { return }
+            session.followMarker()
+            Task {
+                await session.followSharedLogin()
+                await store.refreshOnForeground()
+            }
         }
         .onChange(of: session.generation) { _, _ in
             if !session.isSignedIn {
