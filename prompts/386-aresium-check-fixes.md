@@ -104,7 +104,7 @@ app and widget.
 
 ## The owner decides (the lead asks before the start)
 
-1. The third answer, "This and new ones" / "Diese und neue". Advice: yes. Without it, only "All" teaches.
+1. The third answer, "This and new ones" / "Diese und neue": **decided, yes** (owner, 2026-12-03).
 2. To take a shared PDF, Aresium has to appear in the share list of every PDF on the iPhone. Advice: yes, that is where
    people first try it.
 
