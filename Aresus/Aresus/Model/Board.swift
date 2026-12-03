@@ -16,6 +16,9 @@ nonisolated struct BoardItem: Codable, Equatable, Identifiable, Sendable {
     var session: String?
     /// The session cannot go on until the owner answers (since 2026-11-07; absent from an older server: false).
     var blocking: Bool
+    /// Text the owner copies as it stands, a command or a message to paste (since 2026-12-03; absent from an older
+    /// server: none).
+    var copyText: String?
     var key: String?
     var since: Date?
     var state: State
@@ -28,7 +31,7 @@ nonisolated struct BoardItem: Codable, Equatable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, kind, topic, text, why, options, due, source, session, blocking, key, since, state, answer, sent, created
         case updated
-        case sentTo = "sent_to"
+        case sentTo = "sent_to", copyText = "copy_text"
     }
 
     init(from decoder: any Decoder) throws {
@@ -44,6 +47,7 @@ nonisolated struct BoardItem: Codable, Equatable, Identifiable, Sendable {
         source = try c.decode(String.self, forKey: .source)
         session = try? c.decodeIfPresent(String.self, forKey: .session)
         blocking = (try? c.decodeIfPresent(Bool.self, forKey: .blocking)) ?? false
+        copyText = try? c.decodeIfPresent(String.self, forKey: .copyText)
         key = try? c.decodeIfPresent(String.self, forKey: .key)
         since = try? c.decodeIfPresent(Date.self, forKey: .since)
         answer = try? c.decodeIfPresent(String.self, forKey: .answer)

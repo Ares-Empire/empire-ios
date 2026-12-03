@@ -64,8 +64,8 @@ struct BoardScreen: View {
         #endif
     }
 
-    /// One ask: "Claude is waiting" when the session stopped for it; the question, why, how long it waited; the
-    /// answers (two or three short ones side by side, the first filled, the others outlined; else one under the
+    /// One ask: "Claude is waiting" when the session stopped for it; the question, why, how long it waited; the text
+    /// to copy, if the session gave one; the answers (two or three short ones side by side, the first filled, the others outlined; else one under the
     /// other); a field for his own words; then one quiet line of the rarer actions.
     private func askCard(_ item: BoardItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -93,6 +93,7 @@ struct BoardScreen: View {
                 Text("Not sent. Try again.").font(AppFont.text(12, weight: .medium))
                     .foregroundStyle(StatusTone.issue.color(.aresus)).padding(.top, 8)
             }
+            if let copyText = item.copyText, !copyText.isEmpty { CopyBox(text: copyText).padding(.top, 14) }
             answers(item).padding(.top, 14)
             ownWords(item).padding(.top, 10)
             footer(item).padding(.top, 2)
@@ -247,5 +248,54 @@ struct BoardScreen: View {
     private func quiet(_ text: String) -> some View {
         Text(verbatim: text).font(AppFont.text(12)).foregroundStyle(Ink.muted)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A text the owner copies as it stands (`board ask --copy`): the whole box is the button, so a tap anywhere copies all
+/// of it, also what a very long text does not show.
+private struct CopyBox: View {
+    let text: String
+    @State private var copies = 0
+    @State private var justCopied = false
+    @State private var reset: Task<Void, Never>?
+
+    var body: some View {
+        let box = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        Button(action: copy) {
+            HStack(alignment: .top, spacing: 0) {
+                Text(verbatim: text).font(AppFont.number(13, weight: .regular)).foregroundStyle(Ink.primary)
+                    .lineSpacing(3).lineLimit(12).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 13)
+                Image(systemName: justCopied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 16, weight: .medium)).foregroundStyle(AppAccent.aresus.color)
+                    .contentTransition(.opacity)
+                    .frame(width: 44, height: 44)
+            }
+            .padding(.leading, 14)
+            .background(Ink.field, in: box)
+            .overlay(box.strokeBorder(Ink.line))
+            .contentShape(box)
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.15), value: justCopied)
+        .sensoryFeedback(.success, trigger: copies)
+        .accessibilityLabel(Text("Copy"))
+        .accessibilityValue(Text(verbatim: text))
+        .accessibilityIdentifier("board-copy")
+    }
+
+    /// Only a tap shows the tick: a `.task(id:)` would run again whenever the tab comes back.
+    private func copy() {
+        UIPasteboard.general.string = text
+        copies += 1
+        justCopied = true
+        AccessibilityNotification.Announcement(String(localized: "Copied")).post()
+        reset?.cancel()
+        reset = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { justCopied = false }
+        }
     }
 }
