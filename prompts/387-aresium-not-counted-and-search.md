@@ -14,7 +14,7 @@ nobody can correct one that was sorted there wrongly. Choosing categories works 
 - `AGENTS.md`, `CLAUDE.md`, `docs/apps/Aresium.md`; in `docs/apps/aresium/`: `dashboard-and-graph.md`,
   `categories-and-sorting.md`, `names-and-search.md`, `storage-and-engine.md`
 - The drafts: `15-not-counted-in-month`, `16-not-counted-savings`, `17-not-counted-transfers` and `18-layout-graph` in
-  `~/Documents/Random/Aresium App Store/aresium-layouts/screens/`, and `../NOTES.md`. Take content and order from them, and
+  `~/empire-ios/drafts/aresium-app-store/aresium-layouts/screens/`, and `../NOTES.md`. Take content and order from them, and
   build with the app's own pieces.
 
 ## Build
