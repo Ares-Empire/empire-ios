@@ -599,6 +599,7 @@ VIEWER = r"""<!doctype html>
 :root{--bg:#050507;--ink:#f6f7fb;--muted:#8a909c;--card:#14161c;--edge:#2a2d35;--accent:#ff9a62}
 html.light{--bg:#ecedf2;--ink:#0a0c12;--muted:#5d6472;--card:#fff;--edge:#d8dbe2;--accent:#a8481a}
 *{box-sizing:border-box}html,body{margin:0;background:transparent;color:var(--ink);font:15px -apple-system,system-ui}
+html.evening{background:#101526;--ink:#f6f7fb;--muted:#aeb5c2;--card:#14161c;--edge:#33394a}
 main{padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + var(--bars,0px) + 18px)}
 h1{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 14px}
 #line{color:var(--muted);font-size:13px;margin-bottom:14px;min-height:18px}
@@ -614,13 +615,27 @@ border:1px solid var(--edge);background:transparent;color:var(--ink)}
 #mode span{flex:1;color:var(--accent);font-weight:600}
 </style></head><body><main>
 <h1>Stand-in flat</h1><div id="line"></div>
+<div class="row"><code id="prefs">No saved preferences</code><button id="changePrefs">Change preferences</button></div>
+<div class="row"><button id="previewEvening" aria-pressed="false">Preview Evening</button></div>
 <div id="mode"><span id="modeText">Cooking</span><button id="endMode" style="flex:0 0 90px">End</button></div>
 <div class="grid" id="grid"></div></main>
 <script>
 const host = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.flat3d;
 const devices = new Map(), modes = new Map(), busy = new Set();
-let reqs = 0;
+let reqs = 0, prefs, evening = false;
 function post(m){ m.v = 1; if (host) host.postMessage(m); }
+function showPrefs(){ document.getElementById('prefs').textContent = prefs ? JSON.stringify(prefs) : 'No saved preferences'; }
+document.getElementById('changePrefs').onclick = () => {
+  prefs = {...prefs, light: prefs?.light === 'day' ? 'live' : 'day'};
+  showPrefs();
+  post({type:'prefs', prefs});
+};
+document.getElementById('previewEvening').onclick = (event) => {
+  evening = !evening;
+  document.documentElement.classList.toggle('evening', evening);
+  event.currentTarget.setAttribute('aria-pressed', evening);
+  post({type:'view', room:null, ...(evening ? {look:'evening'} : {})});
+};
 function request(id, body){ const reqId = 'r' + (++reqs); busy.add(id); render(); post({type:'request', reqId, id, body}); pending[reqId] = id; }
 const pending = {};
 function render(){
@@ -654,7 +669,12 @@ window.flat3d = { receive(msg){
   else if (msg.type === 'device'){ const d = devices.get(msg.device && msg.device.id); if (!d) return false; d.label = msg.device.label; }
   else if (msg.type === 'result'){ const id = pending[msg.reqId]; delete pending[msg.reqId]; busy.delete(id); document.getElementById('line').textContent = msg.ok ? '' : (msg.message || msg.error); }
   else if (msg.type === 'connection'){ document.getElementById('line').textContent = msg.status === 'offline' ? 'Not connected · last known state' : ''; }
-  else if (msg.type === 'config'){ document.documentElement.className = msg.theme === 'light' ? 'light' : ''; if (msg.insets) document.documentElement.style.setProperty('--bars', (msg.insets.bottom || 0) + 'px'); document.querySelector('h1').textContent = 'Stand-in flat · ' + (msg.lighting === 'day' ? 'always day' : 'real sun'); }
+  else if (msg.type === 'config'){
+    document.documentElement.classList.toggle('light', msg.theme === 'light');
+    if (msg.insets) document.documentElement.style.setProperty('--bars', (msg.insets.bottom || 0) + 'px');
+    prefs ??= msg.prefs;
+    showPrefs();
+  }
   else return false;
   render(); return true; } };
 setInterval(render, 15000);

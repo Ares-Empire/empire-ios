@@ -11,7 +11,8 @@ The owner's flat through his flat service flatd on the home network and through 
   pairing code is only the JSON with `spki_sha256`, never a key alone, an address with `?token=`, plain HTTP or an
   `arestia://` link carrying the key. Its own Keychain group, readable after first unlock.
 - Simulator work uses the fake flatd, never the real one; files passed with `--viewer`/`--devices` are never committed.
-- "Always daylight" setting (owner, 2026-11-19); the mark is real fire, busts were rejected (owner, 2026-11-20); no
+- The 3D viewer's own panel holds the light, desk, cooking ventilation and square lamp choices (owner, 2026-12-03).
+- The mark is real fire, busts were rejected (owner, 2026-11-20); no
   Automations card (owner, 2026-11-20).
 
 ## Phone tests
@@ -104,8 +105,17 @@ Control Center toggled flatd's mode). The
 app: `FlatStore` (the event stream's snapshot and events, route selection, reconnecting with growing pauses and route-specific pings, commands
 with their answers shown at once, listeners for the 3D page), `FlatWords` and `DeviceNames` (the words and a name's rules, pure),
 `ViewerBridge` (the viewer's `BRIDGE.md` v1: handler `flat3d`, `flat3d.receive`, one `result` per request), screens
-Home, Flat (the WKWebView with one protected, ETag-checked copy per pairing), Connect, Settings' Flat service and 3D
-flat sections (Always daylight, the bridge's `lighting: "day"`, the owner 2026-11-19; off: the real sun, `"real"`).
+Home, Flat (the WKWebView with one protected, ETag-checked copy per pairing), Connect and Settings' Flat service section.
+The installed app saves the viewer's `prefs` JSON object in its defaults and includes it in every `config` (`{}` until
+the viewer has saved choices). The same document checks apply as for other bridge messages. The app accepts
+objects up to 4 KB serialized and logs rejected messages without their contents. An enabled Always daylight
+setting becomes `{"light":"day"}` when the viewer first needs its config, provided no object was already saved.
+The old key is then removed.
+The viewer can start or end cooking and set lamp levels. Each accepted body goes to flatd unchanged. Level commands
+from the viewer use a 45-second confirmation timeout. While a level change is pending in Arestia, another level
+request from the page gets the same `refused` result as a flatd 409.
+When the visible viewer reports the Evening look, the app uses light status-bar text until the look ends or the
+viewer is hidden.
 The real phone viewer was checked in the
 WKWebView on the simulator through the fake (`--viewer`, `--devices`, local files only): WebGL2 works, a blind tapped
 in 3D moved through the app. Accent: hearth ember (`AppAccent.arestia`), the
@@ -114,8 +124,9 @@ the `Mark` image with a light-appearance variant (`mark-light.png`: the same fla
 fringe, which the plain one turned pink on the light wall). **The fake flatd** for the simulator:
 `python3 scripts/fake-flatd.py` (HTTPS on port 8790 with its own identity in `build/fake-flatd/`, pairing code printed, also alone with `--pairing`; `--new-identity` = flatd lost its key; Bonjour "flatd (fake)", made-up Fan 1/2, Desk lamp, Blind 1/2, `--extra`
 Plug 1, renaming as flatd 1.3 does (`--no-rename`: a flatd before it, PATCH answers 405), a stand-in `/viewer` that speaks the bridge, test hooks under `/fake/`; `--viewer <file>` and `--devices
-<file>` serve a local page and its device ids instead, never committed); never the real flatd (port 8787, its own
-key). Its key has letters and digits only: AXe types through the simulator's German keyboard, where "y", "z" and "-"
+<file>` serve a local page and its device ids instead, never committed). Its stand-in page shows the preferences
+returned in `config` and can send a changed object. Simulator runs use this fake service. Its key has letters
+and digits only: AXe types through the simulator's German keyboard, where "y", "z" and "-"
 land elsewhere. Test hooks: `curl -k https://127.0.0.1:8790/fake/…`. DEBUG launch arguments: `-flatdPairing '<the pairing code>'` (pair without the screen; AXe
 cannot tap the connect screen's system paste button), `-connectCode '<the pairing code>'` (the connect sheet with that code, as scanned: another flat's is refused, Forget first), `-forgetFlatd`, `-tab home|flat`, `-openSheet settings|connect`,
 `-scrollToEnd`, `-scrollTo lights|blinds`, `-renameDevice <id>` (its name's field open; `-renameText <text>`), `-probeViewer` (logs WebGL2, frames and the page's text every 5 s,

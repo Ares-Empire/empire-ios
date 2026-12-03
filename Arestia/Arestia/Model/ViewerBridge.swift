@@ -9,14 +9,53 @@ enum PageLogLevel: String {
     case error, warn, info
 }
 
+/// The page owns these choices. Keep the serialized object in the app's defaults across viewer loads.
+struct ViewerPreferences: Equatable {
+    private static let key = "arestia.viewerPreferences"
+    private static let legacyKey = "arestia.alwaysDaylight"
+    private static let maximumBytes = 4 * 1024
+    private let json: Data
+
+    init?(_ value: Any?) {
+        guard let object = value as? [String: Any], JSONSerialization.isValidJSONObject(object),
+              let json = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]),
+              json.count <= Self.maximumBytes else { return nil }
+        self.json = json
+    }
+
+    var object: [String: Any]? {
+        (try? JSONSerialization.jsonObject(with: json)) as? [String: Any]
+    }
+
+    static func load(from defaults: UserDefaults = .standard) -> Self? {
+        defer { defaults.removeObject(forKey: legacyKey) }
+        if let json = defaults.data(forKey: key), json.count <= maximumBytes,
+           let prefs = Self(try? JSONSerialization.jsonObject(with: json)) {
+            return prefs
+        }
+        guard defaults.bool(forKey: legacyKey), let prefs = Self(["light": "day"]) else { return nil }
+        prefs.save(to: defaults)
+        return prefs
+    }
+
+    func save(to defaults: UserDefaults = .standard) {
+        defaults.set(json, forKey: Self.key)
+        defaults.removeObject(forKey: Self.legacyKey)
+    }
+}
+
 /// A message from the page (`window.webkit.messageHandlers.flat3d.postMessage(…)`). Unknown types are ignored.
 enum PageMessage: Equatable {
     /// The page can take state now (after every load): answer with `config` and a `snapshot`.
     case ready
     /// The user acted on a device: forward `body` unchanged to `POST /api/devices/{id}`, then one `result`.
     case request(reqId: String, id: String, body: Data)
-    /// The user ended a mode in the model: `POST /api/modes/{id}` with `body`, then one `result`.
+    /// The user changed a mode in the model: `POST /api/modes/{id}` with `body`, then one `result`.
     case mode(reqId: String, id: String, body: Data)
+    /// The page replaced its saved choices. Nil means the object was invalid or too large.
+    case prefs(ViewerPreferences?)
+    /// The page reports when its visible background needs light status-bar text.
+    case view(evening: Bool)
     /// A tap the page would like felt: `light`, `medium`, `success`, `error`.
     case haptic(String)
     /// A diagnostic from the page, optionally with elapsed times in milliseconds.
@@ -31,6 +70,10 @@ enum PageMessage: Equatable {
         switch type {
         case "ready":
             return .ready
+        case "prefs":
+            return .prefs(ViewerPreferences(message["prefs"]))
+        case "view":
+            return .view(evening: message["look"] as? String == "evening")
         case "request", "mode":
             guard let reqId = message["reqId"] as? String else { return nil }
             guard let id = message["id"] as? String, !id.isEmpty,
@@ -73,10 +116,12 @@ enum PageMessage: Equatable {
 enum PageScript {
     /// `flat3d.receive(<json>)`, guarded so a page that is not ready yet ignores it.
     static func receive(_ json: Data) -> String {
-        var text = String(decoding: json, as: UTF8.self)
+        // Parsing JSON in JavaScript preserves ordinary keys like "__proto__" in the page's preferences.
+        let literal = try? JSONEncoder().encode(String(decoding: json, as: UTF8.self))
+        var text = literal.map { String(decoding: $0, as: UTF8.self) } ?? "null"
         // JSON allows these two inside strings, older JavaScript did not.
         text = text.replacingOccurrences(of: "\u{2028}", with: "\\u2028").replacingOccurrences(of: "\u{2029}", with: "\\u2029")
-        return "window.flat3d && flat3d.receive && flat3d.receive(\(text));"
+        return "window.flat3d && flat3d.receive && flat3d.receive(JSON.parse(\(text)));"
     }
 
     /// One `result` per request: ok, or the bridge's error word and the app's line.
@@ -114,24 +159,19 @@ enum PageScript {
                                             options: [.sortedKeys])) ?? Data()
     }
 
-    /// The app's look and language, the 3D flat's light (`real`: the sun where it really is now; `day`: always
-    /// daylight, Settings → 3D flat), and how much of the page's bottom its tab bar covers.
-    static func config(dark: Bool, language: AppLanguage, accent: String, alwaysDaylight: Bool,
+    /// The app's look and language, the viewer's saved choices, and how much of the page's bottom the tab bar covers.
+    static func config(dark: Bool, language: AppLanguage, accent: String, prefs: ViewerPreferences?,
                        bottomBar: Double) -> Data {
         let message: [String: Any] = [
             "type": "config",
             "theme": dark ? "dark" : "light",
             "language": language.code,
             "accent": accent,
-            "lighting": alwaysDaylight ? "day" : "real",
             "insets": ["top": 0, "right": 0, "bottom": max(0, bottomBar.rounded()), "left": 0],
+            "prefs": prefs?.object ?? [:],
         ]
         return (try? JSONSerialization.data(withJSONObject: message, options: [.sortedKeys])) ?? Data()
     }
-
-    /// Settings → 3D flat → Always daylight (owner, 2026-11-19) (the real time of day and season, "but with a setting
-    /// toggle to always day"); off by default.
-    static let alwaysDaylightKey = "arestia.alwaysDaylight"
 
     /// The accent as the page takes it ("#FF9A62": the bright one; the page deepens it on the light wall itself).
     static let accentHex = "#FF9A62"

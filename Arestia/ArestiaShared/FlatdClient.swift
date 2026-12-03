@@ -329,7 +329,13 @@ nonisolated struct FlatdClient: Sendable {
 
     /// A device command with a body as the 3D page sent it (BRIDGE.md: `request.body` is exactly flatd's body).
     func send(body: Data, to id: String) async throws -> Device {
-        try await sendDevice(body: body, to: id, timeout: commandTimeout)
+        let timeout = Self.isLevelCommand(body) ? 45 : commandTimeout
+        return try await sendDevice(body: body, to: id, timeout: timeout)
+    }
+
+    static func isLevelCommand(_ body: Data) -> Bool {
+        let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+        return object?["level"] != nil
     }
 
     private func sendDevice(body: Data, to id: String, timeout: TimeInterval) async throws -> Device {
