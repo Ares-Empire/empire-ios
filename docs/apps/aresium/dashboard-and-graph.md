@@ -22,7 +22,7 @@ to any name there whose own (name page) choice says otherwise, so it always mean
 page's switch sets the name and clears its per-category choices. Keyed by the category's stable id (`DashboardStore.sumCategoryKey`: "id:groceries"
 for Groceries and Lebensmittel, "id:custom-…" for one's own; the dashboard's own entries such as Refunds by name) and
 the opaque `nameKey`. Kept in Aresium's defaults (`aresium.sums`, JSON, `PaymentSums(defaults:)`), not in the export,
-deleted with Delete data and "Forgot the code?" (`ModeStore.deleteLocalData`); tests and samples have an empty set in
+deleted with Delete data and "Forgot the code?" (`PhoneStoreHolder.deleteLocalData`); tests and samples have an empty set in
 memory (`DashboardStore(sums:)` defaults to it), the tour too, whose lists offer adding up on its own choices since
 brief 59 (its addUp, sumIcon and allFrom steps; nothing is added up before them, so the rows earlier steps point at
 stay single).

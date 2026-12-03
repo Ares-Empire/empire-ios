@@ -35,7 +35,7 @@ enum ImportFileReader {
     nonisolated static func read(_ urls: [URL], source: ImportFileSource = .picker,
                                  container: URL = URL(fileURLWithPath: NSHomeDirectory())) throws -> [ImportFile] {
         defer {
-            if source == .shared { urls.forEach { removeSharedCopy($0, container: container) } }
+            if source == .shared { removeSharedCopies(urls, container: container) }
         }
         let files = try urls.filter {
             $0.isFileURL && extensions.contains($0.pathExtension.lowercased())
@@ -63,6 +63,11 @@ enum ImportFileReader {
     nonisolated static func inboxes(container: URL, bundleID: String? = Bundle.main.bundleIdentifier) -> [URL] {
         [container.appendingPathComponent("tmp/\(bundleID ?? "de.ares-empire.aresium")-Inbox", isDirectory: true),
          container.appendingPathComponent("Documents/Inbox", isDirectory: true)]
+    }
+
+    nonisolated static func removeSharedCopies(_ urls: [URL],
+                                               container: URL = URL(fileURLWithPath: NSHomeDirectory())) {
+        urls.forEach { removeSharedCopy($0, container: container) }
     }
 
     /// Removes a copy made for Aresium: a file in an Inbox, or a dropped file's own folder in `FileDrop.folder`.

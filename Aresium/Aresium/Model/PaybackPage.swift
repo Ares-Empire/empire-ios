@@ -469,7 +469,7 @@ final class PaybackLinks {
             let batch = try await dashboardStore.removePayback(from: ends.from, to: ends.to)
             offer(PaybackWording.removed(), batch)
         } catch {
-            undo = UndoOffer(message: error.localizedDescription)
+            if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
         }
     }
 
@@ -487,7 +487,7 @@ final class PaybackLinks {
                 let outcome = try await batch.perform()
                 if outcome == .unavailable { self?.undo = UndoOffer(message: outcome.message) }
             } catch {
-                self?.undo = UndoOffer(message: error.localizedDescription)
+                if let message = error.ledgerFailureMessage { self?.undo = UndoOffer(message: message) }
             }
         }
     }
@@ -684,7 +684,7 @@ final class PaybackWindow: Identifiable {
             done(result.message, result.undo)
             return true
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
             return false
         }
     }
@@ -705,7 +705,7 @@ final class PaybackWindow: Identifiable {
             done(isEditing ? PaybackWording.changed(amount) : PaybackWording.linked(amount), batch)
             return true
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
             return false
         }
     }
@@ -721,7 +721,7 @@ final class PaybackWindow: Identifiable {
             let batch = try await store.removePayback(from: ends.from, to: ends.to)
             done(PaybackWording.removed(), batch)
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 

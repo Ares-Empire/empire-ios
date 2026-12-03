@@ -102,7 +102,7 @@ final class TransactionDetailStore: CategoryWindow {
         isSaving = true
         saveError = nil
         defer { isSaving = false }
-        do { try await work() } catch { saveError = error.localizedDescription }
+        do { try await work() } catch { saveError = error.ledgerFailureMessage }
     }
 
     func categoryColor(for name: String) -> String {
@@ -144,7 +144,7 @@ final class TransactionDetailStore: CategoryWindow {
             }
         } catch {
             guard phone === self.phone else { return }
-            loadError = error.localizedDescription
+            loadError = error.ledgerFailureMessage
         }
     }
 
@@ -202,7 +202,7 @@ final class TransactionDetailStore: CategoryWindow {
             renameInfo = try await phone.renameInfo(id: transaction.id)
             await dashboardStore.reloadAfterTransactionChange()
             dashboardStore.onRenamed?()
-        } catch { saveError = error.localizedDescription }
+        } catch { saveError = error.ledgerFailureMessage }
     }
 
     /// The change window, in Switch (the category's chip or pen) or in Add (an extra category's chip, brief 47).
@@ -275,7 +275,7 @@ final class TransactionDetailStore: CategoryWindow {
             if followUp == nil { dashboardStore.onRecategorised?() }
         } catch {
             guard phone === self.phone else { return }
-            saveError = error.localizedDescription
+            saveError = error.ledgerFailureMessage
         }
     }
 
@@ -294,7 +294,7 @@ final class TransactionDetailStore: CategoryWindow {
             await dashboardStore.reloadAfterTransactionChange()
             if let id = detail?.id { detail = try await phone.transactionDetail(id: id) }
         } catch {
-            saveError = error.localizedDescription
+            saveError = error.ledgerFailureMessage
         }
     }
 
@@ -350,7 +350,7 @@ final class TransactionDetailStore: CategoryWindow {
             await dashboardStore.reloadAfterTransactionChange()
             dashboardStore.onRecategorised?()
         } catch {
-            saveError = error.localizedDescription
+            saveError = error.ledgerFailureMessage
         }
     }
 }

@@ -4,9 +4,19 @@ import UIKit
 
 struct ImportBanner: Identifiable {
     let id = UUID()
-    var message: String
+    var notice: String = ""
     let success: Bool
-    var files: [String] = []
+    var noticeFiles: [String] = []
+    var message: String { message(language: .current) }
+    var files: [String] { files(language: .current) }
+
+    func message(language: AppLanguage) -> String {
+        results.isEmpty ? notice : ImportWording.summary(results, language: language)
+    }
+
+    func files(language: AppLanguage) -> [String] {
+        results.isEmpty ? noticeFiles : results.map { $0.displayMessage(language: language) }
+    }
     /// After a file of an unknown bank was read with the layout the person confirmed: the quiet card that
     /// offers to send its format to us (`BankFormatCard`). While it shows, the result stays until it is answered.
     var share: BankFormatCard?
@@ -62,6 +72,7 @@ final class ImportStore {
     private(set) var banner: ImportBanner?
     private(set) var isImporting = false
     private var readingCount = 0
+    private var readingGeneration = 0
     private var pending: [ImportFile] = []
     /// Files received before the store opens wait unread, including shared copies in the Inbox.
     private var unread: [(urls: [URL], source: ImportFileSource)] = []
@@ -119,7 +130,7 @@ final class ImportStore {
     func show(_ message: String, success: Bool, files: [String] = [], share: BankFormatCard? = nil,
               results: [PhoneImportResult] = []) {
         bannerTask?.cancel()
-        let banner = ImportBanner(message: message, success: success, files: files, share: share, results: results)
+        let banner = ImportBanner(notice: message, success: success, noticeFiles: files, share: share, results: results)
         self.banner = banner
         // With the send card the result waits for an answer; once answered it goes after the same pause. (Only the id
         // is captured: the banner holds the card, so capturing it would keep both alive.)
@@ -146,6 +157,18 @@ final class ImportStore {
     }
 
     func discard() {
+        stopWork()
+        readingGeneration += 1
+        readingCount = 0
+        pending.removeAll()
+        attempted.removeAll()
+        unread.removeAll()
+        layoutQueue.removeAll()
+        dismiss()
+        finishIfDone()
+    }
+
+    private func stopWork() {
         generation += 1
         uploadTask?.cancel()
         uploadTask = nil
@@ -155,12 +178,15 @@ final class ImportStore {
         batchTask?.cancel()
         batchTask = nil
         batchScheduled = false
-        pending.removeAll()
-        attempted.removeAll()
-        unread.removeAll()
-        layoutQueue.removeAll()
-        dismiss()
-        finishIfDone()
+    }
+
+    func storeDeletionStarted() {
+        if isImporting {
+            // If deletion fails, a new backend reads these files again. Already saved rows deduplicate as usual.
+            pending.insert(contentsOf: attempted, at: 0)
+            attempted.removeAll()
+        }
+        stopWork()
     }
 
     func storeDeleted() {
@@ -176,29 +202,34 @@ final class ImportStore {
             unread.append((urls, source))
             return
         }
-        let generation = generation
+        let generation = readingGeneration
         readingCount += 1
-        defer { readingCount -= 1; schedulePendingImport(); finishIfDone() }
+        defer {
+            if generation == readingGeneration {
+                if source == .shared { ImportFileReader.removeSharedCopies(urls) }
+                readingCount -= 1
+                schedulePendingImport()
+                finishIfDone()
+            }
+        }
         do {
-            // Capture the bytes while access is available; shared Inbox copies are removed after reading.
-            let files = try await Task.detached {
-                try ImportFileReader.read(urls, source: source)
-            }.value
-            guard generation == self.generation else { return }
+            // Capture the bytes off main. Shared copies are removed only while this reading is current.
+            let files = try await Task.detached { try ImportFileReader.read(urls) }.value
+            guard generation == readingGeneration else { return }
             pending.append(contentsOf: files)
         } catch {
-            guard generation == self.generation else { return }
+            guard generation == readingGeneration, phone != nil else { return }
             show(error.localizedDescription, success: false)
         }
     }
 
     func storeOpened() async {
-        guard phone != nil else { return }
-        if !unread.isEmpty {
-            let waiting = unread
-            unread.removeAll()
-            for files in waiting { await receive(files.urls, source: files.source) }
+        let generation = generation
+        while generation == self.generation, phone != nil, !unread.isEmpty {
+            let files = unread.removeFirst()
+            await receive(files.urls, source: files.source)
         }
+        guard generation == self.generation else { return }
         await importPendingFiles()
     }
 
@@ -254,9 +285,8 @@ final class ImportStore {
                 }
                 return nil
             }
-            show(phone.importSummary(results), success: attempted.isEmpty && !results.contains { $0.failed },
-                 files: results.map(\.displayMessage), share: outbox?.card(for: results.compactMap(\.bankFormat)),
-                 results: results)
+            show("", success: attempted.isEmpty && !results.contains { $0.failed },
+                 share: outbox?.card(for: results.compactMap(\.bankFormat)), results: results)
             await dashboard.reloadAfterImport()
         } catch {
             guard current() else { return }
@@ -317,7 +347,6 @@ final class ImportStore {
         do {
             let results = try await phone.recount(shown.results)
             guard banner?.id == shown.id else { return }        // a newer result is showing
-            banner?.message = phone.importSummary(results)
             banner?.results = results
         } catch {
             // The numbers could not be read again: the line goes rather than claim old ones.
@@ -350,7 +379,7 @@ final class ImportStore {
     /// `-sampleImportResult` in the phone sample: an import's result that stays (no timer), for screenshots.
     func debugShowResult(_ message: String, files: [String]) {
         bannerTask?.cancel()
-        banner = ImportBanner(message: message, success: true, files: files)
+        banner = ImportBanner(notice: message, success: true, noticeFiles: files)
     }
     func seedDebugImportFailure() {
         attempted = [ImportFile(name: "bank.csv", data: Data("fictional".utf8))]

@@ -156,8 +156,8 @@ extension PhoneLedger {
         }
         // Do not apply an answer computed from rows changed while the engine was working.
         guard observer.value == revision else { throw BatchChangeError.changed }
-        let payments = try modelContext.fetch(FetchDescriptor<StoredPayment>())
-        let receipts = try modelContext.fetch(FetchDescriptor<StoredReceipt>())
+        let payments = try fetch(FetchDescriptor<StoredPayment>())
+        let receipts = try fetch(FetchDescriptor<StoredReceipt>())
         let byID = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
         var changed = BatchCounts(), skipped = BatchCounts()
         var followUp: BatchFollowUpPlan?
@@ -223,7 +223,7 @@ extension PhoneLedger {
                         where ids.contains(payment.id) && !key.isEmpty {
                         merchants[snapshot.shops.identity(key)] = key
                     }
-                    let rules = try modelContext.fetch(FetchDescriptor<StoredPaymentName>())
+                    let rules = try fetch(FetchDescriptor<StoredPaymentName>())
                     for rule in rules where merchants[snapshot.shops.identity(rule.merchant)] != nil {
                         modelContext.delete(rule)
                     }
@@ -239,7 +239,7 @@ extension PhoneLedger {
                 }
             }
             try removeTransferPaybacks()
-            try modelContext.save()
+            try saveChanges()
         } catch {
             modelContext.rollback()
             throw error
@@ -264,7 +264,7 @@ extension PhoneLedger {
     }
 
     private func batchRemember(_ learned: [String: String]) throws {
-        let rules = Dictionary(uniqueKeysWithValues: try modelContext.fetch(FetchDescriptor<StoredRule>()).map { ($0.merchant, $0) })
+        let rules = Dictionary(uniqueKeysWithValues: try fetch(FetchDescriptor<StoredRule>()).map { ($0.merchant, $0) })
         for (key, category) in learned where !key.isEmpty {
             if let rule = rules[key] { rule.category = category }
             else { modelContext.insert(StoredRule(merchant: key, category: category)) }
@@ -344,7 +344,7 @@ extension PhoneLedger {
         assert(!Thread.isMainThread)
         guard try canUndoBatch(token) else { throw BatchChangeError.changed }
         do {
-            for payment in try modelContext.fetch(FetchDescriptor<StoredPayment>()) where plan.ids.contains(payment.id) {
+            for payment in try fetch(FetchDescriptor<StoredPayment>()) where plan.ids.contains(payment.id) {
                 if plan.changesExtras {
                     payment.extraCategories.removeAll { plan.removed.contains($0) }
                     for category in plan.added where category != payment.category && !payment.extraCategories.contains(category) {
@@ -360,7 +360,7 @@ extension PhoneLedger {
                 try batchRemember(Dictionary(uniqueKeysWithValues: plan.keys.map { ($0, plan.target) }))
             }
             try removeTransferPaybacks()
-            try modelContext.save()
+            try saveChanges()
         } catch { modelContext.rollback(); throw error }
         let observer = batchObserver()
         return BatchLedgerResult(changed: BatchCounts(bankPayments: plan.ids.count), skipped: BatchCounts(),
@@ -379,7 +379,7 @@ extension PhoneLedger {
         let oldReceipts = Dictionary(uniqueKeysWithValues: before.receipts.map { ($0.id, $0) })
         let newReceipts = Dictionary(uniqueKeysWithValues: after.receipts.map { ($0.id, $0) })
         do {
-            for payment in try modelContext.fetch(FetchDescriptor<StoredPayment>()) {
+            for payment in try fetch(FetchDescriptor<StoredPayment>()) {
                 guard let old = oldPayments[payment.id], let new = newPayments[payment.id], old != new else { continue }
                 payment.category = old.category
                 payment.categorySource = old.categorySource.rawValue
@@ -387,7 +387,7 @@ extension PhoneLedger {
                 payment.ownName = old.ownName
                 payment.paysBack = old.paysBack
             }
-            for receipt in try modelContext.fetch(FetchDescriptor<StoredReceipt>()) {
+            for receipt in try fetch(FetchDescriptor<StoredReceipt>()) {
                 guard let old = oldReceipts[receipt.id], old != newReceipts[receipt.id] else { continue }
                 receipt.category = old.category
                 receipt.categorySource = old.categorySource.rawValue
@@ -401,7 +401,7 @@ extension PhoneLedger {
             let oldRules = Dictionary(uniqueKeysWithValues: before.learned.map { ($0.merchant, $0.category) })
             let newRules = Dictionary(uniqueKeysWithValues: after.learned.map { ($0.merchant, $0.category) })
             let changedKeys = Set(oldRules.keys).union(newRules.keys).filter { oldRules[$0] != newRules[$0] }
-            let storedRules = try modelContext.fetch(FetchDescriptor<StoredRule>())
+            let storedRules = try fetch(FetchDescriptor<StoredRule>())
             for rule in storedRules where changedKeys.contains(rule.merchant) { modelContext.delete(rule) }
             for key in changedKeys {
                 if let category = oldRules[key] { modelContext.insert(StoredRule(merchant: key, category: category)) }
@@ -409,17 +409,17 @@ extension PhoneLedger {
             let oldNames = Dictionary(uniqueKeysWithValues: before.nameRules.map { ($0.merchant, $0.name) })
             let newNames = Dictionary(uniqueKeysWithValues: after.nameRules.map { ($0.merchant, $0.name) })
             let changedNames = Set(oldNames.keys).union(newNames.keys).filter { oldNames[$0] != newNames[$0] }
-            for rule in try modelContext.fetch(FetchDescriptor<StoredPaymentName>()) where changedNames.contains(rule.merchant) {
+            for rule in try fetch(FetchDescriptor<StoredPaymentName>()) where changedNames.contains(rule.merchant) {
                 modelContext.delete(rule)
             }
             for key in changedNames {
                 if let name = oldNames[key] { modelContext.insert(StoredPaymentName(merchant: key, name: name)) }
             }
             if before.fixedCostMarks != after.fixedCostMarks {
-                for mark in try modelContext.fetch(FetchDescriptor<StoredFixedCostExclusion>()) { modelContext.delete(mark) }
+                for mark in try fetch(FetchDescriptor<StoredFixedCostExclusion>()) { modelContext.delete(mark) }
                 for mark in before.fixedCostMarks { modelContext.insert(StoredFixedCostExclusion(mark)) }
             }
-            try modelContext.save()
+            try saveChanges()
         } catch { modelContext.rollback(); throw error }
         return true
     }

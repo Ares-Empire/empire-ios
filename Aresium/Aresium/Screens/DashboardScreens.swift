@@ -1013,7 +1013,7 @@ struct TransactionsScreen: View {
                     ended(.done(message: message, undo: batch))
                 }
             } catch {
-                undo = UndoOffer(message: error.localizedDescription)
+                if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
             }
         }
     }
@@ -1031,7 +1031,7 @@ struct TransactionsScreen: View {
                     let outcome = try await batchUndo.perform()
                     if outcome == .unavailable { undo = UndoOffer(message: outcome.message) }
                 } catch {
-                    undo = UndoOffer(message: error.localizedDescription)
+                    if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
                 }
             }
         }

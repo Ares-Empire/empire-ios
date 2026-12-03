@@ -23,7 +23,7 @@ struct PhoneBackendTests {
         // The stored account's id, which Aresium's messages use to know the account was imported (brief 45).
         #expect(results.first?.accountID == (try await phone.ledger.payments().first?.account))
         #expect(Set(results.first?.newIDs ?? []) == Set(try await phone.ledger.payments().map(\.id)))
-        #expect(phone.importSummary(results)
+        #expect(ImportWording.summary(results)
                 == "3 new · 0 already there · 2 sorted · 1 not sorted")
         #expect(results.first?.displayMessage == "vr.csv: 3 new · 0 already there")
         let payments = try await phone.ledger.payments()
@@ -78,6 +78,36 @@ struct PhoneBackendTests {
         #expect(dashboard.dashboard?.transactions.count == 4)
     }
 
+    @Test func aLanguageChangeRebuildsTheDashboardAndWordsTheSameImportAgain() async throws {
+        let phone = try await PhoneTest.backend(chosen: ["groceries"])
+        let dashboard = DashboardStore(phone: phone)
+        let imports = ImportStore(dashboard: dashboard, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
+        let file = PhoneTest.vrBank([("01.10.2026", "Fictional Kiosk", "Paper bag", -250)], name: "Fictional.csv")
+        imports.debugImport([file])
+        await imports.importAndWait()
+        let bannerID = try #require(imports.banner?.id)
+        let ids = try await phone.ledger.payments().map(\.id)
+        let total = dashboard.dashboard?.total.expense
+
+        for language in [AppLanguage.english, .german, .english] {
+            try await AppLanguage.$scoped.withValue(language) {
+                await dashboard.reloadAfterTransactionChange()
+                let category = try #require(try await phone.categories().name(of: "groceries"))
+                #expect(dashboard.dashboard?.pick.spend.contains(category) == true)
+                #expect(category == (language == .german ? "Lebensmittel" : "Groceries"))
+                #expect(imports.banner?.id == bannerID)
+                #expect(imports.banner?.message.hasPrefix(language == .german ? "1 neu · 0 schon da" : "1 new · 0 already there") == true)
+                #expect(imports.banner?.files == [language == .german ? "Fictional.csv: 1 neu · 0 schon da" : "Fictional.csv: 1 new · 0 already there"])
+                #expect(try await phone.ledger.payments().map(\.id) == ids)
+                #expect(dashboard.dashboard?.total.expense == total)
+            }
+        }
+
+        imports.debugImport([PhoneTest.vrBank([("02.10.2026", "Fictional Cafe", "Cup", -300)])])
+        await imports.importAndWait()
+        #expect(phone.summary.payments == 2 && imports.banner?.results.first?.added == 1)
+    }
+
     @Test func aSkippedLayoutImportsNothing() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         let imports = ImportStore(dashboard: DashboardStore(phone: phone), background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
@@ -95,7 +125,7 @@ struct PhoneBackendTests {
         let results = try await phone.importFiles([zip, PhoneTest.fixture("dkb.csv")])
         #expect(results.map(\.failed) == [true, false])
         #expect(results.first?.displayMessage == "Sparkasse.zip: This ZIP file is damaged or packed in a way Aresium can't read.")
-        #expect(phone.importSummary(results).hasSuffix(" · 1 file failed"))
+        #expect(ImportWording.summary(results).hasSuffix(" · 1 file failed"))
     }
 
     /// A Sparkasse-style ZIP of daily CAMT statements and a DKB export saved as Excel import like any bank file
@@ -284,7 +314,7 @@ struct PhoneBackendTests {
 
     @Test func importWordingSaysWhatHappened() {
         let results = [PhoneImportResult(name: "a.csv", added: 12, already: 3, sorted: 10, waiting: 2),
-                       PhoneImportResult(name: "b.zip", error: "This ZIP file is damaged or packed in a way Aresium can't read.")]
+                       PhoneImportResult(name: "b.zip", error: .bankFile(code: "zip", message: ""))]
         #expect(ImportWording.summary(results)
                 == "12 new · 3 already there · 10 sorted · 2 not sorted · 1 file failed")
         #expect(ImportWording.bankFileProblem("noTable") == "No table of payments was found in this file.")

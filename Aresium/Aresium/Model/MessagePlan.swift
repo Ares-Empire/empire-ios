@@ -50,7 +50,7 @@ nonisolated struct PlannedMessage: Equatable, Sendable {
 }
 
 /// Remember which of the three slots already elapsed, even if interval/time changes or delivered banners are cleared.
-nonisolated struct MessageProgress: Codable, Sendable {
+nonisolated struct MessageProgress: Codable, Equatable, Sendable {
     var anchor: Date?
     var consumed = 0
     var scheduled: [Int: Date] = [:]

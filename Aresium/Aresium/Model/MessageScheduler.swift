@@ -79,23 +79,34 @@ actor MessageScheduler {
 
     func update(preferences: MessagePreferences, history: MessageHistory, context: MessageContext,
                 dashboard: Dashboard?, ledger: PhoneLedger?, accounts: [String: Set<String>]? = nil,
-                askPermission: Bool, clearDelivered: Bool, resetProgress: Bool = false) async throws
+                askPermission: Bool, clearDelivered: Bool, resetProgress: Bool = false,
+                isCurrent: @Sendable () -> Bool = { true }) async throws
         -> (authorization: MessageAuthorization, progress: MessageProgress) {
+        var progress = self.progress
+        defer { if isCurrent() { self.progress = progress } }
         let anchor = history.lastImport ?? history.reminderStarted
         if resetProgress || progress.anchor != anchor { progress = MessageProgress(anchor: anchor) }
         let now = now()
         for (slot, date) in progress.scheduled where date <= now { progress.consumed = max(progress.consumed, slot) }
         progress.scheduled = [:]
         var authorization = await center.authorization()
+        guard isCurrent() else { throw CancellationError() }
         if askPermission, preferences.enabled, context.permitsMessages, authorization == .notAsked {
             _ = try await center.requestPermission()
             authorization = await center.authorization()
         }
-        await center.removePending(await center.pendingIdentifiers().filter(MessagePlan.owns))
+        let pending = await center.pendingIdentifiers().filter(MessagePlan.owns)
+        guard isCurrent() else { throw CancellationError() }
+        await center.removePending(pending)
         if clearDelivered || !preferences.enabled || !context.permitsMessages || authorization != .allowed {
-            await center.removeDelivered(await center.deliveredIdentifiers().filter(MessagePlan.owns))
+            let delivered = await center.deliveredIdentifiers().filter(MessagePlan.owns)
+            guard isCurrent() else { throw CancellationError() }
+            await center.removeDelivered(delivered)
         }
-        guard authorization == .allowed, preferences.enabled, context.permitsMessages else { return (authorization, progress) }
+        guard isCurrent() else { throw CancellationError() }
+        guard authorization == .allowed, preferences.enabled, context.permitsMessages else {
+            return (authorization, progress)
+        }
         let membership: [String: Set<String>]
         if let accounts { membership = accounts }
         else if let ledger { membership = try await ledger.messageAccountsByMonth() }
@@ -104,12 +115,14 @@ actor MessageScheduler {
         for request in MessagePlan.requests(preferences: preferences, history: history, context: context,
                                             dashboard: dashboard, accountsByMonth: membership, now: now, calendar: calendar,
                                             remindersConsumed: progress.consumed) {
+            guard isCurrent() else { throw CancellationError() }
             try await center.add(request, calendar: calendar)
             if request.identifier.hasPrefix("aresium.reminder."),
                let slot = Int(request.identifier.split(separator: ".").last ?? "") {
                 progress.scheduled[slot] = request.date
             }
         }
+        guard isCurrent() else { throw CancellationError() }
         return (authorization, progress)
     }
 

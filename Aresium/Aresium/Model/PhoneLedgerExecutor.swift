@@ -19,6 +19,7 @@ nonisolated final class PhoneLedgerExecutor: SerialModelExecutor, @unchecked Sen
         dispatchPrecondition(condition: .onQueue(queue))
         if let context { return context }
         let context = ModelContext(container)
+        context.autosaveEnabled = false
         self.context = context
         return context
     }

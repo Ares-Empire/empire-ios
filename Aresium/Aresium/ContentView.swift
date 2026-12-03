@@ -15,6 +15,7 @@ struct ContentView: View {
     /// once is sent again at the start and on return (`BankOutbox`).
     @State private var outbox: BankOutbox
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
     @AppStorage(ThemeState.preferenceKey) private var rememberedRed = false
     /// Settings → Dashboard → Graph (brief 42): the dashboard's graph, on by default and kept across launches.
     @AppStorage(GraphSetting.key) private var showsGraph = GraphSetting.shownByDefault
@@ -39,6 +40,7 @@ struct ContentView: View {
     @State private var samplePhone: Bool
     /// Files shared into Aresium (or dropped on it) while it was locked: imported once it is unlocked.
     @State private var heldFiles: [URL] = []
+    @State private var heldFilesGeneration = 0
     @State private var heldLink: URL?
     @State private var showsSettings = false
     /// Import data's file picker (the first screen). The category picker follows an import that added payments while
@@ -58,6 +60,39 @@ struct ContentView: View {
     private var base: AppTheme { appearanceScheme == .light ? .light : .dark }
     private var shownTheme: AppTheme { theme.theme(over: base) }
     private var palette: Palette { Palette(theme: shownTheme) }
+
+    /// These models also serve work started by the previous view tree after an in-app language change.
+    private struct StoreModels {
+        let holder: PhoneStoreHolder
+        let imports: ImportStore
+        let outbox: BankOutbox
+        let phoneData: PhoneDataModel
+        let receipts: ReceiptCaptureModel
+
+        init(dashboard: DashboardStore, outbox: BankOutbox) {
+            self.outbox = outbox
+            imports = ImportStore(dashboard: dashboard, outbox: outbox)
+            holder = PhoneStoreHolder(dashboard: dashboard, imports: imports, outbox: outbox)
+            phoneData = PhoneDataModel(holder: holder)
+            receipts = ReceiptCaptureModel { [holder] in holder.phone }
+            holder.onStoreDeletionStarted = { [weak receipts] in receipts?.storeDeletionStarted() }
+            holder.onStoreDeleted = { [weak phoneData] in
+                phoneData?.exportClosed()
+                ImportFileReader.clearInbox()
+            }
+            // A kept receipt has a line in the import result and a fresh dashboard.
+            receipts.saved = { [imports] line in
+                imports.show(line, success: true)
+                await dashboard.reloadAfterTransactionChange()
+            }
+        }
+    }
+
+    private static let liveModels = StoreModels(
+        dashboard: DashboardStore(widgetPublisher: WidgetSnapshotPublisher(),
+                                  sums: PaymentSums(defaults: .standard), clock: Date.init),
+        outbox: BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
+    )
 
     init(lockWindow: LockWindow, arguments: [String] = LaunchArguments.current) {
         self.lockWindow = lockWindow
@@ -88,57 +123,29 @@ struct ContentView: View {
         #endif
         _theme = State(initialValue: initialTheme)
         pausedIntroProgress = pausedProgress
-        #if DEBUG
-        let publisher: WidgetSnapshotPublisher = debugLaunch ? .temporary() : WidgetSnapshotPublisher()
-        #else
-        let publisher = WidgetSnapshotPublisher()
-        #endif
-        // Which names add up in a category's payments (brief 53): the person's, kept in the app's defaults; the samples
-        // and the app while tests run keep theirs in memory (`-sampleSums on`: every name, as Settings' switch).
-        #if DEBUG
-        let sums = debugLaunch ? PaymentSums(choices: SumChoices(everywhere: LaunchArguments.value("-sampleSums") == "on"))
-                               : PaymentSums(defaults: .standard)
-        #else
-        let sums = PaymentSums(defaults: .standard)
-        #endif
-        // The bundled sample carries its dashboard without an open store.
-        // The day Current's month is read with (brief 215, `CurrentMonth`); DEBUG `-openedOn <YYYY-MM-DD>` pins it for
-        // screenshots of a month's first days.
-        #if DEBUG
-        let pinned = LaunchArguments.value("-openedOn").flatMap { ReceiptDay.date($0) }
-        let clock: () -> Date = pinned.map { day in { day } } ?? Date.init
-        #else
-        let clock: () -> Date = Date.init
-        #endif
-        let fixture = sample && !phoneSample ? (try? Dashboard.sample()) : nil
-        let store = DashboardStore(sample: fixture, widgetPublisher: publisher, sums: sums, clock: clock)
+        let models: StoreModels
         #if DEBUG
         messagesActive = !debugLaunch
+        if debugLaunch {
+            let fixture = sample && !phoneSample ? (try? Dashboard.sample()) : nil
+            let sums = PaymentSums(choices: SumChoices(everywhere: LaunchArguments.value("-sampleSums") == "on"))
+            let pinned = LaunchArguments.value("-openedOn").flatMap { ReceiptDay.date($0) }
+            let clock: () -> Date = pinned.map { day in { day } } ?? Date.init
+            let dashboard = DashboardStore(sample: fixture, widgetPublisher: .temporary(), sums: sums, clock: clock)
+            models = StoreModels(dashboard: dashboard, outbox: .sample())
+        } else {
+            models = Self.liveModels
+        }
         #else
         messagesActive = true
+        models = Self.liveModels
         #endif
-        // Samples (and the app while tests run) only pretend to send a bank's format or name.
-        #if DEBUG
-        let outbox = sample || DebugLaunch.isTesting ? BankOutbox.sample()
-                                                     : BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
-        #else
-        let outbox = BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
-        #endif
-        let imports = ImportStore(dashboard: store, outbox: outbox)
-        let holder = PhoneStoreHolder(dashboard: store)
-        holder.onStoreDeleted = { imports.storeDeleted() }
-        // A kept receipt: its line in the import's result banner, and the dashboard built again.
-        let receipts = ReceiptCaptureModel { [holder] in holder.phone }
-        receipts.saved = { [imports, store] line in
-            imports.show(line, success: true)
-            await store.reloadAfterTransactionChange()
-        }
-        _receipts = State(initialValue: receipts)
-        _store = State(initialValue: store)
-        _imports = State(initialValue: imports)
-        _holder = State(initialValue: holder)
-        _phoneData = State(initialValue: PhoneDataModel(holder: holder))
-        _outbox = State(initialValue: outbox)
+        _receipts = State(initialValue: models.receipts)
+        _store = State(initialValue: models.holder.dashboard)
+        _imports = State(initialValue: models.imports)
+        _holder = State(initialValue: models.holder)
+        _phoneData = State(initialValue: models.phoneData)
+        _outbox = State(initialValue: models.outbox)
         _sampleActive = State(initialValue: sample)
         _samplePhone = State(initialValue: phoneSample)
         #if DEBUG
@@ -186,14 +193,14 @@ struct ContentView: View {
         }
         // Screenshots: `-openGuide list|<bank id>` (the guide), `-tour <step>` (the tour at that step, 1–23).
         if sample, LaunchArguments.value("-openGuide") != nil { _showsGuide = State(initialValue: true) }
-        if sample { holder.holdForSample() }
+        if sample { models.holder.holdForSample() }
         if sample && !phoneSample {
             if let index = arguments.firstIndex(of: "-openSheet"), arguments.indices.contains(index + 1) {
                 _showsSettings = State(initialValue: arguments[index + 1] == "settings")
             }
-            if arguments.contains("-sampleImportFailed") { imports.seedDebugImportFailure() }
+            if arguments.contains("-sampleImportFailed") { models.imports.seedDebugImportFailure() }
             if arguments.contains("-sampleImportResult") {
-                imports.show("12 new transactions imported · 1 skipped", success: true)
+                models.imports.show("12 new transactions imported · 1 skipped", success: true)
             }
             let side: DashboardSide = arguments.contains("-sampleIncome") ? .income : .expenses
             var place = DashboardPlace(current: !arguments.contains("-sampleOverview"), side: side)
@@ -277,19 +284,32 @@ struct ContentView: View {
                 if !store.isSample { rememberedRed = red }
                 store.setWidgetRedMode(red)
             }
-            .task { if !sampleActive { await holder.start() } }
+            .task(id: locale) {
+                guard !sampleActive else { return }
+                if holder.state == .open {
+                    // A language restart keeps the store and builds its dashboard in the new language.
+                    store.showReview(month: nil)
+                    await store.reloadAfterTransactionChange(language: AppLanguage.preferred([locale.identifier]))
+                } else {
+                    await holder.start()
+                }
+            }
             .task { await outbox.sendWaiting() }
             #if DEBUG
             .task { await startPhoneSample() }
             #endif
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background { store.appLeft() }
+                if phase == .background {
+                    store.appLeft()
+                    heldLink = nil
+                }
                 if phase == .active {
                     store.appReturned()
+                    let generation = outbox.generation
                     Task {
                         await holder.retry()
                         await store.refreshOnForeground()
-                        await outbox.sendWaiting()
+                        await outbox.sendWaiting(generation: generation)
                     }
                 }
             }
@@ -308,7 +328,7 @@ struct ContentView: View {
                 guard !locked, !heldFiles.isEmpty else { return }
                 let files = heldFiles
                 heldFiles = []
-                Task { await imports.receive(files, source: .shared) }
+                receiveSharedFiles(files, generation: heldFilesGeneration)
             }
             .onOpenURL(perform: route)
             .overlay(alignment: .bottom) {
@@ -468,7 +488,7 @@ struct ContentView: View {
             // The widget's links: the newest month, as the widget shows it (brief 215: in a month's first days Current
             // would open on the month before).
             case .start: store.showNewestMonth(); place.path = []
-            case .importData: picksFiles = holder.phone != nil
+            case .importData: if holder.phone != nil { importData() }
             case .review(let month): store.showReview(month: month); place.path = []
             case .category(let name):
                 store.showNewestMonth()
@@ -482,8 +502,27 @@ struct ContentView: View {
     /// is unlocked.
     private func receiveFromOutside(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
-        if lock.isLocked { heldFiles.append(contentsOf: urls) }
-        else { Task { await imports.receive(urls, source: .shared) } }
+        let generation = holder.storeGeneration.current
+        if lock.isLocked {
+            if heldFilesGeneration != generation {
+                ImportFileReader.removeSharedCopies(heldFiles)
+                heldFiles.removeAll()
+                heldFilesGeneration = generation
+            }
+            heldFiles.append(contentsOf: urls)
+        } else {
+            receiveSharedFiles(urls, generation: generation)
+        }
+    }
+
+    private func receiveSharedFiles(_ urls: [URL], generation: Int) {
+        Task {
+            guard generation == holder.storeGeneration.current else {
+                ImportFileReader.removeSharedCopies(urls)
+                return
+            }
+            await imports.receive(urls, source: .shared)
+        }
     }
 
     /// The copies of the files dropped on the main screen (brief 204). A drop the import took whose files could not be

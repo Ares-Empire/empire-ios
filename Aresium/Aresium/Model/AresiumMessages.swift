@@ -29,7 +29,8 @@ final class AresiumMessages {
     @ObservationIgnored private var dashboard: Dashboard?
     @ObservationIgnored private var ledger: PhoneLedger?
     @ObservationIgnored private var queue: Task<Void, Never>?
-    @ObservationIgnored private var dataGeneration = 0
+    @ObservationIgnored private let dataGeneration = StoreWorkGeneration()
+    @ObservationIgnored private var deleting = false
 
     init(defaults: UserDefaults, center: any MessageNotificationCenter,
          now: @escaping @Sendable () -> Date = Date.init,
@@ -47,6 +48,7 @@ final class AresiumMessages {
 
     /// Save a page's choice and reschedule. Turning the master switch on requests alert + sound once, if not asked.
     func setPreferences(_ value: MessagePreferences) {
+        guard !deleting else { return }
         var value = value
         value.hour = min(23, max(0, value.hour))
         value.minute = min(59, max(0, value.minute))
@@ -69,7 +71,7 @@ final class AresiumMessages {
     /// Called for every successful import's account, also one with no new rows (`PhoneImportResult.accountID`).
     /// An import only moves the reminder / readies the one-time offer when it added payments.
     func recordImport(accounts: Set<String>, addedPayments: Int, at date: Date? = nil) {
-        guard context.permitsMessages else { return }
+        guard !deleting, context.permitsMessages else { return }
         let date = date ?? now()
         for account in accounts { history.accountImports[account] = date }
         if addedPayments > 0 {
@@ -92,6 +94,7 @@ final class AresiumMessages {
 
     /// The offer's answer (including Not now) consumes it permanently, regardless of the chosen switches.
     func finishReminderOffer() {
+        guard !deleting else { return }
         history.offered = true
         history.offerReady = false
         updateOffer()
@@ -128,9 +131,19 @@ final class AresiumMessages {
 
     func refresh() { context.language = .current; enqueue() }
 
-    /// Delete all data clears settings, import history, pending and delivered messages before the store is reopened.
+    func beginDeletion() {
+        deleting = true
+        dataGeneration.advance()
+    }
+
+    func resumeAfterDeletion() { deleting = false }
+
+    /// The holder calls this after draining the old scheduler and removing the store's files.
     func deleteAll() async {
-        dataGeneration += 1
+        let wasDeleting = deleting
+        if !wasDeleting { beginDeletion() }
+        defer { if !wasDeleting { resumeAfterDeletion() } }
+        await idle()
         preferences = MessagePreferences()
         history = MessageHistory()
         offerWaitsForNextOpening = false
@@ -139,21 +152,28 @@ final class AresiumMessages {
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("aresium.messages.") {
             defaults.removeObject(forKey: key)
         }
-        enqueue(clearDelivered: true, resetProgress: true)
-        await idle()
+        do {
+            let result = try await scheduler.update(preferences: preferences, history: history, context: context,
+                                                    dashboard: nil, ledger: nil, askPermission: false,
+                                                    clearDelivered: true, resetProgress: true)
+            authorization = result.authorization
+            error = nil
+        } catch { self.error = error.localizedDescription }
     }
 
     func importFinished(_ files: [PhoneImportResult], ledger: PhoneLedger) async {
-        guard context.permitsMessages else { return }
-        let generation = dataGeneration
+        guard !deleting, context.permitsMessages, ledger === self.ledger else { return }
+        let generation = dataGeneration.current
         let ids = Set(files.flatMap(\.newIDs))
         do {
             // Every file read into an account counts as an import of it, also one that brought nothing new.
             let accounts = try await ledger.messageAccountsForNewPayments(ids)
                 .union(files.filter { $0.error == nil }.compactMap(\.accountID))
-            guard generation == dataGeneration else { return }
+            guard generation == dataGeneration.current else { return }
             recordImport(accounts: accounts, addedPayments: files.reduce(0) { $0 + $1.added })
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            if generation == dataGeneration.current { self.error = error.ledgerFailureMessage }
+        }
     }
 
     /// Wait for queued scheduling (tests, and a destructive reset).
@@ -165,25 +185,33 @@ final class AresiumMessages {
     }
 
     private func updateOffer() {
-        let value = context.permitsMessages && !preferences.enabled && history.offerReady && !history.offered
+        let value = !deleting && context.permitsMessages && !preferences.enabled && history.offerReady && !history.offered
         if shouldOfferReminder != value { shouldOfferReminder = value }
     }
 
-    private func enqueue(askPermission: Bool = false, clearDelivered: Bool = false, resetProgress: Bool = false) {
+    private func enqueue(askPermission: Bool = false, clearDelivered: Bool = false) {
+        guard !deleting else { return }
+        let generation = dataGeneration.current
+        let isCurrent: @Sendable () -> Bool = { [dataGeneration] in dataGeneration.current == generation }
         let previous = queue
         let preferences = preferences, history = history, context = context, dashboard = dashboard, ledger = ledger
         queue = Task {
             await previous?.value
+            guard isCurrent() else { return }
             do {
                 let result = try await scheduler.update(preferences: preferences, history: history, context: context,
                                                             dashboard: dashboard, ledger: ledger,
                                                             askPermission: askPermission, clearDelivered: clearDelivered,
-                                                            resetProgress: resetProgress)
+                                                            isCurrent: isCurrent)
+                guard isCurrent() else { return }
                 if authorization != result.authorization { authorization = result.authorization }
-                if resetProgress { defaults.removeObject(forKey: Self.progressKey) }
+                if result.progress == MessageProgress() { defaults.removeObject(forKey: Self.progressKey) }
                 else { defaults.set(try? JSONEncoder().encode(result.progress), forKey: Self.progressKey) }
                 if error != nil { error = nil }
-            } catch { self.error = error.localizedDescription }
+            } catch {
+                guard isCurrent() else { return }
+                self.error = error.ledgerFailureMessage
+            }
             #if DEBUG
             if LaunchArguments.current.contains("-logMessages") { await scheduler.logPending() }
             #endif

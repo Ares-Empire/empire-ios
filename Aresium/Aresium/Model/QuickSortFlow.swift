@@ -91,7 +91,7 @@ final class QuickSortFlow: Identifiable {
             outcomes.removeSubrange(index...)
             showCard()
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 
@@ -185,7 +185,7 @@ final class QuickSortCard: CategoryWindow, Identifiable {
         isSaving = true
         saveError = nil
         defer { isSaving = false }
-        do { try await work() } catch { saveError = error.localizedDescription }
+        do { try await work() } catch { saveError = error.ledgerFailureMessage }
     }
 
     /// A tile: every payment of the card into it, by hand, and the name learned for new imports.

@@ -124,6 +124,7 @@ private struct ImportToast: View {
     let banner: ImportBanner
     let store: ImportStore
     let palette: Palette
+    @Environment(\.locale) private var locale
 
     private var asking: Bool {
         guard let share = banner.share else { return false }
@@ -141,14 +142,15 @@ private struct ImportToast: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let language = AppLanguage.preferred([locale.identifier])
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
                 Image(systemName: banner.success ? "checkmark.circle" : "exclamationmark.circle")
                     .foregroundStyle(banner.success ? palette.income : palette.expenseText)
-                Text(banner.message).font(AppFont.text(13, weight: .semibold))
+                Text(banner.message(language: language)).font(AppFont.text(13, weight: .semibold))
                     .foregroundStyle(palette.ink).fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(Array(banner.files.enumerated()), id: \.offset) { _, result in
+            ForEach(Array(banner.files(language: language).enumerated()), id: \.offset) { _, result in
                 Text(result).font(AppFont.text(12)).foregroundStyle(palette.secondary)
             }
             if let share = banner.share {

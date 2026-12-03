@@ -178,7 +178,7 @@ final class CategoryPickerModel {
 
     func load() async {
         do { publishList(try await phone.categories()) }
-        catch { problem = error.localizedDescription }
+        catch { problem = error.ledgerFailureMessage }
         await loadCounts()
     }
 
@@ -373,7 +373,7 @@ final class CategoryPickerModel {
                 try await action()
                 return true
             } catch {
-                self.problem = error.localizedDescription
+                self.problem = error.ledgerFailureMessage
                 self.publishList(try? await self.phone.categories())
                 return false
             }
@@ -424,6 +424,7 @@ final class PhoneDataModel {
         do {
             guard let phone else { throw LedgerError.notFound }
             let export = try await phone.export()
+            guard phone === self.phone else { return }
             try? FileManager.default.removeItem(at: directory)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                     attributes: [.protectionKey: FileProtectionType.complete])
@@ -431,8 +432,9 @@ final class PhoneDataModel {
             try export.encoded().write(to: url, options: [.atomic, .completeFileProtection])
             exportFile = ExportFile(url: url)
         } catch {
+            guard let message = error.ledgerFailureMessage else { return }
             Self.log.error("export failed: \(String(describing: error), privacy: .public)")
-            problem = error.localizedDescription
+            problem = message
         }
     }
 
@@ -455,10 +457,12 @@ final class PhoneDataModel {
             let data = try Data(contentsOf: url)
             guard let phone else { throw LedgerError.notFound }
             try await phone.restore(data)
+            guard phone === self.phone else { return }
             await holder.dashboard.reloadAfterTransactionChange()
+            guard phone === self.phone else { return }
             message = String(localized: "Restored: \(phone.summary.payments) payments.")
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 

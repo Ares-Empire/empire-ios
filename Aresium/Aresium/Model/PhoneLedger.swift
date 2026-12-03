@@ -151,6 +151,7 @@ nonisolated struct SortingSnapshot: Sendable {
 }
 
 nonisolated enum LedgerError: LocalizedError, Equatable {
+    case ended
     case notFound
     case notEmpty
     case invalidExport(String)
@@ -160,6 +161,7 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
+        case .ended: nil
         case .notFound: String(localized: "This payment is no longer on this iPhone.")
         case .notEmpty: String(localized: "An export can only be restored while Aresium has no data on this iPhone.")
         case .invalidExport: String(localized: "This file is not an Aresium export, or it is damaged. Nothing was restored.")
@@ -167,6 +169,13 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
         case .emptyName: String(localized: "Type a name for the category.")
         case .receiptNotFound: String(localized: "This receipt is no longer on this iPhone.")
         }
+    }
+}
+
+extension Error {
+    var ledgerFailureMessage: String? {
+        guard self as? LedgerError != .ended else { return nil }
+        return localizedDescription
     }
 }
 
@@ -188,18 +197,47 @@ actor PhoneLedger: ModelActor {
         executor = PhoneLedgerExecutor(container: modelContainer)
     }
 
+    private var ended = false
+
+    func end() {
+        ended = true
+        modelContext.rollback()
+        cachedDashboard = nil
+    }
+
+    /// The actor serializes this check with end(), including work that suspended to call the engine.
+    func saveChanges() throws {
+        guard !ended else {
+            modelContext.rollback()
+            throw LedgerError.ended
+        }
+        try modelContext.save()
+    }
+
+    // An old context may still point to the path of a replacement store. Refuse reads as well so
+    // SwiftData cannot turn a stopped operation into a disk error displayed by its caller.
+    func fetch<T: PersistentModel>(_ request: FetchDescriptor<T>) throws -> [T] {
+        guard !ended else { throw LedgerError.ended }
+        return try modelContext.fetch(request)
+    }
+
+    private func fetchCount<T: PersistentModel>(_ request: FetchDescriptor<T>) throws -> Int {
+        guard !ended else { throw LedgerError.ended }
+        return try modelContext.fetchCount(request)
+    }
+
     // MARK: summary
 
     func summary() throws -> LedgerSummary {
         try PickerTiming.measure("ledger.summary") {
-            LedgerSummary(payments: try modelContext.fetchCount(FetchDescriptor<StoredPayment>()),
-                          unsorted: try modelContext.fetchCount(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == nil })),
-                          accounts: try modelContext.fetchCount(FetchDescriptor<StoredAccount>()),
-                          learned: try modelContext.fetchCount(FetchDescriptor<StoredRule>()),
-                          layouts: try modelContext.fetchCount(FetchDescriptor<StoredLayout>()),
-                          receipts: try modelContext.fetchCount(FetchDescriptor<StoredReceipt>()),
-                          nameRules: try modelContext.fetchCount(FetchDescriptor<StoredPaymentName>()),
-                          fixedCostMarks: try modelContext.fetchCount(FetchDescriptor<StoredFixedCostExclusion>()),
+            LedgerSummary(payments: try fetchCount(FetchDescriptor<StoredPayment>()),
+                          unsorted: try fetchCount(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == nil })),
+                          accounts: try fetchCount(FetchDescriptor<StoredAccount>()),
+                          learned: try fetchCount(FetchDescriptor<StoredRule>()),
+                          layouts: try fetchCount(FetchDescriptor<StoredLayout>()),
+                          receipts: try fetchCount(FetchDescriptor<StoredReceipt>()),
+                          nameRules: try fetchCount(FetchDescriptor<StoredPaymentName>()),
+                          fixedCostMarks: try fetchCount(FetchDescriptor<StoredFixedCostExclusion>()),
                           chosen: try chosen())
         }
     }
@@ -207,7 +245,7 @@ actor PhoneLedger: ModelActor {
     // MARK: categories
 
     func chosen() throws -> [ChosenCategory] {
-        try modelContext.fetch(FetchDescriptor<StoredChosen>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.id)]))
+        try fetch(FetchDescriptor<StoredChosen>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.id)]))
             .map { ChosenCategory(id: $0.id, name: $0.customName, order: $0.order, look: Self.look(of: $0),
                                   side: $0.side, otherSide: $0.otherSide) }
     }
@@ -216,7 +254,7 @@ actor PhoneLedger: ModelActor {
     /// `OwnCategoryLook`). Ticking one that is on the list changes nothing.
     func choose(_ id: String, name: String? = nil, side: String? = nil) throws {
         try PickerTiming.measure("ledger.choose") {
-            let all = try modelContext.fetch(FetchDescriptor<StoredChosen>())
+            let all = try fetch(FetchDescriptor<StoredChosen>())
             guard !all.contains(where: { $0.id == id }) else { return }
             var look: CategoryLook?
             if ChosenCategory.isCustom(id) {
@@ -226,12 +264,12 @@ actor PhoneLedger: ModelActor {
             modelContext.insert(StoredChosen(id: id, customName: name, order: (all.map(\.order).max() ?? -1) + 1, look: look,
                                              side: ChosenCategory.isCustom(id) ? (side ?? "spend") : nil,
                                              otherSide: id == "friends"))
-            try modelContext.save()
+            try saveChanges()
         }
     }
 
     /// One's own categories without a look (made before brief 36, or restored from an older export) get theirs, in the
-    /// order they were made, as if added one after the other (`OwnCategoryLook.fill`), and the context is saved. Run
+    /// order they were made, as if added one after the other (`OwnCategoryLook.fill`), and the caller saves the context. Run
     /// when the store is opened (`PhoneStorage.open`) and in a restore; nothing happens when every one has its look.
     nonisolated static func giveOwnCategoriesLooks(in context: ModelContext) throws {
         let own = try context.fetch(FetchDescriptor<StoredChosen>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.id)]))
@@ -242,7 +280,6 @@ actor PhoneLedger: ModelActor {
             category.icon = look.icon
             category.color = look.color
         }
-        try context.save()
     }
 
     /// Once per old chosen category, before the store is exposed or after an older export's payments are restored.
@@ -277,7 +314,6 @@ actor PhoneLedger: ModelActor {
             }
             category.sidesAssigned = true
         }
-        try context.save()
     }
 
     /// Returns which directions have primary payments, including receipts/entries as the engine receives them.
@@ -297,7 +333,7 @@ actor PhoneLedger: ModelActor {
 
     func setSide(_ side: CategorySide, of id: String) throws {
         guard ChosenCategory.isCustom(id),
-              let category = try modelContext.fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).first
+              let category = try fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).first
         else { throw LedgerError.notFound }
         if let old = category.side.flatMap(CategorySide.init(rawValue:)), old != side,
            try hasPayments(in: id, direction: old.direction) {
@@ -305,23 +341,23 @@ actor PhoneLedger: ModelActor {
         }
         category.side = side.rawValue
         category.sidesAssigned = true
-        try modelContext.save()
+        try saveChanges()
     }
 
     func setOtherSide(_ on: Bool, for id: String) throws {
-        guard let category = try modelContext.fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).first
+        guard let category = try fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).first
         else { throw LedgerError.notFound }
         category.otherSide = on
         category.sidesAssigned = true
-        try modelContext.save()
+        try saveChanges()
     }
 
     /// Only the name changes; every reference, look and choice stays on the stable id.
     func rename(_ id: String, to name: String?) throws {
-        guard let category = try modelContext.fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).first
+        guard let category = try fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).first
         else { throw LedgerError.notFound }
         category.customName = name
-        try modelContext.save()
+        try saveChanges()
     }
 
     /// A stored category's own look: both parts, or none.
@@ -332,14 +368,14 @@ actor PhoneLedger: ModelActor {
 
     /// How many payments are in a category (as their category; extra "Add" categories not counted).
     func paymentCount(in category: String) throws -> Int {
-        try modelContext.fetchCount(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == category }))
+        try fetchCount(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == category }))
     }
 
     /// `paymentCount(in:)` for every category that has payments, by id.
     func paymentCounts() throws -> [String: Int] {
         try PickerTiming.measure("ledger.paymentCounts") {
             var counts: [String: Int] = [:]
-            for payment in try modelContext.fetch(FetchDescriptor<StoredPayment>()) {
+            for payment in try fetch(FetchDescriptor<StoredPayment>()) {
                 if let category = payment.category { counts[category, default: 0] += 1 }
             }
             return counts
@@ -351,47 +387,47 @@ actor PhoneLedger: ModelActor {
     /// stay (the engine ignores them while it is not on the list, and they work again when it is ticked again).
     func unchoose(_ id: String, moveTo target: String?) throws {
         try PickerTiming.measure("ledger.unchoose") {
-            for payment in try modelContext.fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == id })) {
+            for payment in try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == id })) {
                 payment.category = target
                 payment.categorySource = (target == nil ? CategorySource.none : .manual).rawValue
                 payment.extraCategories.removeAll { $0 == id || $0 == target }
             }
-            for payment in try modelContext.fetch(FetchDescriptor<StoredPayment>()) where payment.extraCategories.contains(id) {
+            for payment in try fetch(FetchDescriptor<StoredPayment>()) where payment.extraCategories.contains(id) {
                 payment.extraCategories.removeAll { $0 == id }
             }
-            for receipt in try modelContext.fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.category == id })) {
+            for receipt in try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.category == id })) {
                 receipt.category = target
                 receipt.categorySource = (target == nil ? CategorySource.none : .manual).rawValue
             }
             if ChosenCategory.isCustom(id) {
-                try modelContext.fetch(FetchDescriptor<StoredRule>(predicate: #Predicate { $0.category == id }))
+                try fetch(FetchDescriptor<StoredRule>(predicate: #Predicate { $0.category == id }))
                     .forEach(modelContext.delete)
             }
-            try modelContext.fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).forEach(modelContext.delete)
+            try fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).forEach(modelContext.delete)
             try removeTransferPaybacks()
-            try modelContext.save()
+            try saveChanges()
         }
     }
 
     // MARK: learned rules and layouts
 
     func learned() throws -> [String: String] {
-        Dictionary(try modelContext.fetch(FetchDescriptor<StoredRule>()).map { ($0.merchant, $0.category) },
+        Dictionary(try fetch(FetchDescriptor<StoredRule>()).map { ($0.merchant, $0.category) },
                    uniquingKeysWith: { _, last in last })
     }
 
     func remember(_ rules: [String: String]) throws {
-        let existing = Dictionary(try modelContext.fetch(FetchDescriptor<StoredRule>()).map { ($0.merchant, $0) },
+        let existing = Dictionary(try fetch(FetchDescriptor<StoredRule>()).map { ($0.merchant, $0) },
                                   uniquingKeysWith: { first, _ in first })
         for (merchant, category) in rules where !merchant.isEmpty {
             if let rule = existing[merchant] { rule.category = category }
             else { modelContext.insert(StoredRule(merchant: merchant, category: category)) }
         }
-        try modelContext.save()
+        try saveChanges()
     }
 
     func layouts() throws -> [CsvLayout] {
-        try modelContext.fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt, order: .reverse)]))
+        try fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt, order: .reverse)]))
             .compactMap { try? JSONDecoder().decode(CsvLayout.self, from: $0.layout) }
     }
 
@@ -399,13 +435,13 @@ actor PhoneLedger: ModelActor {
     func saveLayout(_ layout: CsvLayout, at date: Date = .now) throws {
         let id = Self.layoutID(layout)
         let data = try JSONEncoder().encode(layout)
-        if let saved = try modelContext.fetch(FetchDescriptor<StoredLayout>(predicate: #Predicate { $0.id == id })).first {
+        if let saved = try fetch(FetchDescriptor<StoredLayout>(predicate: #Predicate { $0.id == id })).first {
             saved.layout = data
             saved.savedAt = date
         } else {
             modelContext.insert(StoredLayout(id: id, layout: data, savedAt: date))
         }
-        try modelContext.save()
+        try saveChanges()
     }
 
     static func layoutID(_ layout: CsvLayout) -> String {
@@ -418,14 +454,14 @@ actor PhoneLedger: ModelActor {
     /// Not sorted yet: `applySort` follows.
     func add(_ file: BankFile, account: LedgerAccount) throws -> AddedPayments {
         let accountID = account.id
-        if let stored = try modelContext.fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == accountID })).first {
+        if let stored = try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == accountID })).first {
             if stored.iban == nil { stored.iban = account.iban }
             if stored.bank == nil { stored.bank = account.bank }
         } else {
             modelContext.insert(StoredAccount(id: account.id, name: account.name, iban: account.iban, bank: account.bank,
                                               currency: account.currency))
         }
-        let storedPayments = try modelContext.fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == accountID }))
+        let storedPayments = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == accountID }))
         var keys = Set(storedPayments.map(\.key))
         var unmatched: [BankBookingGroup: Int] = [:]
         if file.source == "bank" {
@@ -464,7 +500,7 @@ actor PhoneLedger: ModelActor {
             modelContext.insert(StoredPayment(payment))
             added.newIDs.append(payment.id)
         }
-        try modelContext.save()
+        try saveChanges()
         return added
     }
 
@@ -488,7 +524,7 @@ actor PhoneLedger: ModelActor {
     private func lastSequence() throws -> Int {
         var last = FetchDescriptor<StoredPayment>(sortBy: [SortDescriptor(\.sequence, order: .reverse)])
         last.fetchLimit = 1
-        return try modelContext.fetch(last).first?.sequence ?? 0
+        return try fetch(last).first?.sequence ?? 0
     }
 
     /// Every payment in booking order (then the order they were added in): the order the sorting rules and the
@@ -500,15 +536,15 @@ actor PhoneLedger: ModelActor {
     }
 
     func payment(_ id: String) throws -> LedgerPayment? {
-        try modelContext.fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first.map(Self.value)
+        try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first.map(Self.value)
     }
 
     func accounts() throws -> [LedgerAccount] {
-        try modelContext.fetch(FetchDescriptor<StoredAccount>(sortBy: [SortDescriptor(\.id)])).map(Self.value)
+        try fetch(FetchDescriptor<StoredAccount>(sortBy: [SortDescriptor(\.id)])).map(Self.value)
     }
 
     func account(_ id: String) throws -> LedgerAccount? {
-        try modelContext.fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == id })).first.map(Self.value)
+        try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == id })).first.map(Self.value)
     }
 
     /// - Parameter waitingOnly: only the payments without a category (Not sorted), for the picker's estimate.
@@ -532,7 +568,7 @@ actor PhoneLedger: ModelActor {
     func applySort(ids: [String], results: [SortResult], fresh: Set<String>) throws -> [String: String?] {
         try PickerTiming.measure("ledger.applySort") {
             guard ids.count == results.count else { throw EngineError.invalidAnswer("sort results do not match") }
-            let byID = Dictionary(try modelContext.fetch(FetchDescriptor<StoredPayment>()).map { ($0.id, $0) },
+            let byID = Dictionary(try fetch(FetchDescriptor<StoredPayment>()).map { ($0.id, $0) },
                                   uniquingKeysWith: { first, _ in first })
             var sortedFresh: [String: String?] = [:]
             for (id, result) in zip(ids, results) {
@@ -547,14 +583,14 @@ actor PhoneLedger: ModelActor {
                 if fresh.contains(id) { sortedFresh[id] = result.categoryId }
             }
             try removeTransferPaybacks()
-            if modelContext.hasChanges { try modelContext.save() }
+            if modelContext.hasChanges { try saveChanges() }
             return sortedFresh
         }
     }
 
     /// Moves one payment to a category (or Not sorted) and its extra categories (Switch and Add).
     func setCategory(_ id: String, category: String?, extras: [String]? = nil, source: CategorySource) throws {
-        guard let payment = try modelContext.fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first
+        guard let payment = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first
         else { throw LedgerError.notFound }
         payment.category = category
         payment.categorySource = (category == nil ? CategorySource.none : source).rawValue
@@ -562,13 +598,13 @@ actor PhoneLedger: ModelActor {
         for extra in extras ?? payment.extraCategories where extra != category && !kept.contains(extra) { kept.append(extra) }
         payment.extraCategories = kept
         try removeTransferPaybacks()
-        if modelContext.hasChanges { try modelContext.save() }
+        if modelContext.hasChanges { try saveChanges() }
     }
 
     /// Moves several payments to one category (the "also the N others" answer).
     func move(_ ids: [String], to category: String, source: CategorySource) throws {
         let wanted = Set(ids)
-        for payment in try modelContext.fetch(FetchDescriptor<StoredPayment>()) where wanted.contains(payment.id) {
+        for payment in try fetch(FetchDescriptor<StoredPayment>()) where wanted.contains(payment.id) {
             guard !CategorySource.keeps(payment.categorySource),
                   payment.categorySource != CategorySource.structural.rawValue else { continue }
             payment.category = category
@@ -576,14 +612,14 @@ actor PhoneLedger: ModelActor {
             payment.extraCategories.removeAll { $0 == category }
         }
         try removeTransferPaybacks()
-        if modelContext.hasChanges { try modelContext.save() }
+        if modelContext.hasChanges { try saveChanges() }
     }
 
     // MARK: receipts
 
     /// Every receipt, newest purchase first (then the newest kept).
     func receipts() throws -> [LedgerReceipt] {
-        try modelContext.fetch(FetchDescriptor<StoredReceipt>(sortBy: [SortDescriptor(\.date, order: .reverse),
+        try fetch(FetchDescriptor<StoredReceipt>(sortBy: [SortDescriptor(\.date, order: .reverse),
                                                                        SortDescriptor(\.created, order: .reverse)]))
             .map(Self.value)
     }
@@ -594,18 +630,18 @@ actor PhoneLedger: ModelActor {
 
     /// The receipt joined to this payment, if one is.
     func receipt(joinedTo paymentID: String) throws -> LedgerReceipt? {
-        try modelContext.fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.paymentID == paymentID }))
+        try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.paymentID == paymentID }))
             .first.map(Self.value)
     }
 
     func addReceipt(_ receipt: LedgerReceipt) throws {
         modelContext.insert(StoredReceipt(receipt))
-        try modelContext.save()
+        try saveChanges()
     }
 
     /// The payments other receipts are joined to (a payment takes one receipt).
     func takenPayments(besides receiptID: String?) throws -> Set<String> {
-        Set(try modelContext.fetch(FetchDescriptor<StoredReceipt>()).compactMap { $0.id == receiptID ? nil : $0.paymentID })
+        Set(try fetch(FetchDescriptor<StoredReceipt>()).compactMap { $0.id == receiptID ? nil : $0.paymentID })
     }
 
     /// Joins a receipt to its bank payment. A payment not sorted takes the receipt's category (source `receipt`).
@@ -624,7 +660,7 @@ actor PhoneLedger: ModelActor {
             gave = true
         }
         try removeTransferPaybacks()
-        try modelContext.save()
+        try saveChanges()
         return gave
     }
 
@@ -637,14 +673,14 @@ actor PhoneLedger: ModelActor {
             receipt.declined.removeAll { $0 == paymentID }
         }
         receipt.paymentID = nil
-        try modelContext.save()
+        try saveChanges()
     }
 
     /// "None of these": the person said these payments are not the receipt's.
     func decline(_ paymentIDs: [String], for receiptID: String) throws {
         guard let receipt = try storedReceipt(receiptID) else { throw LedgerError.receiptNotFound }
         for id in paymentIDs where !receipt.declined.contains(id) { receipt.declined.append(id) }
-        try modelContext.save()
+        try saveChanges()
     }
 
     /// Deletes a receipt or cash entry: its payment, if joined, loses a category it took from it; the cash it covered is
@@ -654,14 +690,14 @@ actor PhoneLedger: ModelActor {
         if let paymentID = receipt.paymentID { takeBackCategory(of: paymentID) }
         try forgetPaidFrom(receiptID, saving: false)
         modelContext.delete(receipt)
-        try modelContext.save()
+        try saveChanges()
     }
 
     /// The receipts and entries paid from `sourceID` go back to automatic (it is gone, or no source any more).
     func forgetPaidFrom(_ sourceID: String, saving: Bool = true) throws {
-        let paid = try modelContext.fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.paidFrom == sourceID }))
+        let paid = try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.paidFrom == sourceID }))
         for receipt in paid { receipt.paidFrom = nil }
-        if saving { try modelContext.save() }
+        if saving { try saveChanges() }
     }
 
     /// The receipt's category, set by the person (or nil: not sorted).
@@ -671,7 +707,7 @@ actor PhoneLedger: ModelActor {
         receipt.categorySource = (category == nil ? CategorySource.none : source).rawValue
         followCategory(of: receipt)
         try removeTransferPaybacks()
-        try modelContext.save()
+        try saveChanges()
     }
 
     /// A receipt corrected after saving (brief 33): its values as the person confirmed them now. When it leaves the
@@ -698,7 +734,7 @@ actor PhoneLedger: ModelActor {
         receipt.shopAsRead = value.shopAsRead
         followCategory(of: receipt)
         try removeTransferPaybacks()
-        try modelContext.save()
+        try saveChanges()
     }
 
     /// A joined payment that took its category from this receipt keeps taking it: the receipt's category now, or Not
@@ -715,7 +751,7 @@ actor PhoneLedger: ModelActor {
 
     /// The name the person gave the shop read as `read` (normalised, `ShopNames.key`), if they corrected it before.
     func shopName(read: String) throws -> String? {
-        try modelContext.fetch(FetchDescriptor<StoredShopName>(predicate: #Predicate { $0.read == read })).first?.name
+        try fetch(FetchDescriptor<StoredShopName>(predicate: #Predicate { $0.read == read })).first?.name
     }
 
     /// Remembers (or replaces) a corrected shop name, or drops one (`ShopNames.Change`).
@@ -723,22 +759,22 @@ actor PhoneLedger: ModelActor {
         switch change {
         case let .remember(correction):
             let read = correction.read
-            if let stored = try modelContext.fetch(FetchDescriptor<StoredShopName>(predicate: #Predicate { $0.read == read })).first {
+            if let stored = try fetch(FetchDescriptor<StoredShopName>(predicate: #Predicate { $0.read == read })).first {
                 stored.name = correction.name
                 stored.saved = date
             } else {
                 modelContext.insert(StoredShopName(read: correction.read, name: correction.name, saved: date))
             }
         case let .forget(read):
-            try modelContext.fetch(FetchDescriptor<StoredShopName>(predicate: #Predicate { $0.read == read }))
+            try fetch(FetchDescriptor<StoredShopName>(predicate: #Predicate { $0.read == read }))
                 .forEach(modelContext.delete)
         }
-        try modelContext.save()
+        try saveChanges()
     }
 
     /// Every corrected shop name, by the shop as read.
     func shopNames() throws -> [ShopNameCorrection] {
-        try modelContext.fetch(FetchDescriptor<StoredShopName>(sortBy: [SortDescriptor(\.read)]))
+        try fetch(FetchDescriptor<StoredShopName>(sortBy: [SortDescriptor(\.read)]))
             .map { ShopNameCorrection(read: $0.read, name: $0.name) }
     }
 
@@ -750,11 +786,11 @@ actor PhoneLedger: ModelActor {
     }
 
     private func storedReceipt(_ id: String) throws -> StoredReceipt? {
-        try modelContext.fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.id == id })).first
+        try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.id == id })).first
     }
 
     private func storedPayment(_ id: String) throws -> StoredPayment? {
-        try modelContext.fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first
+        try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first
     }
 
     // MARK: export and restore
@@ -762,9 +798,9 @@ actor PhoneLedger: ModelActor {
     func export(on date: Date = .now) throws -> LedgerExport {
         LedgerExport(exported: LedgerExport.day(date), accounts: try accounts(), payments: try payments(),
                      categories: try chosen(),
-                     learned: try modelContext.fetch(FetchDescriptor<StoredRule>(sortBy: [SortDescriptor(\.merchant)]))
+                     learned: try fetch(FetchDescriptor<StoredRule>(sortBy: [SortDescriptor(\.merchant)]))
                         .map { LearnedRule(merchant: $0.merchant, category: $0.category) },
-                     layouts: try modelContext.fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt)]))
+                     layouts: try fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt)]))
                         .compactMap { try? JSONDecoder().decode(CsvLayout.self, from: $0.layout) },
                      receipts: try receipts().reversed(), shopNames: try shopNames(), nameRules: try paymentNames(), fixedCostMarks: try fixedCostMarks())
     }
@@ -778,8 +814,8 @@ actor PhoneLedger: ModelActor {
         else { throw LedgerError.invalidExport("paybacks before schema 7") }
         configurePaybacks(catalog: catalog)
         do {
-            try modelContext.fetch(FetchDescriptor<StoredChosen>()).forEach(modelContext.delete)
-            try modelContext.fetch(FetchDescriptor<StoredShopName>()).forEach(modelContext.delete)
+            try fetch(FetchDescriptor<StoredChosen>()).forEach(modelContext.delete)
+            try fetch(FetchDescriptor<StoredShopName>()).forEach(modelContext.delete)
             for account in export.accounts {
                 modelContext.insert(StoredAccount(id: account.id, name: account.name, iban: account.iban,
                                                   bank: account.bank, currency: account.currency))
@@ -810,7 +846,7 @@ actor PhoneLedger: ModelActor {
             }
             try Self.giveOwnCategoriesLooks(in: modelContext)
             try Self.giveCategoriesSides(in: modelContext)
-            try modelContext.save()
+            try saveChanges()
         } catch {
             modelContext.rollback()
             throw error
@@ -820,7 +856,7 @@ actor PhoneLedger: ModelActor {
     // MARK: values
 
     private func storedPayments() throws -> [StoredPayment] {
-        try modelContext.fetch(FetchDescriptor<StoredPayment>(sortBy: [SortDescriptor(\.bookingDate), SortDescriptor(\.sequence)]))
+        try fetch(FetchDescriptor<StoredPayment>(sortBy: [SortDescriptor(\.bookingDate), SortDescriptor(\.sequence)]))
     }
 
     private nonisolated static func value(_ payment: StoredPayment) -> LedgerPayment {

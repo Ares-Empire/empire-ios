@@ -37,7 +37,7 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     /// The stored account's id (`AccountKey`), also when the file added nothing new: an import of it happened
     /// (Aresium's messages count a month as complete once each of its accounts was imported after it ended).
     var accountID: String?
-    var error: String?
+    var error: EngineError?
     /// An unknown CSV: the guessed layout, which the person confirms before the file is read.
     var layoutGuess: LayoutGuess?
     /// An unknown CSV: the engine's ways of reading it, best first, for "Does this look right?" (empty: the column
@@ -51,12 +51,14 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     /// Waiting card receipts that joined one of this file's payments.
     var receiptsJoined = 0
 
-    var failed: Bool { error?.isEmpty == false }
+    var failed: Bool { error != nil }
 
-    var displayMessage: String {
-        if let error, !error.isEmpty { return "\(name): \(error)" }
-        if layoutGuess != nil { return String(localized: "\(name): check its columns") }
-        return String(localized: "\(name): \(added) new · \(already) already there")
+    var displayMessage: String { displayMessage(language: .current) }
+
+    func displayMessage(language: AppLanguage) -> String {
+        if let error { return "\(name): \(error.description(language: language))" }
+        if layoutGuess != nil { return language.string("\(name): check its columns") }
+        return language.string("\(name): \(added) new · \(already) already there")
     }
 }
 
@@ -87,7 +89,7 @@ nonisolated enum ImportWording {
     static func summary(_ results: [PhoneImportResult], language: AppLanguage = .current) -> String {
         let added = results.reduce(0) { $0 + $1.added }, already = results.reduce(0) { $0 + $1.already }
         let sorted = results.reduce(0) { $0 + $1.sorted }, waiting = results.reduce(0) { $0 + $1.waiting }
-        let failed = results.filter { $0.error?.isEmpty == false }.count
+        let failed = results.filter(\.failed).count
         var line = language.string("\(added) new · \(already) already there · \(sorted) sorted · \(waiting) not sorted")
         let joined = results.reduce(0) { $0 + $1.receiptsJoined }
         if joined > 0 { line += " · " + language.string("\(joined) receipts joined") }
@@ -132,6 +134,7 @@ final class PhoneBackend {
 
     static let learnedVersionKey = "aresium.phone.learnedEngineVersion"
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private(set) var isEnded = false
     @ObservationIgnored private let engineVersion: () throws -> String
 
     init(ledger: PhoneLedger, engine: AresiumEngine, defaults: UserDefaults = .standard,
@@ -143,6 +146,9 @@ final class PhoneBackend {
         self.subtractPaybacks = defaults.object(forKey: Self.subtractPaybacksKey) as? Bool ?? true
         self.engineVersion = engineVersion
     }
+
+    /// Stop main-actor writes before the holder waits for the ledger's executor.
+    func end() { isEnded = true }
 
     /// Reads the engine's categories and the store's numbers; call once after opening.
     func load() async throws {
@@ -168,6 +174,7 @@ final class PhoneBackend {
         let version = try engineVersion()
         guard force || defaults.string(forKey: Self.learnedVersionKey) != version else { return false }
         try await ledger.rebuildMerchantRules(engine: engine)
+        guard !isEnded else { throw LedgerError.ended }
         defaults.set(version, forKey: Self.learnedVersionKey)
         return true
     }
@@ -176,6 +183,7 @@ final class PhoneBackend {
         let interval = PickerTiming.begin("refresh")
         defer { interval.end() }
         let value = try await ledger.summary()
+        guard !isEnded else { throw LedgerError.ended }
         PickerTiming.measure("summary.publish") { if summary != value { summary = value } }
     }
 
@@ -190,19 +198,19 @@ final class PhoneBackend {
     // MARK: AresiumBackend
 
     #if DEBUG
-    enum Work: Equatable { case dashboard, detail, change, importFiles }
+    enum Work: Equatable { case dashboard, detail, change, importFiles, restore, saveReceipt }
     @ObservationIgnored var beforeWork: ((Work) async throws -> Void)?
     #endif
 
-    func dashboard() async throws -> Dashboard {
+    func dashboard(language: AppLanguage = .current) async throws -> Dashboard {
         #if DEBUG
         try await beforeWork?(.dashboard)
         #endif
-        return try await buildDashboard()
+        return try await buildDashboard(language: language)
     }
 
-    private func buildDashboard() async throws -> Dashboard {
-        try await ledger.dashboard(engine: engine, catalog: catalogValue(), language: .current, today: today(), preferences: dashboardPreferences)
+    private func buildDashboard(language: AppLanguage = .current) async throws -> Dashboard {
+        try await ledger.dashboard(engine: engine, catalog: catalogValue(), language: language, today: today(), preferences: dashboardPreferences)
     }
 
     func transactionDetail(id: String) async throws -> TransactionDetail {
@@ -306,7 +314,7 @@ final class PhoneBackend {
                     }
                 }
             } catch let error as EngineError {
-                result.error = error.localizedDescription
+                result.error = error
             }
             if fresh.count == results.count { fresh.append([]) }
             results.append(result)
@@ -329,10 +337,6 @@ final class PhoneBackend {
         }
         try await refresh()
         return results
-    }
-
-    func importSummary(_ results: [PhoneImportResult]) -> String {
-        ImportWording.summary(results)
     }
 
     /// No category chosen yet: what an import adds waits as Not sorted, so the category picker follows it.
@@ -502,6 +506,9 @@ final class PhoneBackend {
 
     /// Restores an export's file into the empty store (checked first, all or nothing).
     func restore(_ data: Data) async throws {
+        #if DEBUG
+        try await beforeWork?(.restore)
+        #endif
         let export = try LedgerExport.decode(data)
         let catalog = try await catalogValue()
         try export.validate(catalog: catalog)

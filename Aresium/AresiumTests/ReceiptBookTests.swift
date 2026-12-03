@@ -189,7 +189,7 @@ struct ReceiptBookTests {
         ])])
         let files = results
         #expect(files.map(\.receiptsJoined) == [1])
-        #expect(phone.importSummary(results).hasSuffix("· 1 receipt joined"))
+        #expect(ImportWording.summary(results).hasSuffix("· 1 receipt joined"))
         #expect(ImportWording.summary(files, language: .german).hasSuffix("· 1 Beleg verbunden"))
         #expect(phone.receiptQuestions.map { $0.receipt.shop } == ["Pizzeria Fiktiva"])
         #expect(phone.receiptQuestions.first?.options.count == 2)

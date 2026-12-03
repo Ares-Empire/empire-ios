@@ -12,7 +12,17 @@ actor FakeMessageCenter: MessageNotificationCenter {
     var delivered: [String] = []
     var offMainThread = true
 
-    func authorization() async -> MessageAuthorization { offMainThread = offMainThread && !Thread.isMainThread; return status }
+    private var beforeAuthorization: (@Sendable () async -> Void)?
+
+    func holdAuthorization(_ work: @escaping @Sendable () async -> Void) { beforeAuthorization = work }
+
+    func authorization() async -> MessageAuthorization {
+        offMainThread = offMainThread && !Thread.isMainThread
+        let work = beforeAuthorization
+        beforeAuthorization = nil
+        await work?()
+        return status
+    }
     func requestPermission() async throws -> Bool {
         permissionRequests += 1
         status = permissionAnswer ? .allowed : .denied

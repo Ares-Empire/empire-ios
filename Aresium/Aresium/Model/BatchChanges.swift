@@ -74,6 +74,7 @@ final class BatchUndo {
     }
 
     func perform() async throws -> BatchUndoOutcome {
+        guard !phone.isEnded else { throw LedgerError.ended }
         guard let token else { return .unavailable }
         self.token = nil
         guard try await phone.ledger.undoBatch(token) else { return .unavailable }

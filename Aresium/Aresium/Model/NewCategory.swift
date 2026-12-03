@@ -58,7 +58,7 @@ final class NewCategoryModel {
             let shown = try await phone.categories().name(of: id) ?? typed.trimmingCharacters(in: .whitespacesAndNewlines)
             problem = await offer(id, shown)
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 }

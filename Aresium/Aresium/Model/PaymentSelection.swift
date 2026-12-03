@@ -261,7 +261,7 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
         isSaving = true
         saveError = nil
         defer { isSaving = false }
-        do { try await work() } catch { saveError = error.localizedDescription }
+        do { try await work() } catch { saveError = error.ledgerFailureMessage }
     }
 
     /// Save: Switch moves them (and learns their shops); Add asks first whether to remove them from the list's category.
@@ -313,7 +313,8 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
                                undo: followUp.result.undo))
             } catch {
                 // The selection's own change is saved: it is reported with its undo, and why the others were not moved.
-                finished(.done(message: SelectionWording.done(followUp.result) + " · " + error.localizedDescription,
+                guard let message = error.ledgerFailureMessage else { return }
+                finished(.done(message: SelectionWording.done(followUp.result) + " · " + message,
                                undo: followUp.result.undo))
             }
         }
@@ -385,7 +386,7 @@ final class SelectionRename {
                                                others: info.otherPaymentCount, shopCount: info.shopCount,
                                                shop: info.shopCount == 1 && !start.isEmpty ? start : nil)
         } catch {
-            finished(.failed(error.localizedDescription))
+            if let message = error.ledgerFailureMessage { finished(.failed(message)) }
         }
     }
 
@@ -396,7 +397,7 @@ final class SelectionRename {
         isWorking = true
         defer { isWorking = false }
         do { finish(try await store.rename(ids: ids, to: question.name, scope: all ? .shops : .payments)) }
-        catch { finished(.failed(error.localizedDescription)) }
+        catch { if let message = error.ledgerFailureMessage { finished(.failed(message)) } }
     }
 
     private func finish(_ result: BatchChangeResult) {

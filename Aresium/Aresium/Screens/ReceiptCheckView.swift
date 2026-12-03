@@ -453,7 +453,7 @@ struct ReceiptQuestionSheet: View {
                     try await phone.answer(question, with: paymentID)
                     await changed()
                 } catch {
-                    problem = error.localizedDescription
+                    problem = error.ledgerFailureMessage
                 }
             }, later: { dismiss() })
             .background { Ink.background.ignoresSafeArea() }

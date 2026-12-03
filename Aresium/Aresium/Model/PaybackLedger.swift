@@ -51,11 +51,11 @@ extension PhoneLedger {
             guard links.contains(where: { $0.payment == to }) else { throw PaybackError.missingLink }
             links.removeAll { $0.payment == to }
         }
-        guard let payment = try modelContext.fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == from })).first
+        guard let payment = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == from })).first
         else { throw PaybackError.invalidPayment }
         do {
             payment.paysBack = links.isEmpty ? nil : links
-            try modelContext.save()
+            try saveChanges()
         } catch { modelContext.rollback(); throw error }
         return BatchLedgerUndo(ledger: observer.id, revision: observer.value, before: before, after: try batchSnapshot())
     }
@@ -63,7 +63,7 @@ extension PhoneLedger {
     /// Run inside category mutations, before their save. Incoming links are kept on their owners, so both ends are
     /// removed together and included in the operation's normal snapshot undo.
     func removeTransferPaybacks() throws {
-        let payments = try modelContext.fetch(FetchDescriptor<StoredPayment>())
+        let payments = try fetch(FetchDescriptor<StoredPayment>())
         let transfers = Set(payments.filter { $0.category.map(transferCategoryIDs.contains) ?? false }.map(\.id))
         guard !transfers.isEmpty else { return }
         for payment in payments where payment.paysBack != nil {
@@ -141,7 +141,7 @@ extension PhoneLedger {
         try checkPaybackRevision(group)
         guard plan.hasLinks else { throw PaybackError.invalidPayment }
         let observer = batchObserver(), before = try batchSnapshot()
-        let stored = Dictionary(uniqueKeysWithValues: try modelContext.fetch(FetchDescriptor<StoredPayment>()).map { ($0.id, $0) })
+        let stored = Dictionary(uniqueKeysWithValues: try fetch(FetchDescriptor<StoredPayment>()).map { ($0.id, $0) })
         do {
             for link in plan.links {
                 guard let payer = stored[link.from], let cents = Paybacks.cents(link.totalAmount)
@@ -152,7 +152,7 @@ extension PhoneLedger {
                 else { links.append(value) }
                 payer.paysBack = links
             }
-            try modelContext.save()
+            try saveChanges()
         } catch { modelContext.rollback(); throw error }
         return PaybackLedgerResult(plan: plan, undo: BatchLedgerUndo(ledger: observer.id, revision: observer.value,
                                                                     before: before, after: try batchSnapshot()))

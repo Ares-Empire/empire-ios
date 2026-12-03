@@ -176,7 +176,7 @@ final class DashboardStore {
         error = nil
     }
 
-    func reload() async {
+    func reload(language: AppLanguage = .current) async {
         guard !isLoading else { return }
         guard isSample || phone != nil else { return }
         isLoading = true
@@ -190,7 +190,7 @@ final class DashboardStore {
         do {
             let loaded: Dashboard
             if let sample { loaded = sample }
-            else if let phone { loaded = try await phone.dashboard() }
+            else if let phone { loaded = try await phone.dashboard(language: language) }
             else { return }
             guard current() else { return }
             // Brief 99: what is Not sorted, grouped by name before the dashboard shows.
@@ -257,10 +257,10 @@ final class DashboardStore {
 
     // A refresh already in flight may predate the save. Supersede it so the new
     // dashboard always comes from a request made after the transaction changed.
-    func reloadAfterTransactionChange() async {
+    func reloadAfterTransactionChange(language: AppLanguage = .current) async {
         fetchGeneration += 1
         isLoading = false
-        await reload()
+        await reload(language: language)
     }
 
     /// The dashboard is built again when the person's categories changed since it was built. A category made

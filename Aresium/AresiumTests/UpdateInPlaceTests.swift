@@ -70,6 +70,7 @@ struct UpdateInPlaceTests {
         _ = try await populate(storage)
         let entered = TestSignal()
         let finish = TestSignal()
+        let cancelled = TestSignal()
         var openings = 0
         var deletions = 0
         let dashboard = DashboardStore()
@@ -78,7 +79,11 @@ struct UpdateInPlaceTests {
             openings += 1
             if openings == 1 {
                 entered.send()
-                await finish.wait()
+                await withTaskCancellationHandler {
+                    await finish.wait()
+                } onCancel: {
+                    Task { await cancelled.send() }
+                }
                 if oldOpeningFails { throw CocoaError(.fileReadCorruptFile) }
             }
             return try PhoneTest.engine()
@@ -87,8 +92,8 @@ struct UpdateInPlaceTests {
         let launch = Task { await holder.start() }
         await entered.wait()
         let delete = Task { try await holder.deleteLocalData() }
-        // Deletion clears the sums before it invalidates and waits on the old opening.
-        await waitForState { dashboard.sums.choices == SumChoices() }
+        await cancelled.wait()
+        #expect(dashboard.sums.choices.everywhere)
         await holder.retry()
         #expect(openings == 1)
         finish.send()
@@ -96,6 +101,7 @@ struct UpdateInPlaceTests {
         await launch.value
 
         #expect(openings == 2 && deletions == 1)
+        #expect(dashboard.sums.choices == SumChoices())
         #expect(holder.state == .open && holder.phone?.summary.payments == 0)
         #expect(holder.phone?.summary.receipts == 0 && dashboard.dashboard?.transactions.isEmpty == true)
         #expect(storage.hasStore)

@@ -149,7 +149,7 @@ final class ReceiptPageModel: Identifiable {
             cash = receipt?.method == .cash ? try await phone.cash().map(CashPage.init) : nil
             if receipt == nil { problem = LedgerError.receiptNotFound.localizedDescription }
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 
@@ -190,7 +190,7 @@ final class ReceiptPageModel: Identifiable {
 
     func loadJoinOptions() async {
         do { joinOptions = try await phone.joinOptions(for: id) }
-        catch { problem = error.localizedDescription }
+        catch { problem = error.ledgerFailureMessage }
     }
 
     func join(_ paymentID: String) async {
@@ -227,7 +227,7 @@ final class ReceiptPageModel: Identifiable {
             await check.load()
             editing = Editing(phase: .checking(check))
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 
@@ -255,7 +255,7 @@ final class ReceiptPageModel: Identifiable {
             try await phone.answer(question, with: paymentID)
             await finishEdit()
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 
@@ -296,7 +296,7 @@ final class ReceiptPageModel: Identifiable {
             await changed()
             if reload { await load() }
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 }

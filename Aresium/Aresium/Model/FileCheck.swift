@@ -69,7 +69,7 @@ final class FileCheckModel {
             imports.layoutConfirmed(request)
             return true
         } catch {
-            saveProblem = error.localizedDescription
+            saveProblem = error.ledgerFailureMessage
             return false
         }
     }
