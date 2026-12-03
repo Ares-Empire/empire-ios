@@ -114,6 +114,8 @@ The old key is then removed.
 The viewer can start or end cooking and set lamp levels. Each accepted body goes to flatd unchanged. Level commands
 from the viewer use a 45-second confirmation timeout. While a level change is pending in Arestia, another level
 request from the page gets the same `refused` result as a flatd 409.
+Known limit (review of PR14): a lamp's Off tapped during a level change waits in the app until the change is done (up to
+45 s). Locking the phone in that time can delay it to the next time the app is open, or lose it; the lamp then stays on.
 When the visible viewer reports the Evening look, the app uses light status-bar text until the look ends or the
 viewer is hidden.
 The real phone viewer was checked in the

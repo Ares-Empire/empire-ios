@@ -133,6 +133,7 @@ struct LampLevelTests {
         let error = await first.value
         #expect(error == .notPossible)
         #expect(transport.bodies(for: route).count == 1)
+        #expect(!store.isWorking("level:" + id))   // the lock is free again, or Home's lamp controls stay disabled
         let result = try #require(try JSONSerialization.jsonObject(with: PageScript.result(reqId: "r1", error: error))
                                   as? [String: Any])
         #expect(result["error"] as? String == "refused")
