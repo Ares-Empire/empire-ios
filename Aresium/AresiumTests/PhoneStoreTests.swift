@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Aresium
 
-/// the storage (`PhoneLedger`, `PhoneStorage`): one store per iPhone, an older per-account store moved over,
+/// The storage (`PhoneLedger`, `PhoneStorage`): one store per iPhone, an older per-account store moved over,
 /// payments unique by (account, source, export id), categories, rules and layouts kept, export and restore.
 @MainActor
 struct PhoneStoreTests {

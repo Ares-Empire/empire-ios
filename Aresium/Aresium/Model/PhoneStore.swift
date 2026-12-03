@@ -2,7 +2,7 @@ import Foundation
 import os
 import SwiftData
 
-// the storage: SwiftData, one store per iPhone in Application Support (`Aresium/local/`), with complete file
+// The storage: SwiftData, one store per iPhone in Application Support (`Aresium/local/`), with complete file
 // protection (readable only while the iPhone is unlocked). The iPhone's own backup includes it.
 //
 // Migration: a schema version's models are never changed in place once a build with them may have made a store: a

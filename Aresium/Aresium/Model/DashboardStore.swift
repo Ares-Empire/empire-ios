@@ -138,7 +138,7 @@ final class DashboardStore {
     private(set) var phone: PhoneBackend?
     private var fetchGeneration = 0
     private(set) var lastSuccessfulLoad: Date?
-    /// the person's categories the shown dashboard was built with (`reloadIfCategoriesChanged`).
+    /// The person's categories the shown dashboard was built with (`reloadIfCategoriesChanged`).
     @ObservationIgnored private var builtChosen: [ChosenCategory]?
     private var foregroundRefreshing = false
     /// Told when a payment's category change is finished: its sheet closed after Switch or Add, the shop question
@@ -263,7 +263,7 @@ final class DashboardStore {
         await reload()
     }
 
-    /// the dashboard is built again when the person's categories changed since it was built. A category made
+    /// The dashboard is built again when the person's categories changed since it was built. A category made
     /// in the receipt window or Add cash whose window was then cancelled (brief 60) changes no payment, so nothing else
     /// builds it again; the change window's choices come from the dashboard and would miss it.
     func reloadIfCategoriesChanged() async {

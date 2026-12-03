@@ -152,7 +152,7 @@ private struct ImportToast: View {
                 Text(result).font(AppFont.text(12)).foregroundStyle(palette.secondary)
             }
             if let share = banner.share {
-                // an unknown bank's file just read with the confirmed layout: the offer to send its format.
+                // An unknown bank's file just read with the confirmed layout: the offer to send its format.
                 Rectangle().fill(palette.line).frame(height: 1).padding(.vertical, 2)
                 BankFormatCardView(card: share, palette: palette) { store.close() }
             }

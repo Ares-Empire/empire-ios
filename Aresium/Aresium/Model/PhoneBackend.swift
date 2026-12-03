@@ -96,7 +96,7 @@ nonisolated enum ImportWording {
     }
 }
 
-/// the dashboard, a payment's detail, Switch, Add and imports from the phone's own store (`PhoneLedger`)
+/// The dashboard, a payment's detail, Switch, Add and imports from the phone's own store (`PhoneLedger`)
 /// and the shared engine (`AresiumEngine`), nothing over the network. Also the phone-only work the new screens use:
 /// categories, the merchant question, layouts, export and restore.
 @MainActor @Observable

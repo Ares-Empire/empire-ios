@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// the own screens, built from Aresium's pieces: the dashboard's rows (`CategoryTile`, `DayTile`, the metrics
+// The own screens, built from Aresium's pieces: the dashboard's rows (`CategoryTile`, `DayTile`, the metrics
 // of `ValueRow` and the payment list: 38 pt tiles, 14.5 pt titles, 12.5 pt lines; the website's `.cat-row` and
 // `.txn-row`), the Settings pieces (`SettingsSection`, glass cards, `FormNote`, `FormButtonStyle`) and Aresium's palette.
 // Ink only: the colours are the categories' own and the dashboard's expense and income. The logic is in Model/

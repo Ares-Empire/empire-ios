@@ -571,7 +571,7 @@ private struct PaymentDetailPage: View {
 
     private var divider: some View { Rectangle().fill(palette.grid).frame(height: 1) }
 
-    /// the receipt joined to this payment (so it counts once): its shop and day, its lines folded, Edit
+    /// The receipt joined to this payment (so it counts once): its shop and day, its lines folded, Edit
     /// (the check window filled from it, brief 33) and Unjoin.
     private func receiptSection(_ receipt: LedgerReceipt) -> some View {
         VStack(alignment: .leading, spacing: 6) {

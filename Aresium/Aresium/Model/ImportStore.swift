@@ -7,7 +7,7 @@ struct ImportBanner: Identifiable {
     var message: String
     let success: Bool
     var files: [String] = []
-    /// after a file of an unknown bank was read with the layout the person confirmed: the quiet card that
+    /// After a file of an unknown bank was read with the layout the person confirmed: the quiet card that
     /// offers to send its format to us (`BankFormatCard`). While it shows, the result stays until it is answered.
     var share: BankFormatCard?
     /// The import results `message` sums up (empty for other lines), so it can be counted again after the category
@@ -15,7 +15,7 @@ struct ImportBanner: Identifiable {
     var results: [PhoneImportResult] = []
 }
 
-/// a CSV whose layout the engine does not know. The person sees its first payments read the engine's ways
+/// A CSV whose layout the engine does not know. The person sees its first payments read the engine's ways
 /// ("Does this look right?", `FileCheckModel`) and, if none fits, picks the columns; the layout is saved and the file
 /// read again.
 struct LayoutRequest: Identifiable {
@@ -72,7 +72,7 @@ final class ImportStore {
     @ObservationIgnored private var uploadTask: Task<Void, Never>?
     /// Files whose layout the person confirms first, one sheet at a time .
     private(set) var layoutQueue: [LayoutRequest] = []
-    /// an import that added payments ended while no category is chosen, so the category picker shows over
+    /// An import that added payments ended while no category is chosen, so the category picker shows over
     /// the app (ContentView), saying they are in; ticking sorts them at once. Decided here, at the import's end, for
     /// every way files come in (`finishIfDone`).
     private(set) var asksForCategories = false

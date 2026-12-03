@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Aresium
 
-/// the phone: imports with and without a known layout, sorting into the chosen categories, corrections that
+/// The phone: imports with and without a known layout, sorting into the chosen categories, corrections that
 /// teach, categories ticked and unticked, the dashboard and the widget, all on the phone.
 @MainActor
 struct PhoneBackendTests {

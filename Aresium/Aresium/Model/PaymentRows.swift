@@ -5,9 +5,9 @@ import Foundation
 enum PaymentRowPage: Equatable {
     /// A bank payment's page (`TransactionDetailSheet`): Change, while the dashboard has categories to change to.
     case payment
-    /// a receipt's or cash entry's page (`ReceiptPageSheet`), with Edit.
+    /// A receipt's or cash entry's page (`ReceiptPageSheet`), with Edit.
     case receipt(id: String)
-    /// a withdrawal's covered row, the receipts that took its cash (a list: nothing to change on it).
+    /// A withdrawal's covered row, the receipts that took its cash (a list: nothing to change on it).
     case covered(receiptIDs: [String])
 }
 

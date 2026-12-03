@@ -34,7 +34,7 @@ final class ReceiptCaptureModel {
     /// The scanner's pages (or its failure) from the moment it finishes until its cover has closed.
     @ObservationIgnored private var scanned: Result<[ReceiptPage], Error>?
     @ObservationIgnored private var task: Task<Void, Never>?
-    /// the backend, which reads with the engine and keeps the receipt.
+    /// The backend, which reads with the engine and keeps the receipt.
     @ObservationIgnored private let phone: () -> PhoneBackend?
     /// Told once a receipt is kept: the line for the result banner (the owner also builds the dashboard again).
     @ObservationIgnored var saved: (String) async -> Void = { _ in }

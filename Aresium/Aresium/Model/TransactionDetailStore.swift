@@ -52,9 +52,9 @@ final class TransactionDetailStore: CategoryWindow {
     /// The change window's picking (Switch's category, Add's extras, categories made or picked here), shared with a
     /// selection's window (`CategoryWindow`, brief 82).
     let picks = CategoryPicks()
-    /// after saving: the shop's other payments, asked before the sheet closes.
+    /// After saving: the shop's other payments, asked before the sheet closes.
     private(set) var followUp: MerchantFollowUp?
-    /// the receipt joined to this payment (its page's Receipt section).
+    /// The receipt joined to this payment (its page's Receipt section).
     private(set) var receipt: LedgerReceipt?
     /// Rename information from the store, including when own names are hidden.
     private(set) var renameInfo: PaymentRenameInfo?
@@ -148,7 +148,7 @@ final class TransactionDetailStore: CategoryWindow {
         }
     }
 
-    /// after the dashboard was built again (a link made, changed or removed here, on a payment opened from a
+    /// After the dashboard was built again (a link made, changed or removed here, on a payment opened from a
     /// link, or undone): the payment as it is now, quietly (no spinner), and what it can still link (brief 203).
     /// While the page saves something itself (a name, a category) that save sets the detail; only what it can link is
     /// read again (a move to a transfer category drops its links, brief 202).

@@ -9,7 +9,7 @@ struct ContentView: View {
     @State private var imports: ImportStore
     /// Opens and holds the iPhone's data.
     @State private var holder: PhoneStoreHolder
-    /// the export, restore and delete (Settings and the first screen).
+    /// The export, restore and delete (Settings and the first screen).
     @State private var phoneData: PhoneDataModel
     /// Unknown banks' formats and the names of banks the guide does not know, on their way to us; what could not go at
     /// once is sent again at the start and on return (`BankOutbox`).
@@ -540,7 +540,7 @@ struct ContentView: View {
         picksFiles = true
     }
 
-    /// the Import (the first screen's Import data, the dashboard's import button): Choose file, Scan receipt,
+    /// The Import (the first screen's Import data, the dashboard's import button): Choose file, Scan receipt,
     /// Choose photo or Add cash.
     private var phoneImportChoices: ImportChoices {
         ImportChoices(chooseFile: importData, scanReceipt: receipts.scan, choosePhoto: receipts.choosePhoto,

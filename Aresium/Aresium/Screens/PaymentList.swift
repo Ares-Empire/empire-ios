@@ -275,7 +275,7 @@ struct PaymentPageSheet: View {
     var body: some View {
         switch store.page(for: transaction) {
         case let .receipt(id):
-            // the receipt and cash entry rows open the receipt's page, with its "All from" card (brief 47).
+            // The receipt and cash entry rows open the receipt's page, with its "All from" card (brief 47).
             if let phone = store.phone {
                 ReceiptPageSheet(model: ReceiptPageModel(id: id, phone: phone) {
                     await store.reloadAfterTransactionChange()
