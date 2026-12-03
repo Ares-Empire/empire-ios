@@ -68,6 +68,10 @@ The check found the whole dashboard with its amounts in the accessibility tree b
   Do it in `LockWindow` together with `isLocked`, not after an animation. Remove the old modifier once this is proven.
 - Cover: launch while locked, coming back locked with a payment's page open, "Forgot the code?", and unlocking (everything
   is back at once).
+- **"Forgot the code?" closes every window behind the lock.** After the deletion only `path` and `day` are reset
+  (`ContentView`, where `holder.state` leaves `.open`). Also close quick sort (it can come back showing an old payment
+  group), an open payment, Add cash (its Save then does nothing, without a word), the receipts' sheets and a category
+  window. Test: each open while everything is deleted; afterwards only the empty start screen shows.
 - **Proof:** a unit test that walks the windows' accessibility elements, locked and unlocked; and AXe's `describe-ui`
   before and after the change, saved as `build/386-lock-*.txt`. Locked, it lists only the lock's elements.
 
