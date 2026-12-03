@@ -176,6 +176,11 @@ loaded with the key and never bundled.
   back to the page. The app fetches `GET /viewer` itself, over the pinned connection, and hands the page to the web
   view (under a made-up `.invalid` origin, with every network load blocked): the web view never talks to the network,
   the key never enters it, and flatd's identity is checked in one place instead of also in WebKit.
+  The page's panel offers Live, Day and Evening light, desk, cooking ventilation and square lamp controls
+  (owner, 2026-12-03). The app keeps the viewer's opaque `prefs` object (up to 4 KB serialized) and returns it
+  in every `config` (`{}` if there is no saved object). The former Always daylight switch in Settings migrates an
+  enabled choice to `{"light":"day"}` if the viewer has saved nothing yet. While the visible page reports Evening,
+  the status bar uses light text over the dark view.
 - **The 3D page is kept on the phone** (2026-11-20, the owner: "the flat model takes a while to load, can we improve
   that?", "keeping it loaded when switching tabs is smart", and "copy on phone seems sensible too"). The app keeps
   one copy in its own container under `Application Support/ArestiaViewer/`, excluded from backups and readable

@@ -223,16 +223,6 @@
         }
       }
     },
-    "3D flat" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3D-Wohnung"
-          }
-        }
-      }
-    },
     "A new code from the same flatd" : {
       "localizations" : {
         "de" : {
@@ -279,16 +269,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erlaube Arestia die Kamera in den iOS-Einstellungen, oder füge den Code stattdessen ein."
-          }
-        }
-      }
-    },
-    "Always daylight" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Immer Tageslicht"
           }
         }
       }
@@ -989,16 +969,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Originalname"
-          }
-        }
-      }
-    },
-    "Otherwise the sun stands where it really is now." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sonst steht die Sonne, wo sie gerade wirklich steht."
           }
         }
       }

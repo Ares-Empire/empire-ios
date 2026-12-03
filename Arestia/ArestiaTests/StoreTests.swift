@@ -199,4 +199,28 @@ struct StoreTests {
         #expect(await store.pageMode("cooking", body: Data(#"{"active":false}"#.utf8)).value == nil)
         store.stop()
     }
+
+    @Test func viewerCanStartCookingAndGetsTheResult() async throws {
+        let (store, transport, _, _) = Flat.store()
+        let route = "POST /api/modes/cooking"
+        transport.answer(route, body: Flat.cooking.merging(["active": true, "failed": [:]]) { $1 })
+        let parsed = PageMessage.parse(["v": 1, "type": "mode", "reqId": "r2", "id": "cooking", "body": ["active": true]])
+        guard case let .mode(reqId, mode, body) = parsed else { Issue.record("Expected a mode request"); return }
+        let error = await store.pageMode(mode, body: body).value
+        #expect(transport.sent.last?.httpBody == Data(#"{"active":true}"#.utf8))
+        #expect(transport.sent.last?.timeoutInterval == 12)
+        #expect(store.modes.first { $0.id == mode }?.active == true)
+        let result = try #require(try JSONSerialization.jsonObject(with: PageScript.result(reqId: reqId, error: error))
+                                  as? [String: Any])
+        #expect(result["reqId"] as? String == "r2")
+        #expect(result["ok"] as? Bool == true)
+
+        transport.answer(route, status: 404, body: ["error": "unknown mode"])
+        let failed = await store.pageMode(mode, body: body).value
+        let failure = try #require(try JSONSerialization.jsonObject(with: PageScript.result(reqId: reqId, error: failed))
+                                   as? [String: Any])
+        #expect(failure["reqId"] as? String == "r2")
+        #expect(failure["error"] as? String == "unknown")
+        #expect(failure["ok"] as? Bool == false)
+    }
 }
