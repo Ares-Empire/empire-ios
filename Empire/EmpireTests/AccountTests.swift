@@ -482,22 +482,6 @@ struct AccountTests {
         #expect(flow.phase == .failed(.loggedOut) && storage.token == nil && server.requests.count == 1)
     }
 
-    /// An app that works without an account (Aresium) is not closed by leaving it: the account only loses its access
-    /// (Aresium's server mode), the app goes on with its data on this iPhone.
-    @Test func leavingAnAppThatNeedsNoAccountKeepsItOpen() async {
-        let server = EmpireFakeTransport()
-        let (session, storage) = await signedIn(.aresium, services: ["empire", "aresium"], server: server)
-        var closed = false
-        session.onAppDataReset { closed = true }
-        server.responses = [(200, Self.json(["services": ["empire"], "requested": [String]()]))]
-        let flow = LeaveAppFlow(session: session, serverData: nil)
-        await flow.leave()
-        #expect(flow.phase == .left && !closed && !session.isDenied && session.isSignedIn)
-        #expect(session.services == ["empire"] && storage.token != nil)
-    }
-
-    // MARK: deleting the account
-
     @Test func deletingChecksThePasswordFirstThenDeletesWithThatLogin() async {
         let server = EmpireFakeTransport()
         let (session, storage) = await signedIn(server: server)

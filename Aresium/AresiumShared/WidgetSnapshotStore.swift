@@ -36,18 +36,12 @@ nonisolated struct WidgetSnapshotStore {
 
     func load() -> WidgetSnapshot? { read().snapshot }
 
-    /// The snapshot the widgets may show; they check at every use, including quick snapshots and category pickers.
-    /// Phone mode's numbers belong to the iPhone and are shown whoever is logged in. Server mode's are shown only while
-    /// their account is the saved login's (the central logout); on a mismatch, or for an old file naming no account,
-    /// the file is deleted. Nil must never match a missing marker.
-    func readShown(in defaults: UserDefaults? = EmpireShared.defaults) -> ReadResult {
+    /// Widgets show only snapshots of the iPhone's store. Remove older snapshots of other data.
+    func readShown() -> ReadResult {
         let result = read()
         guard case .snapshot(let snapshot) = result, !snapshot.phone else { return result }
-        guard let account = LoginMarker.account(in: defaults), snapshot.account == account else {
-            try? delete()
-            return .missing
-        }
-        return result
+        try? delete()
+        return .missing
     }
 
     func save(_ snapshot: WidgetSnapshot) throws {

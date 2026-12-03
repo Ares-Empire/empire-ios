@@ -15,7 +15,7 @@ App names are case insensitive; omitted names mean all five. Each invocation cre
 
 The runner builds Debug apps with `xcodebuild build -project <App>/<App>.xcodeproj -scheme <App> -configuration Debug -destination 'platform=iOS Simulator,id=<owned-udid>' -derivedDataPath build/smoke/DerivedData CODE_SIGNING_ALLOWED=NO`. `--app-path App=path.app` skips that app's build; pass it repeatedly for multiple apps. Supplied apps must be Debug simulator builds with sample mode. DerivedData is shared between invocations for incremental builds; run this command serially within a worktree.
 
-Every launch supplies `-sampleData`, `-AppleLanguages` and `-AppleLocale`. The simulator's appearance is set with `simctl ui`. Aresium additionally uses `-samplePhone`: its server sample disables category saves, while the phone sample creates an isolated ledger from invented bank exports. The scripts never launch without sample mode. AXe's first accessibility requests after boot may time out. Each launch first waits up to 120 seconds for the app's accessibility root, retrying those requests; scenario screen assertions then use their own shorter deadlines.
+Every launch supplies `-sampleData`, `-AppleLanguages` and `-AppleLocale`. The simulator's appearance is set with `simctl ui`. Aresium additionally uses `-samplePhone`: it creates an isolated ledger from invented bank exports so category saves work. The scripts never launch without sample mode. AXe's first accessibility requests after boot may time out. Each launch first waits up to 120 seconds for the app's accessibility root, retrying those requests; scenario screen assertions then use their own shorter deadlines.
 
 ## Writing scenarios
 

@@ -407,13 +407,13 @@ struct PaybackPlanSummary: Equatable {
     }
 }
 
-/// A payment's links on its page (phone mode): whether it can take part and how much is still free (`state`, loaded
+/// A payment's links on its page : whether it can take part and how much is still free (`state`, loaded
 /// off the main thread when the page opens), the window that makes or changes a link, and the undo bar's offer after
 /// any change. Every change saves once and rebuilds the dashboard once (`DashboardStore.setPayback`/`setPaybacks`/
 /// `removePayback`); the page then reads its payment again (`TransactionDetailStore.refresh`).
 @MainActor @Observable
 final class PaybackLinks {
-    /// Nil while it loads, in server mode, and where the payment cannot take part (a transfer, a withdrawal, a receipt,
+    /// Nil while it loads and where the payment cannot take part (a transfer, a withdrawal, a receipt,
     /// another currency).
     private(set) var state: PaybackState?
     private(set) var isLoaded = false
@@ -469,7 +469,7 @@ final class PaybackLinks {
             let batch = try await dashboardStore.removePayback(from: ends.from, to: ends.to)
             offer(PaybackWording.removed(), batch)
         } catch {
-            undo = UndoOffer(message: error.localizedDescription)
+            if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
         }
     }
 
@@ -487,7 +487,7 @@ final class PaybackLinks {
                 let outcome = try await batch.perform()
                 if outcome == .unavailable { self?.undo = UndoOffer(message: outcome.message) }
             } catch {
-                self?.undo = UndoOffer(message: error.localizedDescription)
+                if let message = error.ledgerFailureMessage { self?.undo = UndoOffer(message: message) }
             }
         }
     }
@@ -684,7 +684,7 @@ final class PaybackWindow: Identifiable {
             done(result.message, result.undo)
             return true
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
             return false
         }
     }
@@ -705,7 +705,7 @@ final class PaybackWindow: Identifiable {
             done(isEditing ? PaybackWording.changed(amount) : PaybackWording.linked(amount), batch)
             return true
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
             return false
         }
     }
@@ -721,7 +721,7 @@ final class PaybackWindow: Identifiable {
             let batch = try await store.removePayback(from: ends.from, to: ends.to)
             done(PaybackWording.removed(), batch)
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 

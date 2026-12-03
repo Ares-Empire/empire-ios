@@ -3,7 +3,7 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Aresium
 
-/// What phone mode's screens show (brief 18): "Uncategorised" in the app's words, the column check's rows and formats,
+/// What the screens show (brief 18): "Uncategorised" in the app's words, the column check's rows and formats,
 /// the import line in German, the untick question's looks, the shop list's licence notice and the MT940 share type.
 @MainActor
 struct PhoneLookTests {
@@ -59,8 +59,7 @@ struct PhoneLookTests {
 
     @Test func theUntickQuestionCarriesTheLooks() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "rent"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000)])],
-                                        auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000)])])
         let picker = CategoryPickerModel(phone: phone) {}
         await picker.load()
         await picker.toggle("groceries")

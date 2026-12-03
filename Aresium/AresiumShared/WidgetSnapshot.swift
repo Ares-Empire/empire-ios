@@ -17,13 +17,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
     let expense: Double
     let newestTransactionDate: String?
     let categories: [SpendCategory]
-    /// Server mode: the Ares account whose numbers these are; shown only while it is the saved login's
-    /// (`WidgetSnapshotStore.readShown`).
-    let account: String?
-    /// Phone mode: the numbers of this iPhone's own store, which belong to the iPhone and not to a login.
     let phone: Bool
 
-    init?(dashboard: Dashboard, account: String? = nil, phone: Bool = false) {
+    init?(dashboard: Dashboard) {
         guard let month = dashboard.months.last, let data = dashboard.byMonth[month.key],
               let date = WidgetFormatting.monthDate(month.key),
               let days = WidgetFormatting.calendar.range(of: .day, in: .month, for: date)?.count else { return nil }
@@ -32,8 +28,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
         daysInMonth = days
         dayExpenseRunning = data.dayExpenseRunning
         expense = data.expense
-        self.account = phone ? nil : account
-        self.phone = phone
+        phone = true
         newestTransactionDate = dashboard.transactions.map(\.date).max()
         categories = dashboard.categories.filter { $0.kind == .spend }.map { category in
             SpendCategory(name: category.name, icon: category.icon, color: category.color,
@@ -42,7 +37,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case monthKey, monthLabel, daysInMonth, dayExpenseRunning, expense, newestTransactionDate, categories, account,
+        case monthKey, monthLabel, daysInMonth, dayExpenseRunning, expense, newestTransactionDate, categories,
              phone
     }
 
@@ -55,8 +50,6 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
         expense = try container.decode(Double.self, forKey: .expense)
         newestTransactionDate = try container.decodeIfPresent(String.self, forKey: .newestTransactionDate)
         categories = try container.decode([SpendCategory].self, forKey: .categories)
-        account = try container.decodeIfPresent(String.self, forKey: .account)
-        // Missing in the files of builds before 2026-10-27, which named an account in either mode.
         phone = try container.decodeIfPresent(Bool.self, forKey: .phone) ?? false
     }
 

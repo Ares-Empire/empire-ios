@@ -82,7 +82,7 @@ struct FixedCostScreensTests {
         #expect(AverageLine(average: average, fixedCosts: expenses, side: .expenses, scope: .current) == nil)
         #expect(AverageLine(average: average, fixedCosts: expenses, side: .expenses, scope: .month("2026-10")) == nil)
         #expect(AverageLine(average: nil, fixedCosts: expenses, side: .expenses, scope: .overview) == nil)
-        // Server mode (no fixed costs) and a side where none was found: the average alone.
+        // Bundled sample (no fixed costs) and a side where none was found: the average alone.
         #expect(AverageLine(average: average, fixedCosts: nil, side: .expenses, scope: .overview)?.fixed == nil)
         let none = try await engine.fixedCostList(expenses.ended, side: .expenses)
         #expect(AverageLine(average: average, fixedCosts: none, side: .expenses, scope: .overview)?.fixed == nil)
@@ -220,7 +220,7 @@ struct FixedCostScreensTests {
             catalog: #require(phone.catalog))
         try await phone.refresh()
         phone.today = { "2026-11-03" }
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.fixedCostPage(side: .expenses, language: .english)?.running.first?.line == "monthly · next 3 Nov")
         phone.today = { "2026-11-04" }

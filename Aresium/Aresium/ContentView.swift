@@ -7,14 +7,15 @@ struct ContentView: View {
     private var lock: AppLock { lockWindow.lock }
     @State private var store: DashboardStore
     @State private var imports: ImportStore
-    /// Phone mode (the phone's own store, no account needed) or the owner's server mode (`ModeStore`).
-    @State private var modes: ModeStore
-    /// Phone mode's export, restore and delete (Settings and the first screen).
+    /// Opens and holds the iPhone's data.
+    @State private var holder: PhoneStoreHolder
+    /// The export, restore and delete (Settings and the first screen).
     @State private var phoneData: PhoneDataModel
     /// Unknown banks' formats and the names of banks the guide does not know, on their way to us; what could not go at
     /// once is sent again at the start and on return (`BankOutbox`).
     @State private var outbox: BankOutbox
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
     @AppStorage(ThemeState.preferenceKey) private var rememberedRed = false
     /// Settings → Dashboard → Graph (brief 42): the dashboard's graph, on by default and kept across launches.
     @AppStorage(GraphSetting.key) private var showsGraph = GraphSetting.shownByDefault
@@ -25,7 +26,6 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var theme: ThemeState
     private let pausedIntroProgress: Double?
-    private let restoresOnLaunch: Bool
     private let messagesActive: Bool
     /// Where the person's dashboard is (pushed screens, Current/Overview, the page, the open payment).
     @State private var place = DashboardPlace()
@@ -36,16 +36,17 @@ struct ContentView: View {
     /// Files picked in the guide, imported once its sheet (or Settings) has closed, so the import's own sheets can show.
     @State private var pickedInGuide: [URL] = []
     @State private var sampleActive: Bool
-    /// DEBUG `-samplePhone` / `-samplePhoneEmpty`: phone mode on a made-up store, without a login.
+    /// DEBUG `-samplePhone` / `-samplePhoneEmpty`: an isolated store on made-up data.
     @State private var samplePhone: Bool
     /// Files shared into Aresium (or dropped on it) while it was locked: imported once it is unlocked.
     @State private var heldFiles: [URL] = []
+    @State private var heldFilesGeneration = 0
     @State private var heldLink: URL?
     @State private var showsSettings = false
     /// Import data's file picker (the first screen). The category picker follows an import that added payments while
     /// none is chosen (`ImportStore.asksForCategories`).
     @State private var picksFiles = false
-    /// Import's receipts in phone mode: the document scanner, the photo picker and the sheet that reads, checks and keeps
+    /// Import's receipts : the document scanner, the photo picker and the sheet that reads, checks and keeps
     /// the receipt.
     @State private var receipts: ReceiptCaptureModel
     /// The after-import question shown now ("Is this the same payment?"), so closing it lets only that receipt wait.
@@ -59,22 +60,48 @@ struct ContentView: View {
     private var base: AppTheme { appearanceScheme == .light ? .light : .dark }
     private var shownTheme: AppTheme { theme.theme(over: base) }
     private var palette: Palette { Palette(theme: shownTheme) }
-    private var session: EmpireSession { store.session }
+
+    /// These models also serve work started by the previous view tree after an in-app language change.
+    private struct StoreModels {
+        let holder: PhoneStoreHolder
+        let imports: ImportStore
+        let outbox: BankOutbox
+        let phoneData: PhoneDataModel
+        let receipts: ReceiptCaptureModel
+
+        init(dashboard: DashboardStore, outbox: BankOutbox) {
+            self.outbox = outbox
+            imports = ImportStore(dashboard: dashboard, outbox: outbox)
+            holder = PhoneStoreHolder(dashboard: dashboard, imports: imports, outbox: outbox)
+            phoneData = PhoneDataModel(holder: holder)
+            receipts = ReceiptCaptureModel { [holder] in holder.phone }
+            holder.onStoreDeletionStarted = { [weak receipts] in receipts?.storeDeletionStarted() }
+            holder.onStoreDeleted = { [weak phoneData] in
+                phoneData?.exportClosed()
+                ImportFileReader.clearInbox()
+            }
+            // A kept receipt has a line in the import result and a fresh dashboard.
+            receipts.saved = { [imports] line in
+                imports.show(line, success: true)
+                await dashboard.reloadAfterTransactionChange()
+            }
+        }
+    }
+
+    private static let liveModels = StoreModels(
+        dashboard: DashboardStore(widgetPublisher: WidgetSnapshotPublisher(),
+                                  sums: PaymentSums(defaults: .standard), clock: Date.init),
+        outbox: BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
+    )
 
     init(lockWindow: LockWindow, arguments: [String] = LaunchArguments.current) {
         self.lockWindow = lockWindow
         var sample = false
         var phoneSample = false
-        var restores = true
         #if DEBUG
         phoneSample = arguments.contains("-samplePhone") || arguments.contains("-samplePhoneEmpty")
         sample = arguments.contains("-sampleData") || phoneSample
-        // Samples and screenshots run on a made-up account server and a login in memory (`SampleAccount`), never the
-        // real ones: signed out, or with `-sampleSignedIn` signed in.
-        let account = SampleAccount.session(app: .aresium, arguments: arguments)
-            ?? (sample ? SampleAccount.session(app: .aresium, start: .login) : nil)
-        let debugLaunch = DebugLaunch.isTesting || sample || account != nil
-        restores = !DebugLaunch.isTesting && (account?.restores ?? true)
+        let debugLaunch = DebugLaunch.isTesting || sample
         #endif
         var initialTheme = ThemeState(red: UserDefaults.standard.bool(forKey: ThemeState.preferenceKey))
         var pausedProgress: Double?
@@ -96,67 +123,29 @@ struct ContentView: View {
         #endif
         _theme = State(initialValue: initialTheme)
         pausedIntroProgress = pausedProgress
-        restoresOnLaunch = restores
-        #if DEBUG
-        var session = EmpireSession(app: .aresium, restoreOnLaunch: restores,
-                                    sharedDefaults: debugLaunch ? nil : EmpireShared.defaults)
-        if DebugLaunch.isTesting { session = DebugLaunch.testingSession() }
-        if let account { session = account.session }
-        let publisher: WidgetSnapshotPublisher = debugLaunch ? .temporary() : WidgetSnapshotPublisher()
-        PushCenter.removeDevicesOnLogout(of: session, sharedDefaults: debugLaunch ? nil : EmpireShared.defaults)
-        let markerDefaults = debugLaunch ? nil : EmpireShared.defaults
-        #else
-        let session = EmpireSession(app: .aresium, sharedDefaults: EmpireShared.defaults)
-        let publisher = WidgetSnapshotPublisher()
-        PushCenter.removeDevicesOnLogout(of: session, sharedDefaults: EmpireShared.defaults)
-        let markerDefaults = EmpireShared.defaults
-        #endif
-        // Which names add up in a category's payments (brief 53): the person's, kept in the app's defaults; the samples
-        // and the app while tests run keep theirs in memory (`-sampleSums on`: every name, as Settings' switch).
-        #if DEBUG
-        let sums = debugLaunch ? PaymentSums(choices: SumChoices(everywhere: LaunchArguments.value("-sampleSums") == "on"))
-                               : PaymentSums(defaults: .standard)
-        #else
-        let sums = PaymentSums(defaults: .standard)
-        #endif
-        // The server sample shows the bundled dashboard; otherwise the backend comes with the mode (`ModeStore`).
-        // The day Current's month is read with (brief 215, `CurrentMonth`); DEBUG `-openedOn <YYYY-MM-DD>` pins it for
-        // screenshots of a month's first days.
-        #if DEBUG
-        let pinned = LaunchArguments.value("-openedOn").flatMap { ReceiptDay.date($0) }
-        let clock: () -> Date = pinned.map { day in { day } } ?? Date.init
-        #else
-        let clock: () -> Date = Date.init
-        #endif
-        let store = sample && !phoneSample
-            ? DashboardStore(session: session, sample: true, widgetPublisher: publisher, sums: sums, clock: clock)
-            : DashboardStore(session: session, backend: nil, widgetPublisher: publisher, sums: sums, clock: clock)
+        let models: StoreModels
         #if DEBUG
         messagesActive = !debugLaunch
+        if debugLaunch {
+            let fixture = sample && !phoneSample ? (try? Dashboard.sample()) : nil
+            let sums = PaymentSums(choices: SumChoices(everywhere: LaunchArguments.value("-sampleSums") == "on"))
+            let pinned = LaunchArguments.value("-openedOn").flatMap { ReceiptDay.date($0) }
+            let clock: () -> Date = pinned.map { day in { day } } ?? Date.init
+            let dashboard = DashboardStore(sample: fixture, widgetPublisher: .temporary(), sums: sums, clock: clock)
+            models = StoreModels(dashboard: dashboard, outbox: .sample())
+        } else {
+            models = Self.liveModels
+        }
         #else
         messagesActive = true
+        models = Self.liveModels
         #endif
-        // Samples (and the app while tests run) only pretend to send a bank's format or name.
-        #if DEBUG
-        let outbox = sample || DebugLaunch.isTesting ? BankOutbox.sample()
-                                                     : BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
-        #else
-        let outbox = BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
-        #endif
-        let imports = ImportStore(dashboard: store, outbox: outbox)
-        let modes = ModeStore(session: session, dashboard: store, markerDefaults: markerDefaults)
-        // A kept receipt: its line in the import's result banner, and the dashboard built again.
-        let receipts = ReceiptCaptureModel { [modes] in modes.phone }
-        receipts.saved = { [imports, store] line in
-            imports.show(line, success: true)
-            await store.reloadAfterTransactionChange()
-        }
-        _receipts = State(initialValue: receipts)
-        _store = State(initialValue: store)
-        _imports = State(initialValue: imports)
-        _modes = State(initialValue: modes)
-        _phoneData = State(initialValue: PhoneDataModel(modes: modes))
-        _outbox = State(initialValue: outbox)
+        _receipts = State(initialValue: models.receipts)
+        _store = State(initialValue: models.holder.dashboard)
+        _imports = State(initialValue: models.imports)
+        _holder = State(initialValue: models.holder)
+        _phoneData = State(initialValue: models.phoneData)
+        _outbox = State(initialValue: models.outbox)
         _sampleActive = State(initialValue: sample)
         _samplePhone = State(initialValue: phoneSample)
         #if DEBUG
@@ -204,14 +193,14 @@ struct ContentView: View {
         }
         // Screenshots: `-openGuide list|<bank id>` (the guide), `-tour <step>` (the tour at that step, 1–23).
         if sample, LaunchArguments.value("-openGuide") != nil { _showsGuide = State(initialValue: true) }
-        if sample { modes.holdForSample(server: !phoneSample) }
+        if sample { models.holder.holdForSample() }
         if sample && !phoneSample {
             if let index = arguments.firstIndex(of: "-openSheet"), arguments.indices.contains(index + 1) {
                 _showsSettings = State(initialValue: arguments[index + 1] == "settings")
             }
-            if arguments.contains("-sampleImportFailed") { imports.seedDebugImportFailure() }
+            if arguments.contains("-sampleImportFailed") { models.imports.seedDebugImportFailure() }
             if arguments.contains("-sampleImportResult") {
-                imports.show("12 new transactions imported · 1 skipped", success: true)
+                models.imports.show("12 new transactions imported · 1 skipped", success: true)
             }
             let side: DashboardSide = arguments.contains("-sampleIncome") ? .income : .expenses
             var place = DashboardPlace(current: !arguments.contains("-sampleOverview"), side: side)
@@ -245,9 +234,9 @@ struct ContentView: View {
                     // The phone's store is opening, or did not open.
                     VStack(spacing: 0) {
                         header()
-                        ModeStatusScreen(modes: modes, palette: palette)
+                        StoreStatusScreen(holder: holder, palette: palette)
                     }
-                case .waitingForLogin, .firstScreen, .dashboard:
+                case .firstScreen, .dashboard:
                     DashboardStack(store: store, palette: palette, place: $place, graph: showsGraph,
                                    graphMoves: graphMoves, band: band(in: geometry)) { route in
                         // The import button beside the gear on the start screen's title row (brief 56), only where the
@@ -256,12 +245,8 @@ struct ContentView: View {
                         header(route, imports: start ? dashboardImport : nil,
                                search: start && store.offersSearch ? { place.open(.search) } : nil,
                                dropPoint: takesDrops)
-                        restoreFeedback
                     } root: {
                         switch mainScreen {
-                        case .waitingForLogin:
-                            // Server mode at launch: the saved login is being renewed before the server is asked.
-                            ProgressView().tint(palette.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                         case .firstScreen:
                             PhoneFirstScreen(imports: imports, palette: palette, band: band(in: geometry),
                                              restoreProblem: phoneData.problem, importChoices: phoneImportChoices,
@@ -299,47 +284,42 @@ struct ContentView: View {
                 if !store.isSample { rememberedRed = red }
                 store.setWidgetRedMode(red)
             }
-            // Phone mode opens at once; nothing waits for a login or the network.
-            .task { if !sampleActive { await modes.start() } }
-            .task {
-                if restoresOnLaunch { await session.restore() }
-                if !sampleActive { await modes.update() }
+            .task(id: locale) {
+                guard !sampleActive else { return }
+                if holder.state == .open {
+                    // A language restart keeps the store and builds its dashboard in the new language.
+                    store.showReview(month: nil)
+                    await store.reloadAfterTransactionChange(language: AppLanguage.preferred([locale.identifier]))
+                } else {
+                    await holder.start()
+                }
             }
-            .task { await outbox.sendWaiting() }           // formats and bank names kept for later go at the start
+            .task { await outbox.sendWaiting() }
             #if DEBUG
             .task { await startPhoneSample() }
             #endif
             .onChange(of: scenePhase) { _, phase in
-                // Before anything async: server mode on a login not renewed yet ends when the saved login changed.
-                if phase == .active { modes.followMarker() }
-                // A month review opened from its message (or the range line's other month) stays on screen while the
-                // person reads it; leaving the app brings Current back to its own month, so it never quietly shows an
-                // old month later. Coming back reads the day again (brief 215: Current's month follows it only then).
-                if phase == .background { store.appLeft() } else { store.appReturned() }
-            }
-            .onEmpireForeground(session: session) {
-                await session.followSharedLogin()    // another Empire app may have logged in or out
-                await modes.update()
-                await store.refreshOnForeground()
-                await outbox.sendWaiting()
-            }
-            .task { store.setWidgetRedMode(theme.red) }
-            .onChange(of: session.generation) { _, _ in
-                Task {
-                    await modes.update()
-                    await imports.sessionChanged()
+                if phase == .background {
+                    store.appLeft()
+                    heldLink = nil
+                }
+                if phase == .active {
+                    store.appReturned()
+                    let generation = outbox.generation
+                    Task {
+                        await holder.retry()
+                        await store.refreshOnForeground()
+                        await outbox.sendWaiting(generation: generation)
+                    }
                 }
             }
-            .onChange(of: session.services) { _, _ in Task { await modes.update() } }    // left Aresium, say
-            .onChange(of: session.needsRestoreRetry) { _, _ in Task { await modes.update() } }
-            .onChange(of: modes.state) { old, new in
-                // The other mode's data. While the phone's store opened nothing was shown, so a path set meanwhile (a
-                // DEBUG sample's `-sampleCategory`) stays.
-                if old != new, old == .phone || old == .server {
+            .task { store.setWidgetRedMode(theme.red) }
+            .onChange(of: holder.state) { old, new in
+                if old == .open, new != .open {
                     place.path = []
                     place.day = nil
                 }
-                Task { await imports.sessionChanged() }       // files waiting for the phone's store
+                if new == .open { Task { await imports.storeOpened() } }
             }
             .onChange(of: lock.isOn) { _, on in
                 if !on { store.republishWidget() }            // the lock kept no numbers for the widgets
@@ -348,7 +328,7 @@ struct ContentView: View {
                 guard !locked, !heldFiles.isEmpty else { return }
                 let files = heldFiles
                 heldFiles = []
-                Task { await imports.receive(files, source: .shared) }
+                receiveSharedFiles(files, generation: heldFilesGeneration)
             }
             .onOpenURL(perform: route)
             .overlay(alignment: .bottom) {
@@ -358,20 +338,18 @@ struct ContentView: View {
             // says that letting go imports them (over the import's result too).
             .fileDrops(enabled: takesDrops, palette: palette, dropped: receiveDropped)
             .sheet(isPresented: $showsSettings, onDismiss: importPickedInGuide) {
-                // Brief 215: no sign-in while signed out (an Ares account is only the owner's, for his server); the "Ares
-                // account" section shows only while a login of the Ares apps exists on this iPhone.
-                SettingsScreen(app: SettingsApp(name: "Aresium", offersSignIn: false,
+                SettingsScreen(app: SettingsApp(name: "Aresium",
                                                 licences: [.shopList(), .localPlaces()] + BundledLicence.enginePackages()),
-                               session: session, sample: sampleActive, logOut: logOut) {
-                    if modes.phone != nil { PhoneSettingsSection(modes: modes, data: phoneData, palette: palette) }
-                    // Brief 46: Aresium's own messages (phone mode), after the data they are about, before the Lock.
-                    if modes.phone != nil, let messages = store.messages {
+                               identity: .aresium, sample: sampleActive) {
+                    if holder.phone != nil { PhoneSettingsSection(holder: holder, data: phoneData, palette: palette) }
+                    // Brief 46: Local messages follow the data section and come before Lock.
+                    if holder.phone != nil, let messages = store.messages {
                         MessagesSettingsSection(messages: messages, lock: lock)
                     }
                     LockSettingsSection(lock: lock)
                     // Last of Aresium's own, so it sits just above General → Appearance: how the app looks. Adding up
-                    // names (brief 53) only in phone mode, where payments have names.
-                    DashboardSettingsSection(sums: modes.phone != nil ? store.sums : nil)
+                    // names (brief 53) when the store is open.
+                    DashboardSettingsSection(sums: holder.phone != nil ? store.sums : nil)
                 } help: {
                     NavigationLink {
                         BankGuideList(importing: guideImport { showsSettings = false }, outbox: outbox)
@@ -396,7 +374,7 @@ struct ContentView: View {
             .sheet(isPresented: Binding(get: { showsCategoryList }, set: { if !$0 { categoryListClosed() } })) {
                 // After an import that added payments while no category is chosen (`ImportStore`), or from the
                 // dashboard's card while none is (brief 215): ticking sorts the payments.
-                if let phone = modes.phone {
+                if let phone = holder.phone {
                     NavigationStack {
                         CategoryPickerScreen(model: CategoryPickerModel(phone: phone) {
                             await store.reloadAfterTransactionChange()
@@ -418,7 +396,7 @@ struct ContentView: View {
             }
             .sheet(item: Binding(get: { imports.layoutRequest }, set: { _ in })) { request in
                 // An unknown bank's file: "Does this look right?", then the column check.
-                if let phone = modes.phone {
+                if let phone = holder.phone {
                     FileCheckSheet(model: FileCheckModel(request: request, phone: phone, imports: imports), palette: palette)
                 }
             }
@@ -426,7 +404,7 @@ struct ContentView: View {
             .cashEntry($cashEntry, saved: cashEntrySaved)
             .sheet(item: Binding(get: { pendingReceiptQuestion }, set: { if $0 == nil { receiptQuestionClosed() } })) { question in
                 // After a bank import: a waiting card receipt with payments to ask about, once each.
-                if let phone = modes.phone {
+                if let phone = holder.phone {
                     ReceiptQuestionSheet(question: question, phone: phone, palette: palette) {
                         await store.reloadAfterTransactionChange()
                     }
@@ -452,7 +430,8 @@ struct ContentView: View {
         // nothing Not sorted (or it was sorted since) is over, so it never shows later without an import.
         .onChange(of: place.quickSort != nil) { _, open in if open { imports.quickSortOfferAnswered() } }
         .onChange(of: quickSortOfferExpired) { _, expired in if expired { imports.quickSortOfferAnswered() } }
-        .onChange(of: modes.state) { _, _ in routeHeldLink() }
+        .onChange(of: holder.state) { _, _ in routeHeldLink() }
+        .onChange(of: store.dashboard != nil) { _, _ in routeHeldLink() }
         .onChange(of: lock.isLocked) { _, _ in routeHeldLink() }
         .accessibilityHidden(lock.isLocked)
         .background { LockWindowReader(lockWindow: lockWindow) }
@@ -468,8 +447,8 @@ struct ContentView: View {
         #endif
     }
 
-    /// What the bank files picker offers: the server's CSV and XML, or phone mode's bank files.
-    private var importTypes: [UTType] { modes.phone == nil ? [.commaSeparatedText, .xml] : PhoneImportTypes.all }
+    /// Bank formats supported by the bundled engine.
+    private var importTypes: [UTType] { PhoneImportTypes.all }
 
     /// The guide's Choose file: the file picker for this mode; the files are imported once the guide's sheet has closed
     /// (`close`, then `importPickedInGuide`), so the import's own windows can show.
@@ -496,11 +475,12 @@ struct ContentView: View {
         if url.isFileURL {
             receiveFromOutside([url])
         } else if let destination = AresiumURL(url: url) {
-            // A cold-launch tap waits for the phone's store; a picker waits for the lock window to open too.
-            if modes.state == .opening || (destination == .importData && lock.isLocked) {
+            // Month links need the first dashboard. The file picker needs the open store and an unlocked window.
+            if holder.state != .open || (destination == .importData ? lock.isLocked : store.dashboard == nil) {
                 heldLink = url
                 return
             }
+            heldLink = nil
             place.current = true
             place.side = .expenses
             place.day = nil
@@ -508,7 +488,7 @@ struct ContentView: View {
             // The widget's links: the newest month, as the widget shows it (brief 215: in a month's first days Current
             // would open on the month before).
             case .start: store.showNewestMonth(); place.path = []
-            case .importData: picksFiles = modes.phone != nil
+            case .importData: if holder.phone != nil { importData() }
             case .review(let month): store.showReview(month: month); place.path = []
             case .category(let name):
                 store.showNewestMonth()
@@ -522,8 +502,27 @@ struct ContentView: View {
     /// is unlocked.
     private func receiveFromOutside(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
-        if lock.isLocked { heldFiles.append(contentsOf: urls) }
-        else { Task { await imports.receive(urls, source: .shared) } }
+        let generation = holder.storeGeneration.current
+        if lock.isLocked {
+            if heldFilesGeneration != generation {
+                ImportFileReader.removeSharedCopies(heldFiles)
+                heldFiles.removeAll()
+                heldFilesGeneration = generation
+            }
+            heldFiles.append(contentsOf: urls)
+        } else {
+            receiveSharedFiles(urls, generation: generation)
+        }
+    }
+
+    private func receiveSharedFiles(_ urls: [URL], generation: Int) {
+        Task {
+            guard generation == holder.storeGeneration.current else {
+                ImportFileReader.removeSharedCopies(urls)
+                return
+            }
+            await imports.receive(urls, source: .shared)
+        }
     }
 
     /// The copies of the files dropped on the main screen (brief 204). A drop the import took whose files could not be
@@ -537,12 +536,11 @@ struct ContentView: View {
 
     /// Whether the main screen takes dropped files now (`FileDrop.targetOn`).
     private var takesDrops: Bool {
-        FileDrop.targetOn(screen: mainScreen, phoneMode: modes.phone != nil, locked: lock.isLocked)
+        FileDrop.targetOn(screen: mainScreen, storeOpen: holder.phone != nil, locked: lock.isLocked)
     }
 
     private func routeHeldLink() {
         guard let url = heldLink else { return }
-        heldLink = nil
         route(url)
     }
 
@@ -571,11 +569,11 @@ struct ContentView: View {
     }
     #endif
 
-    /// What shows in place of the dashboard: the tour, the store's state, the first screen (phone mode without data) or
+    /// What shows in place of the dashboard: the tour, the store's state, the first screen when the store is empty or
     /// the dashboard.
     private var mainScreen: MainScreen {
-        MainScreen.choose(tour: tour?.phase, hasMode: showsDashboard, waitsForServerLogin: waitsForServerLogin,
-                          phoneRecords: modes.phone.map { $0.summary.payments + $0.summary.receipts })
+        MainScreen.choose(tour: tour?.phase, storeShown: showsDashboard,
+                          phoneRecords: holder.phone.map { $0.summary.payments + $0.summary.receipts })
     }
 
     /// Import data (the first screen): the file picker.
@@ -583,8 +581,8 @@ struct ContentView: View {
         picksFiles = true
     }
 
-    /// Phone mode's Import (the first screen's Import data, the dashboard's import button): Choose file, Scan receipt,
-    /// Choose photo. Server mode keeps its own button (no receipts there yet).
+    /// The Import (the first screen's Import data, the dashboard's import button): Choose file, Scan receipt,
+    /// Choose photo or Add cash.
     private var phoneImportChoices: ImportChoices {
         ImportChoices(chooseFile: importData, scanReceipt: receipts.scan, choosePhoto: receipts.choosePhoto,
                       addCash: addCash)
@@ -592,7 +590,7 @@ struct ContentView: View {
 
     /// Import → Add cash: the window for cash spent or received by hand.
     private func addCash() {
-        guard let phone = modes.phone else { return }
+        guard let phone = holder.phone else { return }
         cashEntry = CashEntryModel(phone: phone)
     }
 
@@ -603,11 +601,11 @@ struct ContentView: View {
         await store.reloadAfterTransactionChange()
     }
 
-    /// The category list over the dashboard in phone mode: after an import (`ImportStore.asksForCategories`), or from
+    /// The category list over the dashboard : after an import (`ImportStore.asksForCategories`), or from
     /// the card shown while no category is chosen (`DashboardPlace.choosesCategories`, brief 215); once no other sheet
     /// of the app is open (a file shared in while Settings or the guide is open waits for it to close).
     private var showsCategoryList: Bool {
-        (imports.asksForCategories || place.choosesCategories) && modes.phone != nil && !showsSettings && !showsGuide
+        (imports.asksForCategories || place.choosesCategories) && holder.phone != nil && !showsSettings && !showsGuide
     }
 
     /// The category list closed (Done, its question answered, or swiped away once something is ticked).
@@ -619,7 +617,7 @@ struct ContentView: View {
     /// The after-import question to show now: once the import, its file check window and the category picker are done
     /// (the picker first when both are due), and no other window of the app is open.
     private var pendingReceiptQuestion: ReceiptQuestion? {
-        guard let phone = modes.phone, !imports.isBusy, !imports.asksForCategories, imports.layoutRequest == nil,
+        guard let phone = holder.phone, !imports.isBusy, !imports.asksForCategories, imports.layoutRequest == nil,
               !showsSettings, !showsGuide, receipts.reading == nil, cashEntry == nil, tour == nil else { return nil }
         return phone.receiptQuestions.first
     }
@@ -646,10 +644,10 @@ struct ContentView: View {
     }
 
     /// The quick sort's offer after an import (brief 99), in the result's place before the messages' offer: "34 payments
-    /// not sorted", Go through (the flow over the dashboard) and Later. Phone mode only: the groups are phone mode's.
+    /// not sorted", Go through (the flow over the dashboard) and Later.
     private var quickSortOffer: QuickSortOfferChoice? {
         let moment = quickSortMoment
-        guard modes.phone != nil, QuickSortOffer.shows(moment) else { return nil }
+        guard holder.phone != nil, QuickSortOffer.shows(moment) else { return nil }
         return QuickSortOfferChoice(tally: moment.tally, goThrough: {
             imports.quickSortOfferAnswered()
             place.quickSort = QuickSortFlow(store: store)
@@ -663,7 +661,7 @@ struct ContentView: View {
 
     /// The import that set the offer left nothing Not sorted, or it was sorted since.
     private var quickSortOfferExpired: Bool {
-        QuickSortOffer.expires(quickSortMoment, dashboardShown: store.dashboard != nil && modes.phone != nil)
+        QuickSortOffer.expires(quickSortMoment, dashboardShown: store.dashboard != nil && holder.phone != nil)
     }
 
     /// The offer's Turn on: both messages on (iOS asks now, the first time); once iOS allowed them, a line in the
@@ -681,42 +679,22 @@ struct ContentView: View {
 
     /// The question was closed without an answer: that receipt waits (asked again only after the next import).
     private func receiptQuestionClosed() {
-        guard let phone = modes.phone, let id = askedReceipt,
+        guard let phone = holder.phone, let id = askedReceipt,
               let question = phone.receiptQuestions.first(where: { $0.id == id }) else { return }
         phone.dismissQuestion(question)
     }
 
-    /// Server mode before its login is renewed at launch: nothing to show yet.
-    private var waitsForServerLogin: Bool {
-        modes.state == .server && !sampleActive && store.dashboard == nil && session.isRestoring
-    }
+    private var showsDashboard: Bool { store.isSample || holder.state == .open }
 
-    /// The dashboard (or phone mode's first screen) shows: the server sample, or a mode with its backend.
-    private var showsDashboard: Bool {
-        if sampleActive && !samplePhone { return true }
-        switch modes.state {
-        case .server, .phone: return true
-        case .opening, .failed: return false
-        }
-    }
-
-    /// The lock screen's "Forgot the code?": Aresium's data on this iPhone goes, then the lock. In server mode the
-    /// login ends too, so the lock never opens the server's data to someone without the code.
     private func handOverForgotCode() {
-        let modes = modes, session = session, lock = lock
-        lockWindow.forgotLogsOut = { modes.state == .server && session.token != nil }
-        lockWindow.forgot = {
-            let logsOut = modes.state == .server && session.token != nil
-            try await modes.deleteLocalData()
-            if logsOut { session.logOut() }
-            lock.reset()
-        }
+        let holder = holder, lock = lock
+        lockWindow.forgot = { try await holder.deleteLocalDataAndReset(lock) }
     }
 
     #if DEBUG
     /// `-samplePhone` / `-samplePhoneEmpty`: the made-up phone store, then the screens the arguments ask for.
     private func startPhoneSample() async {
-        guard samplePhone, modes.phone == nil else { return }
+        guard samplePhone, holder.phone == nil else { return }
         let arguments = LaunchArguments.current
         do {
             let (phone, storage) = try await PhoneSample.backend(empty: arguments.contains("-samplePhoneEmpty"))
@@ -725,7 +703,7 @@ struct ContentView: View {
             if arguments.contains("-sampleCash") { try await PhoneSample.addCash(phone) }
             if arguments.contains("-sampleShopReceipt") { try await PhoneSample.addShopReceipt(phone) }
             if arguments.contains("-sampleImportQuestion") { try await PhoneSample.addImportQuestions(phone) }
-            await modes.showFixed(phone, storage: storage)
+            await holder.showFixed(phone, storage: storage)
             // Settings → Messages and the offer on the sample (brief 46): a pretend model; nothing reaches iOS.
             store.installSampleMessages()
             SettingsTiming.startIfRequested()
@@ -753,7 +731,7 @@ struct ContentView: View {
                 imports.debugShowResult(ImportWording.summary([result]), files: [result.displayMessage])
             }
         } catch {
-            modes.debugShow(.failed(error.localizedDescription))
+            holder.debugShow(.failed(error.localizedDescription))
         }
     }
 
@@ -833,22 +811,6 @@ struct ContentView: View {
     }
     #endif
 
-    /// Server mode's line when its login could not be renewed (offline at launch), with Retry. Phone mode needs no
-    /// login, so it never shows there.
-    @ViewBuilder private var restoreFeedback: some View {
-        if modes.state == .server, session.needsRestoreRetry, let error = session.error {
-            HStack {
-                Text(error).foregroundStyle(palette.expenseText)
-                Button("Retry") {
-                    Task {
-                        await session.restore()
-                        if !session.needsRestoreRetry { await store.refreshOnForeground() }
-                    }
-                }.disabled(session.isBusy)
-            }.font(AppFont.text(13)).padding(12)
-        }
-    }
-
     /// The band that ends each screen's scroll content; tapping it enters or leaves the special mode.
     private func band(in geometry: GeometryProxy) -> AresiumBand {
         let screenHeight = geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
@@ -882,16 +844,15 @@ struct ContentView: View {
         }
     }
 
-    /// The start screen's import button: phone mode's menu, or server mode's file picker.
+    /// The start screen's Import menu. The bundled sample shows the unavailable action.
     private var dashboardImport: ScreenHeader.Import {
-        ScreenHeader.Import(store: imports, sample: store.isSample, choices: modes.phone == nil ? nil : phoneImportChoices)
+        ScreenHeader.Import(store: imports, choices: holder.phone == nil ? nil : phoneImportChoices)
     }
 
     /// The tour's import button: every item only answers its step (`ImportChoices.tour`).
     private func tourImport(_ tour: TourModel) -> ScreenHeader.Import? {
         guard let world = tour.world else { return nil }
-        return ScreenHeader.Import(store: world.imports, sample: world.dashboard.isSample,
-                                   choices: .tour { tour.importTapped() })
+        return ScreenHeader.Import(store: world.imports, choices: .tour { tour.importTapped() })
     }
 
     /// The tour's search (brief 77): the page on the tour's own stack, searching its made-up store.
@@ -905,7 +866,7 @@ struct ContentView: View {
     }
 
     /// A screen's header; the tour's screens name its store (`in`) and open its own Settings. `imports`: the start
-    /// screen's import button; `search`: its search (phone mode).
+    /// screen's import button; `search`: its search .
     private func header(_ route: DashboardRoute? = nil, in dashboard: DashboardStore? = nil,
                         imports: ScreenHeader.Import? = nil, search: (() -> Void)? = nil, dropPoint: Bool = false,
                         openSettings: (() -> Void)? = nil) -> some View {
@@ -949,7 +910,7 @@ struct ContentView: View {
     }
 
     /// A category's payments in a month (brief 53): the icon of adding up, while some name has more payments there
-    /// (phone mode; not the Cash page or a name's page). A tap adds up every name in the category, or none.
+    /// for a category’s payments. A tap adds up every name in the category, or none.
     private func sumsIcon(_ route: DashboardRoute, in store: DashboardStore) -> ScreenHeader.Sums? {
         guard store.offersSums, let month = route.month, !route.cash, route.name == nil else { return nil }
         let list = store.paymentList(category: route.category, month: month, side: route.side)
@@ -963,7 +924,7 @@ struct ContentView: View {
         }
     }
 
-    /// A category's month list (brief 82): the select icon, while selecting is offered there (phone mode, a row to
+    /// A category's month list (brief 82): the select icon, while selecting is offered there (a row to
     /// select). Its tap turns the list into selection, the rows sliding in selecting's own motion (brief 200).
     private func selectIcon(_ route: DashboardRoute, in store: DashboardStore) -> (() -> Void)? {
         guard store.offersSelection(on: route) else { return nil }
@@ -989,14 +950,6 @@ struct ContentView: View {
         } else if !place.path.isEmpty {
             place.path.removeLast()
         }
-    }
-
-    /// Settings → Log out: ends the shared login in every Ares app. Server mode ends with it; phone mode's data stays on
-    /// the phone (it never belonged to the login).
-    private func logOut() {
-        place.path = []
-        place.day = nil
-        session.logOut()
     }
 }
 

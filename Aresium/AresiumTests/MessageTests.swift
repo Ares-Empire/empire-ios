@@ -12,7 +12,17 @@ actor FakeMessageCenter: MessageNotificationCenter {
     var delivered: [String] = []
     var offMainThread = true
 
-    func authorization() async -> MessageAuthorization { offMainThread = offMainThread && !Thread.isMainThread; return status }
+    private var beforeAuthorization: (@Sendable () async -> Void)?
+
+    func holdAuthorization(_ work: @escaping @Sendable () async -> Void) { beforeAuthorization = work }
+
+    func authorization() async -> MessageAuthorization {
+        offMainThread = offMainThread && !Thread.isMainThread
+        let work = beforeAuthorization
+        beforeAuthorization = nil
+        await work?()
+        return status
+    }
     func requestPermission() async throws -> Bool {
         permissionRequests += 1
         status = permissionAnswer ? .allowed : .denied
@@ -55,7 +65,7 @@ struct MessageTests {
                       locked: Bool = false, dashboard: Dashboard? = nil,
                       accounts: [String: Set<String>] = [:]) -> [PlannedMessage] {
         MessagePlan.requests(preferences: preferences ?? self.preferences(), history: history,
-                             context: MessageContext(phone: true, locked: locked, language: .english),
+                             context: MessageContext(storeOpen: true, locked: locked, language: .english),
                              dashboard: dashboard, accountsByMonth: accounts, now: now, calendar: calendar)
     }
 
@@ -79,7 +89,7 @@ struct MessageTests {
         let defaults = UserDefaults(suiteName: "message-tests-" + UUID().uuidString)!
         let calendar = calendar
         let model = AresiumMessages(defaults: defaults, center: center, now: { now }, calendar: { calendar })
-        model.setContext(MessageContext(phone: true, language: .english))
+        model.setContext(MessageContext(storeOpen: true, language: .english))
         return (model, defaults)
     }
 
@@ -228,8 +238,8 @@ struct MessageTests {
     }
 
     @Test func samplesTourServerAndTestContextNeverScheduleOrAskPermission() async {
-        let contexts = [MessageContext(phone: true, sample: true), MessageContext(phone: true, tour: true),
-                        MessageContext(phone: false), MessageContext(phone: true, testing: true)]
+        let contexts = [MessageContext(storeOpen: true, sample: true), MessageContext(storeOpen: true, tour: true),
+                        MessageContext(storeOpen: false), MessageContext(storeOpen: true, testing: true)]
         for context in contexts {
             let center = FakeMessageCenter()
             await center.permission(.notAsked, answer: true)
@@ -256,7 +266,7 @@ struct MessageTests {
         #expect(!model.shouldOfferReminder)
         await model.idle()
         let restored = AresiumMessages(defaults: defaults, center: FakeMessageCenter())
-        restored.setContext(MessageContext(phone: true))
+        restored.setContext(MessageContext(storeOpen: true))
         #expect(!restored.shouldOfferReminder)
         await restored.idle()
     }
@@ -267,10 +277,9 @@ struct MessageTests {
         let (model, defaults) = model(now: now, center: center)
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         phone.today = { "2026-11-02" }
-        let session = await PhoneTest.session(transport: RoutedTransport())
-        let store = DashboardStore(session: session, backend: phone)
+        let store = DashboardStore(phone: phone)
         store.messages = model
-        model.setPhoneMode(true, ledger: phone.ledger)
+        model.setStore(phone.ledger)
         model.setEnabled(true)
         let imports = ImportStore(dashboard: store, background: PhoneActivity())
         let file = PhoneTest.vrBank([("12.10.2026", "Sample shop", "Sample groceries", -32000),
@@ -300,15 +309,16 @@ struct MessageTests {
         #expect(store.rangeLabel(current: false) == "Oct 2026 – Nov 2026")
     }
 
-    @Test func languageSwitchReplacesScheduledContentAndTurningOnBeforeStoreOpensAsksLater() async {
+    @Test func languageSwitchReplacesScheduledContentAndTurningOnBeforeStoreOpensAsksLater() async throws {
         let center = FakeMessageCenter()
         await center.permission(.notAsked, answer: true)
         let (model, _) = model(now: date("2026-11-02"), center: center)
-        model.setPhoneMode(false, ledger: nil)
+        model.setStore(nil)
         model.setEnabled(true)
         await model.idle()
         #expect(await center.permissionRequests == 0)
-        model.setPhoneMode(true, ledger: nil)
+        let phone = try await PhoneTest.backend()
+        model.setStore(phone.ledger)
         model.dashboardBuilt(dashboard())
         await model.idle()
         #expect(await center.permissionRequests == 1)
@@ -328,7 +338,7 @@ struct MessageTests {
         let defaults = UserDefaults(suiteName: "message-progress-" + UUID().uuidString)!
         let center = FakeMessageCenter()
         let model = AresiumMessages(defaults: defaults, center: center, now: { clock.withLock { $0 } }, calendar: { calendar })
-        model.setContext(MessageContext(phone: true))
+        model.setContext(MessageContext(storeOpen: true))
         model.setPreferences(preferences(interval: .week))
         await model.idle()
         clock.withLock { $0 = date("2026-10-15 18:01") }
@@ -339,7 +349,7 @@ struct MessageTests {
         #expect(remaining.first?.identifier == "aresium.reminder.3")
         #expect(remaining.first?.date == date("2027-01-01 18:00"))
         let restored = AresiumMessages(defaults: defaults, center: center, now: { clock.withLock { $0 } }, calendar: { calendar })
-        restored.setContext(MessageContext(phone: true))
+        restored.setContext(MessageContext(storeOpen: true))
         var prefs = restored.preferences
         prefs.hour = 19
         restored.setPreferences(prefs)

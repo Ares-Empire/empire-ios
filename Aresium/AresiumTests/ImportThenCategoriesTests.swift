@@ -3,7 +3,7 @@ import Testing
 @testable import Aresium
 
 /// Brief 27 (owner, 2026-10-27) (the file first): Import data opens the file picker at once; the category picker opens
-/// when an import in phone mode ended and added payments while no category is chosen, whatever brought the files in
+/// when an import ended and added payments while no category is chosen, whatever brought the files in
 /// (the file picker, the share sheet, the file check window), once per import. Not after a cancelled picker, a failed
 /// file, a file whose payments were all there already, a restore, the tour, or with categories chosen. Ticking sorts the
 /// waiting payments at once, and the result line is counted again when the picker closes. Made-up files only.
@@ -26,9 +26,8 @@ struct ImportThenCategoriesTests {
 
     /// The person's phone store (these categories chosen), its dashboard and imports, nobody logged in.
     private func setup(chosen: [String] = []) async throws -> Setup {
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
         let phone = try await PhoneTest.backend(chosen: chosen)
-        let dashboard = DashboardStore(session: session, backend: phone)
+        let dashboard = DashboardStore(phone: phone)
         let timer = ImportTestTimer()
         return Setup(phone: phone, dashboard: dashboard,
                      imports: ImportStore(dashboard: dashboard, background: PhoneActivity(), bannerScheduler: timer.schedule),
@@ -66,8 +65,6 @@ struct ImportThenCategoriesTests {
         await s.imports.receive([])
         await s.imports.importAndWait()
         #expect(!s.imports.asksForCategories && s.phone.summary.payments == 0)
-        // The server sorts by itself: its imports never ask.
-        #expect(!ServerBackend().waitsForCategories)
     }
 
     // MARK: when the picker opens
@@ -161,18 +158,15 @@ struct ImportThenCategoriesTests {
     @Test func notAfterARestore() async throws {
         // An export with payments and no category chosen, restored into the empty store: no import, no picker.
         let source = try await PhoneTest.backend()
-        _ = try await source.importFiles([Self.bankFile], auth: BackendAuth(token: nil))
+        _ = try await source.importFiles([Self.bankFile])
         let export = try await urls([ImportFile(name: "Aresium-2026-10-27.json", data: try await source.export().encoded())])[0]
-
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let dashboard = DashboardStore(session: session, backend: nil)
-        let modes = ModeStore(session: session, dashboard: dashboard, client: APIClient(transport: RoutedTransport()),
-                              defaults: PhoneTest.defaults(), markerDefaults: PhoneTest.defaults(),
+        let dashboard = DashboardStore(phone: nil)
+        let holder = PhoneStoreHolder(dashboard: dashboard, defaults: PhoneTest.defaults(),
                               storage: PhoneTest.storage(), makeEngine: { try PhoneTest.engine() })
-        await modes.start()
+        await holder.start()
         let imports = ImportStore(dashboard: dashboard, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
-        await PhoneDataModel(modes: modes).restore(from: export)
-        let phone = try #require(modes.phone)
+        await PhoneDataModel(holder: holder).restore(from: export)
+        let phone = try #require(holder.phone)
         #expect(phone.summary.payments == 4 && !phone.hasChosenCategories)
         #expect(!imports.asksForCategories)
     }
@@ -243,7 +237,7 @@ struct ImportThenCategoriesTests {
         #expect(await picker.flush())
         await s.imports.categoriesClosed()?.value
         let results = try #require(s.imports.banner?.results)
-        let files = PhoneTest.phoneResults(results)
+        let files = results
         #expect(files.map(\.name) == ["unknown-fiktivbank.csv"])
         let sorted = Set(try await s.phone.ledger.payments().filter { $0.category != nil }.map(\.id))
         let file = try #require(files.first)

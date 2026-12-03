@@ -2,7 +2,7 @@ import SwiftUI
 
 /// "Contact & support" (every app's Settings → Help): pick what it is about, write it, send it. The account server mails
 /// it to the owner (ares-empire/docs/ACCOUNTS.md → Contact & support); the answer comes by email to the account's address.
-/// Without a login (Aresium only, always: `EmpireAppIdentity.supportWithoutLogin`) the form also asks for the email to
+/// Without a login the form also asks for the email to
 /// answer to and, optionally, a name.
 /// Present it as a sheet: `SupportSheet(session: session, accent: app.accent, sample: sample)`; it sets its own detent
 /// and background, and asks before closing over unsent text. A place that opens it for one purpose passes the kind and
@@ -24,8 +24,13 @@ struct SupportSheet: View {
     ///   - text: the message's start, for the person to go on from; "" for an empty box.
     init(session: EmpireSession, accent: AppAccent? = nil, sample: Bool = false, kind: SupportKind = .problem,
          text: String = "") {
+        self.init(sender: .login(session), accent: accent, sample: sample, kind: kind, text: text)
+    }
+
+    init(sender: SupportForm.Sender, accent: AppAccent? = nil, sample: Bool = false, kind: SupportKind = .problem,
+         text: String = "") {
         self.accent = accent
-        let form = SupportForm(session: session, sample: sample, kind: kind, text: text)
+        let form = SupportForm(sender: sender, sample: sample, kind: kind, text: text)
         #if DEBUG
         form.applyDebugArguments(LaunchArguments.current)
         #endif

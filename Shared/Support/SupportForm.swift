@@ -2,13 +2,11 @@ import Foundation
 import Observation
 
 /// The state of the "Contact & support" form (`SupportSheet`): what is written, and how sending goes.
-/// Sending builds a `SupportMessage` with the session's login and posts it (`SupportAPI`). A rejected login (401) goes
-/// through `session.handleAuthFailure` (the app logs out, everywhere); a 403 here is about this message only and never
-/// closes the app. An app whose identity says so (`EmpireAppIdentity.supportWithoutLogin`, Aresium) always sends without
-/// a login instead, logged in or not (`sendsWithoutLogin`, a `ContactMessage` with an email to answer to); the other apps
-/// never take that path. In sample mode nothing is sent: a short pause, then success.
+/// A signed-in sender uses account feedback. A contact sender supplies an email for replies.
+/// In sample mode nothing is sent.
 @MainActor @Observable
 final class SupportForm {
+    enum Sender { case login(EmpireSession), contact(EmpireAppIdentity) }
     enum Phase: Equatable { case writing, sending, sent, failed(SupportFailure) }
 
     var kind: SupportKind = .problem
@@ -18,7 +16,7 @@ final class SupportForm {
     var name = ""
     private(set) var phase: Phase = .writing
 
-    @ObservationIgnored private let session: EmpireSession
+    @ObservationIgnored private let sender: Sender
     @ObservationIgnored private let sample: Bool
     @ObservationIgnored private let api: SupportAPI
     @ObservationIgnored private let device: () -> SupportDevice
@@ -29,32 +27,27 @@ final class SupportForm {
     /// empty box.
     @ObservationIgnored let startText: String
 
-    init(session: EmpireSession, sample: Bool = false, api: SupportAPI = SupportAPI(),
+    init(sender: Sender, sample: Bool = false, api: SupportAPI = SupportAPI(),
          device: @escaping () -> SupportDevice = { .current }, language: AppLanguage = .current,
          sampleDelay: Duration = .seconds(1.2), kind: SupportKind = .problem, text: String = "") {
         self.kind = kind
         self.text = text
         startText = text
-        self.session = session
+        self.sender = sender
         self.sample = sample
         self.api = api
         self.device = device
         self.language = language
         self.sampleDelay = sampleDelay
-        // Signed in, the account's address is the likely one to answer to; it stays editable.
-        if session.app.supportWithoutLogin, let address = session.email { email = address }
     }
 
-    /// The message goes without a login (`ContactMessage`), whether or not an Ares login exists: the app's identity
-    /// says so (`supportWithoutLogin`, Aresium). The form then asks for an email to answer to.
-    var sendsWithoutLogin: Bool { session.app.supportWithoutLogin }
+    var sendsWithoutLogin: Bool { if case .contact = sender { true } else { false } }
 
     /// The message's length against the server's limit (without a login, less the footer the message carries).
     var length: Int { SupportMessage.length(text) }
     var maxLength: Int {
-        sendsWithoutLogin ? ContactMessage.maxTextLength(footer: ContactMessage.footer(kind: kind, app: session.app,
-                                                                                       device: device()))
-                          : SupportMessage.maxLength
+        guard case .contact(let app) = sender else { return SupportMessage.maxLength }
+        return ContactMessage.maxTextLength(footer: ContactMessage.footer(kind: kind, app: app, device: device()))
     }
     var isTooLong: Bool { length > maxLength }
 
@@ -98,10 +91,11 @@ final class SupportForm {
     #endif
 
     private func sendToServer() async throws {
-        if sendsWithoutLogin {
+        switch sender {
+        case .contact(let app):
             let message: ContactMessage
             do {
-                message = try ContactMessage(kind: kind, text: text, email: email, name: name, app: session.app,
+                message = try ContactMessage(kind: kind, text: text, email: email, name: name, app: app,
                                              device: device(), language: language)
             } catch .email {
                 throw SupportFailure.invalidEmail
@@ -109,22 +103,22 @@ final class SupportForm {
                 throw SupportFailure.other
             }
             try await api.sendContact(message)
-            return
-        }
-        guard let token = session.token else { throw SupportFailure.loggedOut }
-        let generation = session.generation
-        let message: SupportMessage
-        do {
-            message = try SupportMessage(kind: kind, text: text, token: token, app: session.app, device: device(),
-                                         language: language)
-        } catch {
-            throw SupportFailure.other
-        }
-        do {
-            try await api.send(message, token: token)
-        } catch HTTPError.unauthorized {
-            session.handleAuthFailure(HTTPError.unauthorized, generation: generation, token: token)
-            throw HTTPError.unauthorized
+        case .login(let session):
+            guard let token = session.token else { throw SupportFailure.loggedOut }
+            let generation = session.generation
+            let message: SupportMessage
+            do {
+                message = try SupportMessage(kind: kind, text: text, token: token, app: session.app, device: device(),
+                                             language: language)
+            } catch {
+                throw SupportFailure.other
+            }
+            do {
+                try await api.send(message, token: token)
+            } catch HTTPError.unauthorized {
+                session.handleAuthFailure(HTTPError.unauthorized, generation: generation, token: token)
+                throw HTTPError.unauthorized
+            }
         }
     }
 }

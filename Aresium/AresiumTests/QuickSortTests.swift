@@ -9,7 +9,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct QuickSortTests {
-    private let auth = BackendAuth(token: nil)
 
     private func payment(_ id: String, _ who: String, amount: String = "-10.00", day: String = "2026-10-02",
                          text: String = "Fictional purchase", category: String? = nil,
@@ -38,7 +37,7 @@ struct QuickSortTests {
             categories: chosen, learned: [], layouts: [], receipts: receipts, nameRules: []),
             catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.error == nil)
         return (phone, store)
@@ -47,8 +46,8 @@ struct QuickSortTests {
     /// A store filled through the real import from a made-up VR Bank file, with these categories chosen.
     private func imported(_ rows: [(String, String, String, Int)]) async throws -> (PhoneBackend, DashboardStore) {
         let phone = try await PhoneTest.backend(chosen: Self.chosen)
-        _ = try await phone.importFiles([PhoneTest.vrBank(rows)], auth: auth)
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        _ = try await phone.importFiles([PhoneTest.vrBank(rows)])
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.error == nil)
         return (phone, store)
@@ -112,7 +111,7 @@ struct QuickSortTests {
     }
 
     @Test func serverModeHasNoGroups() async throws {
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), sample: true)
+        let store = DashboardStore(sample: try! Dashboard.sample())
         await store.reload()
         #expect(store.dashboard != nil && store.quickSortGroups.isEmpty)
         let route = DashboardRoute(category: CategoryName.uncategorised, side: .expenses, month: "2026-10")
@@ -152,7 +151,7 @@ struct QuickSortTests {
 
         // The next import of that name is sorted by what was learned.
         _ = try await phone.importFiles([PhoneTest.vrBank([("20.10.2026", "Erika Beispiel", "Taschengeld extra", 5000)],
-                                                          name: "later.csv")], auth: auth)
+                                                          name: "later.csv")])
         let newcomer = try #require(try await phone.ledger.payments().first { $0.text == "Taschengeld extra" })
         #expect(newcomer.category == "parents-family" && newcomer.categorySource == .learned)
     }
@@ -233,7 +232,7 @@ struct QuickSortTests {
         let card = try #require(flow.card)
         // A file shared into Aresium while the flow is open: another of her transfers, Not sorted.
         _ = try await phone.importFiles([PhoneTest.vrBank([("12.10.2026", "Erika Beispiel", "Taschengeld extra", 5000)],
-                                                          name: "shared.csv")], auth: auth)
+                                                          name: "shared.csv")])
         await store.reloadAfterImport()
         #expect(card.ids.count == 2)
         await card.sort(try await name("parents-family", phone))
@@ -273,9 +272,8 @@ struct QuickSortTests {
     }
 
     @Test func theOfferComesAfterTheImportsWindowsInTheResultsPlace() async throws {
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
         let phone = try await PhoneTest.backend()
-        let store = DashboardStore(session: session, backend: phone)
+        let store = DashboardStore(phone: phone)
         let imports = ImportStore(dashboard: store, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
         func moment(window: Bool = false, tour: Bool = false, locked: Bool = false) -> QuickSortOffer.Moment {
             QuickSortOffer.Moment(imports: imports, store: store, tour: tour, locked: locked, window: window)
@@ -319,9 +317,8 @@ struct QuickSortTests {
     }
 
     @Test func anImportThatLeftNothingNotSortedEndsTheOffer() async throws {
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
-        let store = DashboardStore(session: session, backend: phone)
+        let store = DashboardStore(phone: phone)
         let imports = ImportStore(dashboard: store, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
         imports.debugImport([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -2345)])])
         await imports.importAndWait()

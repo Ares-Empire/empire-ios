@@ -200,7 +200,7 @@ extension DashboardStore {
         await reloadAfterTransactionChange()
     }
 
-    /// Nil/empty in server mode, and for rows outside the bank ledger (receipts, cash entries and covered rows).
+    /// Nil or empty for rows outside the bank ledger (receipts, cash entries and covered rows).
     func paybackState(for id: String) async throws -> PaybackState? { try await phone?.paybackState(for: id) }
     func paybackSuggestions(for id: String) async throws -> [PaybackSuggestion] { try await phone?.paybackSuggestions(for: id) ?? [] }
     func paybackSearch(_ query: String, for id: String) async throws -> [PaybackSuggestion] { try await phone?.paybackSearch(query, for: id) ?? [] }

@@ -20,10 +20,8 @@ struct FileCheckTests {
 
     /// A phone backend, an import store on it, and the window's model for `file` after its first import.
     private func check(_ file: ImportFile) async throws -> (PhoneBackend, ImportStore, FileCheckModel) {
-        let transport = RoutedTransport()
-        let session = await PhoneTest.session(nil, transport: transport)
         let phone = try await PhoneTest.backend(chosen: ["groceries", "eating-out"])
-        let imports = ImportStore(dashboard: DashboardStore(session: session, backend: phone), background: PhoneActivity())
+        let imports = ImportStore(dashboard: DashboardStore(phone: phone), background: PhoneActivity())
         imports.debugImport([file])
         await imports.importAndWait()
         let request = try #require(imports.layoutRequest)

@@ -2,11 +2,10 @@ import Foundation
 import Testing
 @testable import Aresium
 
-/// Phone mode's backend: imports with and without a known layout, sorting into the chosen categories, corrections that
+/// The phone: imports with and without a known layout, sorting into the chosen categories, corrections that
 /// teach, categories ticked and unticked, the dashboard and the widget, all on the phone.
 @MainActor
 struct PhoneBackendTests {
-    private let none = BackendAuth(token: nil)
 
     // MARK: imports
 
@@ -17,14 +16,14 @@ struct PhoneBackendTests {
             ("02.10.2026", "Fiktiv Hausverwaltung", "Miete Oktober", -78000),
             ("03.10.2026", "Fiktiv Laden", "Einkauf", -500),
         ])
-        let results = PhoneTest.phoneResults(try await phone.importFiles([file], auth: none))
+        let results = try await phone.importFiles([file])
         #expect(results == [PhoneImportResult(name: "vr.csv", added: 3, already: 0, sorted: 2, waiting: 1,
                                                account: results.first?.account, accountID: results.first?.accountID,
                                                newIDs: results.first?.newIDs ?? [])])
         // The stored account's id, which Aresium's messages use to know the account was imported (brief 45).
         #expect(results.first?.accountID == (try await phone.ledger.payments().first?.account))
         #expect(Set(results.first?.newIDs ?? []) == Set(try await phone.ledger.payments().map(\.id)))
-        #expect(phone.importSummary(results.map { .phone($0) })
+        #expect(ImportWording.summary(results)
                 == "3 new · 0 already there · 2 sorted · 1 not sorted")
         #expect(results.first?.displayMessage == "vr.csv: 3 new · 0 already there")
         let payments = try await phone.ledger.payments()
@@ -36,7 +35,7 @@ struct PhoneBackendTests {
     @Test func anUnknownLayoutWaitsForTheConfirmedOne() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         let file = try PhoneTest.fixture("unknown-fiktivbank.csv")
-        let first = try await phone.importFiles([file], auth: none)
+        let first = try await phone.importFiles([file])
         let guess = try #require(first.first?.layoutGuess)
         #expect(!(first.first?.failed ?? true) && phone.summary.payments == 0)
         #expect(first.first?.displayMessage == "unknown-fiktivbank.csv: check its columns")
@@ -44,20 +43,18 @@ struct PhoneBackendTests {
         // Confirmed as guessed: saved, then the file reads with it.
         let layout = try #require(LayoutDraft(guess: guess).layout)
         try await phone.saveLayout(layout)
-        let second = PhoneTest.phoneResults(try await phone.importFiles([file], auth: none))
-        #expect(second.first?.layout == nil && second.first?.added == 4 && phone.summary.payments == 4)
+        let second = try await phone.importFiles([file])
+        #expect(second.first?.layoutGuess == nil && second.first?.added == 4 && phone.summary.payments == 4)
         let payments = try await phone.ledger.payments()
         #expect(Set(payments.map(\.amount)) == ["-23.17", "-3.20", "1181.60"])
         // The next file of that bank needs no question, and its payments are already there.
-        let third = PhoneTest.phoneResults(try await phone.importFiles([file], auth: none))
-        #expect(third.first?.layout == nil && third.first?.added == 0 && third.first?.already == 4)
+        let third = try await phone.importFiles([file])
+        #expect(third.first?.layoutGuess == nil && third.first?.added == 0 && third.first?.already == 4)
     }
 
     @Test func importStoreAsksForTheLayoutThenImports() async throws {
-        let transport = RoutedTransport()
-        let session = await PhoneTest.session(transport: transport)
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
-        let dashboard = DashboardStore(session: session, backend: phone)
+        let dashboard = DashboardStore(phone: phone)
         let imports = ImportStore(dashboard: dashboard, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
         let directory = PhoneTest.storage().root
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -68,7 +65,6 @@ struct PhoneBackendTests {
         await imports.importAndWait()
         let request = try #require(imports.layoutRequest)
         #expect(request.file.name == "Fiktivbank.csv" && phone.summary.payments == 0)
-        #expect(transport.requests.allSatisfy { $0.url?.host != "aresium.de" })   // nothing left the phone
 
         let model = ColumnCheckModel(request: request, phone: phone, imports: imports)
         #expect(model.canConfirm)
@@ -80,14 +76,41 @@ struct PhoneBackendTests {
         let line = try #require(imports.banner?.message)
         #expect(line.hasPrefix("4 new · 0 already there · ") && line.hasSuffix(" not sorted"))
         #expect(dashboard.dashboard?.transactions.count == 4)
-        #expect(transport.requests.allSatisfy { $0.url?.host != "aresium.de" })
+    }
+
+    @Test func aLanguageChangeRebuildsTheDashboardAndWordsTheSameImportAgain() async throws {
+        let phone = try await PhoneTest.backend(chosen: ["groceries"])
+        let dashboard = DashboardStore(phone: phone)
+        let imports = ImportStore(dashboard: dashboard, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
+        let file = PhoneTest.vrBank([("01.10.2026", "Fictional Kiosk", "Paper bag", -250)], name: "Fictional.csv")
+        imports.debugImport([file])
+        await imports.importAndWait()
+        let bannerID = try #require(imports.banner?.id)
+        let ids = try await phone.ledger.payments().map(\.id)
+        let total = dashboard.dashboard?.total.expense
+
+        for language in [AppLanguage.english, .german, .english] {
+            try await AppLanguage.$scoped.withValue(language) {
+                await dashboard.reloadAfterTransactionChange()
+                let category = try #require(try await phone.categories().name(of: "groceries"))
+                #expect(dashboard.dashboard?.pick.spend.contains(category) == true)
+                #expect(category == (language == .german ? "Lebensmittel" : "Groceries"))
+                #expect(imports.banner?.id == bannerID)
+                #expect(imports.banner?.message.hasPrefix(language == .german ? "1 neu · 0 schon da" : "1 new · 0 already there") == true)
+                #expect(imports.banner?.files == [language == .german ? "Fictional.csv: 1 neu · 0 schon da" : "Fictional.csv: 1 new · 0 already there"])
+                #expect(try await phone.ledger.payments().map(\.id) == ids)
+                #expect(dashboard.dashboard?.total.expense == total)
+            }
+        }
+
+        imports.debugImport([PhoneTest.vrBank([("02.10.2026", "Fictional Cafe", "Cup", -300)])])
+        await imports.importAndWait()
+        #expect(phone.summary.payments == 2 && imports.banner?.results.first?.added == 1)
     }
 
     @Test func aSkippedLayoutImportsNothing() async throws {
-        let transport = RoutedTransport()
-        let session = await PhoneTest.session(transport: transport)
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
-        let imports = ImportStore(dashboard: DashboardStore(session: session, backend: phone), background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
+        let imports = ImportStore(dashboard: DashboardStore(phone: phone), background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
         imports.debugImport([try PhoneTest.fixture("unknown-fiktivbank.csv")])
         await imports.importAndWait()
         let request = try #require(imports.layoutRequest)
@@ -99,21 +122,21 @@ struct PhoneBackendTests {
     @Test func zipAndBrokenFilesAreWordedAndKeptForRetry() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         let zip = ImportFile(name: "Sparkasse.zip", data: Data([0x50, 0x4B, 0x03, 0x04, 1, 2, 3]))
-        let results = try await phone.importFiles([zip, PhoneTest.fixture("dkb.csv")], auth: none)
+        let results = try await phone.importFiles([zip, PhoneTest.fixture("dkb.csv")])
         #expect(results.map(\.failed) == [true, false])
         #expect(results.first?.displayMessage == "Sparkasse.zip: This ZIP file is damaged or packed in a way Aresium can't read.")
-        #expect(phone.importSummary(results).hasSuffix(" · 1 file failed"))
+        #expect(ImportWording.summary(results).hasSuffix(" · 1 file failed"))
     }
 
     /// A Sparkasse-style ZIP of daily CAMT statements and a DKB export saved as Excel import like any bank file
     /// (aresium brief 240; the made-up files are the engine's test set's `zip-camt.zip` and `xlsx-dkb.xlsx`).
     @Test func zipAndExcelBankFilesImport() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
-        let results = PhoneTest.phoneResults(try await phone.importFiles(
-            [PhoneTest.fixture("zip-camt.zip"), PhoneTest.fixture("xlsx-dkb.xlsx")], auth: none))
+        let results = try await phone.importFiles(
+            [PhoneTest.fixture("zip-camt.zip"), PhoneTest.fixture("xlsx-dkb.xlsx")])
         #expect(results.allSatisfy { $0.error == nil })
         #expect(results.map(\.added) == [3, 3])
-        let again = PhoneTest.phoneResults(try await phone.importFiles([PhoneTest.fixture("xlsx-dkb.xlsx")], auth: none))
+        let again = try await phone.importFiles([PhoneTest.fixture("xlsx-dkb.xlsx")])
         #expect(again.first?.added == 0 && again.first?.already == 3)
         #expect(ImportWording.bankFileProblem("xls", language: .english).contains(".xlsx"))
     }
@@ -127,12 +150,12 @@ struct PhoneBackendTests {
             ("08.10.2026", "Fiktiv Laden", "Einkauf", -700),
             ("15.10.2026", "Fiktiv Laden", "Einkauf", -900),
             ("16.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -2000),
-        ])], auth: none)
+        ])])
         var payments = try await phone.ledger.payments()
         // One of the others was set by hand before: it is never moved.
         try await phone.ledger.setCategory(payments[2].id, category: "groceries", source: .manual)
 
-        let result = try await phone.switchCategory(id: payments[0].id, to: "Hobbies", auth: none)
+        let result = try await phone.switchCategory(id: payments[0].id, to: "Hobbies")
         #expect(result.detail.category == "Hobbies" && result.detail.categorySource == "manual")
         let followUp = try #require(result.followUp)
         #expect(followUp.count == 1 && followUp.shop == "Fiktiv Laden" && followUp.category == "Hobbies")
@@ -144,28 +167,25 @@ struct PhoneBackendTests {
         #expect(payments.map(\.categorySource) == [.manual, .learned, .manual, .starter])
 
         // A new payment of that merchant follows the learned rule.
-        _ = try await phone.importFiles([PhoneTest.vrBank([("20.10.2026", "Fiktiv Laden", "Einkauf", -300)], name: "next.csv")],
-                                        auth: none)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("20.10.2026", "Fiktiv Laden", "Einkauf", -300)], name: "next.csv")])
         let newest = try #require(try await phone.ledger.payments().last)
         #expect(newest.category == "hobbies" && newest.categorySource == .learned)
     }
 
     @Test func noQuestionWhenTheMerchantHasNoOtherPayments() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "hobbies"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fiktiv Laden", "Einkauf", -500)])], auth: none)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fiktiv Laden", "Einkauf", -500)])])
         let payment = try #require(try await phone.ledger.payments().first)
-        let result = try await phone.switchCategory(id: payment.id, to: "Hobbies", auth: none)
+        let result = try await phone.switchCategory(id: payment.id, to: "Hobbies")
         #expect(result.followUp == nil)
     }
 
     @Test func theDetailStoreAsksAndClosesWithTheAnswer() async throws {
-        let transport = RoutedTransport()
-        let session = await PhoneTest.session(transport: transport)
         let phone = try await PhoneTest.backend(chosen: ["groceries", "hobbies"])
         _ = try await phone.importFiles([PhoneTest.vrBank([
             ("01.10.2026", "Fiktiv Laden", "Einkauf", -500), ("02.10.2026", "Fiktiv Laden", "Einkauf", -600),
-        ])], auth: none)
-        let dashboard = DashboardStore(session: session, backend: phone)
+        ])])
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         let transaction = try #require(dashboard.dashboard?.transactions.first)
         let detail = dashboard.transactionDetailStore(for: transaction)
@@ -177,18 +197,17 @@ struct PhoneBackendTests {
         await detail.answerFollowUp(moveOthers: true)
         #expect(detail.followUp == nil && !detail.showsRecategorisation)
         #expect(dashboard.dashboard?.transactions.allSatisfy { $0.categoryName == "Hobbies" } == true)
-        #expect(transport.requests.allSatisfy { $0.url?.host != "aresium.de" })
     }
 
     @Test func addListsUnderMoreCategoriesOrMovesToTheFirst() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "household", "gifts"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000)])], auth: none)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000)])])
         let id = try #require(try await phone.ledger.payments().first?.id)
-        let tagged = try await phone.setTags(id: id, categories: ["Household"], dropCurrent: false, auth: none)
+        let tagged = try await phone.saveTags(id: id, categories: ["Household"], dropCurrent: false).detail
         #expect(tagged.category == "Groceries" && tagged.tags == ["Household"])
-        let moved = try await phone.setTags(id: id, categories: ["Gifts", "Household"], dropCurrent: true, auth: none)
+        let moved = try await phone.saveTags(id: id, categories: ["Gifts", "Household"], dropCurrent: true).detail
         #expect(moved.category == "Gifts" && moved.tags == ["Household"] && moved.categorySource == "manual")
-        let dashboard = try await phone.dashboard(auth: none)
+        let dashboard = try await phone.dashboard()
         #expect(dashboard.transactions.first?.categoriesIn == ["Gifts", "Household"])
     }
 
@@ -196,19 +215,19 @@ struct PhoneBackendTests {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "shopping"])
         _ = try await phone.importFiles([PhoneTest.vrBank([
             ("03.10.2026", "PayPal Europe S.a.r.l. et Cie S.C.A", "Ihr Einkauf bei Fiktivladen", -1890),
-        ])], auth: none)
+        ])])
         #expect(try await phone.ledger.payments().first?.category == nil)
         let paypal = """
         Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben
         03.10.2026,Fiktivladen,Allgemeine Zahlung,EUR,"-18,90","-18,90",FICTIONAL-PAY-9,Debit
         03.10.2026,Fiktivladen,Bankgutschrift auf PayPal-Konto,EUR,"18,90","18,90",FICTIONAL-FUND-9,Credit
         """
-        _ = try await phone.importFiles([ImportFile(name: "paypal.csv", data: Data(paypal.utf8))], auth: none)
+        _ = try await phone.importFiles([ImportFile(name: "paypal.csv", data: Data(paypal.utf8))])
         let payments = try await phone.ledger.payments()
         let bankLine = try #require(payments.first { $0.source == "bank" })
         // An older payment re-sorted because the new import changed it (structural).
         #expect(bankLine.category == "own-transfers" && bankLine.categorySource == .structural)
-        let dashboard = try await phone.dashboard(auth: none)
+        let dashboard = try await phone.dashboard()
         #expect(dashboard.total.expense == 18.9)       // counted once, as PayPal's purchase
     }
 
@@ -218,7 +237,7 @@ struct PhoneBackendTests {
         let phone = try await PhoneTest.backend(chosen: ["rent"])
         _ = try await phone.importFiles([PhoneTest.vrBank([
             ("01.10.2026", "REWE Markt GmbH", "REWE", -2000), ("02.10.2026", "Fiktiv Hausverwaltung", "Miete", -78000),
-        ])], auth: none)
+        ])])
         #expect(phone.summary.unsorted == 1)
         let changes = ChangeCounter()
         let picker = CategoryPickerModel(phone: phone) { changes.count += 1 }
@@ -248,7 +267,7 @@ struct PhoneBackendTests {
 
     @Test func untickingIntoAnotherCategoryMovesThePaymentsByHand() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "household"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000)])], auth: none)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000)])])
         try await phone.unchoose("groceries", moveTo: "household")
         let payment = try #require(try await phone.ledger.payments().first)
         #expect(payment.category == "household" && payment.categorySource == .manual)
@@ -276,15 +295,13 @@ struct PhoneBackendTests {
     // MARK: the dashboard
 
     @Test func theDashboardIsBuiltFromTheStoreAndPublishedForTheWidget() async throws {
-        let transport = RoutedTransport()
-        let session = await PhoneTest.session(transport: transport)
         let phone = try await PhoneTest.backend(chosen: ["groceries", "salary"])
         _ = try await phone.importFiles([PhoneTest.vrBank([
             ("01.10.2026", "Fiktiv Werke GmbH", "Gehalt Oktober", 200000),
             ("02.10.2026", "REWE Markt GmbH", "REWE", -2345),
             ("03.10.2026", "Fiktiv Laden", "Einkauf", -500),
-        ])], auth: none)
-        let dashboard = DashboardStore(session: session, backend: phone)
+        ])])
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         let loaded = try #require(dashboard.dashboard)
         #expect(loaded.months.map(\.key) == ["2026-10"] && loaded.months.first?.partial == true)
@@ -292,13 +309,12 @@ struct PhoneBackendTests {
         #expect(loaded.pick.spend.contains("Groceries") && loaded.pick.income.contains("Salary & side jobs"))
         #expect(loaded.pick.income.contains("Own transfers"))
         let snapshot = try #require(dashboard.widgetPublisher.store.load())
-        #expect(snapshot.phone && snapshot.account == nil && snapshot.expense == 28.45)   // the iPhone's, not the login's
-        #expect(transport.requests.allSatisfy { $0.url?.host != "aresium.de" })
+        #expect(snapshot.phone && snapshot.expense == 28.45)   // the iPhone's, not the login's
     }
 
     @Test func importWordingSaysWhatHappened() {
         let results = [PhoneImportResult(name: "a.csv", added: 12, already: 3, sorted: 10, waiting: 2),
-                       PhoneImportResult(name: "b.zip", error: "This ZIP file is damaged or packed in a way Aresium can't read.")]
+                       PhoneImportResult(name: "b.zip", error: .bankFile(code: "zip", message: ""))]
         #expect(ImportWording.summary(results)
                 == "12 new · 3 already there · 10 sorted · 2 not sorted · 1 file failed")
         #expect(ImportWording.bankFileProblem("noTable") == "No table of payments was found in this file.")

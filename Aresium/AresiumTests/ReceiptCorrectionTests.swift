@@ -15,7 +15,7 @@ struct ReceiptCorrectionTests {
     private func phone(_ rows: [(String, String, String, Int)] = [],
                        chosen: [String] = ["groceries", "cash", "eating-out"]) async throws -> PhoneBackend {
         let phone = try await PhoneTest.backend(chosen: chosen)
-        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)], auth: BackendAuth(token: nil)) }
+        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)]) }
         return phone
     }
 
@@ -149,7 +149,7 @@ struct ReceiptCorrectionTests {
         #expect(try #require(await check.save()) == .cash)
         #expect(try await phone.receipt(id)?.paymentID == nil)
         #expect(try await payment(phone, "MUSTERMARKT LINDE", cents: -2765).category == nil)
-        let dashboard = try await phone.dashboard(auth: BackendAuth(token: nil))
+        let dashboard = try await phone.dashboard()
         #expect(dashboard.transactions.contains { $0.receiptId == id && !$0.isWaitingReceipt }, "counted as cash")
     }
 
@@ -262,8 +262,7 @@ struct ReceiptCorrectionTests {
         let next = ReceiptCheckModel(reading: reading(shop: "Pizzeria Fiktiva", total: 18.10, method: .cash), phone: phone)
         await next.load()
         #expect(next.category == "eating-out" && next.draft()?.categorySource == .learned)
-        _ = try await phone.importFiles([PhoneTest.vrBank([("28.10.2026", "Pizzeria Fiktiva", "Kartenzahlung", -1990)])],
-                                        auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneTest.vrBank([("28.10.2026", "Pizzeria Fiktiva", "Kartenzahlung", -1990)])])
         #expect(try await payment(phone, "Pizzeria Fiktiva", cents: -1990).category == "eating-out")
     }
 
@@ -336,7 +335,7 @@ struct ReceiptCorrectionTests {
         let phone = PhoneBackend(ledger: reopened, engine: try PhoneTest.engine())
         phone.today = { "2026-10-28" }
         try await phone.load()
-        #expect(try await phone.dashboard(auth: BackendAuth(token: nil)).byMonth["2026-10"] != nil)
+        #expect(try await phone.dashboard().byMonth["2026-10"] != nil)
     }
 
     /// Export schema 3 carries the corrected shop names and the receipts' new fields; files of schema 2 and 1 still

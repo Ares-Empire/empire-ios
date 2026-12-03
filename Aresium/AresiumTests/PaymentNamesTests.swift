@@ -5,12 +5,11 @@ import Testing
 
 @MainActor
 struct PaymentNamesTests {
-    private let auth = BackendAuth(token: nil)
 
     private func phone(_ rows: [(String, String, String, Int)] = [],
                        chosen: [String] = ["groceries"]) async throws -> PhoneBackend {
         let phone = try await PhoneCountingTests.backend(chosen: chosen)
-        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)], auth: auth) }
+        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)]) }
         return phone
     }
 
@@ -26,14 +25,13 @@ struct PaymentNamesTests {
         let oldest = try #require(payments.first)
         let newest = try #require(payments.last)
         let before = try await phone.ledger.sortingSnapshot()
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let store = DashboardStore(session: session, backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         let rows = try #require(store.dashboard?.transactions)
         #expect(rows.allSatisfy { $0.place == newest.place && $0.isOwnName == false && $0.ownNameSource == nil })
         #expect(rows.first { $0.id == oldest.id }?.bankName == oldest.place)
         #expect(rows.first { $0.id == newest.id }?.bankName == nil)
-        let detail = try await phone.transactionDetail(id: oldest.id, auth: auth)
+        let detail = try await phone.transactionDetail(id: oldest.id)
         #expect(detail.place == newest.place && detail.bankName == oldest.place && detail.isOwnName == false)
         let info = try await phone.renameInfo(id: oldest.id)
         let plan = RenamePlan(info: info)
@@ -51,7 +49,7 @@ struct PaymentNamesTests {
 
         _ = try await phone.rename(id: oldest.id, name: "Weekly shop", scope: .shop)
         _ = try await phone.rename(id: oldest.id, name: "Party", scope: .payment)
-        let own = try await phone.dashboard(auth: auth)
+        let own = try await phone.dashboard()
         #expect(own.transactions.first { $0.id == oldest.id }?.place == "Party")
         #expect(own.transactions.filter { $0.id != oldest.id }.allSatisfy { $0.place == "Weekly shop" })
         await store.setOwnNames(false)
@@ -64,7 +62,7 @@ struct PaymentNamesTests {
         #expect(store.searchNames("Party").first?.key != hit.key, "a new dashboard rebuilds the cached index")
         #expect(store.builtNameSearch.revision == store.revision)
         await store.setOwnNames(false)
-        #expect(try await phone.transactionDetail(id: oldest.id, auth: auth).bankName == oldest.place)
+        #expect(try await phone.transactionDetail(id: oldest.id).bankName == oldest.place)
     }
 
     @Test func bankNameUsesBookingDateThenStoreOrderAndNeverGroupsEmptyKeys() async throws {
@@ -83,7 +81,7 @@ struct PaymentNamesTests {
         #expect(PaymentNames.bankNames(payments: [last], keys: [""], bankLineIdentities: ["shop"], identities: identities).isEmpty)
         let bare = try await self.phone([("01.10.2026", "PayPal", "Unspecified", -1000),
                                         ("02.10.2026", "PAYPAL", "Unspecified", -2000)])
-        #expect(try await bare.dashboard(auth: auth).transactions.map(\.place) == ["PayPal", "PAYPAL"])
+        #expect(try await bare.dashboard().transactions.map(\.place) == ["PayPal", "PAYPAL"])
     }
 
     @Test func madeUpShopIdentitySharesNewestBankLineIncludingCashWithdrawals() async throws {
@@ -135,7 +133,7 @@ struct PaymentNamesTests {
         01.10.2026,"Fictional Shop, UAB",Allgemeine Zahlung,EUR,"-10,00","-10,00",FICTIONAL-SHOP-PURCHASE,Debit
         """.utf8))
         _ = try await phone.importFiles([paypal, PhoneTest.vrBank([
-            ("02.10.2026", serviceName, "Ihr Einkauf bei Fictional Shop, UAB", -2000)])], auth: auth)
+            ("02.10.2026", serviceName, "Ihr Einkauf bei Fictional Shop, UAB", -2000)])])
         let payments = try await phone.ledger.payments()
         let older = try #require(payments.first { $0.source == "paypal" })
         let newer = try #require(payments.first { $0.source == "bank" })
@@ -149,13 +147,13 @@ struct PaymentNamesTests {
         #expect(snapshot.bankLineIdentities[newerIndex] != identity, "the engine sees only the payment service in its line")
         let before = try await phone.ledger.payments()
         phone.setOwnNames(ownNames)
-        let dashboard = try await phone.dashboard(auth: auth)
+        let dashboard = try await phone.dashboard()
         #expect(dashboard.transactions.count == 2)
         #expect(dashboard.transactions.allSatisfy { $0.place == shopName && $0.isOwnName == false && $0.ownNameSource == nil })
         #expect(dashboard.transactions.first { $0.id == older.id }?.bankName == nil)
         #expect(dashboard.transactions.first { $0.id == newer.id }?.bankName == serviceName)
         for payment in [older, newer] {
-            let detail = try await phone.transactionDetail(id: payment.id, auth: auth)
+            let detail = try await phone.transactionDetail(id: payment.id)
             #expect(detail.place == shopName && detail.isOwnName == false)
             #expect(detail.bankName == (payment.id == newer.id ? serviceName : nil))
             let info = try await phone.renameInfo(id: payment.id)
@@ -179,7 +177,7 @@ struct PaymentNamesTests {
         01.10.2026,"Fictional Shop, UAB",Allgemeine Zahlung,EUR,"-10,00","-10,00",FICTIONAL-PLAIN-SHOP,Debit
         """.utf8))
         _ = try await phone.importFiles([paypal, PhoneTest.vrBank([
-            ("02.10.2026", cardLine, "Fictional card purchase", -1499)])], auth: auth)
+            ("02.10.2026", cardLine, "Fictional card purchase", -1499)])])
         let payments = try await phone.ledger.payments()
         let plain = try #require(payments.first { $0.source == "paypal" })
         let card = try #require(payments.first { $0.source == "bank" })
@@ -196,13 +194,13 @@ struct PaymentNamesTests {
         #expect(snapshot.shops.identity(keys[0]) == identity, "the card line names the shop but still cannot name other rows")
         #expect(snapshot.bankLineIdentities[plainIndex] == identity && snapshot.bankLineIdentities[cardIndex].isEmpty)
         phone.setOwnNames(ownNames)
-        let dashboard = try await phone.dashboard(auth: auth)
+        let dashboard = try await phone.dashboard()
         #expect(dashboard.transactions.count == 2)
         #expect(dashboard.transactions.allSatisfy { $0.place == shopName && $0.isOwnName == false })
         #expect(dashboard.transactions.first { $0.id == card.id }?.bankName == cardLine)
         #expect(dashboard.transactions.first { $0.id == plain.id }?.bankName == nil)
         for payment in [plain, card] {
-            let detail = try await phone.transactionDetail(id: payment.id, auth: auth)
+            let detail = try await phone.transactionDetail(id: payment.id)
             #expect(detail.place == shopName && detail.isOwnName == false)
             #expect(detail.bankName == (payment.id == card.id ? cardLine : nil))
             let info = try await phone.renameInfo(id: payment.id)
@@ -228,11 +226,11 @@ struct PaymentNamesTests {
         #expect(snapshot.bankLineIdentities == ["", ""])
         for enabled in [true, false] {
             phone.setOwnNames(enabled)
-            let dashboard = try await phone.dashboard(auth: auth)
+            let dashboard = try await phone.dashboard()
             #expect(dashboard.transactions.map(\.place) == [first, second])
             #expect(dashboard.transactions.allSatisfy { $0.bankName == nil && $0.isOwnName == false })
             for payment in payments {
-                let detail = try await phone.transactionDetail(id: payment.id, auth: auth)
+                let detail = try await phone.transactionDetail(id: payment.id)
                 #expect(detail.place == payment.place && detail.bankName == nil)
                 let info = try await phone.renameInfo(id: payment.id)
                 #expect(info.shopBankName == nil && RenamePlan(info: info).start == payment.place)
@@ -248,11 +246,11 @@ struct PaymentNamesTests {
         let identity = snapshot.shops.identity(snapshot.paymentKeys[0])
         #expect(!identity.isEmpty && identity == snapshot.shops.identity(snapshot.paymentKeys[1]))
         #expect(snapshot.bankLineIdentities.allSatisfy { $0 != identity })
-        let dashboard = try await phone.dashboard(auth: auth)
+        let dashboard = try await phone.dashboard()
         let originals = Dictionary(uniqueKeysWithValues: snapshot.payments.map { ($0.id, $0.place) })
         for row in dashboard.transactions {
             #expect(row.place == originals[row.id] && row.bankName == nil && row.isOwnName == false)
-            let detail = try await phone.transactionDetail(id: row.id, auth: auth)
+            let detail = try await phone.transactionDetail(id: row.id)
             #expect(detail.place == originals[row.id] && detail.bankName == nil)
             #expect(try await phone.renameInfo(id: row.id).shopBankName == nil)
         }
@@ -265,7 +263,7 @@ struct PaymentNamesTests {
         #expect(try await phone.renameInfo(id: first.id).otherPaymentCount == 2)
         let sortedBefore = try await phone.ledger.sortingSnapshot()
         _ = try await phone.rename(id: first.id, name: "  My supermarket\n", scope: .shop)
-        let dashboard = try await phone.dashboard(auth: auth)
+        let dashboard = try await phone.dashboard()
         #expect(dashboard.transactions.count == 3)
         #expect(dashboard.transactions.allSatisfy { $0.place == "My supermarket" && $0.isOwnName == true && $0.ownNameSource == .shop })
         #expect(dashboard.transactions.allSatisfy { $0.bankName != nil })
@@ -274,8 +272,8 @@ struct PaymentNamesTests {
         #expect(sortedAfter.payments == sortedBefore.payments && sortedAfter.learned == sortedBefore.learned)
         try await phone.sort()
         #expect(try await phone.ledger.payments().map(\.category) == before.map(\.category))
-        _ = try await phone.importFiles([PhoneTest.vrBank([("04.10.2026", "PENNY Markt GmbH Hamburg", "Later", -4000)])], auth: auth)
-        let later = try await phone.dashboard(auth: auth)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("04.10.2026", "PENNY Markt GmbH Hamburg", "Later", -4000)])])
+        let later = try await phone.dashboard()
         #expect(later.transactions.count == 4 && later.transactions.allSatisfy { $0.place == "My supermarket" })
         #expect(later.nameGroups?.values.first?.count == 4)
         #expect(later.total.expense == 100)
@@ -289,11 +287,11 @@ struct PaymentNamesTests {
         #expect(alone.place == "Birthday" && alone.bankName == payment.place && alone.ownNameSource == .payment)
         let info = try await phone.renameInfo(id: payment.id)
         #expect(info.ownName == "Birthday" && info.source == .payment && info.shopOwnName == "Weekly shop")
-        #expect(try await phone.dashboard(auth: auth).transactions.filter { $0.place == "Birthday" }.count == 1)
+        #expect(try await phone.dashboard().transactions.filter { $0.place == "Birthday" }.count == 1)
         _ = try await phone.rename(id: payment.id, name: " \n ", scope: .payment)
-        #expect(try await phone.transactionDetail(id: payment.id, auth: auth).place == "Weekly shop")
+        #expect(try await phone.transactionDetail(id: payment.id).place == "Weekly shop")
         _ = try await phone.rename(id: payment.id, name: "", scope: .shop)
-        let restored = try await phone.dashboard(auth: auth)
+        let restored = try await phone.dashboard()
         #expect(restored.transactions.allSatisfy { $0.isOwnName == false && $0.place == "PENNY Markt Berlin" && $0.ownNameSource == nil })
         #expect(try await phone.ledger.paymentNames().isEmpty)
         #expect(PaymentNames.normalized("  " + String(repeating: "👨‍👩‍👧‍👦", count: 61) + "\n").count == 60)
@@ -310,11 +308,11 @@ struct PaymentNamesTests {
         let info = try await phone.renameInfo(id: first.id)
         #expect(info.merchantKey.isEmpty && info.otherPaymentCount == 0 && !info.canRenameShop)
         await #expect(throws: LedgerError.notFound) { _ = try await phone.rename(id: first.id, name: "Shop", scope: .shop) }
-        let bank = try await phone.dashboard(auth: auth)
+        let bank = try await phone.dashboard()
         #expect(bank.nameGroups?.count == 2)
         #expect(bank.nameGroups?[PaymentNames.key(ownName: nil, merchant: "", bankName: "PayPal")]?.count == 2)
         _ = try await phone.rename(id: first.id, name: "Gift", scope: .payment)
-        let after = try await phone.dashboard(auth: auth)
+        let after = try await phone.dashboard()
         #expect(after.transactions.filter { $0.place == "Gift" }.count == 1)
         #expect(try await phone.ledger.paymentNames().isEmpty)
     }
@@ -323,12 +321,11 @@ struct PaymentNamesTests {
         let defaults = PhoneTest.defaults()
         let phone = try await PhoneCountingTests.backend(chosen: ["groceries"], defaults: defaults)
         #expect(phone.ownNames && defaults.object(forKey: PhoneBackend.ownNamesKey) == nil)
-        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "PENNY", "Purchase", -1000)])], auth: auth)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "PENNY", "Purchase", -1000)])])
         let payment = try #require(try await phone.ledger.payments().first)
         _ = try await phone.rename(id: payment.id, name: "Local shop", scope: .shop)
         _ = try await phone.rename(id: payment.id, name: "Party", scope: .payment)
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let store = DashboardStore(session: session, backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.dashboard?.transactions.first?.place == "Party")
         await store.setOwnNames(false)
@@ -336,7 +333,7 @@ struct PaymentNamesTests {
         #expect(store.dashboard?.transactions.first?.place == "PENNY")
         #expect(store.dashboard?.transactions.first?.isOwnName == false)
         #expect(store.dashboard?.transactions.first?.nameKey == "merchant:penny")
-        #expect(try await phone.transactionDetail(id: payment.id, auth: auth).place == "PENNY")
+        #expect(try await phone.transactionDetail(id: payment.id).place == "PENNY")
         #expect(try await phone.renameInfo(id: payment.id).ownName == "Party")
         let reopened = PhoneBackend(ledger: phone.ledger, engine: phone.engine, defaults: defaults)
         #expect(!reopened.ownNames)
@@ -347,11 +344,11 @@ struct PaymentNamesTests {
 
     @Test func groupsUseMerchantOrFoldedOwnNameAndIncludeCashAcrossAllMonths() async throws {
         let phone = try await pennyPhone()
-        var dashboard = try await phone.dashboard(auth: auth)
+        var dashboard = try await phone.dashboard()
         #expect(dashboard.nameGroups?.count == 1 && dashboard.nameGroups?.values.first?.count == 3)
         let first = try #require(try await phone.ledger.payments().first)
         _ = try await phone.importFiles([PhoneTest.vrBank([("04.10.2026", "Fictional Green Shop", "Purchase", -4000),
-                                                         ("05.10.2026", "Fictional Green Shop", "Refund", 500)])], auth: auth)
+                                                         ("05.10.2026", "Fictional Green Shop", "Refund", 500)])])
         let green = try #require(try await phone.ledger.payments().first { $0.place == "Fictional Green Shop" })
         try await phone.ledger.setCategory(green.id, category: "groceries", source: .manual)
         _ = try await phone.rename(id: first.id, name: "Súpermarkt", scope: .shop)
@@ -364,7 +361,7 @@ struct PaymentNamesTests {
                               currency: "EUR", euroAmount: nil, method: .cash, category: "groceries",
                               categorySource: .manual, rows: [], from: "text", paymentID: nil, created: .now, kind: .manual)
         try await phone.ledger.addReceipt(entry)
-        dashboard = try await phone.dashboard(auth: auth)
+        dashboard = try await phone.dashboard()
         let group = try #require(dashboard.nameGroups?["own:supermarkt"])
         #expect(group.count == 7 && group.moneyOut == 110 && group.moneyIn == 5)
         #expect(group.months["2026-09"] == PaymentNameAmounts(moneyOut: 17.25, moneyIn: 0))
@@ -372,7 +369,7 @@ struct PaymentNamesTests {
         #expect(group.rows.map(\.date) == group.rows.map(\.date).sorted(by: >))
         #expect(group.rows.filter { $0.receiptId != nil }.allSatisfy { $0.place == "PENNY Markt" && $0.isOwnName == nil })
         phone.setOwnNames(false)
-        dashboard = try await phone.dashboard(auth: auth)
+        dashboard = try await phone.dashboard()
         #expect(dashboard.nameGroups?["merchant:penny markt"]?.count == 5)
         #expect(dashboard.nameGroups?["merchant:fictional green shop"]?.count == 2)
     }
@@ -385,7 +382,7 @@ struct PaymentNamesTests {
         for payment in try await phone.ledger.payments() {
             try await phone.ledger.setCategory(payment.id, category: "selling-things", source: .manual)
         }
-        let dashboard = try await phone.dashboard(auth: auth)
+        let dashboard = try await phone.dashboard()
         let back = try #require(dashboard.transactions.first { $0.amount < 0 })
         #expect(!back.categoriesIn.isEmpty && back.incomeBuckets.isEmpty, "spending under Selling things")
         let group = try #require(dashboard.nameGroups?["merchant:fictional buyer"])
@@ -406,7 +403,7 @@ struct PaymentNamesTests {
                                     currency: "EUR", euroAmount: nil, method: .cash, category: "groceries",
                                     categorySource: .manual, rows: [], from: "text", paymentID: nil, created: .now)
         try await phone.ledger.addReceipt(receipt)
-        let dashboard = try await phone.dashboard(auth: auth)
+        let dashboard = try await phone.dashboard()
         #expect(dashboard.transactions.contains { $0.coveredBy != nil })
         let groups = try #require(dashboard.nameGroups)
         let all = groups.values.flatMap(\.rows)
@@ -417,10 +414,10 @@ struct PaymentNamesTests {
         #expect(all.count == 4 && Set(all.map(\.id)).count == 4)
         let withdrawal = try #require(payments.first { $0.place == "Geldautomat Fiktivbank" })
         _ = try await phone.rename(id: withdrawal.id, name: "My cash source", scope: .payment)
-        let renamed = try await phone.dashboard(auth: auth)
+        let renamed = try await phone.dashboard()
         #expect(renamed.cash?.movements.first { $0.id == withdrawal.id }?.place == "My cash source")
         phone.setOwnNames(false)
-        let bank = try await phone.dashboard(auth: auth)
+        let bank = try await phone.dashboard()
         #expect(bank.cash?.movements.first { $0.id == withdrawal.id }?.place == withdrawal.place)
     }
 
@@ -458,8 +455,7 @@ struct PaymentNamesTests {
 
     @Test func detailStoreRenamesAndServerOffersNothing() async throws {
         let phone = try await pennyPhone()
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let dashboard = DashboardStore(session: session, backend: phone)
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         let row = try #require(dashboard.dashboard?.transactions.first)
         let page = dashboard.transactionDetailStore(for: row)
@@ -468,7 +464,7 @@ struct PaymentNamesTests {
         await page.rename(to: "Neighbourhood shop", scope: .shop)
         #expect(page.detail?.place == "Neighbourhood shop" && page.saveError == nil && !page.isSaving)
         #expect(dashboard.dashboard?.transactions.allSatisfy { $0.place == "Neighbourhood shop" } == true)
-        let server = DashboardStore(session: session, sample: true)
+        let server = DashboardStore(sample: try! Dashboard.sample())
         await server.reload()
         let serverRow = try #require(server.dashboard?.transactions.first)
         let serverPage = server.transactionDetailStore(for: serverRow)
@@ -481,8 +477,7 @@ struct PaymentNamesTests {
 
     @Test func phoneSampleUsesItsTemporaryLedgerForRenameAsForCategories() async throws {
         let phone = try await PhoneSample.backend(empty: false, storage: PhoneTest.storage()).backend
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let dashboard = DashboardStore(session: session, backend: phone)
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         let transaction = try #require(dashboard.dashboard?.transactions.first { $0.receiptId == nil && $0.coveredBy == nil })
         let page = dashboard.transactionDetailStore(for: transaction)
@@ -500,7 +495,7 @@ struct PaymentNamesTests {
         try await PickerTiming.$recording.withValue(recording) {
             _ = try await phone.rename(id: payment.id, name: "Shop", scope: .shop)
             _ = try await phone.renameInfo(id: payment.id)
-            _ = try await phone.dashboard(auth: auth)
+            _ = try await phone.dashboard()
         }
         let names = recording.values.filter { $0.name.hasPrefix("names.") }
         #expect(names.contains { $0.name == "names.identities" })
@@ -512,7 +507,7 @@ struct PaymentNamesTests {
     @Test func versionThreeMigratesThroughFiveKeepingEveryKindOfRecord() async throws {
         let source = try await pennyPhone()
         let payment = try #require(try await source.ledger.payments().first)
-        _ = try await source.switchCategory(id: payment.id, to: "Groceries", auth: auth)
+        _ = try await source.switchCategory(id: payment.id, to: "Groceries")
         _ = try await source.saveReceipt(ReceiptDraft(date: "2026-09-01", shop: "PENNY Markt", total: 10,
                                                      currency: "EUR", method: .card, category: "groceries",
                                                      categorySource: .manual, rows: ["Made-up item 10.00"], from: "text"))

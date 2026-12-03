@@ -52,11 +52,11 @@ final class TransactionDetailStore: CategoryWindow {
     /// The change window's picking (Switch's category, Add's extras, categories made or picked here), shared with a
     /// selection's window (`CategoryWindow`, brief 82).
     let picks = CategoryPicks()
-    /// Phone mode, after saving: the shop's other payments, asked before the sheet closes.
+    /// After saving: the shop's other payments, asked before the sheet closes.
     private(set) var followUp: MerchantFollowUp?
-    /// Phone mode: the receipt joined to this payment (its page's Receipt section).
+    /// The receipt joined to this payment (its page's Receipt section).
     private(set) var receipt: LedgerReceipt?
-    /// Nil for server mode; remains available when own names are hidden.
+    /// Rename information from the store, including when own names are hidden.
     private(set) var renameInfo: PaymentRenameInfo?
     var canRename: Bool { renameInfo?.canRename == true }
     /// The Receipt section's Edit (brief 33): the receipt's page model, whose edit sheet is open.
@@ -79,8 +79,7 @@ final class TransactionDetailStore: CategoryWindow {
         paybacks = PaybackLinks(paymentID: transaction.id, dashboardStore: dashboardStore)
     }
 
-    /// The backend of the dashboard this payment was opened from (server or phone).
-    private var backend: (any AresiumBackend)? { dashboardStore.backend }
+    private var phone: PhoneBackend? { dashboardStore.phone }
 
     var isSample: Bool { dashboardStore.isSample }
 
@@ -103,7 +102,7 @@ final class TransactionDetailStore: CategoryWindow {
         isSaving = true
         saveError = nil
         defer { isSaving = false }
-        do { try await work() } catch { saveError = error.localizedDescription }
+        do { try await work() } catch { saveError = error.ledgerFailureMessage }
     }
 
     func categoryColor(for name: String) -> String {
@@ -126,22 +125,17 @@ final class TransactionDetailStore: CategoryWindow {
         isLoading = true
         loadError = nil
         defer { isLoading = false }
-        let generation = dashboardStore.generation
-        let token = dashboardStore.session.token
+        let phone = phone
         do {
             let loaded: TransactionDetail
             if isSample { loaded = try TransactionDetail.sample(for: transaction) }
             else {
-                guard let backend else { throw HTTPError.unauthorized }
-                loaded = try await backend.transactionDetail(id: transaction.id, auth: BackendAuth(token: token) {
-                    if self.isCurrent(generation, token: token) {
-                        self.dashboardStore.session.handleAuthFailure(HTTPError.unauthorized, generation: generation, token: token)
-                    }
-                })
-                guard isCurrent(generation, token: token) else { return }
+                guard let phone else { throw LedgerError.notFound }
+                loaded = try await phone.transactionDetail(id: transaction.id)
+                guard phone === self.phone else { return }
             }
             detail = loaded
-            if let phone = backend as? PhoneBackend {
+            if let phone {
                 picks.list = try await phone.categories()
                 receipt = try? await phone.receipt(joinedTo: loaded.id)
                 renameInfo = try await phone.renameInfo(id: loaded.id)
@@ -149,20 +143,19 @@ final class TransactionDetailStore: CategoryWindow {
                 await dashboardStore.reloadIfCategoriesChanged()
             }
         } catch {
-            guard isCurrent(generation, token: token) else { return }
-            dashboardStore.session.handleAuthFailure(error, generation: generation, token: token)
-            loadError = error.localizedDescription
+            guard phone === self.phone else { return }
+            loadError = error.ledgerFailureMessage
         }
     }
 
-    /// Phone mode, after the dashboard was built again (a link made, changed or removed here, on a payment opened from a
+    /// After the dashboard was built again (a link made, changed or removed here, on a payment opened from a
     /// link, or undone): the payment as it is now, quietly (no spinner), and what it can still link (brief 203).
     /// While the page saves something itself (a name, a category) that save sets the detail; only what it can link is
     /// read again (a move to a transfer category drops its links, brief 202).
     func refresh() async {
-        guard detail != nil, let phone = backend as? PhoneBackend else { return }
+        guard detail != nil, let phone = phone else { return }
         if !isLoading, !isSaving,
-           let reloaded = try? await phone.transactionDetail(id: transaction.id, auth: BackendAuth(token: nil)) {
+           let reloaded = try? await phone.transactionDetail(id: transaction.id) {
             detail = reloaded
         }
         await paybacks.load()
@@ -197,7 +190,7 @@ final class TransactionDetailStore: CategoryWindow {
     /// Saves each step in turn (All N+1 also drops this payment's own name; back to the bank's name may drop two), then
     /// rebuilds the dashboard and the widget once.
     func rename(_ steps: [PaymentNameStep]) async {
-        guard canRename, !isSaving, !steps.isEmpty, let phone = backend as? PhoneBackend else { return }
+        guard canRename, !isSaving, !steps.isEmpty, let phone = phone else { return }
         isSaving = true
         saveError = nil
         defer { isSaving = false }
@@ -209,7 +202,7 @@ final class TransactionDetailStore: CategoryWindow {
             renameInfo = try await phone.renameInfo(id: transaction.id)
             await dashboardStore.reloadAfterTransactionChange()
             dashboardStore.onRenamed?()
-        } catch { saveError = error.localizedDescription }
+        } catch { saveError = error.ledgerFailureMessage }
     }
 
     /// The change window, in Switch (the category's chip or pen) or in Add (an extra category's chip, brief 47).
@@ -263,39 +256,26 @@ final class TransactionDetailStore: CategoryWindow {
         isSaving = true
         saveError = nil
         defer { isSaving = false }
-        let generation = dashboardStore.generation
-        let token = dashboardStore.session.token
+        let phone = phone
         do {
-            guard let backend else { throw HTTPError.unauthorized }
-            let auth = BackendAuth(token: token) {
-                if self.isCurrent(generation, token: token) {
-                    self.dashboardStore.session.handleAuthFailure(HTTPError.unauthorized, generation: generation, token: token)
-                }
-            }
-            if let phone = dashboardStore.phone { try await picks.storeOtherSides(in: phone) }
-            let updated: TransactionDetail
-            var followUp: MerchantFollowUp?
+            guard let phone else { throw LedgerError.notFound }
+            try await picks.storeOtherSides(in: phone)
+            let result: SwitchResult
             if mode == .switchCategory, let target {
-                let result = try await backend.switchCategory(id: detail.id, to: target, auth: auth)
-                updated = result.detail
-                followUp = result.followUp
-            } else if let phone = backend as? PhoneBackend {
-                let result = try await phone.saveTags(id: detail.id, categories: extras, dropCurrent: dropCurrent, auth: auth)
-                updated = result.detail
-                followUp = result.followUp
+                result = try await phone.switchCategory(id: detail.id, to: target)
             } else {
-                updated = try await backend.setTags(id: detail.id, categories: extras, dropCurrent: dropCurrent, auth: auth)
+                result = try await phone.saveTags(id: detail.id, categories: extras, dropCurrent: dropCurrent)
             }
-            guard isCurrent(generation, token: token) else { return }
-            self.detail = updated
+            guard phone === self.phone else { return }
+            self.detail = result.detail
+            let followUp = result.followUp
             // The merchant's other payments: asked in the open sheet, which closes with the answer.
             if let followUp { self.followUp = followUp } else { showsRecategorisation = false }
             await dashboardStore.reloadAfterTransactionChange()
             if followUp == nil { dashboardStore.onRecategorised?() }
         } catch {
-            guard isCurrent(generation, token: token) else { return }
-            dashboardStore.session.handleAuthFailure(error, generation: generation, token: token)
-            saveError = error.localizedDescription
+            guard phone === self.phone else { return }
+            saveError = error.ledgerFailureMessage
         }
     }
 
@@ -304,7 +284,7 @@ final class TransactionDetailStore: CategoryWindow {
     /// The Receipt section's Unjoin: the receipt waits for its bank payment again (and counts on its own); a category
     /// this payment took from it goes.
     func unjoinReceipt() async {
-        guard let receipt, let phone = backend as? PhoneBackend, !isSaving else { return }
+        guard let receipt, let phone = phone, !isSaving else { return }
         isSaving = true
         saveError = nil
         defer { isSaving = false }
@@ -312,9 +292,9 @@ final class TransactionDetailStore: CategoryWindow {
             try await phone.unjoin(receipt: receipt.id)
             self.receipt = nil
             await dashboardStore.reloadAfterTransactionChange()
-            if let id = detail?.id { detail = try await phone.transactionDetail(id: id, auth: BackendAuth(token: nil)) }
+            if let id = detail?.id { detail = try await phone.transactionDetail(id: id) }
         } catch {
-            saveError = error.localizedDescription
+            saveError = error.ledgerFailureMessage
         }
     }
 
@@ -322,7 +302,7 @@ final class TransactionDetailStore: CategoryWindow {
     /// a change the dashboard is built again and this page shows the payment as it is now (a new total or day may have
     /// unjoined the receipt).
     func editReceipt() async {
-        guard let receipt, let phone = backend as? PhoneBackend, !isSaving else { return }
+        guard let receipt, let phone = phone, !isSaving else { return }
         saveError = nil
         let editor = ReceiptPageModel(id: receipt.id, phone: phone) { [weak self] in await self?.receiptChanged() }
         receiptEditor = editor
@@ -335,8 +315,8 @@ final class TransactionDetailStore: CategoryWindow {
 
     private func receiptChanged() async {
         await dashboardStore.reloadAfterTransactionChange()
-        guard let phone = backend as? PhoneBackend, let id = detail?.id else { return }
-        if let reloaded = try? await phone.transactionDetail(id: id, auth: BackendAuth(token: nil)) { detail = reloaded }
+        guard let phone = phone, let id = detail?.id else { return }
+        if let reloaded = try? await phone.transactionDetail(id: id) { detail = reloaded }
         receipt = try? await phone.receipt(joinedTo: id)
     }
 
@@ -370,13 +350,7 @@ final class TransactionDetailStore: CategoryWindow {
             await dashboardStore.reloadAfterTransactionChange()
             dashboardStore.onRecategorised?()
         } catch {
-            saveError = error.localizedDescription
+            saveError = error.ledgerFailureMessage
         }
-    }
-
-    /// The answer still counts: the phone's store does not depend on a login (one made meanwhile in another app changes
-    /// nothing); the server's answer belongs to the login it was asked with.
-    private func isCurrent(_ generation: Int, token: String?) -> Bool {
-        backend?.mode == .phone || dashboardStore.generation == generation
     }
 }

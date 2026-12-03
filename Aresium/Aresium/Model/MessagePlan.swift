@@ -32,13 +32,13 @@ nonisolated struct MessageHistory: Codable, Sendable {
 }
 
 nonisolated struct MessageContext: Sendable {
-    var phone = false
+    var storeOpen = false
     var sample = false
     var tour = false
     var testing = false
     var locked = false
     var language = AppLanguage.current
-    var permitsMessages: Bool { phone && !sample && !tour && !testing }
+    var permitsMessages: Bool { storeOpen && !sample && !tour && !testing }
 }
 
 nonisolated struct PlannedMessage: Equatable, Sendable {
@@ -50,7 +50,7 @@ nonisolated struct PlannedMessage: Equatable, Sendable {
 }
 
 /// Remember which of the three slots already elapsed, even if interval/time changes or delivered banners are cleared.
-nonisolated struct MessageProgress: Codable, Sendable {
+nonisolated struct MessageProgress: Codable, Equatable, Sendable {
     var anchor: Date?
     var consumed = 0
     var scheduled: [Int: Date] = [:]

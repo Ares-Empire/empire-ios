@@ -443,7 +443,7 @@ struct ReceiptListView: View {
             let all = try await phone.receipts()
             receipts = only.map { ids in all.filter { ids.contains($0.id) } } ?? all
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 }

@@ -1,7 +1,6 @@
 # Aresium (iPhone)
 
-Aresium on the iPhone: phone mode (everyone's data on their own iPhone, no account) and the owner's server mode (in the
-code, unused since 2026-10-31). The engine is aresium's TypeScript (`aresium/src/engine`), bundled by
+Aresium keeps its data on this iPhone. The engine is aresium's TypeScript (`aresium/src/engine`), bundled by
 `scripts/aresium-engine.sh`. Plan and decisions for other people: `ares-empire/docs/ARESIUM-FOR-OTHERS.md`. Rules for every app: `CLAUDE.md`. Owner decisions are tagged "(owner, date)"; when one changes, change its line (git keeps the old one).
 
 Read this page, then only the topic file for your task.
@@ -10,7 +9,7 @@ Read this page, then only the topic file for your task.
 
 | Topic | File | Covers |
 |---|---|---|
-| Phone mode, storage and the engine | `docs/apps/aresium/storage-and-engine.md` | the two modes, the store and its schema versions, moving over, the bundled engine and local places, Settings' and the picker's timings, targets and Info.plist, Fonts & licences, the phone-mode launch arguments |
+| Storage and the engine | `docs/apps/aresium/storage-and-engine.md` | the store and its schema versions, moving over, the bundled engine and local places, Settings' and the picker's timings, targets and Info.plist, Fonts & licences, the sample launch arguments |
 | Names, shops and search | `docs/apps/aresium/names-and-search.md` | payment names and own names, shop identities, one bank name per shop, renaming and a name's page, "All from <name>", name search, a day's page |
 | Categories and sorting | `docs/apps/aresium/categories-and-sorting.md` | counting as it happened, category names/rename/removal, category sides, Save in Add asks, quick sort, New category where a category is chosen |
 | Selecting several payments | `docs/apps/aresium/selecting-several.md` | the selection data API, selecting on screen, renaming several, selecting by sliding |
@@ -23,13 +22,10 @@ Read this page, then only the topic file for your task.
 
 ## Decisions and rules in force
 
-- No account: Aresium opens in phone mode without a login. Phone-mode data stays on the iPhone (imports, categories,
-  storage); other people's bank data never reaches the server; the owner's own aresium.de data stays on the server
-  (owner, 2026-10-25 and 2026-10-27). It offers no sign-in (owner,
-  2026-11-02). Server mode stays in the code, unused since 2026-10-31 (`APP_SERVER_MODE_USERS` is empty).
-- The data belongs to the iPhone, not to a login: logout, Leave and deleting the account never touch it; only Delete
-  Aresium data or the lock's "Forgot the code?" removes it, together with sums, message settings and history and the
-  bank outbox.
+- B382: one mode, no account, no shared login or groups (owner, 2026-12-03). Imports, categories and payment data
+  stay on this iPhone.
+- Delete Aresium data and the lock's "Forgot the code?" remove the local store, sums, message settings and history
+  and the bank outbox.
 - It never registers a push device: messages are local only (`UNUserNotificationCenter`, alert and sound, no badge).
 - A SwiftData model change always adds the next schema version, never edits one in place; every older export keeps
   restoring.
@@ -53,7 +49,7 @@ Read this page, then only the topic file for your task.
 - The tour is never offered by itself; it explains everything coherently, so it is updated when a feature changes what the app does (owner,
   2026-10-31); its veil stays light (owner, 2026-10-27). Its made-up data never shows outside it, and it never opens
   the person's store, changes settings, sets a lock, schedules a message, asks iOS anything or sends anything.
-- Import opens the file picker at once; in phone mode the category picker is offered after an import adds payments,
+- Import opens the file picker at once; the category picker is offered after an import adds payments,
   only while no categories have been chosen (owner, 2026-10-27).
 - Import texts use plain words, never "CSV" or format names, and the bank guide names no sources (owner, 2026-10-27);
   the fallback column picker shows the file's own headers, and the guide may quote the bank's own labels.
@@ -63,8 +59,7 @@ Read this page, then only the topic file for your task.
   a category. A receipt image is never written and is released after reading; only the read rows and confirmed
   values are kept.
 - Bundled data's memory budget (Claude's decision, 2026-11-01): under 25 MB may stay loaded for the app's lifetime;
-  25–60 MB must unload after sorting and keep at most 5 MB; above 60 MB is not allowed. Server mode never loads the
-  local places list.
+  25–60 MB must unload after sorting and keep at most 5 MB; above 60 MB is not allowed.
 - Security: the store uses complete file protection. The lock code is a salted PBKDF2-SHA256 hash (310,000 rounds) in
   Aresium's own Keychain group, named explicitly, `AfterFirstUnlockThisDeviceOnly`; wrong codes cause growing waits
   that survive a restart, and a clock set back never shortens one; a Keychain lock left from a deleted install is

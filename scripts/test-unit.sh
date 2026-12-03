@@ -149,7 +149,7 @@ for app in "${apps[@]}"; do
         continue
     fi
     case "$app" in
-        Aresium|Empire) filters+=("-skip-testing:${app}Tests/SharedLoginProbe") ;;
+        Arestemis|Empire) filters+=("-skip-testing:${app}Tests/SharedLoginProbe") ;;
         Arestia) filters+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) ARESTIA_UNIT_TESTS') ;;
     esac
     # Use two independently pinned loopback listeners. Port 0 lets the OS assign the ports atomically.

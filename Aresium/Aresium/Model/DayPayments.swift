@@ -4,7 +4,7 @@ import Foundation
 struct DayPayments {
     struct Row: Identifiable {
         let row: TransactionRow
-        /// The primary category on this side, else the first list it belongs to (e.g. server mode's Other).
+        /// The primary category on this side, else the first list it belongs to.
         let category: Category
         var transaction: Transaction { row.transaction }
         var id: String { row.id }

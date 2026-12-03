@@ -142,7 +142,7 @@ nonisolated struct QuickSortTally: Equatable, Sendable {
 
 extension DashboardStore {
     /// Brief 99: the quick sort's groups for the dashboard shown now, biggest first, built with it off the main thread
-    /// (`reload`); none in server mode or before a dashboard.
+    /// (`reload`); empty in the bundled sample or before a dashboard.
     var quickSortGroups: [QuickSortGroup] {
         builtQuickSort.revision == revision && dashboard != nil ? builtQuickSort.groups : []
     }
@@ -179,7 +179,7 @@ nonisolated struct QuickSortCache: Sendable {
 /// next import.
 nonisolated enum QuickSortOffer {
     nonisolated struct Moment: Equatable {
-        /// An import in phone mode added payments and its offer was not answered (`ImportStore.offersQuickSort`).
+        /// An import added payments and its offer was not answered (`ImportStore.offersQuickSort`).
         var pending = false
         /// What is Not sorted now.
         var tally = QuickSortTally([])

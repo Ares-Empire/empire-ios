@@ -7,7 +7,6 @@ import Testing
 /// Everything is made up.
 @MainActor
 struct PaymentRowMenuTests {
-    private let none = BackendAuth(token: nil)
 
     /// A phone store with a card payment from a shop that has more payments, a cash withdrawal, a cash receipt paid
     /// from it (so the withdrawal's category has a covered row), a card receipt waiting for its bank payment and a hand
@@ -18,7 +17,7 @@ struct PaymentRowMenuTests {
             ("05.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -2345),
             ("12.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -1890),
             ("19.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -3120),
-            ("02.10.2026", "Geldautomat Fiktivbank", "Bargeldauszahlung", -10000)])], auth: none)
+            ("02.10.2026", "Geldautomat Fiktivbank", "Bargeldauszahlung", -10000)])])
         _ = try await phone.saveReceipt(ReceiptDraft(date: "2026-10-04", shop: "Café Fiktiva", total: 23.40, currency: "EUR",
                                                      euroAmount: nil, method: .cash, category: "eating-out",
                                                      categorySource: .starter, rows: ["Café Fiktiva", "SUMME 23,40"],
@@ -29,8 +28,7 @@ struct PaymentRowMenuTests {
                                                      from: "text"))
         _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 12, date: "2026-10-06", what: "Flohmarkt",
                                                         category: "clothes", paidFrom: nil))
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let dashboard = DashboardStore(session: session, backend: phone)
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         return (phone, dashboard)
     }
@@ -73,21 +71,19 @@ struct PaymentRowMenuTests {
         let sample = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(Dashboard.sample())) as! [String: Any]
         var edited = sample
         edited["pick"] = ["spend": (sample["pick"] as! [String: Any])["spend"]!, "income": [String]()]
-        let transport = RoutedTransport()
-        transport.answer("GET /api/data", 200, try JSONSerialization.data(withJSONObject: edited))
-        let session = await PhoneTest.session("fictionalA", transport: transport)
-        let dashboard = DashboardStore(session: session, client: APIClient(transport: transport))
+        let fixture = try Dashboard.decode(JSONSerialization.data(withJSONObject: edited))
+        let dashboard = DashboardStore(sample: fixture)
         await dashboard.reload()
         let transactions = try #require(dashboard.dashboard?.transactions)
         let income = try #require(transactions.first { $0.amount > 0 })
         let spending = try #require(transactions.first { $0.amount < 0 })
         #expect(dashboard.rowActions(for: income).isEmpty)
         #expect(dashboard.rowActions(for: spending) == [.changeCategory])
-        #expect(dashboard.page(for: income) == .payment, "server mode has no receipt rows")
+        #expect(dashboard.page(for: income) == .payment)
     }
 
     @Test func theServersSampleOffersChangeAsItsPagesDo() async throws {
-        let dashboard = DashboardStore(session: EmpireSession(app: .aresium, storage: PhoneTokens()), sample: true)
+        let dashboard = DashboardStore(sample: try! Dashboard.sample())
         await dashboard.reload()
         let transactions = try #require(dashboard.dashboard?.transactions)
         for transaction in transactions.prefix(40) {
@@ -216,7 +212,7 @@ struct PaymentRowMenuTests {
 @MainActor
 struct ImportBannerSwipeTests {
     private func sampleImports() -> ImportStore {
-        let dashboard = DashboardStore(session: EmpireSession(app: .aresium, storage: PhoneTokens()), sample: true)
+        let dashboard = DashboardStore(sample: try! Dashboard.sample())
         return ImportStore(dashboard: dashboard, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
     }
 
@@ -255,31 +251,3 @@ struct ImportBannerSwipeTests {
 }
 
 /// Settings → Account → Log out (brief 41): the row asks; only the question's Log out logs out.
-@MainActor
-struct LogOutQuestionTests {
-    @Test func onlyTheQuestionsLogOutLogsOut() {
-        let question = LogOutQuestion()
-        var logOuts = 0
-        question.ask()                                           // the row
-        #expect(question.isAsking && logOuts == 0)
-        question.cancel()
-        #expect(!question.isAsking && logOuts == 0)
-        question.ask()
-        question.confirm { logOuts += 1 }
-        #expect(!question.isAsking && logOuts == 1)
-    }
-
-    @Test func itSaysAllAresAppsAndAresiumKeepsItsData() {
-        #expect(LogOutQuestion.title(.english) == "Log out?")
-        #expect(LogOutQuestion.title(.german) == "Abmelden?")
-        #expect(LogOutQuestion.message(app: "Aresus", keepsData: false, language: .english)
-                == "You'll be logged out of all Ares apps on this iPhone.")
-        #expect(LogOutQuestion.message(app: "Aresium", keepsData: true, language: .english)
-                == "You'll be logged out of all Ares apps on this iPhone. Your data in Aresium stays.")
-        #expect(LogOutQuestion.message(app: "Aresus", keepsData: false, language: .german)
-                == "Du wirst in allen Ares-Apps auf diesem iPhone abgemeldet.")
-        #expect(LogOutQuestion.message(app: "Aresium", keepsData: true, language: .german)
-                == "Du wirst in allen Ares-Apps auf diesem iPhone abgemeldet. Deine Daten in Aresium bleiben.")
-        #expect(EmpireAppIdentity.aresium.accountOptional, "Aresium's Settings say its data stays")
-    }
-}

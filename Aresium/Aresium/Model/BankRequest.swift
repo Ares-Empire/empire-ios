@@ -41,12 +41,14 @@ final class BankRequestForm {
     /// the name changes.
     private(set) var problem: String?
     @ObservationIgnored private let outbox: BankOutbox
+    @ObservationIgnored private let generation: Int
     @ObservationIgnored private var submissionID: UUID?
     @ObservationIgnored private let language: () -> AppLanguage
 
     init(bank: String, outbox: BankOutbox, language: @escaping () -> AppLanguage = { .current }) {
         self.bank = bank
         self.outbox = outbox
+        generation = outbox.generation
         self.language = language
     }
 
@@ -54,7 +56,7 @@ final class BankRequestForm {
     /// still on screen.
     var shown: Phase { outbox.shown(phase, submission: submissionID, refused: Self.refusedLine()) }
 
-    var canSend: Bool { phase == .asking && !BankSubmission.cleanBank(bank).isEmpty }
+    var canSend: Bool { outbox.accepts(generation) && phase == .asking && !BankSubmission.cleanBank(bank).isEmpty }
 
     func send() async {
         guard canSend else { return }
@@ -64,12 +66,15 @@ final class BankRequestForm {
         } catch { return }
         phase = .sending
         problem = nil
-        if await outbox.looksPersonal(submission.bank) {
+        let personal = await outbox.looksPersonal(submission.bank)
+        guard outbox.accepts(generation) else { return }
+        if personal {
             phase = .asking
             problem = BankSubmission.personalLine(language: language())
             return
         }
-        let (id, outcome) = await outbox.submit(.request(submission))
+        let (id, outcome) = await outbox.submit(.request(submission), generation: generation)
+        guard outbox.accepts(generation) else { return }
         submissionID = id
         (phase, problem) = BankSendPhase.after(outcome, refused: Self.refusedLine(language: language()))
     }

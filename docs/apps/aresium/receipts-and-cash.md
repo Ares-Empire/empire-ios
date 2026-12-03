@@ -4,11 +4,10 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 
 ## Receipts
 
-**Receipts** (brief 31, the owner 2026-10-27; D8 in `ares-empire/docs/ARESIUM-FOR-OTHERS.md` → part 6; phone mode
-only). **Capture:** in phone mode Import (the first screen's Import data, the dashboard's import button) is Apple's
+**Receipts** (brief 31, the owner 2026-10-27; D8 in `ares-empire/docs/ARESIUM-FOR-OTHERS.md` → part 6). **Capture:** Import (the first screen's Import data, the dashboard's import button) is Apple's
 menu: Choose file, Scan receipt (only where `VNDocumentCameraViewController.isSupported`; the iOS 27 simulator says
 yes but cannot record, so there the scanner stops: "The scanner stopped. Try again."), Choose photo (`PhotosPicker`,
-no library access needed); server mode keeps its button; in the tour every item only answers the import step
+no library access needed); in the tour every item only answers the import step
 (`ImportChoices.tour`). `NSCameraUsageDescription` (German in `InfoPlist.xcstrings`). Reading on the phone
 (`Model/ReceiptCapture.swift`): `RecognizeTextRequest` (accurate, the language detected, minimum text height 0.005:
 the default dropped pieces of a long receipt) and `DetectBarcodesRequest` for QR codes, which falls back to Core
@@ -93,7 +92,7 @@ forgetting it, the learned category preset, total and card or cash not learned, 
 
 **Cash** (brief 33 part B, the owner 2026-10-28, D9; the engine is brief 32's, aresium 4de0b4b; `Model/Cash.swift`,
 `Model/PhoneCash.swift`, `Screens/CashScreens.swift`). **Hand entries:** Add cash ("Bargeld eintragen"), the fourth
-item of phone mode's import menu (the first screen's too; `banknote`) and the Cash page's Add spending / Add received
+item of the import menu (the first screen's too; `banknote`) and the Cash page's Add spending / Add received
 cash: one window in the check window's look (`CashEntryView`, `CashEntryModel`): Spent / Received (segmented, with
 a line on what each is for), Amount (euros only), Date, What ("Where or what for" / "From whom or what for"),
 Category (its home side's categories, then the other side's with `otherSide`, no transfers, Not sorted last;
@@ -109,7 +108,7 @@ from the engine's movements, `CashPage.sources`; the last 92 days first, the old
 `CashPage.split`, Claude 2026-10-28); saved as `paidFrom` (`setPaidFrom`), the dashboard rebuilt; the
 page says where the engine took it from ("From the withdrawal of 18 Oct", "From the cash received on 3 Oct", "… and 1
 more", "From cash not recorded here"). Deleting a received entry, or making it spent, sends what was paid from it
-back to automatic (`PhoneLedger.forgetPaidFrom`). **The engine:** phone mode always passes the receipts (even none),
+back to automatic (`PhoneLedger.forgetPaidFrom`). **The engine:** Aresium passes the receipts (even none),
 with `direction`, `kind` and `paidFrom` (`SourceReceipt`), so the dashboard carries `cash` (`CashView`: the months'
 withdrawn, received, spent, unaccounted; every movement from the wallet's side) and marks withdrawals
 `cashWithdrawal` (`Transaction`). **The Cash page** ("Cash" / "Bargeld"; `DashboardRoute(cash: true)`): a row below

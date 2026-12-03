@@ -165,14 +165,13 @@ struct WidgetTests {
         }
     }
 
-    @Test func sampleReloadPublishesSnapshotAndThemeThenLogoutDeletesIt() async throws {
+    @Test func sampleReloadPublishesSnapshotAndThemeThenClearDeletesIt() async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
         var reloads = 0
         let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: { reloads += 1 })
-        let session = EmpireSession(app: .aresium, storage: WidgetMemoryTokens(), restoreOnLaunch: false)
-        let dashboard = DashboardStore(session: session, sample: true, widgetPublisher: publisher)
+        let dashboard = DashboardStore(sample: try! Dashboard.sample(), widgetPublisher: publisher)
         #expect(files.load() == nil)
         await dashboard.reload()
         #expect(dashboard.error == nil)
@@ -185,17 +184,11 @@ struct WidgetTests {
         #expect(files.redMode)
         dashboard.setWidgetRedMode(true)
         #expect(reloads == 2)
-        session.logOut()
+        dashboard.clear()
         #expect(files.load() == nil)
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("widget-snapshot.json").path))
         #expect(files.redMode)
         #expect(reloads == 3)
-        #expect(session.error == nil)
-        // Sample logout has no token change; clearing the dashboard must also remove the file.
-        await dashboard.reload()
-        #expect(files.load() != nil)
-        dashboard.clear()
-        #expect(files.load() == nil)
         #expect(dashboard.error == nil)
     }
 
@@ -211,34 +204,32 @@ struct WidgetTests {
         try files.delete()
     }
 
-    @Test func liveReloadPublishesButFailureAndLateResponseAfterLogoutCannotReplaceSnapshot() async throws {
+    @Test func liveReloadPublishesButFailureAndLateResponseAfterClearCannotReplaceSnapshot() async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
         var reloads = 0
         let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: { reloads += 1 })
-        let transport = WidgetTestTransport(data: try JSONEncoder().encode(serverDashboard()))
-        let session = EmpireSession(app: .aresium, storage: WidgetMemoryTokens(), client: EmpireAuthClient(transport: transport),
-                                    restoreOnLaunch: false)
-        await session.login(email: "fictional@example.invalid", password: "fictional-password")
-        #expect(session.token != nil)
-        let dashboard = DashboardStore(session: session, client: APIClient(transport: transport), widgetPublisher: publisher)
+        let phone = try await PhoneTest.backend(chosen: ["groceries"])
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000)])])
+        let dashboard = DashboardStore(phone: phone, widgetPublisher: publisher)
+        let work = PhoneWork(phone)
         await dashboard.reload()
         let saved = try #require(files.load())
-        #expect(saved == WidgetSnapshot(dashboard: try serverDashboard(), account: session.accountID))
+        #expect(saved == WidgetSnapshot(dashboard: try #require(dashboard.dashboard)))
         #expect(reloads == 1)
-        transport.status = 500
+        work.intercept[.dashboard] = { throw PhoneWork.Failure() }
         await dashboard.reload()
         #expect(dashboard.error != nil)
         #expect(files.load() == saved)
         #expect(reloads == 1)
-        transport.status = 200
-        transport.pause = true
+        let gate = TestSuspension()
+        work.intercept[.dashboard] = { try await gate.sleep() }
         let pending = Task { await dashboard.reload() }
-        await transport.waitUntilPaused()
-        session.logOut()
+        await gate.entered()
+        dashboard.clear()
         #expect(files.load() == nil)
-        transport.resume()
+        gate.release()
         await pending.value
         #expect(files.load() == nil)
         #expect(reloads == 2)
@@ -265,8 +256,8 @@ struct WidgetTests {
     }
 
     @Test func defaultStorePublisherIsIsolatedFromAppGroup() throws {
-        let first = DashboardStore(session: EmpireSession(app: .aresium, storage: WidgetMemoryTokens(), restoreOnLaunch: false))
-        let second = DashboardStore(session: EmpireSession(app: .aresium, storage: WidgetMemoryTokens(), restoreOnLaunch: false))
+        let first = DashboardStore()
+        let second = DashboardStore()
         try first.widgetPublisher.publish(Dashboard.sample())
         #expect(first.widgetPublisher.store.load() != nil)
         #expect(second.widgetPublisher.store.load() == nil)
@@ -274,55 +265,14 @@ struct WidgetTests {
         try second.widgetPublisher.clear()
     }
 
-    @Test(arguments: ["account-a", "account-b", nil] as [String?])
-    func widgetReadsOnlyTheMarkersAccountAndDeletesMismatches(account: String?) throws {
+    @Test func thePhonesNumbersAreShown() throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let suite = "aresium.tests.widget-marker." + UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        if let account { LoginMarker.save(account, in: defaults) }
         let store = WidgetSnapshotStore(directory: root)
-        let snapshot = try #require(WidgetSnapshot(dashboard: serverDashboard(), account: "account-a"))
+        let snapshot = try #require(WidgetSnapshot(dashboard: serverDashboard()))
+        #expect(snapshot.phone)
         try store.save(snapshot)
-        let result = store.readShown(in: defaults)
-        if account == "account-a" {
-            #expect(result.snapshot == snapshot && store.load() == snapshot)
-        } else {
-            #expect(result.snapshot == nil && store.load() == nil)
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("widget-snapshot.json").path))
-        }
-    }
-
-    /// Phone mode's numbers belong to the iPhone: shown whoever is logged in (or nobody), never deleted on a mismatch.
-    @Test(arguments: ["account-a", nil] as [String?])
-    func thePhonesNumbersAreShownWhoeverIsLoggedIn(account: String?) throws {
-        let root = try directory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let suite = "aresium.tests.widget-phone." + UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        if let account { LoginMarker.save(account, in: defaults) }
-        let store = WidgetSnapshotStore(directory: root)
-        let snapshot = try #require(WidgetSnapshot(dashboard: serverDashboard(), account: "account-b", phone: true))
-        #expect(snapshot.phone && snapshot.account == nil)
-        try store.save(snapshot)
-        #expect(store.readShown(in: defaults).snapshot == snapshot && store.load() == snapshot)
-        // A file of an older build has no `phone`: read as server mode's, as before.
-        let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot)) as? [String: Any]
-        var legacy = try #require(old)
-        legacy["phone"] = nil
-        legacy["account"] = "account-a"
-        let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: legacy))
-        #expect(!decoded.phone && decoded.account == "account-a")
-    }
-
-    @Test func legacySnapshotWithNoAccountIsNeverShownEvenWithNoMarker() throws {
-        let root = try directory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let store = WidgetSnapshotStore(directory: root)
-        try store.save(#require(WidgetSnapshot.sample))
-        #expect(store.readShown(in: nil).snapshot == nil && store.load() == nil)
+        #expect(store.readShown().snapshot == snapshot && store.load() == snapshot)
     }
 
     @Test func everyWidgetReadStateRefreshesWithinAnHourThroughoutTheMonth() throws {
@@ -391,49 +341,5 @@ struct WidgetTests {
             try render(CategoriesWidgetView(snapshot: sample, firstCategory: "Uncategorised", secondCategory: "Dining", theme: theme, date: sampleDate),
                        name: "05-small-" + theme.rawValue, width: 170, theme: theme)
         }
-    }
-}
-
-@MainActor
-private final class WidgetMemoryTokens: TokenStorage {
-    private var token: String?
-    func read() throws -> String? { token }
-    func save(_ token: String) throws { self.token = token }
-    func delete() throws { token = nil }
-}
-
-@MainActor
-private final class WidgetTestTransport: HTTPTransport {
-    let data: Data
-    var status = 200
-    var pause = false
-    private var pending: CheckedContinuation<Void, Never>?
-    private var waiter: CheckedContinuation<Void, Never>?
-
-    init(data: Data) { self.data = data }
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-        if request.url?.path.contains("auth-with-password") == true {
-            return (Data(#"{"token":"fictional-token","record":{"id":"fictional-user","approved":true,"services":["aresium"]}}"#.utf8), response)
-        }
-        if pause {
-            await withCheckedContinuation {
-                pending = $0
-                waiter?.resume()
-                waiter = nil
-            }
-        }
-        return (data, response)
-    }
-
-    func waitUntilPaused() async {
-        if pending != nil { return }
-        await withCheckedContinuation { waiter = $0 }
-    }
-
-    func resume() {
-        pending?.resume()
-        pending = nil
     }
 }

@@ -18,7 +18,7 @@ nonisolated struct Dashboard: Codable {
 
     var paybacksIgnored: [PaybackIgnored]? = nil
 
-    /// Phone mode: built once with the dashboard, over all its months; an in-memory cache, not a wire field.
+    /// Built once with the dashboard, over all its months; an in-memory cache, not a wire field.
     var nameGroups: [String: PaymentNameGroup]? = nil
 
     // The server now sends its own nameGroups (row ids and server aggregates). The phone's expanded-row cache
@@ -117,7 +117,7 @@ nonisolated struct Transaction: Codable, Identifiable {
     var paysBack: [PaymentLink]? = nil
     var countedAmount: Double { counted ?? amount }
 
-    /// Phone mode's receipts (brief 31; absent from the server's JSON): the receipt this row is (a cash receipt, or a
+    /// The receipts (brief 31; absent from the server's JSON): the receipt this row is (a cash receipt, or a
     /// card receipt not joined yet), a card receipt waiting for its bank payment, and on a withdrawal's "covered by
     /// receipts" row the receipts that took the cash.
     var receiptId: String? = nil
@@ -126,7 +126,7 @@ nonisolated struct Transaction: Codable, Identifiable {
     /// Phone mode (brief 32): a cash withdrawal (the shop list's cash rule), a source of the wallet.
     var cashWithdrawal: Bool? = nil
 
-    /// Phone mode only: this payment's bank line when different from the shown name, and any own name's source.
+    /// This payment's bank line when different from the shown name, and any own name's source.
     var bankName: String? = nil
     var isOwnName: Bool? = nil
     var ownNameSource: PaymentNameSource? = nil
@@ -135,9 +135,9 @@ nonisolated struct Transaction: Codable, Identifiable {
     /// Phone mode only (brief 99): a bank payment's text as the bank wrote it (Verwendungszweck), for the quick sort's
     /// example lines. Nil for receipts, cash entries and server rows.
     var purpose: String? = nil
-    /// Phone mode: original import order, so a fixed-cost series keeps its anchor after an older file is imported.
+    /// Original import order, so a fixed-cost series keeps its anchor after an older file is imported.
     var ledgerSequence: Int? = nil
-    /// Phone mode: the original merchant key (or exact bank line), independent of display names and shop grouping.
+    /// The original merchant key (or exact bank line), independent of display names and shop grouping.
     var fixedCostKey: String? = nil
 
     /// A card receipt counted on its own until its bank payment comes.
@@ -251,7 +251,7 @@ nonisolated enum DashboardError: LocalizedError {
     }
 }
 
-/// Where a bank payment's own name was saved (phone mode only).
+/// Where a bank payment's own name was saved .
 nonisolated enum PaymentNameSource: String, Codable, Sendable { case shop, payment }
 
 /// Separate positive money out and in, in euros.

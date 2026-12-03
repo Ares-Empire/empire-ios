@@ -3,36 +3,29 @@ import Testing
 @testable import Aresium
 
 /// A payment's page in plain words (brief 28): no storage values, ISO dates or ids on the screen, in both languages and
-/// for both modes' values.
+/// for the values stored on this iPhone.
 @MainActor
 struct PaymentPageTests {
-    /// A made-up payment as either backend fills it.
+    /// A made-up stored payment.
     private func payment(amount: Double = -42.5, bookingDate: String = "2026-10-04", valueDate: String? = nil,
                          categorySource: String? = "starter", categorized: Bool = true,
                          description: String = "Card payment 1234", counterparty: String? = "Sample Market",
-                         account: String? = "Giro", iban: String? = nil, source: String = "bank",
-                         city: String? = nil, country: String? = nil, trip: String? = nil, tripKind: String? = nil,
-                         placeType: String? = nil, recurring: Bool = false) -> TransactionDetail {
+                         account: String? = "Giro", iban: String? = nil, source: String = "bank") -> TransactionDetail {
         TransactionDetail(
             id: "made-up", place: counterparty ?? description, amount: amount, currency: "EUR", bookingDate: bookingDate,
             valueDate: valueDate, balance: 1420.75, category: "Groceries", categoryColor: "#22c55e", tags: [],
             categorySource: categorySource, categorized: categorized, description: description,
-            counterparty: counterparty, account: account, iban: iban, source: source, city: city, country: country,
-            trip: trip, tripKind: tripKind, placeType: placeType, recurring: recurring,
+            counterparty: counterparty, account: account, iban: iban, source: source,
             externalId: "fictional-external-id-0000000000000000", raw: .object(["Betrag": .string("-42,50")]))
     }
 
     @Test func everyCategorySourceInBothLanguages() {
         let english: [String: String] = [
-            // Phone mode (`CategorySource`).
             "structural": "A transfer between your own accounts.",
             "learned": "Aresium learned this from a change you made.",
             "starter": "Sorted by Aresium's built-in list.",
             "manual": "You chose this category.",
             "receipt": "Sorted by its receipt.",
-            // Server mode.
-            "rule": "Sorted by a rule.",
-            "llm": "Sorted automatically."
         ]
         let german: [String: String] = [
             "structural": "Eine Umbuchung zwischen deinen eigenen Konten.",
@@ -40,11 +33,9 @@ struct PaymentPageTests {
             "starter": "Nach Aresiums eingebauter Liste sortiert.",
             "manual": "Du hast diese Kategorie gewählt.",
             "receipt": "Nach seinem Beleg sortiert.",
-            "rule": "Nach einer Regel sortiert.",
-            "llm": "Automatisch sortiert."
         ]
         let phone = CategorySource.allCases.map(\.rawValue)
-        for source in phone + ["rule", "llm"] {
+        for source in phone {
             #expect(PaymentWording.categoryReason(source, language: .english) == english[source], "\(source)")
             #expect(PaymentWording.categoryReason(source, language: .german) == german[source], "\(source)")
         }
@@ -55,7 +46,7 @@ struct PaymentPageTests {
         }
         #expect(PaymentWording.categoryReason(nil) == nil)
         // A payment that is not sorted gets no reason, whatever the source says.
-        #expect(PaymentPage(payment(categorySource: "llm", categorized: false)).categoryReason == nil)
+        #expect(PaymentPage(payment(categorySource: "starter", categorized: false)).categoryReason == nil)
         #expect(PaymentPage(payment(categorySource: "learned"), language: .german).categoryReason
                 == "Aresium hat das aus einer Änderung von dir gelernt.")
     }
@@ -103,7 +94,7 @@ struct PaymentPageTests {
     }
 
     @Test func noInternalValuesOnThePage() {
-        let detail = payment(categorySource: "starter", placeType: "unknown")
+        let detail = payment(categorySource: "starter")
         for language in [AppLanguage.english, .german] {
             let page = PaymentPage(detail, language: language)
             let shown = [page.date, page.categoryReason ?? "", page.originalTitle]
@@ -149,41 +140,5 @@ struct PaymentPageTests {
         #expect(title.rows.map(\.label) == ["Balance after"])
         let same = PaymentPage(payment(description: "SAMPLE MARKET ", counterparty: "Sample Market"), language: .english)
         #expect(!same.rows.contains { $0.label == "Payment text" })
-    }
-
-    @Test func serverRowsWithoutRawValues() {
-        // Location: the country code written out; a code the locale does not know is left out.
-        #expect(PaymentWording.location(city: "Hamburg", country: "DE", language: .english) == "Hamburg, Germany")
-        #expect(PaymentWording.location(city: "Hamburg", country: "DE", language: .german) == "Hamburg, Deutschland")
-        #expect(PaymentWording.location(city: "Wien", country: "XQ", language: .english) == "Wien")
-        #expect(PaymentWording.location(city: nil, country: "AT", language: .german) == "Österreich")
-        #expect(PaymentWording.location(city: " ", country: nil) == nil)
-        // Trip: the server's label with the month written out, and how long it was.
-        #expect(PaymentWording.trip("Hamburg, DE (2026-02)", kind: "vacation", language: .english)
-                == "Hamburg, Germany · February 2026 · several days")
-        #expect(PaymentWording.trip("Hamburg, DE (2026-02)", kind: "travel", language: .german)
-                == "Hamburg, Deutschland · Februar 2026 · ein Tag")
-        #expect(PaymentWording.trip("?, AT (2026-03)", kind: "odd", language: .english) == "Austria · March 2026")
-        #expect(PaymentWording.trip("Ski week", kind: nil) == "Ski week")
-        #expect(PaymentWording.trip(nil, kind: "travel") == nil && PaymentWording.trip("", kind: nil) == nil)
-        // Kind of place: only the known ones.
-        let known = ["restaurant", "cafe", "bar", "museum", "attraction", "entertainment", "pharmacy", "health",
-                     "groceries", "supermarket", "bakery", "clothes", "personal_care", "fuel", "hotel", "fitness"]
-        for value in known {
-            #expect(PaymentWording.placeType(value, language: .english) != nil, "\(value)")
-            #expect(PaymentWording.placeType(value, language: .german) != nil, "\(value)")
-            #expect(PaymentWording.placeType(value, language: .english) != value, "\(value)")
-        }
-        #expect(PaymentWording.placeType("supermarket", language: .german) == "Supermarkt")
-        #expect(PaymentWording.placeType("personal_care", language: .english) == "Hairdresser or beauty")
-        for value in ["unknown", "nightclub", "", "theatre"] { #expect(PaymentWording.placeType(value) == nil, "\(value)") }
-        #expect(PaymentWording.placeType(nil) == nil)
-        // Phone mode fills none of them: no server rows there.
-        let phone = PaymentPage(payment(), language: .english)
-        #expect(!phone.rows.contains { ["Location", "Trip", "Kind of place", "Recurring"].contains($0.label) })
-        let server = PaymentPage(payment(city: "Hamburg", country: "DE", placeType: "bakery", recurring: true),
-                                 language: .german)
-        #expect(server.rows.suffix(3).map(\.label) == ["Ort", "Art des Orts", "Wiederkehrend"])
-        #expect(server.rows.suffix(3).map(\.value) == ["Hamburg, Deutschland", "Bäckerei", "Ja"])
     }
 }

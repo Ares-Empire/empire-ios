@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A payment's page (brief 28; briefs 44 and 47 for its name). The name is its title and, in phone mode with own names
+/// A payment's page (brief 28; briefs 44 and 47 for its name). The name is its title and, with own names
 /// on, edited where it stands: a tap on it or on the pen beside it turns it into a field with the name selected and the
 /// keyboard up (`PaymentRenameModel`, `RenamePlan`); Return, Done or the bar's Save saves, with "Also the other payments
 /// from <bank name>?" when the shop has more; the bar's Cancel leaves the name as it was (asking first once something
@@ -571,7 +571,7 @@ private struct PaymentDetailPage: View {
 
     private var divider: some View { Rectangle().fill(palette.grid).frame(height: 1) }
 
-    /// Phone mode: the receipt joined to this payment (so it counts once): its shop and day, its lines folded, Edit
+    /// The receipt joined to this payment (so it counts once): its shop and day, its lines folded, Edit
     /// (the check window filled from it, brief 33) and Unjoin.
     private func receiptSection(_ receipt: LedgerReceipt) -> some View {
         VStack(alignment: .leading, spacing: 6) {

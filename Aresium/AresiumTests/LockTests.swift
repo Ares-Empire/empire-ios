@@ -201,16 +201,16 @@ struct LockTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
         let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: {})
-        try publisher.publish(Dashboard.sample(), phone: true)
+        try publisher.publish(Dashboard.sample())
         #expect(files.load() != nil && !files.isLocked)
         let (lock, _, _) = makeLock(widget: publisher)
         #expect(await lock.setFaceID(true))
         #expect(files.isLocked && files.load() == nil)                  // the numbers went
-        try publisher.publish(Dashboard.sample(), phone: true)
+        try publisher.publish(Dashboard.sample())
         #expect(files.load() == nil)                                    // and none are kept while it is on
         #expect(await lock.setFaceID(false))
         #expect(!files.isLocked)
-        try publisher.publish(Dashboard.sample(), phone: true)
+        try publisher.publish(Dashboard.sample())
         #expect(files.load()?.phone == true)
     }
 

@@ -74,10 +74,9 @@ struct ScreenHeader: View {
     }
 
     /// The start screen's import button (brief 56: beside the gear on the title row; it was beside the range picker):
-    /// its store (the busy state), whether the sample shows, and phone mode's menu (nil: server mode's file picker).
+    /// its store for the busy state and menu choices when a store is open.
     struct Import {
         let store: ImportStore
-        let sample: Bool
         let choices: ImportChoices?
     }
 
@@ -138,7 +137,7 @@ struct ScreenHeader: View {
                         .tourAnchor(.search)
                 }
                 if let imports {
-                    ImportButton(store: imports.store, sample: imports.sample, palette: palette, choices: imports.choices)
+                    ImportButton(store: imports.store, palette: palette, choices: imports.choices)
                         .tourAnchor(.importButton)
                 }
                 IconButton(symbol: "gearshape", label: String(localized: "Settings"), palette: palette, action: openSettings)

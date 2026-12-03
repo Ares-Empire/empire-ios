@@ -8,7 +8,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PaybackScreensTests {
-    private let auth = BackendAuth(token: nil)
     /// 2 Nov 2026: the made-up payments are in October.
     private static let now = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 12))!
 
@@ -27,7 +26,7 @@ struct PaybackScreensTests {
             accounts: [LedgerAccount(id: "fictional-paybacks", name: "Fictional Bank")], payments: payments,
             categories: chosen, learned: [], layouts: []), catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.error == nil)
         return (phone, store)
@@ -256,12 +255,12 @@ struct PaybackScreensTests {
         #expect(try content(trip).links.first?.linkedAmount == 50)
     }
 
-    /// Where a payment cannot take part, the page shows nothing of it (server mode too).
+    /// Where a payment cannot take part, the page shows nothing of it (bundled sample too).
     @Test func nothingWhereAPaymentCannotTakePart() async throws {
         let (_, store) = try await setup([payment("transfer", "-120.00", category: nil), payment("in", "60.00")])
         let loaded = try await page("in", in: store)
         #expect(try content(loaded).action != nil)
-        // A detail without links and without a state (server mode, a transfer, a withdrawal): empty.
+        // A detail without links and without a state (bundled sample, a transfer, a withdrawal): empty.
         let detail = try #require(loaded.detail)
         #expect(PaybackSectionContent(detail: detail, state: nil).isEmpty)
         // A state of the other direction never offers the action.

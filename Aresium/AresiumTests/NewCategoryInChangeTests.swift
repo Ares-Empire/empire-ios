@@ -5,11 +5,10 @@ import Testing
 /// Brief 60: a new category straight from the change window. The window's New category tile makes one of one's own
 /// categories through Settings → Categories' own path (`PhoneBackend.addCustom(named:side:)`), shows it before the tile and
 /// picks it; Save then moves or adds the payment as with any category, and the shop question follows a Switch. A name
-/// problem makes nothing and keeps the typed name; Cancel keeps the category. Phone mode, both directions; the tour's
+/// problem makes nothing and keeps the typed name; Cancel keeps the category. both directions; the tour's
 /// window works on the tour's store. Everything is made up.
 @MainActor
 struct NewCategoryInChangeTests {
-    private let none = BackendAuth(token: nil)
 
     /// A phone store with groceries and eating out ticked, three payments from one shop, one from another and a salary;
     /// the dashboard on it.
@@ -20,9 +19,8 @@ struct NewCategoryInChangeTests {
             ("12.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -1890),
             ("19.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -3120),
             ("08.10.2026", "Fiktiv Boulderhalle", "Eintritt", -1400),
-            ("01.10.2026", "Fictional Employer GmbH", "Gehalt Oktober", 210000)])], auth: none)
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let dashboard = DashboardStore(session: session, backend: phone)
+            ("01.10.2026", "Fictional Employer GmbH", "Gehalt Oktober", 210000)])])
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         return (phone, dashboard)
     }
@@ -92,7 +90,7 @@ struct NewCategoryInChangeTests {
         #expect(rewe.count == 3 && rewe.allSatisfy { $0.category == made.id }, "the others moved with the shop")
         // The shop learned the new category: its next payment goes there by itself.
         _ = try await phone.importFiles([PhoneTest.vrBank([("26.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -990)],
-                                                          name: "vr-next.csv")], auth: none)
+                                                          name: "vr-next.csv")])
         let next = try #require(try await phone.ledger.payments().first { $0.bookingDate == "2026-10-26" })
         #expect(next.category == made.id)
         #expect(dashboard.dashboard?.transactions.first { $0.id == payment }?.categoryName == "Kletterhalle")
@@ -217,7 +215,7 @@ struct NewCategoryInChangeTests {
     // MARK: where the tile shows
 
     @Test func noTileInServerMode() async throws {
-        let dashboard = DashboardStore(session: EmpireSession(app: .aresium, storage: PhoneTokens()), sample: true)
+        let dashboard = DashboardStore(sample: try! Dashboard.sample())
         await dashboard.reload()
         let spending = try #require(dashboard.dashboard?.transactions.first { $0.amount < 0 })
         let store = dashboard.transactionDetailStore(for: spending)
@@ -260,8 +258,7 @@ struct NewCategoryInChangeTests {
         // The person's own store, with payments and a category of their own.
         let personal = PhoneTest.storage()
         let person = try await PhoneTest.backend(storage: personal, chosen: ["groceries", "eating-out"])
-        _ = try await person.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000)])],
-                                         auth: none)
+        _ = try await person.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000)])])
         try await person.addCustom(named: "Boulder", side: .spend)
         let before = try await person.ledger.export(on: Self.now)
 
@@ -302,13 +299,12 @@ struct NewCategoryInChangeTests {
 /// windows' Cancel keeps the category. Everything is made up.
 @MainActor
 struct NewCategoryInWindowsTests {
-    private let none = BackendAuth(token: nil)
 
     private func phone() async throws -> PhoneBackend {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "cash", "eating-out", "salary"])
         _ = try await phone.importFiles([PhoneTest.vrBank([
             ("05.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -2345),
-            ("02.10.2026", "Geldautomat Fiktivbank", "Bargeldauszahlung", -10000)])], auth: none)
+            ("02.10.2026", "Geldautomat Fiktivbank", "Bargeldauszahlung", -10000)])])
         return phone
     }
 
@@ -358,8 +354,7 @@ struct NewCategoryInWindowsTests {
 
     @Test func theReceiptWindowsCancelKeepsTheCategoryAndTheChangeWindowOffersIt() async throws {
         let phone = try await phone()
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let dashboard = DashboardStore(session: session, backend: phone)
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
 
         let check = ReceiptCheckModel(reading: reading(), phone: phone, language: .english)

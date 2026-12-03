@@ -29,7 +29,7 @@ struct PaybackManyScreensTests {
             accounts: [LedgerAccount(id: "fictional-many", name: "Fictional Bank")], payments: payments,
             categories: chosen, learned: [], layouts: []), catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.error == nil)
         return (phone, store)

@@ -5,7 +5,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct CategoryEditingTests {
-    private let auth = BackendAuth(token: nil)
 
     @Test(arguments: [AppLanguage.english, .german])
     func typedNamesReuseOfferTickOrMake(language: AppLanguage) async throws {
@@ -83,8 +82,8 @@ struct CategoryEditingTests {
         try await AppLanguage.$scoped.withValue(language) {
             let phone = try await PhoneTest.backend(chosen: ["salary", "friends"])
             try await phone.setOtherSide(false, for: "friends")
-            _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional employer", "Gehalt", 200000)])], auth: auth)
-            let dashboard = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+            _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional employer", "Gehalt", 200000)])])
+            let dashboard = DashboardStore(phone: phone)
             await dashboard.reload()
             let row = try #require(dashboard.dashboard?.transactions.first)
             let window = dashboard.transactionDetailStore(for: row)
@@ -107,13 +106,13 @@ struct CategoryEditingTests {
             let phone = try await PhoneTest.backend(storage: storage, chosen: ["groceries", "friends"])
             let own = try await phone.addCustom(named: "Fiktiv Café", side: .income)
             try await phone.setOtherSide(true, for: own)
-            _ = try await phone.importFiles([CategoryCountsTests.bankFile], auth: auth)
+            _ = try await phone.importFiles([CategoryCountsTests.bankFile])
             let row = try #require(try await phone.ledger.payments().first { $0.category == "groceries" })
             try await phone.ledger.setCategory(row.id, category: "groceries", extras: [own], source: .manual)
             try await phone.ledger.remember(["fictional-rule": "groceries", "fictional-own": own])
             try await phone.ledger.addReceipt(CashEntryDraft(direction: .in, amount: 20, date: "2026-10-05", what: "Fictional gift", category: own).receipt(id: "gift"))
             let before = try await phone.export()
-            let dashboard = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+            let dashboard = DashboardStore(phone: phone)
             await dashboard.reload()
             let original = try #require(try await phone.categories().name(of: "groceries"))
             var legacy = DashboardPlace()
@@ -176,7 +175,7 @@ struct CategoryEditingTests {
     func deleteAndRemoveResortManualChoicesCleanExtrasAndReceiptsAndKeepOnlyDefaultRules(custom: Bool) async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "friends"])
         let id = custom ? try await phone.addCustom(named: "Fictional hobby", side: .spend) : "friends"
-        _ = try await phone.importFiles([CategoryCountsTests.bankFile], auth: auth)
+        _ = try await phone.importFiles([CategoryCountsTests.bankFile])
         let payments = try await phone.ledger.payments()
         for payment in payments { try await phone.ledger.setCategory(payment.id, category: id, source: .manual) }
         let tagged = try #require(payments.first)
@@ -214,7 +213,7 @@ struct CategoryEditingTests {
 
     @Test func tickByNameSortsWaitingAndSchemasOneThroughFiveStillRestore() async throws {
         let phone = try await PhoneTest.backend()
-        _ = try await phone.importFiles([CategoryCountsTests.bankFile], auth: auth)
+        _ = try await phone.importFiles([CategoryCountsTests.bankFile])
         #expect(try await phone.paymentCount(in: "groceries") == 0)
         #expect(try await phone.useCategory(named: "groceries", side: .spend).outcome == .ticked)
         #expect(try await phone.paymentCount(in: "groceries") == 2)
@@ -299,7 +298,7 @@ struct CategoryEditingTests {
 
     @Test func removalRunsLearnedRulesBeforeTheBuiltInSortingAndRetickingReactivatesDefaultRules() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "friends"])
-        _ = try await phone.importFiles([CategoryCountsTests.bankFile], auth: auth)
+        _ = try await phone.importFiles([CategoryCountsTests.bankFile])
         let payments = try await phone.ledger.payments()
         let hall = try #require(payments.first { $0.place.contains("Kletterhalle") })
         let rewe = try #require(payments.first { $0.place.contains("REWE") })

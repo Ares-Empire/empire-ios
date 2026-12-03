@@ -66,12 +66,14 @@ final class BankFormatCard: Identifiable {
     /// The result goes once the card is answered (`ImportStore`).
     @ObservationIgnored var onAnswered: (() -> Void)?
     @ObservationIgnored private let outbox: BankOutbox
+    @ObservationIgnored private let generation: Int
     @ObservationIgnored private var submissionID: UUID?
     @ObservationIgnored private let language: () -> AppLanguage
 
     init(format: BankFormat, outbox: BankOutbox, language: @escaping () -> AppLanguage = { .current }) {
         self.format = format
         self.outbox = outbox
+        generation = outbox.generation
         self.language = language
         bank = format.suggestion ?? ""
     }
@@ -80,7 +82,7 @@ final class BankFormatCard: Identifiable {
     /// still on screen.
     var shown: Phase { outbox.shown(phase, submission: submissionID, refused: Self.refusedLine()) }
 
-    var canSend: Bool { phase == .asking && !BankSubmission.cleanBank(bank).isEmpty }
+    var canSend: Bool { outbox.accepts(generation) && phase == .asking && !BankSubmission.cleanBank(bank).isEmpty }
 
     /// Exactly what Send sends, for "What is sent?".
     var shared: SharedFormat {
@@ -99,13 +101,16 @@ final class BankFormatCard: Identifiable {
         } catch { return }
         phase = .sending
         problem = nil
-        if await outbox.looksPersonal(submission.bank) {
+        let personal = await outbox.looksPersonal(submission.bank)
+        guard outbox.accepts(generation) else { return }
+        if personal {
             phase = .asking
             problem = BankSubmission.personalLine(language: language())
             return
         }
         outbox.markAsked(format.key)
-        let (id, outcome) = await outbox.submit(.format(submission))
+        let (id, outcome) = await outbox.submit(.format(submission), generation: generation)
+        guard outbox.accepts(generation) else { return }
         submissionID = id
         (phase, problem) = BankSendPhase.after(outcome, refused: Self.refusedLine(language: language()))
         // The name to type again, or a refusal: the card stays until the person acts; the other answers go after the
@@ -117,7 +122,7 @@ final class BankFormatCard: Identifiable {
 
     /// Not now (or the result closed): never asks again for this layout. Nothing is sent.
     func notNow() {
-        guard phase == .asking else { return }
+        guard phase == .asking, outbox.accepts(generation) else { return }
         outbox.markAsked(format.key)
     }
 

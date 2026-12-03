@@ -271,7 +271,6 @@ struct RowSwipeTwoActionsTests {
 /// key in both languages, the menus, Delete data and the tour.
 @MainActor
 struct PaymentSumsStoreFlowTests {
-    private let auth = BackendAuth(token: nil)
 
     private func phone(defaults: UserDefaults = PhoneTest.defaults()) async throws -> PhoneBackend {
         let phone = try await PhoneCountingTests.backend(chosen: ["groceries", "eating-out"], defaults: defaults)
@@ -281,13 +280,12 @@ struct PaymentSumsStoreFlowTests {
             ("03.10.2026", "PENNY Markt Berlin", "Purchase", -3000),
             ("05.10.2026", "PENNY Markt Berlin", "Refund", 500),
             ("04.10.2026", "Fiktiv Einzelladen", "Purchase", -1500),
-            ("06.10.2026", "REWE Markt GmbH", "Purchase", -1200)])], auth: auth)
+            ("06.10.2026", "REWE Markt GmbH", "Purchase", -1200)])])
         return phone
     }
 
     private func store(_ phone: PhoneBackend, sums: PaymentSums = PaymentSums()) async -> DashboardStore {
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let dashboard = DashboardStore(session: session, backend: phone, sums: sums)
+        let dashboard = DashboardStore(phone: phone, sums: sums)
         await dashboard.reload()
         return dashboard
     }
@@ -387,17 +385,14 @@ struct PaymentSumsStoreFlowTests {
 
     @Test func deleteDataClearsThem() async throws {
         let defaults = PhoneTest.defaults()
-        let transport = RoutedTransport()
-        let session = await PhoneTest.session(nil, transport: transport)
-        let dashboard = DashboardStore(session: session, backend: nil, sums: PaymentSums(defaults: defaults))
-        let modes = ModeStore(session: session, dashboard: dashboard, client: APIClient(transport: transport),
-                              defaults: PhoneTest.defaults(), markerDefaults: PhoneTest.defaults(),
+        let dashboard = DashboardStore(phone: nil, sums: PaymentSums(defaults: defaults))
+        let holder = PhoneStoreHolder(dashboard: dashboard, defaults: PhoneTest.defaults(),
                               storage: PhoneTest.storage(), makeEngine: { try PhoneTest.engine() })
-        await modes.start()
+        await holder.start()
         dashboard.sums.setEverywhere(true)
         dashboard.sums.setName("merchant:penny", sums: false)
         #expect(defaults.data(forKey: PaymentSums.key) != nil)
-        try await modes.deleteLocalData()
+        try await holder.deleteLocalData()
         #expect(dashboard.sums.choices == SumChoices() && defaults.data(forKey: PaymentSums.key) == nil)
     }
 

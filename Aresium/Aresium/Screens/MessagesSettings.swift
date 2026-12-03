@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// Settings → Messages (brief 46, phone mode only): Aresium's own local messages, the import reminder and the month
+// Settings → Messages (brief 46): Aresium's own local messages, the import reminder and the month
 // review. A section with one row (its state on the right) opening a page of switches, Apple's menu for how often and
 // Apple's time picker. Built from the Settings pieces (`SettingsSection`, `SettingsRow`, `FormNote`, `FormProblem`,
 // glass cards), the Lock section's switches and the column check's `MenuChip`; ink only. The logic is brief 45's

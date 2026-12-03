@@ -44,7 +44,7 @@ struct SelectionScreensTests {
             receipts: receipts ?? [receipt("r1", "Fictional Receipt"), receipt("e1", "Fictional Entry", entry: true)]),
             catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.error == nil)
         return (phone, store)
@@ -73,12 +73,12 @@ struct SelectionScreensTests {
         #expect(!store.offersSelection(on: DashboardRoute(name: PaymentNameRoute(key: "x", title: "Fictional Shop"),
                                                           month: "2026-10")), "a name's month")
         #expect(!store.offersSelection(on: .search))
-        let server = DashboardStore(session: EmpireSession(app: .aresium, storage: PhoneTokens()), sample: true)
+        let server = DashboardStore(sample: try! Dashboard.sample())
         await server.reload()
         let category = try #require(server.dashboard?.categories.first?.name)
         let month = try #require(server.dashboard?.months.last?.key)
         #expect(!server.offersSelection(on: DashboardRoute(category: category, side: .expenses, month: month)),
-                "server mode offers nothing")
+                "bundled sample offers nothing")
     }
 
     // MARK: ticking

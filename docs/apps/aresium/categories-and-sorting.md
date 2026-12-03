@@ -73,7 +73,7 @@ any effect on totals). Words in one place, `Model/CategorySideWording.swift` (bo
 the app's terms (money in = Einnahmen, money out = Ausgaben: "Geldeingänge" wrapped in the context menu). **The
 change window** (`RecategoriseSheet`): the grid ends with two quiet action tiles in brief 60's look (`ActionTile`: the
 tiles' size, the second ink, the line's thin outline, no category colour), for money in and money out alike, in
-Switch and Add, phone mode only: **Other category…** / "Andere Kategorie …" (`square.grid.2x2`; the two-arrow symbol
+Switch and Add: **Other category…** / "Andere Kategorie …" (`square.grid.2x2`; the two-arrow symbol
 looked like Own transfers' tile beside it), only while `otherSideChoices` is not empty
 (`TransactionDetailStore.offersOtherCategory`), then New category, last as before. Other category… is Apple's menu
 (not a sheet: tried with every default ticked, 30 spending categories for money in, it scrolls as iOS's menus do and
@@ -112,7 +112,7 @@ driving Aresium (deleted). Tests: `CategorySideScreensTests`. Screenshots: `buil
 
 ## Save in Add asks
 
-**Save in Add asks** (brief 83; phone mode, `CategoryQuestions.swift`): after adding a category, Save asks
+**Save in Add asks** (brief 83; `CategoryQuestions.swift`): after adding a category, Save asks
 “Also remove from <current>?” with the Foundation-formatted list of the remaining categories, Remove and Keep both.
 Remove uses Switch's learning and shop question; Not sorted promotes the first category without asking. The quiet
 bottom button is gone. Keep both, or changing only extras, asks whether to add/remove those extras on the shop's
@@ -143,7 +143,7 @@ plus updated new-category and other-side tests. Screenshots: `build/83-en-remove
 
 **Quick sort** (brief 99, the owner 2026-11-01, after three sorting rounds still left about 240 of his payments Not sorted
 on day one, most of them personal: "a way to see the top not sorted factors and going through them"; logic
-`Model/QuickSort.swift` and `Model/QuickSortFlow.swift`, look `Screens/QuickSortScreens.swift`, phone mode only).
+`Model/QuickSort.swift` and `Model/QuickSortFlow.swift`, look `Screens/QuickSortScreens.swift`).
 
 ## The groups
 
@@ -157,7 +157,7 @@ cents, first and last day, up to three example texts (`Transaction.purpose`, the
 the name or the bank's line) and its ids. Built off the main thread (`QuickSortCache.build`, a detached task) from each
 phone dashboard in `DashboardStore.reload` before it is published, and published in the same turn with its
 `revision` (`builtQuickSort`), so `quickSortGroups` (and `quickSortTally`: names, payments, `hasRepeats`) never belong
-to another dashboard; server mode has none. **Sorting a card** (`QuickSortCard`, a `CategoryWindow`, so its tiles,
+to another dashboard. **Sorting a card** (`QuickSortCard`, a `CategoryWindow`, so its tiles,
 Other category… and New category are the change window's own: the grid is one view, `CategoryGrid`, extracted from
 `RecategoriseSheet`, with `pick`/`pickFromOtherSide` for what a tile does and `working` greying the others; New
 category's `createCategory()` now returns the name it picked): a tap is brief 81's
@@ -186,7 +186,7 @@ in the selection's bottom bar (`BottomBar`/`BarItem`, shared with `SelectionBar`
 after Undo; Reduce Motion: a fade). At the end a ringed check, "84 payments sorted" / "Nothing sorted", "From 9 names ·
 3 skipped" or "… Everything is sorted.", Done. **Where it starts:** (1) **the offer after an import** (`QuickSortOffer`,
 in the import result's place and card as brief 46's: `OfferCard`, shared with the messages' offer now): set by
-`ImportStore.finishIfDone` when an import in phone mode added payments (`offersQuickSort`); shown while payments are
+`ImportStore.finishIfDone` when an import added payments (`offersQuickSort`); shown while payments are
 Not sorted once the import's work, the category picker and the result are gone, never over another window
 (`ContentView.windowOpen` or the flow), in the tour or behind the lock; it goes first, the messages' offer waits
 (`ReminderOffer.Moment.quickSort`). "34 payments not sorted" / "34 Buchungen nicht sortiert", "From 12 names. One tap
@@ -196,15 +196,15 @@ Not sorted's card, or over when nothing is left Not sorted (`QuickSortOffer.expi
 an import); the next import that adds payments offers again. The cards are **names**, not payees: the app calls
 whoever a payment is with its name everywhere (Search names, the name's page), and "payee" / "Absender" are one
 direction only. (2) **The card at the top of Not sorted's month list** (Current and Overview, both sides; while
-selecting it stays in its place, faded and taking no taps, brief 200; `DashboardStore.offersQuickSort(on:)`: phone mode while some name has two or more payments Not sorted and a category is chosen, brief 215; before, the categories' card stands there):
+selecting it stays in its place, faded and taking no taps, brief 200; `DashboardStore.offersQuickSort(on:)`: available while some name has two or more payments Not sorted and a category is chosen, brief 215; before, the categories' card stands there):
 `QuickSortListCard`, a list row on the card colour with the line, the stack symbol in the day tile's place, "Sort name
 by name" / "Name für Name sortieren", "9 names · 42 payments · all months" / "9 Namen · 42 Buchungen · alle Monate",
-the chevron. Not in server mode. DEBUG (with `-samplePhone`): `-sampleQuickSort` (made-up people to go through: a
+the chevron. DEBUG (with `-samplePhone`): `-sampleQuickSort` (made-up people to go through: a
 relative's monthly transfers in and one payment back, a friend paid for a garage, a drinks shop),
 `-sampleQuickSortOffer` (the offer, as after an import), `-openQuickSort` (the flow at launch; `-quickSortSkip <n>`
 skips n cards, `-quickSortSort <category>` sorts the card shown, `-quickSortFinish` skips the rest: the end); the
 card: `-sampleCategory Uncategorised -sampleMonth <YYYY-MM>`. Tests: `QuickSortTests` (grouping: names, persons, own
-names, directions, covered rows, sorted payments out, ranking, all months, the texts; server mode; a tap: manual,
+names, directions, covered rows, sorted payments out, ranking, all months, the texts; a tap: manual,
 learned, the next import sorted by it; Skip and Undo, a refused undo; the question only for the name's own Not sorted
 payments, newcomers taken; New category on a card; the offer's conditions and its end; the card on Not sorted; the
 words in both languages; VoiceOver's line), `TourTests`, `MessageScreensTests` (the messages' offer after the quick
@@ -227,7 +227,7 @@ among its choices and picks it) and `Screens/NewCategoryPieces.swift` (`newCateg
 category" / "Neue Kategorie" with the field "Name", Cancel and Create / Anlegen; `CategoryMenuRow`). **The change
 window** (`RecategoriseSheet`, `TransactionDetailStore.newCategory`, `createCategory`): the grid's last tile, "New
 category" with `plus`, the category tiles' size, the second ink and the line's thin outline, no category colour; in
-Switch and Add, phone mode only, for money out and money in alike: the new category gets the payment's side
+Switch and Add, for money out and money in alike: the new category gets the payment's side
 (`CategorySide.spend` / `.income`), so the engine offers it in that direction immediately. Create rebuilds the
 dashboard and picks it (the target in Switch, an extra in Add); one
 made in this opening of the window comes last, just before the tile (`madeHere`), the next opening has the
@@ -246,7 +246,7 @@ Create is a plain button in the window's ink, not Apple's filled default button,
 whatever the tint (checked 2026-10-31). The windows' Cancel still asks first (a category picked is a change) and the
 category stays after it. **The dashboard catches up:** a category made in the receipt window or Add cash whose window
 was then cancelled changes no payment, so `DashboardStore.reloadIfCategoriesChanged()` (called by
-`TransactionDetailStore.load` in phone mode) builds the dashboard again when the store's chosen categories differ from
+`TransactionDetailStore.load`) builds the dashboard again when the store's chosen categories differ from
 the ones it was built with (`builtChosen`), so the change window offers it. The tour's switch step keeps the tile; a
 category made there goes with the tour's store. DEBUG (with `-samplePhone`): on a payment's page with
 `-sampleRecategorise switch|add` (and in `-sampleReceipt`'s or `-addCash spent|received`'s window): `-newCategory` (the

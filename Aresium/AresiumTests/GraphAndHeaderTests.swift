@@ -56,7 +56,7 @@ struct ChartReadingTests {
     }
 
     @Test func theStoreGivesEveryPointItsChipTitle() async throws {
-        let store = DashboardStore(session: EmpireSession(app: .aresium, storage: PhoneTokens(), restoreOnLaunch: false), sample: true)
+        let store = DashboardStore(sample: try! Dashboard.sample())
         await store.reload()
         let dashboard = try #require(store.dashboard)
         let days = store.startChart(side: .expenses, current: true)
@@ -74,7 +74,7 @@ struct ChartReadingTests {
 @MainActor
 struct MonthPageTests {
     private func store() async -> DashboardStore {
-        let store = DashboardStore(session: EmpireSession(app: .aresium, storage: PhoneTokens(), restoreOnLaunch: false), sample: true)
+        let store = DashboardStore(sample: try! Dashboard.sample())
         await store.reload()
         return store
     }
@@ -145,7 +145,7 @@ struct MonthPageTests {
 @MainActor
 struct MonthRouteTests {
     @Test func aTapOnOverviewsGraphOpensThatMonthsPage() async throws {
-        let store = DashboardStore(session: EmpireSession(app: .aresium, storage: PhoneTokens(), restoreOnLaunch: false), sample: true)
+        let store = DashboardStore(sample: try! Dashboard.sample())
         await store.reload()
         let route = try #require(store.monthPage(atChartIndex: 1, side: .income))
         #expect(route == DashboardRoute(monthPage: "2026-09", side: .income))

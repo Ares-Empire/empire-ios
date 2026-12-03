@@ -372,7 +372,7 @@ final class CashEntryModel: Identifiable {
             if let editing { return try await phone.updateCashEntry(editing.id, with: draft) }
             return try await phone.addCashEntry(draft)
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
             return nil
         }
     }

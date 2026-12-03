@@ -31,8 +31,8 @@ public files the owner is "the owner", never his name.
   the app is usually the wrong call (`ares-empire/EMPIRE.md` → How we build apps).
 - Read server answers leniently: an unknown value, kind or site never breaks a screen; it is kept or read as unknown,
   or follows the endpoint's documented fallback (the app's file in `docs/apps/`).
-- Log in via the Empire account system, never a service's own password (`docs/SHARED.md` → One login for all apps).
-  Exceptions: Aresium works without an account and Arestia has none.
+- Log in via the Empire account system, never a service's own password (`docs/SHARED.md` → One login for the apps with accounts).
+  Aresium and Arestia have no Ares account.
 - Differences between apps go into `EmpireAppIdentity`, never into checks inside a view.
 - Nothing in `Shared/` uses `UIApplication.shared`: the widgets compile `Shared/` too.
 - Every notification delegate answers through `NotificationTap.answer` (the completion-handler form), never the `async`

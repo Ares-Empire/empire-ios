@@ -1013,7 +1013,7 @@ struct TransactionsScreen: View {
                     ended(.done(message: message, undo: batch))
                 }
             } catch {
-                undo = UndoOffer(message: error.localizedDescription)
+                if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
             }
         }
     }
@@ -1031,7 +1031,7 @@ struct TransactionsScreen: View {
                     let outcome = try await batchUndo.perform()
                     if outcome == .unavailable { undo = UndoOffer(message: outcome.message) }
                 } catch {
-                    undo = UndoOffer(message: error.localizedDescription)
+                    if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
                 }
             }
         }
@@ -1138,13 +1138,13 @@ struct TransactionsScreen: View {
 
 // MARK: - Settings → Dashboard
 
-/// Aresium's own Settings, in both modes: the dashboard's graph (brief 42; `GraphSetting`) and, while it shows, whether it
+/// Aresium's dashboard settings include the dashboard's graph (brief 42; `GraphSetting`) and, while it shows, whether it
 /// moves away while its list scrolls (brief 56; `GraphMotionSetting`), switches in the Lock
 /// section's look (Settings pieces; its on colour is Settings' own, `EmpireSwitchStyle`). It changes the dashboard under the sheet at once.
 /// In phone mode also Add up same names (brief 53, `sums`): every name with several payments in a month's list of a
 /// category as one row, unless a category, a name or a name in a category is chosen otherwise.
 struct DashboardSettingsSection: View {
-    /// The person's choices of adding up; nil in server mode (its payments have no names to add up).
+    /// The person's choices of adding up; nil in the bundled sample.
     var sums: PaymentSums? = nil
     @AppStorage(GraphSetting.key) private var showsGraph = GraphSetting.shownByDefault
     @AppStorage(GraphMotionSetting.key) private var graphMoves = GraphMotionSetting.movesByDefault
@@ -1166,12 +1166,12 @@ struct DashboardSettingsSection: View {
 }
 
 /// Settings → Dashboard's switches (one place for their words and look): Graph, Graph moves away (under it, while the
-/// graph shows) and Add up same names (phone mode). The person's Settings binds them to the saved settings; the tour's
+/// graph shows) and Add up same names . The person's Settings binds them to the saved settings; the tour's
 /// Settings shows them as a picture of its own state (constant values, `TourSettingsSheet`).
 struct DashboardSettingsRows: View {
     @Binding var showsGraph: Bool
     @Binding var graphMoves: Bool
-    /// Add up same names everywhere; nil: not offered (server mode).
+    /// Add up same names everywhere; nil: unavailable in the bundled sample.
     var sumsEverywhere: Binding<Bool>? = nil
 
     var body: some View {

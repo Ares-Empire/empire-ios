@@ -4,7 +4,6 @@ import Testing
 
 @MainActor
 struct PhonePickerBatchTests {
-    private let auth = BackendAuth(token: nil)
     private let choices = ["groceries", "rent", "household", "gifts", "hobbies"]
 
     /// The engine is unchanged; the test wrapper counts full sorts, excluding the picker's smaller dry run.
@@ -32,7 +31,7 @@ struct PhonePickerBatchTests {
         _ = try await phone.importFiles([PhoneTest.vrBank([
             ("01.10.2026", "REWE", "REWE", -2000),
             ("02.10.2026", "Fictional Landlord", "Miete", -80000),
-        ])], auth: auth)
+        ])])
         let changes = ChangeCounter()
         let pause = TestSuspension()
         let picker = CategoryPickerModel(phone: phone, sleep: { _ in try await pause.sleep() }) { changes.count += 1 }
@@ -64,8 +63,8 @@ struct PhonePickerBatchTests {
         #expect(Int(try await slow.engine.version()) == slowStart + 5)
         #expect(try await quick.ledger.payments().map(\.category) == slow.ledger.payments().map(\.category))
         #expect(picker.counts == slowPicker.counts)
-        let quickDashboard = try await quick.dashboard(auth: auth)
-        let slowDashboard = try await slow.dashboard(auth: auth)
+        let quickDashboard = try await quick.dashboard()
+        let slowDashboard = try await slow.dashboard()
         #expect(quickDashboard.total.expense == slowDashboard.total.expense && quickDashboard.total.expense == 820)
         #expect(quickDashboard.total.income == slowDashboard.total.income && quickDashboard.total.income == 0)
         #expect(quick.summary.unsorted == 0 && slow.summary.unsorted == 0)

@@ -16,7 +16,7 @@ extension DashboardRoute {
 /// 860 € fix" (income "… · €1,300 regular" / "… · davon 1.300 € regelmäßig"). The fixed part opens the fixed costs.
 struct AverageLine: Equatable {
     let average: String
-    /// The fixed (or regular) part; nil without one running (server mode, none found, every one ended).
+    /// The fixed (or regular) part; nil without one running (the bundled sample, none found, or every one ended).
     let fixed: String?
     /// VoiceOver: the average says it counts the finished months only (said once, here, not on the screen).
     let averageSpoken: String

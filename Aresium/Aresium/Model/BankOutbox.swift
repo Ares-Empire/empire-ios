@@ -242,6 +242,8 @@ final class BankOutbox {
     @ObservationIgnored private let sampleDelay: Duration
     /// Sample mode: what was asked, in memory only.
     @ObservationIgnored private var sampleAsked: Set<String> = []
+    @ObservationIgnored private let work = StoreWorkGeneration()
+    @ObservationIgnored private var deleting = false
     @ObservationIgnored private var isSending = false
     @ObservationIgnored private var lastRound: Date?
     /// A 429 came: nothing more is sent until the next start (a new outbox).
@@ -274,6 +276,25 @@ final class BankOutbox {
 
     var isSample: Bool { file == nil }
 
+    var generation: Int { work.current }
+    func accepts(_ generation: Int) -> Bool { !deleting && generation == self.generation }
+
+    func beginDeletion() {
+        work.advance()
+        deleting = true
+        isSending = false
+    }
+
+    func resumeAfterDeletion(deleted: Bool) {
+        if deleted {
+            sampleAsked.removeAll()
+            finished.removeAll()
+            lastRound = nil
+            waitsForNextStart = false
+        }
+        deleting = false
+    }
+
     // MARK: asking (formats)
 
     func hasAsked(_ key: String) -> Bool {
@@ -282,6 +303,7 @@ final class BankOutbox {
 
     /// Never offers this layout again.
     func markAsked(_ key: String) {
+        guard !deleting else { return }
         if isSample { sampleAsked.insert(key); return }
         var saved = load()
         guard !saved.asked.contains(key) else { return }
@@ -291,7 +313,7 @@ final class BankOutbox {
 
     /// The send card for the first of these formats not asked about yet; nil when there is none.
     func card(for formats: [BankFormat]) -> BankFormatCard? {
-        guard let format = formats.first(where: { !hasAsked($0.key) }) else { return nil }
+        guard !deleting, let format = formats.first(where: { !hasAsked($0.key) }) else { return nil }
         return BankFormatCard(format: format, outbox: self)
     }
 
@@ -304,13 +326,16 @@ final class BankOutbox {
 
     /// The person's Send: it goes out at once, and is kept for later when it could not. Returns the submission's id (for
     /// `finished`) and how this first try went.
-    func submit(_ submission: BankSubmission) async -> (id: UUID, outcome: BankSendOutcome) {
+    func submit(_ submission: BankSubmission, generation: Int? = nil) async -> (id: UUID, outcome: BankSendOutcome) {
         let id = UUID()
+        let generation = generation ?? self.generation
+        guard accepts(generation) else { return (id, .failed) }
         if isSample {
             try? await Task.sleep(for: sampleDelay)
             return (id, .sent)
         }
         let outcome = await api.send(submission)
+        guard accepts(generation) else { return (id, outcome) }
         Self.log.notice("sending a bank \(submission.kind.rawValue, privacy: .public): \(outcome.name, privacy: .public)")
         switch outcome {
         case .sent, .refused:
@@ -341,16 +366,19 @@ final class BankOutbox {
 
     /// At the start and on every return to the foreground: sends what was kept for later, one after the other. Stops
     /// at the first one without a connection or with a 429 (that one waits for the next start).
-    func sendWaiting() async {
-        guard !isSample, !isSending, !waitsForNextStart else { return }
+    func sendWaiting(generation: Int? = nil) async {
+        let generation = generation ?? self.generation
+        guard accepts(generation), !isSample, !isSending, !waitsForNextStart else { return }
         if let lastRound, now().timeIntervalSince(lastRound) < Self.roundInterval { return }
         let waiting = load().waiting
         guard !waiting.isEmpty else { return }
         isSending = true
         lastRound = now()
-        defer { isSending = false }
+        defer { if accepts(generation) { isSending = false } }
         for item in waiting {
+            guard accepts(generation) else { return }
             let outcome = await api.send(item.submission)
+            guard accepts(generation) else { return }
             Self.log.notice("sending a waiting bank \(item.submission.kind.rawValue, privacy: .public) again: \(outcome.name, privacy: .public)")
             switch outcome {
             case .sent, .refused:

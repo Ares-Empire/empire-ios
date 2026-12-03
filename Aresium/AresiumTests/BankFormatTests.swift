@@ -9,7 +9,6 @@ import Testing
 /// server.
 @MainActor
 struct BankFormatTests {
-    private let none = BackendAuth(token: nil)
     static let route = "POST /api/collections/bank_formats/records"
 
     /// A layout as the engine shares it (made up).
@@ -36,19 +35,19 @@ struct BankFormatTests {
     @Test func onlyAConfirmedUnknownLayoutThatMayBeSharedIsOffered() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         // A known bank: nothing to learn.
-        let known = PhoneTest.phoneResults(try await phone.importFiles([PhoneTest.vrBank([
-            ("01.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -2345)])], auth: none))
-        #expect(known.first?.format == nil)
+        let known = try await phone.importFiles([PhoneTest.vrBank([
+            ("01.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -2345)])])
+        #expect(known.first?.bankFormat == nil)
         // An unknown bank before its layout is confirmed: the question first, nothing to send.
         let file = try PhoneTest.fixture("unknown-fiktivbank.csv")
-        let first = PhoneTest.phoneResults(try await phone.importFiles([file], auth: none))
-        #expect(first.first?.format == nil && first.first?.readings.count == 2)
+        let first = try await phone.importFiles([file])
+        #expect(first.first?.bankFormat == nil && first.first?.readings.count == 2)
 
         // Confirmed (the engine's first reading): the file reads, and its format may go out.
         let reading = try #require(first.first?.readings.first)
         try await phone.saveLayout(reading.layout)
-        let second = PhoneTest.phoneResults(try await phone.importFiles([file], auth: none))
-        let format = try #require(second.first?.format)
+        let second = try await phone.importFiles([file])
+        let format = try #require(second.first?.bankFormat)
         #expect(format.key == BankFormat.key(of: reading.layout) && format.suggestion == nil)
         #expect(format.layout.name == nil && format.layout.profile == nil)
         #expect(format.layout.header == reading.layout.header && format.layout.columns == reading.layout.columns)
@@ -63,18 +62,17 @@ struct BankFormatTests {
             03.02.2026;Fiktiv Werke GmbH;Gehalt;1.200,00;x
 
             """.utf8))
-        let first = PhoneTest.phoneResults(try await phone.importFiles([file], auth: none))
+        let first = try await phone.importFiles([file])
         try await phone.saveLayout(try #require(first.first?.readings.first?.layout))
-        let second = PhoneTest.phoneResults(try await phone.importFiles([file], auth: none))
-        #expect(second.first?.added == 2 && second.first?.format == nil)
+        let second = try await phone.importFiles([file])
+        #expect(second.first?.added == 2 && second.first?.bankFormat == nil)
     }
 
     @Test func theResultShowsTheCardAfterAConfirmedFileOnly() async throws {
         let transport = RoutedTransport()
-        let session = await PhoneTest.session(nil, transport: transport)
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         let formats = outbox(transport: transport)
-        let imports = ImportStore(dashboard: DashboardStore(session: session, backend: phone), background: PhoneActivity(),
+        let imports = ImportStore(dashboard: DashboardStore(phone: phone), background: PhoneActivity(),
                                   outbox: formats, bannerScheduler: ImportTestTimer().schedule)
         imports.debugImport([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -2345)])])
         await imports.importAndWait()

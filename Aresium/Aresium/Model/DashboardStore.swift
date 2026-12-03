@@ -129,20 +129,16 @@ final class DashboardStore {
     @ObservationIgnored private var leftApp = false
     private(set) var isLoading = false
     private(set) var error: String?
-    let session: EmpireSession
+    private let sample: Dashboard?
     let isSample: Bool
     /// Aresium's widget snapshot (App Group). The default writes to a temporary folder (tests, previews); the app
     /// passes the real one.
     let widgetPublisher: WidgetSnapshotPublisher
-    /// Where the data comes from: the server or the phone's own store (`AresiumBackend`); nil while the phone's store
-    /// opens (`ModeStore`), so nothing is asked of the wrong one.
-    private(set) var backend: (any AresiumBackend)?
-    /// Phone mode's backend (receipts are phone mode's); nil in server mode.
-    var phone: PhoneBackend? { backend as? PhoneBackend }
-    var generation: Int { session.generation }
+    /// Nil until the phone's store opens, and in the bundled sample.
+    private(set) var phone: PhoneBackend?
     private var fetchGeneration = 0
     private(set) var lastSuccessfulLoad: Date?
-    /// Phone mode: the person's categories the shown dashboard was built with (`reloadIfCategoriesChanged`).
+    /// The person's categories the shown dashboard was built with (`reloadIfCategoriesChanged`).
     @ObservationIgnored private var builtChosen: [ChosenCategory]?
     private var foregroundRefreshing = false
     /// Told when a payment's category change is finished: its sheet closed after Switch or Add, the shop question
@@ -151,42 +147,28 @@ final class DashboardStore {
     /// Told when a payment's name was saved on its page (brief 59: the tour moves on with it). Nil outside the tour.
     @ObservationIgnored var onRenamed: (() -> Void)?
 
-    /// Server mode from the start (tests, the server sample).
-    convenience init(session: EmpireSession, client: APIClient = APIClient(), sample: Bool = false,
-                     widgetPublisher: WidgetSnapshotPublisher = .temporary(), sums: PaymentSums = PaymentSums(),
-                     clock: (() -> Date)? = nil) {
-        self.init(session: session, backend: ServerBackend(client: client), sample: sample, widgetPublisher: widgetPublisher,
-                  sums: sums, clock: clock)
-    }
-
     /// `sums`: the person's choices (`PaymentSums(defaults:)`) only for the app's own dashboard; by default an empty set in
     /// memory (the tour, tests).
     /// `clock`: the day Current's month is read with (brief 215, `CurrentMonth`); only the app's own dashboard passes
     /// one.
-    init(session: EmpireSession, backend: (any AresiumBackend)?, sample: Bool = false,
+    init(phone: PhoneBackend? = nil, sample: Dashboard? = nil,
          widgetPublisher: WidgetSnapshotPublisher = .temporary(), sums: PaymentSums = PaymentSums(),
          clock: (() -> Date)? = nil) {
-        self.session = session
-        self.backend = backend
+        self.phone = phone
+        self.sample = sample
         self.widgetPublisher = widgetPublisher
         self.sums = sums
         self.clock = clock
         openedOn = clock.map { ReceiptDay.day($0()) }
-        isSample = sample
-        // The login ended (here or in another app), or the server refused it: server mode's dashboard and its widget
-        // numbers go with it (`ModeStore` then shows the phone's store). Phone mode's belong to the iPhone and stay.
-        session.onAppDataReset { [weak self] in
-            if let self, self.backend?.mode == .server { self.clear() }
-        }
+        isSample = sample != nil
     }
 
-    /// Switches to another backend (the account's mode is known, or changed): the old one's dashboard goes, and a load
-    /// still running for it is superseded.
-    func use(_ backend: (any AresiumBackend)?) {
-        guard backend !== self.backend else { return }
-        self.backend = backend
+    /// Show a different store and supersede any load still running on the previous one.
+    func use(_ phone: PhoneBackend?) {
+        guard phone !== self.phone else { return }
+        self.phone = phone
         currentChoice = nil
-        messages?.setPhoneMode(backend?.mode == .phone, ledger: (backend as? PhoneBackend)?.ledger)
+        messages?.setStore(phone?.ledger)
         fetchGeneration += 1
         isLoading = false
         dashboard = nil
@@ -194,45 +176,35 @@ final class DashboardStore {
         error = nil
     }
 
-    func reload() async {
+    func reload(language: AppLanguage = .current) async {
         guard !isLoading else { return }
-        // Nothing to ask yet: the phone's store is opening, or server mode waits for its login (offline at launch).
-        guard isSample || backend?.isReady(session) == true else { return }
+        guard isSample || phone != nil else { return }
         isLoading = true
         error = nil
-        let generation = generation
         let fetch = fetchGeneration
-        let token = session.token          // the login this request goes with; a refusal names it
-        let backend = backend
-        // The server's answer belongs to the login it was asked with; the phone's store does not depend on a login.
-        let current = { fetch == self.fetchGeneration && (backend?.mode == .phone || generation == self.generation) }
-        defer { if fetch == self.fetchGeneration { isLoading = false } }
+        let phone = phone
+        let current = { fetch == self.fetchGeneration }
+        defer { if current() { isLoading = false } }
         // Read before building: a category made meanwhile leaves this older, so the next check builds again.
-        let chosen = (backend as? PhoneBackend)?.summary.chosen
+        let chosen = phone?.summary.chosen
         do {
             let loaded: Dashboard
-            if isSample { loaded = try Dashboard.sample() }
-            else {
-                guard let backend else { return }
-                loaded = try await backend.dashboard(auth: BackendAuth(token: token) {
-                    if fetch == self.fetchGeneration {
-                        self.session.handleAuthFailure(HTTPError.unauthorized, generation: generation, token: token)
-                    }
-                })
-            }
+            if let sample { loaded = sample }
+            else if let phone { loaded = try await phone.dashboard(language: language) }
+            else { return }
             guard current() else { return }
-            // Brief 99: what is Not sorted, grouped by name, off the main thread before the dashboard shows.
-            let groups = backend?.mode == .phone ? await QuickSortCache.build(loaded) : []
-            let marks = try await (backend as? PhoneBackend)?.ledger.fixedCostMarks() ?? []
+            // Brief 99: what is Not sorted, grouped by name before the dashboard shows.
+            let groups = phone != nil ? await QuickSortCache.build(loaded) : []
+            let marks = try await phone?.ledger.fixedCostMarks() ?? []
             let engine: AresiumEngine
-            if let phone = backend as? PhoneBackend { engine = phone.engine }
+            if let phone { engine = phone.engine }
             else if let averageEngine { engine = averageEngine }
             else {
                 engine = try await Task.detached(priority: .userInitiated) { try AresiumEngine.bundled() }.value
                 averageEngine = engine
             }
             let fixed = try await FixedCostsCache.build(loaded, marks: marks, engine: engine,
-                                                        includeFixedCosts: backend?.mode == .phone)
+                                                        includeFixedCosts: phone != nil)
             guard current() else { return }
             try PickerTiming.measure("dashboard.publish") {
                 dashboard = loaded
@@ -240,27 +212,19 @@ final class DashboardStore {
                 builtFixedCosts = FixedCostsCache(revision: revision, analysis: fixed)
                 builtChosen = chosen
                 lastSuccessfulLoad = .now
-                try publishWidget(loaded)
+                try widgetPublisher.publish(loaded)
             }
             messages?.dashboardBuilt(loaded)
         } catch {
-            guard current() else { return }
-            if backend?.mode != .phone { session.handleAuthFailure(error, generation: generation, token: token) }
             guard current() else { return }
             self.error = error.localizedDescription
         }
     }
 
-    /// The widgets' numbers: phone mode's as the iPhone's own, server mode's with their account.
-    private func publishWidget(_ dashboard: Dashboard) throws {
-        if backend?.mode == .phone { try widgetPublisher.publish(dashboard, phone: true) }
-        else { try widgetPublisher.publish(dashboard, account: session.accountID) }
-    }
-
     /// The lock turned off: the widgets get the numbers shown now again (the lock kept none for them).
     func republishWidget() {
         guard let dashboard else { return }
-        do { try publishWidget(dashboard) } catch { self.error = error.localizedDescription }
+        do { try widgetPublisher.publish(dashboard) } catch { self.error = error.localizedDescription }
     }
 
     func reloadAfterImport() async {
@@ -293,13 +257,13 @@ final class DashboardStore {
 
     // A refresh already in flight may predate the save. Supersede it so the new
     // dashboard always comes from a request made after the transaction changed.
-    func reloadAfterTransactionChange() async {
+    func reloadAfterTransactionChange(language: AppLanguage = .current) async {
         fetchGeneration += 1
         isLoading = false
-        await reload()
+        await reload(language: language)
     }
 
-    /// Phone mode: the dashboard is built again when the person's categories changed since it was built. A category made
+    /// The dashboard is built again when the person's categories changed since it was built. A category made
     /// in the receipt window or Add cash whose window was then cancelled (brief 60) changes no payment, so nothing else
     /// builds it again; the change window's choices come from the dashboard and would miss it.
     func reloadIfCategoriesChanged() async {
@@ -308,21 +272,11 @@ final class DashboardStore {
     }
 
     /// Coming to the foreground: the dashboard is built again when it is older than 5 minutes (a new day, a new month).
-    /// Server mode also renews its login every 12 hours first, as before.
     func refreshOnForeground(now: Date = .now) async {
         messages?.refresh()
-        guard !isSample, let backend, !foregroundRefreshing, !isLoading else { return }
+        guard !isSample, phone != nil, !foregroundRefreshing, !isLoading else { return }
         foregroundRefreshing = true
         defer { foregroundRefreshing = false }
-        if backend.mode == .server {
-            guard session.token != nil, !session.isBusy else { return }
-            let generation = generation
-            if session.lastRenewedAt.map({ now.timeIntervalSince($0) > 12 * 60 * 60 }) ?? true {
-                await session.restore()
-                guard generation == self.generation, session.token != nil else { return }
-                if session.needsRestoreRetry { return }
-            }
-        }
         if lastSuccessfulLoad.map({ now.timeIntervalSince($0) > 5 * 60 }) ?? true { await reload() }
     }
 

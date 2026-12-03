@@ -1,24 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Which section Settings ends with. Every app signed in: the account (in an app that works without one, named "Ares
-/// account"). Signed out (no Ares app on the iPhone logged in), only an app that works without an account opens
-/// Settings: "Ares account" with Sign in while it offers to sign in (`SettingsApp.offersSignIn`), else no section at
-/// all (`hidden`: Aresium, brief 215). An app without any account (`EmpireAppIdentity.hasAccount` false, Arestia)
-/// never shows one.
-enum SettingsAccountSection: Equatable {
-    case account
-    case signIn
-    case hidden
-
-    static func shown(accountOptional: Bool, offersSignIn: Bool, signedIn: Bool,
-                      hasAccount: Bool = true) -> SettingsAccountSection {
-        guard hasAccount else { return .hidden }
-        guard accountOptional, !signedIn else { return .account }
-        return offersSignIn ? .signIn : .hidden
-    }
-}
-
 /// The app a Settings screen belongs to.
 struct SettingsApp {
     let name: String                    // "Arestoteles": also names the app in the iOS Settings path
@@ -27,13 +9,6 @@ struct SettingsApp {
     /// The app's `DELETE …/me` when its server keeps data per account (today only Arestemis): leaving the app deletes it
     /// there first. nil: the server keeps nothing per account (Aresium, Aresus, Arestoteles hold only the owner's data).
     var serverData: URL? = nil
-    /// In an app that works without an account (`EmpireAppIdentity.accountOptional`): whether Settings offers to sign
-    /// in while no Ares app on the iPhone is logged in (an "Ares account" section with Sign in, `SignInSheet`). Aresium
-    /// does not (brief 215 (owner, 2026-11-02): an Ares account there is only for his own server, so testers met a sign-in
-    /// they could not use); its "Ares account" section shows only while a login exists.
-    var offersSignIn = true
-    /// The line under the signed-out "Ares account" row: what an account is for in this app.
-    var signInNote: String? = nil
     /// Licences besides the fonts', on the Fonts & licences page (Aresium: its shop list's).
     var licences: [BundledLicence] = []
 }
@@ -43,16 +18,14 @@ struct SettingsApp {
 /// that send them), Help (the app's own help rows, optional, the `help` slot, e.g. Aresium's bank guide and tour; then
 /// Contact & support), About (Privacy, Imprint, Fonts & licences, Version) and Account (email, Change password, Log out;
 /// then Leave <app> and Delete Ares account, `AccountScreens.swift`).
-/// An app that works without an account shows, while no Ares app on the iPhone is logged in, a quiet "Ares account"
-/// section in place of Account (Sign in, `SignInSheet`, and the app's line on what an account is for) when it offers to
-/// sign in, else none (Aresium, brief 215): `SettingsAccountSection`.
 /// Log out does what the app's log-out did before (in sample mode it leaves the sample); so does the end of leaving or
 /// deleting in sample mode, where nothing is sent.
 struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     let app: SettingsApp
-    let session: EmpireSession          // the account's email; the login the support form sends with (brief E5)
+    let session: EmpireSession?
+    let supportSender: SupportForm.Sender
     var sample = false                  // sample mode: a made-up email, nothing is sent
-    let logOut: () -> Void
+    let logOut: (() -> Void)?
     let appSection: AppSection
     /// The app's own rows at the top of Help (rows with `SettingsDivider` between them), above Contact & support.
     let appHelp: AppHelp
@@ -89,17 +62,11 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     @State private var logOutQuestion = LogOutQuestion()
     /// Privacy and Imprint inside the app (brief 41).
     @State private var browser = InAppBrowser()
-    #if DEBUG
-    /// Screenshots: `-openSignIn` opens the sign-in sheet at once (an app that works without an account, signed out).
-    @State private var showsSignIn = LaunchArguments.current.contains("-openSignIn")
-    #else
-    @State private var showsSignIn = false
-    #endif
-
     init(app: SettingsApp, session: EmpireSession, sample: Bool = false, logOut: @escaping () -> Void,
          @ViewBuilder appSection: () -> AppSection, @ViewBuilder help: () -> AppHelp) {
         self.app = app
         self.session = session
+        self.supportSender = .login(session)
         self.sample = sample
         self.logOut = logOut
         self.appSection = appSection()
@@ -107,6 +74,17 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
         #if DEBUG
         _path = State(initialValue: AccountPage.launched().map { [$0] } ?? [])
         #endif
+    }
+
+    init(app: SettingsApp, identity: EmpireAppIdentity, sample: Bool = false,
+         @ViewBuilder appSection: () -> AppSection, @ViewBuilder help: () -> AppHelp) {
+        self.app = app
+        self.session = nil
+        self.supportSender = .contact(identity)
+        self.sample = sample
+        self.logOut = nil
+        self.appSection = appSection()
+        self.appHelp = help()
     }
 
     var body: some View {
@@ -118,14 +96,16 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
                         general
                         help
                         about
-                        account.id(Self.accountID)
+                        if let session, let logOut {
+                            account(session: session, logOut: logOut).id(Self.accountID)
+                        }
                     }
                     .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 34)
                 }
                 #if DEBUG
-                .task(id: session.token == nil) {
+                .task(id: session?.token == nil) {
                     // Screenshots: `-scrollToAccount` shows the Account section (again once a sample login arrived).
-                    guard LaunchArguments.current.contains("-scrollToAccount") else { return }
+                    guard session != nil, LaunchArguments.current.contains("-scrollToAccount") else { return }
                     try? await Task.sleep(for: .milliseconds(300))
                     proxy.scrollTo(Self.accountID, anchor: .bottom)
                 }
@@ -142,11 +122,13 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
                 }
             }
             .navigationDestination(for: AccountPage.self) { page in
-                switch page {
-                case .changePassword:
-                    ChangePasswordScreen(app: app, session: session, sample: sample, closeSettings: accountEnded)
-                case .leave: LeaveAppScreen(app: app, session: session, sample: sample, closeSettings: accountEnded)
-                case .delete: DeleteAccountScreen(app: app, session: session, sample: sample, closeSettings: accountEnded)
+                if let session {
+                    switch page {
+                    case .changePassword:
+                        ChangePasswordScreen(app: app, session: session, sample: sample, closeSettings: accountEnded)
+                    case .leave: LeaveAppScreen(app: app, session: session, sample: sample, closeSettings: accountEnded)
+                    case .delete: DeleteAccountScreen(app: app, session: session, sample: sample, closeSettings: accountEnded)
+                    }
                 }
             }
         }
@@ -157,17 +139,8 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
         .presentationDetents([.large])
         .presentationBackground(Ink.background)
         .sheet(isPresented: $showsSupport) {
-            SupportSheet(session: session, accent: app.accent, sample: sample)
+            SupportSheet(sender: supportSender, accent: app.accent, sample: sample)
         }
-        .sheet(isPresented: $showsSignIn) {
-            SignInSheet(session: session, accent: app.accent, note: app.signInNote)
-        }
-    }
-
-    /// The section Settings ends with: the account, Sign in, or none (`SettingsAccountSection`).
-    private var accountSection: SettingsAccountSection {
-        .shown(accountOptional: session.app.accountOptional, offersSignIn: app.offersSignIn,
-               signedIn: session.token != nil, hasAccount: session.app.hasAccount)
     }
 
     private static var accountID: String { "settings-account" }
@@ -253,35 +226,9 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
         }
     }
 
-    @ViewBuilder private var account: some View {
-        switch accountSection {
-        case .account: signedIn
-        case .signIn: signIn
-        case .hidden: EmptyView()
-        }
-    }
-
-    /// Signed out, in an app that works without an account: a quiet row to sign in, and what an account is for here.
-    private var signIn: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SettingsSection(String(localized: LocalizedStringResource("Ares account", table: "Shared",
-                                                                      locale: .appLanguage))) {
-                Button { showsSignIn = true } label: {
-                    SettingsRow(title: String(localized: LocalizedStringResource("Sign in", table: "Shared",
-                                                                                 locale: .appLanguage)),
-                                tint: Ink.secondary)
-                }
-                .buttonStyle(SettingsRowStyle())
-            }
-            if let note = app.signInNote { FormNote(text: note) }
-        }
-    }
-
-    private var signedIn: some View {
+    private func account(session: EmpireSession, logOut: @escaping () -> Void) -> some View {
         VStack(spacing: 12) {
-            SettingsSection(session.app.accountOptional
-                            ? String(localized: LocalizedStringResource("Ares account", table: "Shared", locale: .appLanguage))
-                            : String(localized: LocalizedStringResource("Account", table: "Shared", locale: .appLanguage))) {
+            SettingsSection(String(localized: LocalizedStringResource("Account", table: "Shared", locale: .appLanguage))) {
                 if let email = sample ? "sample@example.com" : session.email {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Signed in as", tableName: "Shared").font(AppFont.text(12)).foregroundStyle(Ink.muted)
@@ -320,11 +267,11 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
                     } label: { Text("Log out", tableName: "Shared") }
                     Button(role: .cancel) { logOutQuestion.cancel() } label: { Text("Cancel", tableName: "Shared") }
                 } message: {
-                    Text(verbatim: LogOutQuestion.message(app: app.name, keepsData: session.app.accountOptional))
+                    Text(verbatim: LogOutQuestion.message())
                 }
             }
             // Leaving and deleting apart from the everyday rows, in the hub's soft red. Leaving only while the account
-            // has this app (an app that works without an account opens with any login).
+            // has this app.
             VStack(spacing: 0) {
                 if sample || session.services.contains(session.app.service) {
                     NavigationLink(value: AccountPage.leave) {
@@ -345,12 +292,10 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
         }
     }
 
-    /// The account left this app or was deleted: close Settings (the app shows its no-access screen or the login; an
-    /// app that works without an account goes on as it is). In sample mode nothing was sent, so leave the sample for the
-    /// login, as Log out does.
+    /// Close Settings after the account leaves. In sample mode also leave the sample.
     private func accountEnded() {
         dismiss()
-        if sample { logOut() }
+        if sample { logOut?() }
     }
 
     private func open(_ string: String) {
@@ -367,6 +312,11 @@ extension SettingsScreen where AppHelp == EmptyView {
     init(app: SettingsApp, session: EmpireSession, sample: Bool = false, logOut: @escaping () -> Void,
          @ViewBuilder appSection: () -> AppSection) {
         self.init(app: app, session: session, sample: sample, logOut: logOut, appSection: appSection) { EmptyView() }
+    }
+
+    init(app: SettingsApp, identity: EmpireAppIdentity, sample: Bool = false,
+         @ViewBuilder appSection: () -> AppSection) {
+        self.init(app: app, identity: identity, sample: sample, appSection: appSection) { EmptyView() }
     }
 }
 

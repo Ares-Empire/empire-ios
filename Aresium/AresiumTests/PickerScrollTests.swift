@@ -9,9 +9,8 @@ import Testing
 struct PickerScrollTests {
     @Test func settledBurstsCountAndSortButDashboardWaitsForClosing() async throws {
         let phone = try await PhoneCountingTests.backend()
-        _ = try await phone.importFiles([CategoryCountsTests.bankFile], auth: BackendAuth(token: nil))
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let store = DashboardStore(session: session, backend: phone)
+        _ = try await phone.importFiles([CategoryCountsTests.bankFile])
+        let store = DashboardStore(phone: phone)
         await store.reload()
         let loaded = store.lastSuccessfulLoad
         let changes = ChangeCounter()
@@ -36,7 +35,7 @@ struct PickerScrollTests {
 
     @Test func unchangedReloadDoesNotPublishListCountsOrSummary() async throws {
         let phone = try await PhoneCountingTests.backend(chosen: ["groceries"])
-        _ = try await phone.importFiles([CategoryCountsTests.bankFile], auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([CategoryCountsTests.bankFile])
         let picker = CategoryPickerModel(phone: phone) {}
         await picker.load()
         let listChanged = OSAllocatedUnfairLock(initialState: false)
@@ -66,7 +65,7 @@ struct PickerScrollTests {
 
     @Test func workerDashboardMatchesThePreviousMainActorInputInBothLanguages() async throws {
         let phone = try await PhoneCountingTests.backend(chosen: ["groceries", "rent"])
-        _ = try await phone.importFiles([CategoryCountsTests.bankFile], auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([CategoryCountsTests.bankFile])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         for language in [AppLanguage.english, .german] {
@@ -76,7 +75,7 @@ struct PickerScrollTests {
                 let receipts = try await phone.ledger.receipts()
                 let input = PhoneDashboard.input(payments: payments, list: list, today: phone.today(), receipts: receipts)
                 let reference = try await phone.engine.dashboard(input)
-                var worker = try await phone.dashboard(auth: BackendAuth(token: nil))
+                var worker = try await phone.dashboard()
                 // Brief 43 adds phone-only presentation metadata after the engine. Compare the original engine
                 // payload here; PaymentNamesTests checks the added fields and groups independently.
                 worker.nameGroups = nil
@@ -115,12 +114,12 @@ struct PickerScrollTests {
         let ledger = PhoneLedger(modelContainer: container)
         let phone = PhoneBackend(ledger: ledger, engine: try PhoneTest.engine(), defaults: PhoneTest.defaults())
         try await phone.load()
-        _ = try await phone.importFiles([CategoryCountsTests.bankFile], auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([CategoryCountsTests.bankFile])
         let recording = PickerTiming.Recording()
         try await PickerTiming.$recording.withValue(recording) {
             try await phone.choose("groceries")
             _ = try await phone.categoryCounts()
-            _ = try await phone.dashboard(auth: BackendAuth(token: nil))
+            _ = try await phone.dashboard()
         }
         let jobs = recording.values.filter { $0.name.hasPrefix("ledger.") }
         #expect(!jobs.isEmpty)

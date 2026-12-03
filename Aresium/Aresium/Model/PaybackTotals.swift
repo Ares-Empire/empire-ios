@@ -41,7 +41,7 @@ nonisolated struct PaybackTotals: Sendable {
 }
 
 extension DashboardStore {
-    /// The note beside a scope's total, or a category's. Nil where no link touches it, and in server mode.
+    /// The note beside a scope's total, or a category's. Shown when a link affects the total.
     func paybackNote(side: DashboardSide, scope: DashboardScope, category: String? = nil) -> PaybackNote? {
         guard phone != nil, let dashboard else { return nil }
         if builtPaybackTotals?.revision != revision {

@@ -14,10 +14,10 @@ filled the placeholders.
   `CA92.1` for the app's own language setting in every app, `1C8F.1` in both widgets, which read the app's language
   choice from their App Group; `nm` on Release builds of Aresus and Aresium):
 
-  | Bundle | Collected (all linked to the account, App Functionality, no tracking) | Required-reason APIs |
+  | Bundle | Collected (App Functionality, no tracking) | Required-reason APIs |
   |---|---|---|
   | Ares Empire | Email Address, Name, User ID, Device ID, Customer Support | UserDefaults `CA92.1` (language), `1C8F.1` (App Group) |
-  | Aresium | Email Address, Name, User ID, Customer Support | UserDefaults `CA92.1` (theme, language), `1C8F.1`; File timestamp `C617.1` (moving an older per-account store over, brief 22) |
+  | Aresium | Email Address, Name (optional), Customer Support (linked); Other User Content (unlinked) | UserDefaults `CA92.1` (theme, language), `1C8F.1`; File timestamp `C617.1` (moving an older per-account store over, brief 22) |
   | Aresium widget | none (reads the app's saved figures) | UserDefaults `1C8F.1` (the app's language) |
   | Arestemis | Email Address, Name, User ID, Device ID, Search History, Other User Content, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
   | Aresus | Email Address, Name, User ID, Device ID, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
@@ -37,13 +37,14 @@ filled the placeholders.
 ## App Privacy (App Store Connect → the app → App Privacy)
 
 For every app: **"Do you or your third-party partners collect data from this app?" Yes.** For each data type below:
-*linked to the user's identity:* **Yes**; *used for tracking:* **No**; *purposes:* **App Functionality** only.
+*linked to the user's identity:* **Yes**, except Aresium's Other User Content (**No**); *used for tracking:* **No**;
+*purposes:* **App Functionality** only.
 **Privacy Policy URL:** `https://www.ares-empire.de/privacy` (a German localization, if added, gets `/datenschutz`).
 
 | App | Data types to tick (App Store Connect's names) |
 |---|---|
 | Ares Empire | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · User Content → Customer Support |
-| Aresium | Contact Info → Email Address, Name · Identifiers → User ID · User Content → Customer Support (all optional: only who signs in, or writes to support) |
+| Aresium | Contact Info → Email Address, Name (optional) · User Content → Customer Support, Other User Content (unlinked) |
 | Arestemis | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · Search History · User Content → Other User Content, Customer Support |
 | Aresus | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · User Content → Customer Support |
 | Arestoteles | Contact Info → Email Address, Name · Identifiers → User ID · User Content → Other User Content, Customer Support |
@@ -60,21 +61,18 @@ Why these and not others:
 - **Not collected:** location
   (Arestemis's places are where to search, not where the phone is; IP addresses are not used for location),
   diagnostics (no crash or analytics SDK), contacts, photos, purchases, browsing history.
-- **Aresium needs no account** (owner, 2026-10-27, brief 22): it opens without a login; Email Address, Name and User
-  ID come only from someone who signs in (Settings → Ares account, only for an Aresium server of one's own) or, Email
-  and Name, from Contact & support without a login (the account server's `contact` collection). The data types stay
-  ticked, since the app can send them; they are still linked (an email address identifies its owner).
+- **Aresium contact and bank submissions (B382).** Contact & support sends the message, reply email and optional name.
+  These are linked because the email identifies the sender. A bank name or file layout is sent only on request,
+  is kept up to 12 months and is collected as unlinked Other User Content for App Functionality. The optional
+  disclosure exception does not apply.
 - **Aresium's camera and photos: nothing collected** (brief 31, 2026-10-27). Import → Scan receipt uses the camera
   through Apple's document scanner (`NSCameraUsageDescription`: "The camera scans your receipts. The photo stays on
   this iPhone and is not kept."); Choose photo uses Apple's photo picker, which needs no access to the photo library.
   The receipt is read on the iPhone (Vision), only the read lines are kept in the phone's store, never the image, and
   nothing is sent. So Photos or Videos stays unticked, and the privacy manifest is unchanged (no new required-reason
   API).
-- **Aresium and Financial Info: not collected** (changed 2026-10-27). Everyone but the owner uses phone mode: their bank
-  files, payments and categories stay on their iPhone and are never sent (Apple: data processed only on the device
-  is not "collected"). Server mode is only the owner's own account (the owner list), his own data on his own server, so
-  no user's financial info is collected. If server mode is ever given to someone else, tick Financial Info → Other
-  Financial Info again (and the manifest).
+- **Aresium and Financial Info.** Bank files, payments and categories are processed and stored on the iPhone, so
+  they do not count as collected.
 - **Groq** (Arestemis's AI check) is a processor working for the app's function; its data is already covered by the
   types above.
 - **[the owner to decide] Arestoteles and "Sensitive Info":** the vault holds political views, which Apple counts as
@@ -105,18 +103,17 @@ Beta App Description (English; German in brackets for a German localization):
   Ausgaben nach Monat und Kategorie, Belege auf dem iPhone gelesen, Import über das Teilen-Menü, Widgets für den
   Home-Bildschirm.*)
 
-**Aresium's Test Information (set 2026-11-02 through the App Store Connect API, `scripts/asc.py`; the texts are in
-App Store Connect, this is a summary):** *Sign-in required* **No**, no demo account; feedback email and privacy policy
+**Aresium's Test Information for the first App Store version.** *Sign-in required* **No**, no demo account; feedback email and privacy policy
 as in the table above (German localization `https://www.ares-empire.de/datenschutz`); a description in de-DE and en-US
 (sorts the bank file's payments into categories and adds them up, everything stays on the iPhone, no account; CSV,
 CAMT and MT940 from Files, the share sheet or a drop; receipts read with the camera; money paid back linked). Review
 notes: no account and no sign-in, nothing about the money is sent; the quickest way to see every screen is **Start
 tour** on the first screen (made-up data, not saved); Import data reads a CSV, CAMT or MT940 export from a German bank or
-PayPal; Scan receipt reads on the iPhone and keeps no photo; Lock; Settings → Ares account is only for the developer;
-Contact & support works without an account; German and English. Beta App Review takes no attachment, so no sample
+PayPal. Scan receipt reads on the iPhone and keeps no photo. Review can try the lock and Contact & support in
+Settings, in German or English. Tap the ARESIUM band at the bottom of a screen to switch to the red appearance. Beta App Review takes no attachment, so no sample
 file is sent (the tour replaces it). Each build's *What to Test* (de-DE, en-US): import your bank's file ("How do I get
 my file?"), check the categories, tell us what was unclear; feedback through TestFlight's screenshot or Settings →
-Contact & support; an unreadable bank file sends only the bank's name and header line. External group **"Tester"**
+Contact & support; after confirming an unknown bank file, the person can choose to send its format. External group **"Tester"**
 (feedback on; public link on since 2026-11-03, capped at 20 testers: the link is in App Store Connect and is never written into a repo). Build 18 submitted 2026-11-02 and approved the same day. Build 21 submitted 2026-11-03 (its What to Test starts with the monthly average and the fixed costs, then the text above). Build 22 submitted the same evening with the same text (the tour's new step for the fixed costs). Build 26 submitted 2026-11-07 (What to Test starts with ZIP and Excel files, more shops sorted and the message-tap fix of build 24, then the text above; builds 24 and 25 were internal only).
 - **Arestemis:** "Flat hunting: set a search, start the hunt, and get every new listing from WG-Gesucht,
   Kleinanzeigen, Immowelt and ImmoScout24 that an AI checked against your whole search, with an application text ready to copy."
@@ -152,14 +149,12 @@ testing, which Apple does not review (owner, 2026-10-25). Never the existing tes
 
 **Arestoteles and Aresus** hold only the owner's own data and let in only their owner (`EMPIRE_ALLOWED_USERS` in each
 server, 2026-10-25), so a demo account gets 403 there. **Aresus** (and Aresync) stay the owner's own tools and never go to
-others (owner, 2026-10-25): internal TestFlight only. Arestoteles likewise for now. **Aresium** needs no demo account
-any more (above): everyone but the owner uses it without one, on their iPhone; its server mode stays the owner's.
+others (owner, 2026-10-25): internal TestFlight only. Arestoteles likewise for now. **Aresium** needs no demo account. All finance data stays on the iPhone.
 
 ## Missing before the App Store
 
-1. **Delete your account inside each app** (App Review Guideline 5.1.1(v)): Aresium needs no account at all since
-   2026-10-27 (brief 22), which 5.1.1(v) asks of apps without account-based features; signing in there is optional
-   and the deletion below is offered once signed in. Built 2026-10-25 (brief F2): Settings →
+1. **Delete your account inside each app** (App Review Guideline 5.1.1(v)): Aresium and Arestia have no account. In the
+   apps with an Ares account, this was built 2026-10-25 (brief F2): Settings →
    Account → *Delete Ares account* (password, confirmation, `DELETE …/users/records/<id>`, logged out everywhere) and
    *Leave <app>*; the servers' deletions run from the account server (brief F1, `ares-empire/docs/ACCOUNTS.md`). The
    privacy policy says so (live 2026-10-25). Optional: the same on the website (a page on the hub); the policy also

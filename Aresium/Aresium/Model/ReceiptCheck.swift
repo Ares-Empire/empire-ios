@@ -271,7 +271,7 @@ final class ReceiptCheckModel {
             return try await phone.saveReceipt(draft)
         }
         catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
             return nil
         }
     }

@@ -144,12 +144,12 @@
         }
       }
     },
-    "%@ is too large (max 25 MB before JSON encoding)" : {
+    "%@ is too large (max 25 MB)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ist zu groß (max. 25 MB vor der JSON-Kodierung)"
+            "value" : "%@ ist zu groß (max. 25 MB)"
           }
         }
       }
@@ -357,38 +357,6 @@
         }
       }
     },
-    "%@: %lld added" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@: %lld hinzugefügt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$lld added"
-          }
-        }
-      }
-    },
-    "%@: %lld added · skipped" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@: %lld hinzugefügt · übersprungen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$lld added · skipped"
-          }
-        }
-      }
-    },
     "%@: %lld new · %lld already there" : {
       "localizations" : {
         "de" : {
@@ -411,16 +379,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: Spalten prüfen"
-          }
-        }
-      }
-    },
-    "%lld added" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld hinzugefügt"
           }
         }
       }
@@ -678,46 +636,6 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld names"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld new transactions imported" : {
-      "localizations" : {
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld neue Buchung importiert"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld neue Buchungen importiert"
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld new transaction imported"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld new transactions imported"
                 }
               }
             }
@@ -1229,16 +1147,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine frühere Exportdatei aus Aresium"
-          }
-        }
-      }
-    },
-    "A forgotten code can't be reset. Deleting Aresium's data on this iPhone removes the code with it and logs out of your Ares account; afterwards you can restore an export." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein vergessener Code lässt sich nicht zurücksetzen. Wenn du die Aresium-Daten auf diesem iPhone löschst, geht der Code mit und du wirst von deinem Ares-Konto abgemeldet; danach kannst du einen Export wiederherstellen."
           }
         }
       }
@@ -2343,16 +2251,6 @@
         }
       }
     },
-    "Bakery" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bäckerei"
-          }
-        }
-      }
-    },
     "Balance" : {
       "localizations" : {
         "de" : {
@@ -2423,16 +2321,6 @@
         }
       }
     },
-    "Bar" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bar"
-          }
-        }
-      }
-    },
     "Booking date" : {
       "localizations" : {
         "de" : {
@@ -2459,16 +2347,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nach Monat"
-          }
-        }
-      }
-    },
-    "Café" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Café"
           }
         }
       }
@@ -2804,16 +2682,6 @@
         }
       }
     },
-    "Clothes shop" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kleidungsgeschäft"
-          }
-        }
-      }
-    },
     "Column %lld" : {
       "localizations" : {
         "de" : {
@@ -3120,16 +2988,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Änderungen verwerfen?"
-          }
-        }
-      }
-    },
-    "Doctor or clinic" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arztpraxis oder Klinik"
           }
         }
       }
@@ -3504,16 +3362,6 @@
         }
       }
     },
-    "Food shop" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lebensmittelladen"
-          }
-        }
-      }
-    },
     "For both messages" : {
       "localizations" : {
         "de" : {
@@ -3786,26 +3634,6 @@
         }
       }
     },
-    "Gym" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fitnessstudio"
-          }
-        }
-      }
-    },
-    "Hairdresser or beauty" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Friseur oder Kosmetik"
-          }
-        }
-      }
-    },
     "Health & care" : {
       "localizations" : {
         "de" : {
@@ -3882,16 +3710,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wohnen"
-          }
-        }
-      }
-    },
-    "Hotel" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hotel"
           }
         }
       }
@@ -4002,16 +3820,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Import-Erinnerung"
-          }
-        }
-      }
-    },
-    "Import request exceeds 25 MB. Split the files and try again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Import ist größer als 25 MB. Teil die Dateien auf und versuch es noch einmal."
           }
         }
       }
@@ -4246,16 +4054,6 @@
         }
       }
     },
-    "Kind of place" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Art des Orts"
-          }
-        }
-      }
-    },
     "Labels in the text" : {
       "localizations" : {
         "de" : {
@@ -4382,16 +4180,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lokale Orte zum Sortieren"
-          }
-        }
-      }
-    },
-    "Location" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ort"
           }
         }
       }
@@ -4592,16 +4380,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buchungen verschieben nach"
-          }
-        }
-      }
-    },
-    "Museum or gallery" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Museum oder Galerie"
           }
         }
       }
@@ -5696,36 +5474,6 @@
         }
       }
     },
-    "Petrol station" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tankstelle"
-          }
-        }
-      }
-    },
-    "Pharmacy" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apotheke"
-          }
-        }
-      }
-    },
-    "Pick a VR Bank or PayPal .csv (or CAMT .xml) export." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle einen Export von VR Bank oder PayPal (.csv, oder CAMT .xml)."
-          }
-        }
-      }
-    },
     "Pick one" : {
       "localizations" : {
         "de" : {
@@ -5936,16 +5684,6 @@
         }
       }
     },
-    "Recurring" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wiederkehrend"
-          }
-        }
-      }
-    },
     "Reference" : {
       "localizations" : {
         "de" : {
@@ -6082,16 +5820,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Umbenennen …"
-          }
-        }
-      }
-    },
-    "Restaurant" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restaurant"
           }
         }
       }
@@ -6406,16 +6134,6 @@
         }
       }
     },
-    "Sight" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sehenswürdigkeit"
-          }
-        }
-      }
-    },
     "Skip" : {
       "localizations" : {
         "de" : {
@@ -6446,32 +6164,12 @@
         }
       }
     },
-    "Sorted automatically." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatisch sortiert."
-          }
-        }
-      }
-    },
     "Sorted by Aresium's built-in list." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nach Aresiums eingebauter Liste sortiert."
-          }
-        }
-      }
-    },
-    "Sorted by a rule." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nach einer Regel sortiert."
           }
         }
       }
@@ -6588,16 +6286,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Suggestion %1$lld of %2$lld"
-          }
-        }
-      }
-    },
-    "Supermarket" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supermarkt"
           }
         }
       }
@@ -6878,16 +6566,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Tour konnte nicht starten."
-          }
-        }
-      }
-    },
-    "Theatre or cinema" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Theater oder Kino"
           }
         }
       }
@@ -7242,16 +6920,6 @@
         }
       }
     },
-    "Too large for a 25 MB import request" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zu groß für einen Import von 25 MB"
-          }
-        }
-      }
-    },
     "Too many wrong codes. Try again in %@." : {
       "localizations" : {
         "de" : {
@@ -7304,16 +6972,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Tour · %1$lld of %2$lld"
-          }
-        }
-      }
-    },
-    "Trip" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reise"
           }
         }
       }
@@ -7978,16 +7636,6 @@
         }
       }
     },
-    "Yes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ja"
-          }
-        }
-      }
-    },
     "Yes, import" : {
       "localizations" : {
         "de" : {
@@ -8288,16 +7936,6 @@
         }
       }
     },
-    "one day" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ein Tag"
-          }
-        }
-      }
-    },
     "pays back %@" : {
       "localizations" : {
         "de" : {
@@ -8364,16 +8002,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "erhalten"
-          }
-        }
-      }
-    },
-    "several days" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mehrere Tage"
           }
         }
       }

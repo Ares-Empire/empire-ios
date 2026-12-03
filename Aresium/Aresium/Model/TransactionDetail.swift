@@ -33,12 +33,6 @@ struct TransactionDetail: Codable {
     let account: String?
     let iban: String?
     let source: String
-    let city: String?
-    let country: String?
-    let trip: String?
-    let tripKind: String?
-    let placeType: String?
-    let recurring: Bool
     let externalId: String
     let raw: JSONValue
 

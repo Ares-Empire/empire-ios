@@ -2,7 +2,7 @@ import Foundation
 import os
 import SwiftData
 
-// Phone mode's storage: SwiftData, one store per iPhone in Application Support (`Aresium/local/`), with complete file
+// The storage: SwiftData, one store per iPhone in Application Support (`Aresium/local/`), with complete file
 // protection (readable only while the iPhone is unlocked). The iPhone's own backup includes it.
 //
 // Migration: a schema version's models are never changed in place once a build with them may have made a store: a
@@ -1661,8 +1661,10 @@ nonisolated struct PhoneStorage: Sendable {
                                            configurations: configuration)
         // One's own categories made before version 4 get their looks now, in the order they were made.
         let opening = ModelContext(container)
+        opening.autosaveEnabled = false
         try PhoneLedger.giveOwnCategoriesLooks(in: opening)
         try PhoneLedger.giveCategoriesSides(in: opening)
+        if opening.hasChanges { try opening.save() }
         // New files inherit the folder's protection; the ones SQLite made before (or an older store's) get it here.
         for file in (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
             try? manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: file.path)
@@ -1677,10 +1679,9 @@ nonisolated struct PhoneStorage: Sendable {
     func delete() throws {
         let manager = FileManager.default
         for old in oldStores() { try manager.removeItem(at: old.folder) }
-        // A bank format or a bank's name not sent yet names the person's bank: it goes with the rest.
+        if manager.fileExists(atPath: directory.path) { try manager.removeItem(at: directory) }
+        // Keep the outbox if removing the ledger fails.
         if manager.fileExists(atPath: bankOutboxURL.path) { try manager.removeItem(at: bankOutboxURL) }
-        guard manager.fileExists(atPath: directory.path) else { return }
-        try manager.removeItem(at: directory)
     }
 
     // MARK: moving an older store over

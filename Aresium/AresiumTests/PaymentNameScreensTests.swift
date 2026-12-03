@@ -125,7 +125,6 @@ struct RenamePlanTests {
 
 @MainActor
 struct PaymentNameScreensTests {
-    private let auth = BackendAuth(token: nil)
 
     /// Three Penny payments (one merchant), two Café Fiktiva visits on another key and one lone shop, in two months.
     private func store(defaults: UserDefaults = PhoneTest.defaults()) async throws -> (PhoneBackend, DashboardStore) {
@@ -135,9 +134,8 @@ struct PaymentNameScreensTests {
             ("02.10.2026", "Kartenzahlung PENNY Markt 12345", "Purchase", -2000),
             ("03.10.2026", "PENNY Markt Berlin", "Purchase", -3000),
             ("05.10.2026", "PENNY Markt Berlin", "Refund", 500),
-            ("04.10.2026", "Fiktiv Einzelladen", "Purchase", -1500)])], auth: auth)
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let dashboard = DashboardStore(session: session, backend: phone)
+            ("04.10.2026", "Fiktiv Einzelladen", "Purchase", -1500)])])
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         return (phone, dashboard)
     }
@@ -323,7 +321,7 @@ struct PaymentNameScreensTests {
         try await restored.restore(LedgerExport.decode(export.encoded()).encoded())
         let info = try await restored.renameInfo(id: penny.id)
         #expect(info.keepsBankName && info.shopOwnName == "Weekly shop")
-        let rows = try await restored.dashboard(auth: auth).transactions
+        let rows = try await restored.dashboard().transactions
         #expect(rows.first { $0.id == penny.id }?.place == "PENNY Markt Berlin")
         #expect(rows.filter { $0.place == "Weekly shop" }.count == 3)
     }

@@ -6,7 +6,6 @@ import Testing
 /// Counting paths use the real bank readers, sorting and dashboard over an isolated in-memory store.
 @MainActor
 struct PhoneCountingTests {
-    private let auth = BackendAuth(token: nil)
     private let iban = "DE02120300000000202051" // Made-up test account.
 
     static func backend(chosen: [String] = [], engine: AresiumEngine? = nil,
@@ -29,7 +28,7 @@ struct PhoneCountingTests {
     }
 
     private func totals(_ phone: PhoneBackend, spending: Double, income: Double = 0, waiting: Int = 0) async throws {
-        let dashboard = try await phone.dashboard(auth: auth)
+        let dashboard = try await phone.dashboard()
         #expect(abs(dashboard.total.expense - spending) < 0.000001)
         #expect(abs(dashboard.total.income - income) < 0.000001)
         #expect(phone.summary.unsorted == waiting)
@@ -40,8 +39,8 @@ struct PhoneCountingTests {
         let phone = try await Self.backend(chosen: ["groceries", "salary"])
         let file = PhoneTest.vrBank([("01.10.2026", "REWE", "REWE", -2000),
                                      ("02.10.2026", "Fictional Works", "Gehalt", 100000)])
-        _ = try await phone.importFiles([file], auth: auth)
-        let again = PhoneTest.phoneResults(try await phone.importFiles([file], auth: auth))
+        _ = try await phone.importFiles([file])
+        let again = try await phone.importFiles([file])
         #expect(again.first?.added == 0 && again.first?.already == 2 && phone.summary.payments == 2)
         try await totals(phone, spending: 20, income: 1000)
     }
@@ -51,8 +50,8 @@ struct PhoneCountingTests {
         let overlap = ("01.10.2026", "REWE", "REWE", -2000)
         let first = PhoneTest.vrBank([("30.09.2026", "REWE", "REWE", -1000), overlap], name: "sep-oct.csv")
         let second = PhoneTest.vrBank([overlap, ("02.10.2026", "Fictional Works", "Gehalt", 100000)], name: "oct.csv")
-        _ = try await phone.importFiles([first], auth: auth)
-        let result = PhoneTest.phoneResults(try await phone.importFiles([second], auth: auth))
+        _ = try await phone.importFiles([first])
+        let result = try await phone.importFiles([second])
         #expect(result.first?.added == 1 && result.first?.already == 1 && phone.summary.payments == 3)
         try await totals(phone, spending: 30, income: 1000)
     }
@@ -75,7 +74,7 @@ struct PhoneCountingTests {
         let csvIDs = try await phone.engine.readBankFile(file.data, layouts: []).transactions.map(\.externalId)
         let camtIDs = try await phone.engine.readBankFile(xml.data, layouts: []).transactions.map(\.externalId)
         #expect(Set(csvIDs).isDisjoint(with: camtIDs))
-        let results = PhoneTest.phoneResults(try await phone.importFiles(camtFirst ? [xml, file] : [file, xml], auth: auth))
+        let results = try await phone.importFiles(camtFirst ? [xml, file] : [file, xml])
         #expect(results.count == 2 && results.allSatisfy { $0.error == nil })
         #expect(results.first?.added == 2 && results.first?.already == 0)
         #expect(results.last?.added == 0 && results.last?.already == 2 && results.last?.newIDs.isEmpty == true)
@@ -101,7 +100,7 @@ struct PhoneCountingTests {
         :62F:C261002EUR980,00
         -
         """.utf8))
-        let results = PhoneTest.phoneResults(try await phone.importFiles(mt940First ? [mt940, csv] : [csv, mt940], auth: auth))
+        let results = try await phone.importFiles(mt940First ? [mt940, csv] : [csv, mt940])
         #expect(results.count == 2 && results.allSatisfy { $0.error == nil })
         #expect(results.first?.added == 2 && results.first?.already == 0)
         #expect(results.last?.added == 0 && results.last?.already == 2)
@@ -114,12 +113,12 @@ struct PhoneCountingTests {
         let phone = try await Self.backend(chosen: ["groceries"])
         let csv = bankWithIBAN([("01.10.2026", "REWE", "First purchase", -2000),
                                 ("01.10.2026", "REWE", "Second purchase", -2000)], iban: iban)
-        _ = try await phone.importFiles([csv], auth: auth)
+        _ = try await phone.importFiles([csv])
         let storedIDs = Set(try await phone.ledger.payments().map(\.id))
         let xml = camt(iban: iban, entries: (1...incomingCount).map {
             camtEntry(day: "2026-10-01", amount: "20.00", text: "Purchase \($0) in another format")
         }.joined())
-        let result = try #require(PhoneTest.phoneResults(try await phone.importFiles([xml], auth: auth)).first)
+        let result = try #require(try await phone.importFiles([xml]).first)
         #expect(result.error == nil && result.already == min(2, incomingCount))
         #expect(result.added == max(0, incomingCount - 2))
         let payments = try await phone.ledger.payments()
@@ -134,15 +133,15 @@ struct PhoneCountingTests {
     @Test func csvWithMoreDaysOnlyMatchesTheSharedDays() async throws {
         let phone = try await Self.backend(chosen: ["groceries"])
         let xml = camt(iban: iban, entries: camtEntry(day: "2026-10-02", amount: "20.00"))
-        _ = try await phone.importFiles([xml], auth: auth)
+        _ = try await phone.importFiles([xml])
         let csv = bankWithIBAN([("01.10.2026", "REWE", "Before", -2000),
                                 ("02.10.2026", "REWE", "Shared", -2000),
                                 ("03.10.2026", "REWE", "After", -2000)], iban: iban)
-        let result = try #require(PhoneTest.phoneResults(try await phone.importFiles([csv], auth: auth)).first)
+        let result = try #require(try await phone.importFiles([csv]).first)
         #expect(result.error == nil && result.added == 2 && result.already == 1)
         #expect(phone.summary.payments == 3)
         try await totals(phone, spending: 60)
-        let again = try #require(PhoneTest.phoneResults(try await phone.importFiles([csv], auth: auth)).first)
+        let again = try #require(try await phone.importFiles([csv]).first)
         #expect(again.error == nil && again.added == 0 && again.already == 3)
         try await totals(phone, spending: 60)
     }
@@ -151,7 +150,7 @@ struct PhoneCountingTests {
         let phone = try await Self.backend(chosen: ["groceries"])
         let csv = bankWithIBAN([("01.10.2026", "REWE", "REWE", -2000)], iban: iban)
         let xml = camt(iban: "DE61120300000000202052", entries: camtEntry(day: "2026-10-01", amount: "20.00"))
-        let results = PhoneTest.phoneResults(try await phone.importFiles([csv, xml], auth: auth))
+        let results = try await phone.importFiles([csv, xml])
         #expect(results.count == 2 && results.allSatisfy { $0.error == nil && $0.added == 1 && $0.already == 0 })
         #expect(phone.summary.accounts == 2 && phone.summary.payments == 2)
         try await totals(phone, spending: 40)
@@ -162,9 +161,9 @@ struct PhoneCountingTests {
         let phone = try await Self.backend(chosen: ["groceries"])
         let existing = ("01.10.2026", "REWE", "Existing purchase", -2000)
         let new = ("01.10.2026", "REWE", "New purchase", -2000)
-        _ = try await phone.importFiles([bankWithIBAN([existing], iban: iban)], auth: auth)
+        _ = try await phone.importFiles([bankWithIBAN([existing], iban: iban)])
         let overlap = bankWithIBAN(keyMatchFirst ? [existing, new] : [new, existing], iban: iban)
-        let result = try #require(PhoneTest.phoneResults(try await phone.importFiles([overlap], auth: auth)).first)
+        let result = try #require(try await phone.importFiles([overlap]).first)
         #expect(result.error == nil && result.added == 1 && result.already == 1)
         #expect(phone.summary.payments == 2)
         try await totals(phone, spending: 40)
@@ -173,12 +172,12 @@ struct PhoneCountingTests {
     @Test func differentCentsCurrenciesAndSignsAreNew() async throws {
         let phone = try await Self.backend(chosen: ["groceries"])
         let csv = bankWithIBAN([("01.10.2026", "REWE", "REWE", -2000)], iban: iban)
-        _ = try await phone.importFiles([csv], auth: auth)
+        _ = try await phone.importFiles([csv])
         let entries = camtEntry(day: "2026-10-01", amount: "20.01")
             + camtEntry(day: "2026-10-01", amount: "20.00", currency: "GBP")
             + camtEntry(day: "2026-10-01", amount: "20.00", direction: "CRDT")
             + camtEntry(day: "2026-10-01", amount: "20.00", text: "Different payment text")
-        let result = try #require(PhoneTest.phoneResults(try await phone.importFiles([camt(iban: iban, entries: entries)], auth: auth)).first)
+        let result = try #require(try await phone.importFiles([camt(iban: iban, entries: entries)]).first)
         #expect(result.error == nil && result.added == 3 && result.already == 1)
         let payments = try await phone.ledger.payments()
         #expect(payments.count == 4)
@@ -191,9 +190,9 @@ struct PhoneCountingTests {
     @Test func overlappingPaypalExports() async throws {
         let phone = try await Self.backend(chosen: ["groceries"])
         let file = paypal()
-        _ = try await phone.importFiles([file], auth: auth)
+        _ = try await phone.importFiles([file])
         let overlap = paypal(extra: "03.10.2026,REWE,Allgemeine Zahlung,EUR,\"-20,00\",\"-20,00\",FICTIONAL-SECOND,Debit")
-        let result = PhoneTest.phoneResults(try await phone.importFiles([overlap], auth: auth))
+        let result = try await phone.importFiles([overlap])
         #expect(result.first?.added == 1 && result.first?.already == 2)
         try await totals(phone, spending: 127.69, waiting: 1)
     }
@@ -203,7 +202,7 @@ struct PhoneCountingTests {
         let phone = try await Self.backend(chosen: ["groceries"])
         let bank = paypalBank()
         for file in paypalFirst ? [paypal(), bank] : [bank, paypal()] {
-            _ = try await phone.importFiles([file], auth: auth)
+            _ = try await phone.importFiles([file])
         }
         #expect(try await phone.ledger.payments().filter { $0.categorySource == .structural }.count == 2)
         try await totals(phone, spending: 107.69, waiting: 1)
@@ -213,11 +212,11 @@ struct PhoneCountingTests {
         let phone = try await Self.backend(chosen: ["hobbies", "groceries"])
         _ = try await phone.importFiles([paypal(), paypalBank(), PhoneTest.vrBank([
             ("10.10.2026", "Fictional Pizzeria", "Dinner", -1000),
-        ])], auth: auth)
+        ])])
         let payments = try await phone.ledger.payments()
         let purchase = try #require(payments.first { $0.source == "paypal" && $0.amountValue < 0 })
         let transfers = payments.filter { $0.categorySource == .structural }
-        let result = try await phone.switchCategory(id: purchase.id, to: "Hobbies", auth: auth)
+        let result = try await phone.switchCategory(id: purchase.id, to: "Hobbies")
         let followUp = try #require(result.followUp)
         #expect(followUp.count == 1) // The ordinary second purchase only, neither funding leg.
         try await followUp.apply()
@@ -229,15 +228,15 @@ struct PhoneCountingTests {
         }
         try await totals(phone, spending: 117.69)
         // Explicit Switch on one transfer remains available.
-        let direct = try await phone.switchCategory(id: transfers[0].id, to: "Groceries", auth: auth)
+        let direct = try await phone.switchCategory(id: transfers[0].id, to: "Groceries")
         #expect(direct.detail.categorySource == "manual")
     }
 
     @Test func paypalTripleAloneStillCountsOnceAfterSwitch() async throws {
         let phone = try await Self.backend(chosen: ["hobbies"])
-        _ = try await phone.importFiles([paypal(), paypalBank()], auth: auth)
+        _ = try await phone.importFiles([paypal(), paypalBank()])
         let purchase = try #require(try await phone.ledger.payments().first { $0.source == "paypal" && $0.amountValue < 0 })
-        let result = try await phone.switchCategory(id: purchase.id, to: "Hobbies", auth: auth)
+        let result = try await phone.switchCategory(id: purchase.id, to: "Hobbies")
         #expect(result.followUp == nil)
         #expect(try await phone.ledger.payments().filter { $0.category == "own-transfers" && $0.categorySource == .structural }.count == 2)
         try await totals(phone, spending: 107.69)
@@ -245,9 +244,9 @@ struct PhoneCountingTests {
 
     @Test func extraCategoryCountsOnce() async throws {
         let phone = try await Self.backend(chosen: ["groceries", "hobbies"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE", "REWE", -2000)])], auth: auth)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE", "REWE", -2000)])])
         let id = try #require(try await phone.ledger.payments().first?.id)
-        _ = try await phone.setTags(id: id, categories: ["Hobbies"], dropCurrent: false, auth: auth)
+        _ = try await phone.saveTags(id: id, categories: ["Hobbies"], dropCurrent: false)
         try await totals(phone, spending: 20)
     }
 
@@ -255,12 +254,12 @@ struct PhoneCountingTests {
     func cardReceiptJoinedToBank(receiptFirst: Bool) async throws {
         let phone = try await Self.backend(chosen: ["groceries"])
         let bank = PhoneTest.vrBank([("02.10.2026", "Fictional Pizzeria", "Dinner", -2000)])
-        if !receiptFirst { _ = try await phone.importFiles([bank], auth: auth) }
+        if !receiptFirst { _ = try await phone.importFiles([bank]) }
         let saved = try await phone.saveReceipt(receipt(method: .card))
         if receiptFirst {
             #expect(saved == .waiting)
             try await totals(phone, spending: 20)
-            _ = try await phone.importFiles([bank], auth: auth)
+            _ = try await phone.importFiles([bank])
         }
         #expect(try await phone.receipts().first?.paymentID != nil)
         try await totals(phone, spending: 20)
@@ -268,7 +267,7 @@ struct PhoneCountingTests {
 
     @Test func cashReceiptCoveredByWithdrawal() async throws {
         let phone = try await Self.backend(chosen: ["groceries", "cash"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional ATM", "Bargeldauszahlung", -10000)])], auth: auth)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional ATM", "Bargeldauszahlung", -10000)])])
         #expect(try await phone.saveReceipt(receipt(method: .cash)) == .cash)
         try await totals(phone, spending: 100)
         let cash = try #require(try await phone.cash())
@@ -286,7 +285,7 @@ struct PhoneCountingTests {
 
     @Test func untickingMovesPaymentsWithoutCountingTwice() async throws {
         let phone = try await Self.backend(chosen: ["groceries", "household"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE", "REWE", -2000)])], auth: auth)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE", "REWE", -2000)])])
         let picker = CategoryPickerModel(phone: phone) {}
         await picker.load()
         await picker.toggle("groceries")
@@ -301,8 +300,8 @@ struct PhoneCountingTests {
         let phone = try await Self.backend()
         let out = bankWithIBAN([("01.10.2026", "Fictional Savings", "Umbuchung", -50000)], iban: iban)
         let incoming = bankWithIBAN([("02.10.2026", "Fictional Current", "Umbuchung", 50000)], iban: "DE61120300000000202052")
-        _ = try await phone.importFiles([out], auth: auth)
-        _ = try await phone.importFiles([incoming], auth: auth)
+        _ = try await phone.importFiles([out])
+        _ = try await phone.importFiles([incoming])
         #expect(phone.summary.accounts == 2)
         #expect(try await phone.ledger.payments().allSatisfy { $0.categorySource == .structural })
         try await totals(phone, spending: 0)

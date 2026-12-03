@@ -288,7 +288,7 @@ nonisolated enum LaunchArguments {
     ]
     private static let opens: Set<String> = [
         "-scrollToEnd", "-scrollBottom", "-sampleIntro", "-sampleImportResult", "-sampleImportFailed", "-openLanguage",
-        "-openAppearance", "-openCode", "-openSupport", "-openSignIn",
+        "-openAppearance", "-openCode", "-openSupport",
         "-scrollToAccount", "-sampleAccountDeleted", "-tourSettings", "-sampleLayout", "-sampleFormat",
         "-openFormatDetails", "-formatFocus", "-choosePhoto", "-sampleReceipt", "-sampleReceiptUnsure",
         "-sampleReceiptBlank", "-sampleReceiptQuestion", "-openReceipts", "-openReceiptText",

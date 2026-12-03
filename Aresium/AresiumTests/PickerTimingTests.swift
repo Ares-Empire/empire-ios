@@ -18,7 +18,7 @@ struct PickerTimingTests {
         try await phone.saveLayout(CsvLayout(separator: ";", header: header.components(separatedBy: ";"),
             dateFormat: "YYYY-MM-DD", numberFormat: "de",
             columns: .init(date: 0, valueDate: 1, amount: 4, counterparty: [2], text: [3], currency: 5)))
-        _ = try await phone.importFiles([file], auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([file])
         #expect(phone.summary.payments == 5000)
         let id = try #require(try await phone.ledger.payments().first?.id)
         var dashboards: [Double] = [], infos: [Double] = []
@@ -26,7 +26,7 @@ struct PickerTimingTests {
             let recording = PickerTiming.Recording()
             try await PickerTiming.$recording.withValue(recording) {
                 var start = ProcessInfo.processInfo.systemUptime
-                _ = try await phone.dashboard(auth: BackendAuth(token: nil))
+                _ = try await phone.dashboard()
                 let dashboard = (ProcessInfo.processInfo.systemUptime - start) * 1000
                 start = ProcessInfo.processInfo.systemUptime
                 _ = try await phone.renameInfo(id: id)
@@ -58,11 +58,10 @@ struct PickerTimingTests {
                     dateFormat: "YYYY-MM-DD", numberFormat: "de",
                     columns: .init(date: 0, valueDate: 1, amount: 4, counterparty: [2], text: [3], currency: 5))
                 try await phone.saveLayout(layout)
-                _ = try await phone.importFiles([subset], auth: BackendAuth(token: nil))
+                _ = try await phone.importFiles([subset])
                 #expect(phone.summary.payments == size)
             }
-            let session = await PhoneTest.session(nil, transport: RoutedTransport())
-            let dashboard = DashboardStore(session: session, backend: phone)
+            let dashboard = DashboardStore(phone: phone)
             await dashboard.reload()
             let imports = ImportStore(dashboard: dashboard, background: PhoneActivity())
             let importedIDs = try await phone.ledger.payments().map(\.id)
@@ -90,7 +89,7 @@ struct PickerTimingTests {
                     }),
                     ("close", {
                         _ = await picker.flush()
-                        _ = try? await phone.recount([.phone(importResult)])
+                        _ = try? await phone.recount([importResult])
                     })
                 ] as [(String, () async -> Void)] {
                     let turns = MainTurns()

@@ -177,13 +177,13 @@ struct FixedCostsScreen: View {
                         let outcome = try await batch.perform()
                         if outcome == .unavailable { undo = UndoOffer(message: outcome.message) }
                     } catch {
-                        undo = UndoOffer(message: error.localizedDescription)
+                        if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
                     }
                 }
             } catch is BatchChangeError {
                 undo = UndoOffer(message: FixedCostWords.changedMeanwhile())
             } catch {
-                undo = UndoOffer(message: error.localizedDescription)
+                if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
             }
         }
     }

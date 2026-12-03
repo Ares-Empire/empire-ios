@@ -2,7 +2,7 @@ import Foundation
 
 /// Settings → Dashboard → Graph (brief 42 (owner, 2026-10-30)): whether the dashboard shows its graph, above the start
 /// screen's categories and above a category's months. On by default and kept across launches in the app's defaults.
-/// Server mode and phone mode, the samples and the tour follow it: `ContentView` reads it with
+/// The live dashboard, samples and tour follow it. `ContentView` reads it with
 /// `@AppStorage(GraphSetting.key)` and hands it to the dashboard; the tour takes it when it starts.
 nonisolated enum GraphSetting {
     static let key = "aresium.graph"

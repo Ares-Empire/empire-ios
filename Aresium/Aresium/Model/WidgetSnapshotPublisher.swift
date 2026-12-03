@@ -18,14 +18,13 @@ struct WidgetSnapshotPublisher {
         return Self(store: WidgetSnapshotStore(directory: directory), reloadTimelines: {})
     }
 
-    /// Saves the dashboard's numbers for the widgets: phone mode's as the iPhone's own (`phone`), server mode's with
-    /// the account they belong to. While Aresium's lock is on, none are kept (`setLocked`).
-    func publish(_ dashboard: Dashboard, account: String? = nil, phone: Bool = false) throws {
+    /// Saves the dashboard's numbers for the widgets while the lock is off.
+    func publish(_ dashboard: Dashboard) throws {
         if store.isLocked {
             if store.load() != nil { try clear() }
             return
         }
-        if let snapshot = WidgetSnapshot(dashboard: dashboard, account: account, phone: phone) { try store.save(snapshot) }
+        if let snapshot = WidgetSnapshot(dashboard: dashboard) { try store.save(snapshot) }
         else { try store.delete() }
         reloadTimelines()
     }

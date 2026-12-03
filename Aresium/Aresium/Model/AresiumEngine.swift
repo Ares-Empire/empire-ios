@@ -13,11 +13,13 @@ nonisolated enum EngineError: LocalizedError, Equatable {
     /// The engine answered something the app cannot read.
     case invalidAnswer(String)
 
-    var errorDescription: String? {
+    var errorDescription: String? { description(language: .current) }
+
+    func description(language: AppLanguage) -> String {
         switch self {
-        case .missingBundle: String(localized: "Aresium's engine is missing from the app.")
-        case let .bankFile(code, _): ImportWording.bankFileProblem(code)
-        case .javascript, .invalidAnswer: String(localized: "Aresium's engine could not do this.")
+        case .missingBundle: language.string("Aresium's engine is missing from the app.")
+        case let .bankFile(code, _): ImportWording.bankFileProblem(code, language: language)
+        case .javascript, .invalidAnswer: language.string("Aresium's engine could not do this.")
         }
     }
 }

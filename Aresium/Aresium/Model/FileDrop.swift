@@ -12,18 +12,18 @@ nonisolated enum FileDrop {
         ProviderFiles.folder(container: container)
     }
 
-    /// Whether the main screen takes drops now: phone mode's first screen and dashboard pages, not the tour, the store
-    /// while it opens or did not open, server mode, or behind the lock. (Sheets and the lock screen are views of their
+    /// Whether the main screen takes drops now: the first screen and dashboard pages, not the tour, the store
+    /// while it opens or after a failure, the bundled sample, or behind the lock. (Sheets and the lock screen are views of their
     /// own, which take no drops.)
-    static func targetOn(screen: MainScreen, phoneMode: Bool, locked: Bool) -> Bool {
-        phoneMode && !locked && (screen == .firstScreen || screen == .dashboard)
+    static func targetOn(screen: MainScreen, storeOpen: Bool, locked: Bool) -> Bool {
+        storeOpen && !locked && (screen == .firstScreen || screen == .dashboard)
     }
 
     typealias Item = ProviderFiles.Item
     typealias Hover = ProviderFiles.Hover
 
     /// The type to read an item as, when the import takes it: the first of its types whose own file extensions are one
-    /// the import reads (`ImportFileReader.phoneExtensions`, the file picker's `PhoneImportTypes.all`; a drop is chosen
+    /// the import reads (`ImportFileReader.extensions`, the file picker's `PhoneImportTypes.all`; a drop is chosen
     /// by hand, as a pick is, so `.txt` too), as the reader goes by extension. So a CSV, CAMT XML, MT940, `.txt` or
     /// `.zip` file fits, while a type that merely conforms to text or XML (Markdown, a property list, an SVG) does not,
     /// nor does an export's `.json` (restoring stays in Settings). Plain text only with a name: a piece of text dragged
@@ -35,7 +35,7 @@ nonisolated enum FileDrop {
             let extensions = importExtensions(of: type)
             return !extensions.isEmpty && (named || extensions.contains { $0 != "txt" && $0 != "text" })
         }) { return type }
-        if let name = item.name, ImportFileReader.phoneExtensions.contains(fileExtension(name)) { return item.types.first }
+        if let name = item.name, ImportFileReader.extensions.contains(fileExtension(name)) { return item.types.first }
         return nil
     }
 
@@ -57,8 +57,8 @@ nonisolated enum FileDrop {
             return name?.isEmpty == false ? name : nil
         }
         let base = clean(suggested) ?? clean(loaded) ?? String(localized: "Dropped file")
-        if ImportFileReader.phoneExtensions.contains(fileExtension(base)) { return base }
-        let loadedExtension = loaded.map(fileExtension).flatMap { ImportFileReader.phoneExtensions.contains($0) ? $0 : nil }
+        if ImportFileReader.extensions.contains(fileExtension(base)) { return base }
+        let loadedExtension = loaded.map(fileExtension).flatMap { ImportFileReader.extensions.contains($0) ? $0 : nil }
         guard let ext = loadedExtension ?? importExtensions(of: type).first else { return base }
         return base + "." + ext
     }
@@ -77,7 +77,7 @@ nonisolated enum FileDrop {
     /// The extensions of a type the import reads (`.csv` for CSV, `.sta`/`.mt940` for MT940, `.txt` for plain text).
     private static func importExtensions(of identifier: String) -> [String] {
         (UTType(identifier)?.tags[.filenameExtension] ?? []).map { $0.lowercased() }
-            .filter { ImportFileReader.phoneExtensions.contains($0) }
+            .filter { ImportFileReader.extensions.contains($0) }
     }
 
     private static func fileExtension(_ name: String) -> String { (name as NSString).pathExtension.lowercased() }

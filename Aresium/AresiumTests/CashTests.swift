@@ -15,7 +15,7 @@ struct CashTests {
     /// A store with these categories and these VR Bank rows (day, who, text, cents).
     private func phone(_ rows: [(String, String, String, Int)] = []) async throws -> PhoneBackend {
         let phone = try await PhoneTest.backend(chosen: Self.chosen)
-        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)], auth: BackendAuth(token: nil)) }
+        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)]) }
         return phone
     }
 
@@ -34,7 +34,7 @@ struct CashTests {
     }
 
     private func dashboard(_ phone: PhoneBackend) async throws -> Dashboard {
-        try await phone.dashboard(auth: BackendAuth(token: nil))
+        try await phone.dashboard()
     }
 
     private func page(_ phone: PhoneBackend) async throws -> CashPage {
@@ -72,8 +72,7 @@ struct CashTests {
         #expect(storedGift.direction == .in && storedGift.kind == .manual && storedGift.paidFrom == nil)
 
         // A bank payment of the same amount and day changes nothing: entries are never matched or joined.
-        _ = try await phone.importFiles([PhoneTest.vrBank([("06.10.2026", "Flohmarkt", "Kartenzahlung", -1200)])],
-                                        auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneTest.vrBank([("06.10.2026", "Flohmarkt", "Kartenzahlung", -1200)])])
         #expect(try await phone.receipt(spent.id)?.paymentID == nil)
         #expect(phone.receiptQuestions.isEmpty)
 
@@ -281,9 +280,9 @@ struct CashTests {
     @Test func onlyCashShowsTheDashboard() async throws {
         let phone = try await phone()
         let records = { phone.summary.payments + phone.summary.receipts }
-        #expect(MainScreen.choose(tour: nil, hasMode: true, waitsForServerLogin: false, phoneRecords: records()) == .firstScreen)
+        #expect(MainScreen.choose(tour: nil, storeShown: true, phoneRecords: records()) == .firstScreen)
         _ = try await phone.addCashEntry(entry(.out, 6.5, "2026-10-20", "Eis", category: "eating-out"))
-        #expect(MainScreen.choose(tour: nil, hasMode: true, waitsForServerLogin: false, phoneRecords: records()) == .dashboard)
+        #expect(MainScreen.choose(tour: nil, storeShown: true, phoneRecords: records()) == .dashboard)
         let dashboard = try await dashboard(phone)
         #expect(dashboard.byMonth["2026-10"]?.expense == 6.5)
         #expect(dashboard.cash?.movements.map(\.kind) == [.manual])

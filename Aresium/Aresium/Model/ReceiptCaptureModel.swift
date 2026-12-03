@@ -34,7 +34,7 @@ final class ReceiptCaptureModel {
     /// The scanner's pages (or its failure) from the moment it finishes until its cover has closed.
     @ObservationIgnored private var scanned: Result<[ReceiptPage], Error>?
     @ObservationIgnored private var task: Task<Void, Never>?
-    /// Phone mode's backend, which reads with the engine and keeps the receipt.
+    /// The backend, which reads with the engine and keeps the receipt.
     @ObservationIgnored private let phone: () -> PhoneBackend?
     /// Told once a receipt is kept: the line for the result banner (the owner also builds the dashboard again).
     @ObservationIgnored var saved: (String) async -> Void = { _ in }
@@ -94,7 +94,8 @@ final class ReceiptCaptureModel {
     /// Save in the check window: kept, then joined (or waiting, or cash) and the sheet closes with its line; with
     /// payments to ask about, the question follows in the same sheet.
     func save(_ check: ReceiptCheckModel) async {
-        guard let saved = await check.save() else { return }
+        let id = reading?.id
+        guard let saved = await check.save(), id == reading?.id else { return }
         if case let .question(question) = saved { reading?.phase = .asking(question) }
         else { await finish(ReceiptWording.saved(saved)) }
     }
@@ -105,9 +106,10 @@ final class ReceiptCaptureModel {
         problem = nil
         do {
             try await phone.answer(question, with: paymentID)
+            guard !phone.isEnded else { return }
             await finish(ReceiptWording.answered(joined: paymentID != nil))
         } catch {
-            problem = error.localizedDescription
+            problem = error.ledgerFailureMessage
         }
     }
 
@@ -117,8 +119,12 @@ final class ReceiptCaptureModel {
     @discardableResult
     func later() -> Task<Void, Never>? {
         guard case .asking? = reading?.phase else { return nil }
+        let phone = phone()
         close()
-        return Task { await saved(ReceiptWording.answered(joined: false)) }
+        return Task {
+            guard phone?.isEnded != true else { return }
+            await saved(ReceiptWording.answered(joined: false))
+        }
     }
 
     /// The sheet was swiped away: on the question that is Later; anywhere else (reading, a failure) the reading stops.
@@ -137,6 +143,11 @@ final class ReceiptCaptureModel {
         return cancelled
     }
 
+    func storeDeletionStarted() {
+        scanned = nil
+        close()
+    }
+
     /// Waits for the reading under way (tests).
     func finished() async { await task?.value }
 
@@ -149,11 +160,12 @@ final class ReceiptCaptureModel {
         task?.cancel()
         problem = nil
         let shown = Reading()
+        let phone = phone()
         reading = shown
         task = Task {
             let phase: Reading.Phase
             do {
-                phase = await check(try await work())
+                phase = await check(try await work(), phone: phone)
             } catch {
                 phase = .failed(failure)
             }
@@ -165,8 +177,8 @@ final class ReceiptCaptureModel {
 
     /// What Vision saw → the check window. The engine's reading; with nothing seen, or should the engine fail, the same
     /// window with empty fields to type in (never a dead end).
-    private func check(_ capture: ReceiptCapture) async -> Reading.Phase {
-        guard let phone = phone() else { return .failed(String(localized: "The receipt could not be read.")) }
+    private func check(_ capture: ReceiptCapture, phone: PhoneBackend?) async -> Reading.Phase {
+        guard let phone, !phone.isEnded else { return .failed(String(localized: "The receipt could not be read.")) }
         var reading = ReceiptReading.nothing
         if !capture.observations.isEmpty || !capture.codes.isEmpty {
             do { reading = try await phone.readReceipt(capture) }

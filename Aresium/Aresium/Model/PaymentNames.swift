@@ -8,7 +8,7 @@ nonisolated struct PaymentNameRule: Codable, Equatable, Sendable {
     let name: String
 }
 
-/// The rename window's starting values, independent of the display setting. Nil in server mode.
+/// The rename window's starting values, independent of the display setting. Available for stored payments.
 nonisolated struct PaymentRenameInfo: Equatable, Sendable {
     let bankName: String
     let merchantKey: String
@@ -182,7 +182,7 @@ extension PhoneLedger {
     }
 
     func paymentNames() throws -> [PaymentNameRule] {
-        try modelContext.fetch(FetchDescriptor<StoredPaymentName>(sortBy: [SortDescriptor(\.merchant)]))
+        try fetch(FetchDescriptor<StoredPaymentName>(sortBy: [SortDescriptor(\.merchant)]))
             .map { PaymentNameRule(merchant: $0.merchant, name: $0.name) }
     }
 
@@ -219,7 +219,7 @@ extension PhoneLedger {
         try remember(learned)
         let current = Set(keys.filter { !$0.isEmpty })
         let candidates = current.sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
-        let stored = try modelContext.fetch(FetchDescriptor<StoredPaymentName>(sortBy: [SortDescriptor(\.merchant)]))
+        let stored = try fetch(FetchDescriptor<StoredPaymentName>(sortBy: [SortDescriptor(\.merchant)]))
         var occupied = Set(stored.map(\.merchant))
         for rule in stored where !current.contains(rule.merchant) {
             guard let key = candidates.first(where: { rule.merchant.hasPrefix($0 + " ") }) else { continue }
@@ -230,7 +230,7 @@ extension PhoneLedger {
             modelContext.delete(rule)
         }
         try moveFixedCostMarks(current: current)
-        try modelContext.save()
+        try saveChanges()
     }
 
     func rename(id: String, name: String, scope: PaymentNameScope, engine: AresiumEngine) async throws {
@@ -239,7 +239,7 @@ extension PhoneLedger {
         let normalized = PickerTiming.measure("names.normalize") { PaymentNames.normalized(name) }
         switch scope {
         case .payment:
-            let stored = try modelContext.fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first
+            let stored = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first
             stored?.ownName = normalized.isEmpty ? nil : normalized
         case .shop:
             let snapshot = try await shopSnapshot(engine: engine)
@@ -247,7 +247,7 @@ extension PhoneLedger {
             let merchant = snapshot.paymentKeys[index]
             guard !merchant.isEmpty else { throw LedgerError.notFound }
             let identity = snapshot.shops.identity(merchant)
-            let rules = try modelContext.fetch(FetchDescriptor<StoredPaymentName>())
+            let rules = try fetch(FetchDescriptor<StoredPaymentName>())
             for rule in rules where rule.merchant != merchant && snapshot.shops.identity(rule.merchant) == identity {
                 modelContext.delete(rule)
             }
@@ -257,7 +257,7 @@ extension PhoneLedger {
             } else if let stored { stored.name = normalized }
             else { modelContext.insert(StoredPaymentName(merchant: merchant, name: normalized)) }
         }
-        try modelContext.save()
+        try saveChanges()
     }
 }
 
@@ -270,7 +270,7 @@ extension PhoneBackend {
     func rename(id: String, name: String, scope: PaymentNameScope) async throws -> TransactionDetail {
         try await ledger.rename(id: id, name: name, scope: scope, engine: engine)
         try await refresh()
-        return try await transactionDetail(id: id, auth: BackendAuth(token: nil))
+        return try await transactionDetail(id: id)
     }
 }
 
@@ -284,7 +284,7 @@ extension DashboardStore {
         await reloadAfterTransactionChange()
     }
 
-    /// O(1) access to the group built with the dashboard; nil for excluded rows and server mode.
+    /// O(1) access to the group built with the dashboard; nil for excluded rows and the bundled sample.
     /// Search hits and name routes already carry the opaque group key.
     func nameGroup(_ key: String) -> PaymentNameGroup? { dashboard?.nameGroups?[key] }
 

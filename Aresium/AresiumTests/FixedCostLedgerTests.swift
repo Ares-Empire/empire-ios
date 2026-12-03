@@ -6,7 +6,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct FixedCostLedgerTests {
-    private let auth = BackendAuth(token: nil)
     private let account = "fictional-fixed"
     private func payment(_ id: String, _ day: String, amount: String = "-800.00", name: String = "Fictional Rent",
                          category: String = "household", own: String? = nil, links: [LedgerPayback]? = nil) -> LedgerPayment {
@@ -24,7 +23,7 @@ struct FixedCostLedgerTests {
             payments: payments ?? rent, categories: [ChosenCategory(id: "household", order: 0), ChosenCategory(id: "salary", order: 1)],
             learned: [], layouts: [], fixedCostMarks: marks), catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.error == nil)
         return (phone, store)
@@ -72,7 +71,7 @@ struct FixedCostLedgerTests {
         let (phone, store) = try await setup()
         let entry = try #require(store.fixedCosts(side: .expenses)?.running.first)
         let undo = try await store.setNotFixed(entry, true)
-        _ = try await phone.importFiles([PhoneTest.vrBank([("03.11.2026", "Fictional Rent", "Fictional monthly payment", -80000)])], auth: auth)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("03.11.2026", "Fictional Rent", "Fictional monthly payment", -80000)])])
         await store.reloadAfterImport()
         let live = try #require(store.fixedCosts(side: .expenses)?.takenOut.first)
         #expect(live.id == entry.id && live.count == 5 && live.last == "2026-11-03")
@@ -111,7 +110,7 @@ struct FixedCostLedgerTests {
     @Test func olderImportKeepsAnUnmarkedEntryID() async throws {
         let (phone, store) = try await setup()
         let entry = try #require(store.fixedCosts(side: .expenses)?.running.first)
-        _ = try await phone.importFiles([PhoneTest.vrBank([("03.06.2026", "Fictional Rent", "Fictional monthly payment", -80000)])], auth: auth)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("03.06.2026", "Fictional Rent", "Fictional monthly payment", -80000)])])
         await store.reloadAfterImport()
         let live = try #require(store.fixedCosts(side: .expenses)?.running.first)
         #expect(live.id == entry.id && live.count == 5 && live.first == "2026-06-03")
@@ -128,7 +127,7 @@ struct FixedCostLedgerTests {
         let target = try await PhoneCountingTests.backend()
         try await target.restore(decoded.encoded())
         #expect(try await target.export().fixedCostMarks == file.fixedCostMarks)
-        let restoredStore = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: target)
+        let restoredStore = DashboardStore(phone: target)
         await restoredStore.reload()
         #expect(restoredStore.fixedCosts(side: .expenses)?.takenOut.count == 1)
         var older = file
@@ -165,7 +164,7 @@ struct FixedCostLedgerTests {
         try await updated.load()
         let marks = try await updated.ledger.fixedCostMarks()
         #expect(Set(marks) == Set([current, own, bank]))
-        let rebuilt = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: updated)
+        let rebuilt = DashboardStore(phone: updated)
         await rebuilt.reload()
         #expect(rebuilt.fixedCosts(side: .expenses)?.takenOut.first?.mark == current)
     }
@@ -217,7 +216,7 @@ struct FixedCostLedgerTests {
         #expect(try await ledger.fixedCostMarks().isEmpty == true)
         let phone = PhoneBackend(ledger: ledger, engine: try await AresiumEngine.bundledForPhone(), defaults: PhoneTest.defaults())
         try await phone.load()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         let entry = try #require(store.fixedCosts(side: .expenses)?.running.first)
         _ = try await store.setNotFixed(entry, true)
@@ -230,7 +229,7 @@ struct FixedCostLedgerTests {
     }
 
     @Test func serverHasAverageAndNoFixedCostAPI() async throws {
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), sample: true)
+        let store = DashboardStore(sample: try! Dashboard.sample())
         await store.reload()
         #expect(store.monthlyAverage(side: .expenses) != nil)
         #expect(store.fixedCosts(side: .expenses) == nil && store.fixedCosts(side: .income) == nil)
@@ -248,9 +247,9 @@ struct FixedCostTimingTests {
         try await phone.saveLayout(CsvLayout(separator: ";", header: header.components(separatedBy: ";"),
             dateFormat: "YYYY-MM-DD", numberFormat: "de",
             columns: .init(date: 0, valueDate: 1, amount: 4, counterparty: [2], text: [3], currency: 5)))
-        _ = try await phone.importFiles([file], auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([file])
         #expect(phone.summary.payments == 5000)
-        let dashboard = try await phone.dashboard(auth: BackendAuth(token: nil))
+        let dashboard = try await phone.dashboard()
         var samples: [Double] = []
         for round in 0..<8 {
             let start = ProcessInfo.processInfo.systemUptime

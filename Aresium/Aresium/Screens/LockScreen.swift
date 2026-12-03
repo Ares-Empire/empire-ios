@@ -112,8 +112,6 @@ extension CodeKeypad where Corner == Color {
 /// nothing of the data.
 struct LockScreen: View {
     let lock: AppLock
-    /// "Forgot the code?" also logs out (server mode: the lock must not open the server's data either).
-    var forgotLogsOut = false
     /// Deletes Aresium's data on this iPhone and the lock (`ContentView`).
     let forgot: () async throws -> Void
 
@@ -140,9 +138,7 @@ struct LockScreen: View {
             Button("Delete Aresium data", role: .destructive) { forget() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            forgotLogsOut
-                ? Text("A forgotten code can't be reset. Deleting Aresium's data on this iPhone removes the code with it and logs out of your Ares account; afterwards you can restore an export.")
-                : Text("A forgotten code can't be reset. Deleting Aresium's data on this iPhone removes the code with it; afterwards you can restore an export.")
+            Text("A forgotten code can't be reset. Deleting Aresium's data on this iPhone removes the code with it; afterwards you can restore an export.")
         }
     }
 
@@ -303,8 +299,6 @@ final class LockWindow {
     let lock: AppLock
     /// Deletes Aresium's data on this iPhone and the lock (`ContentView`).
     var forgot: () async throws -> Void = {}
-    /// Whether "Forgot the code?" also logs out (server mode).
-    var forgotLogsOut: () -> Bool = { false }
     private weak var appWindow: UIWindow?
     private var window: UIWindow?
     private var host: UIHostingController<AnyView>?
@@ -354,7 +348,7 @@ final class LockWindow {
     }
 
     private func content() -> AnyView {
-        AnyView(LockScreen(lock: lock, forgotLogsOut: forgotLogsOut()) { [weak self] in try await self?.forgot() }
+        AnyView(LockScreen(lock: lock) { [weak self] in try await self?.forgot() }
             .environment(\.locale, AppLanguage.current.locale))
     }
 

@@ -7,13 +7,13 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 **Current view:** a category opens this month's payments directly (`CategoryRoute`; the widget's category links too);
 Overview keeps the month list first. **Screens** (`Screens/PhoneScreens.swift` and `Screens/FileCheck*.swift`,
 Claude's look from the dashboard's rows, `CategoryTile`/`DayTile`, and the Settings pieces; ink only): **the first
-screen** (brief 25, the owner 2026-10-27; `PhoneFirstScreen`, logic `Model/FirstScreen.swift`): while phone mode has no
+screen** (brief 25, the owner 2026-10-27; `PhoneFirstScreen`, logic `Model/FirstScreen.swift`): while the store has no
 payment, a calm empty state a little above the middle (a mark in a thin circle as the store's own states): "No data
 yet", one line on what Aresium does and that everything stays on this iPhone, **Import data** (the main button) and
 **Start tour** (quiet), then the quiet links "How do I get my file?" and "Restore from an export"; it ends with the
 band. **The file first** (brief 27, the owner 2026-10-27: Import data had opened the categories, which felt wrong):
 Import data, the dashboard's import button and the guide's Choose file open the file picker at once. Choosing
-categories is no step of its own: **when an import in phone mode ended and added payments while no category is
+categories is no step of its own: **when an import ended and added payments while no category is
 chosen, the category picker opens** over the dashboard with the payments already in, whatever brought the files (the
 file picker, the share sheet, the file check window), once per import (several files: after the last, also after a
 file check that was skipped). Not after a cancelled picker, a failed file, a file whose payments were all there
@@ -100,7 +100,7 @@ number, IBAN, email, date or amount." under the field, for both kinds. The rule 
 which `shareableLayout` applies to a format's words; the bundle exports no `looksPersonal`, so the bridge's
 `personalData` runs it through a one-column `shareableLayout`, `AresiumEngine.personalData`), loaded the first time a
 name is checked (`BankNameCheck`); the server checks again. Sample mode only pretends. The dashboard's own
-"Uncategorised" (engine and server) shows as "Not sorted" in both modes and the widget through `CategoryName.shown`
+The engine's "Uncategorised" shows as "Not sorted" in the app and widget through `CategoryName.shown`
 (AresiumShared); Switch, Add, routes and links keep the real name.
 
 ## "How do I get my file?"
@@ -113,7 +113,7 @@ Another bank always last; a bank's page: Website / App (only places with steps; 
 or "Aresium knows no way" when no source describes one), the numbered steps, the quiet line "a button may be called a
 little differently" below high confidence, which file (the bank's labels as chips) and why, Good to know (the limits),
 how the file gets to Aresium (the bank's `toAresium` ways, the usual one open), Choose file (the file picker; the
-files are imported once the guide has closed, and in phone mode the category picker follows while none is chosen). No
+files are imported once the guide has closed, and the category picker follows while none is chosen). No
 sources and no format names in the screen's own sentences (`BankGuideTests` checks the data). Opened from the first
 screen, an empty dashboard page and Settings → Help → Get the file from your bank
 (`SettingsScreen`'s `help` slot, Shared). **The tour** (brief 24, `Model/TourModel.swift`, `Model/TourData.swift`,
@@ -202,15 +202,14 @@ background), the category picker follows as after any import, the result line co
 gone; with the lock on (Aresium's own code), from cold and after more than 10 s away, the lock screen shows, the copy
 waits unread and is imported once the code is typed. **Found and fixed:** (1) iOS puts its copy in `tmp/<bundle
 id>-Inbox` (an app with scenes), not `Documents/Inbox`, so the copies were never removed (`ImportFileReader.inboxes`
-names both); (2) a file that opened Aresium from cold was read before the phone's store had opened, with the
-server's types, so an MT940 `.sta` was refused ("Pick a VR Bank or PayPal .csv (or CAMT .xml) export."); files that
-come before the mode is known now wait unread until it is (`ImportStore.unread`, read in `sessionChanged`). AirDrop's
+names both); (2) files that launch Aresium used to be read too early. Files received before the store opens
+wait unread until it opens (`ImportStore.unread`, read in `storeOpened`), including after a retry. AirDrop's
 "open in Aresium" hands the file over the same way; the simulator has no AirDrop, so that is untested.
 
 ## Dropping files
 
-**Dropping files** (`Model/FileDrop.swift`, `Screens/FileDropScreens.swift`): phone mode's main screen (the first
-screen and every dashboard page; not the tour, the store while it opens, server mode or behind the lock:
+**Dropping files** (`Model/FileDrop.swift`, `Screens/FileDropScreens.swift`): the main screen (the first
+screen and every dashboard page, once the store opens and the lock is off:
 `FileDrop.targetOn`; sheets and the lock screen are views of their own and take no drop) takes one or several files of
 the import's types by their own extensions (`FileDrop.importType`: CSV, CAMT XML, MT940, `.txt`, `.zip`; not
 Markdown, a property list, an SVG or an export's `.json`, which only conform to text or XML; plain text only with a

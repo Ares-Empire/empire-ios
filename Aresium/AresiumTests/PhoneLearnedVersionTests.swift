@@ -4,7 +4,6 @@ import Testing
 
 @MainActor
 struct PhoneLearnedVersionTests {
-    private let auth = BackendAuth(token: nil)
 
     @Test func changedBundleRebuildsCurrentKeysAndNextImportUsesTheNewestCorrection() async throws {
         let defaults = PhoneTest.defaults()
@@ -15,7 +14,7 @@ struct PhoneLearnedVersionTests {
             ("02.10.2026", "Fictional Shop", "Old spelling", -2000),
             ("01.10.2026", "Fictional Shop", "Earlier payment imported later", -1000),
             ("02.10.2026", "Fictional Shop", "Same day, later sequence", -3000),
-        ])], auth: auth)
+        ])])
         let payments = try await old.ledger.payments()
         for payment in payments {
             try await old.ledger.setCategory(payment.id, category: payment.amountValue == -30 ? "hobbies" : "groceries", source: .manual)
@@ -34,7 +33,7 @@ struct PhoneLearnedVersionTests {
         #expect(Int(try await engine.version()) == start + 1)
         _ = try await updated.importFiles([PhoneTest.vrBank([
             ("20.10.2026", "Fictional Shop", "Next purchase", -4000),
-        ])], auth: auth)
+        ])])
         let next = try #require(try await updated.ledger.payments().last)
         #expect(next.category == "hobbies" && next.categorySource == .learned)
     }
@@ -45,7 +44,7 @@ struct PhoneLearnedVersionTests {
             ("01.10.2026", "Fictional Manual Shop", "Purchase", -1000),
             ("02.10.2026", "Fictional Receipt Shop", "Purchase", -2000),
             ("03.10.2026", "Fictional Transfer", "Transfer", -3000),
-        ])], auth: auth)
+        ])])
         let payments = try await old.ledger.payments()
         for (payment, source) in zip(payments, [CategorySource.manual, .receipt, .structural]) {
             try await old.ledger.setCategory(payment.id, category: source == .structural ? "own-transfers" : "hobbies", source: source)
@@ -61,14 +60,14 @@ struct PhoneLearnedVersionTests {
 
     @Test func restoringOlderKeysRebuildsEvenIfThisInstallAlreadySawTheVersion() async throws {
         let source = try await PhoneCountingTests.backend(chosen: ["hobbies"])
-        _ = try await source.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Shop", "Purchase", -1000)])], auth: auth)
+        _ = try await source.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Shop", "Purchase", -1000)])])
         let id = try #require(try await source.ledger.payments().first?.id)
         try await source.ledger.setCategory(id, category: "hobbies", source: .manual)
         try await source.ledger.remember(["old key": "hobbies"])
         let data = try await source.export().encoded()
         let target = try await PhoneCountingTests.backend()
         try await target.restore(data)
-        _ = try await target.importFiles([PhoneTest.vrBank([("20.10.2026", "Fictional Shop", "New purchase", -2000)])], auth: auth)
+        _ = try await target.importFiles([PhoneTest.vrBank([("20.10.2026", "Fictional Shop", "New purchase", -2000)])])
         #expect(try await target.ledger.payments().last?.categorySource == .learned)
     }
 }
