@@ -5,11 +5,10 @@
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.de.ares-empire.aresium</string>
-		<string>group.de.ares-empire.shared</string>
 	</array>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)de.ares-empire.shared</string>
+		<string>$(AppIdentifierPrefix)de.ares-empire.aresium</string>
 	</array>
 </dict>
 </plist>

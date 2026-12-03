@@ -1,16 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ and its data on this iPhone stay, as do your Ares account and the other apps." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ und die Daten der App auf diesem iPhone bleiben, ebenso dein Ares-Konto und die anderen Apps."
-          }
-        }
-      }
-    },
     "%@ restarts in English." : {
       "localizations" : {
         "de" : {
@@ -93,16 +83,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Darstellung"
-          }
-        }
-      }
-    },
-    "Ares account" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ares-Konto"
           }
         }
       }
@@ -384,16 +364,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle Ares-Apps auf diesem iPhone melden sich ab. Das lässt sich nicht rückgängig machen."
-          }
-        }
-      }
-    },
-    "Every Ares app on this iPhone logs out. This can't be undone. %@'s data on this iPhone stays." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Ares-Apps auf diesem iPhone melden sich ab. Das lässt sich nicht rückgängig machen. Die Daten von %@ auf diesem iPhone bleiben."
           }
         }
       }
@@ -812,16 +782,6 @@
         }
       }
     },
-    "Removes your Ares account's access to %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entfernt den Zugang deines Ares-Kontos zu %@."
-          }
-        }
-      }
-    },
     "Removes your access to %@ and deletes your %@ data, on its server and on this iPhone." : {
       "localizations" : {
         "de" : {
@@ -924,16 +884,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einstellungen"
-          }
-        }
-      }
-    },
-    "Sign in" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anmelden"
           }
         }
       }
@@ -1259,16 +1209,6 @@
         }
       }
     },
-    "You'll be logged out of all Ares apps on this iPhone. Your data in %@ stays." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du wirst in allen Ares-Apps auf diesem iPhone abgemeldet. Deine Daten in %@ bleiben."
-          }
-        }
-      }
-    },
     "Your %@ data on its server is deleted, but your access is not removed yet. %@" : {
       "localizations" : {
         "de" : {
@@ -1341,16 +1281,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dein Konto ist erstellt, aber die Bestätigungs-E-Mail ging nicht raus. %@"
-          }
-        }
-      }
-    },
-    "Your account's access to %@ goes. Your data on this iPhone and your Ares account stay." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugang deines Kontos zu %@ wird entfernt. Deine Daten auf diesem iPhone und dein Ares-Konto bleiben."
           }
         }
       }

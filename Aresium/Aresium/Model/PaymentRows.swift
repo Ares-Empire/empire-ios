@@ -5,9 +5,9 @@ import Foundation
 enum PaymentRowPage: Equatable {
     /// A bank payment's page (`TransactionDetailSheet`): Change, while the dashboard has categories to change to.
     case payment
-    /// Phone mode: a receipt's or cash entry's page (`ReceiptPageSheet`), with Edit.
+    /// a receipt's or cash entry's page (`ReceiptPageSheet`), with Edit.
     case receipt(id: String)
-    /// Phone mode: a withdrawal's covered row, the receipts that took its cash (a list: nothing to change on it).
+    /// a withdrawal's covered row, the receipts that took its cash (a list: nothing to change on it).
     case covered(receiptIDs: [String])
 }
 
@@ -16,7 +16,7 @@ enum PaymentRowAction: Hashable {
     /// The payment page's Change: the change sheet (Switch or Add), and after a Switch "Also the other payments from
     /// <shop>?".
     case changeCategory
-    /// The payment page's name, tapped (brief 44; edited where it stands since brief 47, phone mode, own names on): the
+    /// The payment page's name, tapped (brief 44; edited where it stands since brief 47, own names on): the
     /// page opens with the name's field ready, and after a new name "Also the other payments from <bank name>?".
     case rename
     /// The "All from <name>" card of a payment's page (brief 44) or of a receipt's or entry's page (brief 47): the name's
@@ -32,7 +32,7 @@ enum PaymentRowAction: Hashable {
 }
 
 extension DashboardStore {
-    /// The page a payment row opens. Receipts and covered rows are phone mode's (the server sends neither).
+    /// The page a payment row opens. The ledger also supplies receipts and covered rows.
     func page(for transaction: Transaction) -> PaymentRowPage {
         if phone != nil, let id = transaction.receiptId { return .receipt(id: id) }
         if phone != nil, let ids = transaction.coveredBy { return .covered(receiptIDs: ids) }
@@ -60,7 +60,7 @@ extension DashboardStore {
 
     // MARK: own names (brief 44)
 
-    /// A bank payment's page offers Rename in phone mode while own names show (off, the bank's names show and a rename
+    /// A bank payment's page offers Rename while own names show (off, the bank's names show and a rename
     /// would not be seen). Receipts and cash entries keep their Shop (their Edit).
     func offersRename(for transaction: Transaction) -> Bool {
         phone != nil && ownNames && page(for: transaction) == .payment
@@ -75,7 +75,7 @@ extension DashboardStore {
     }
 
     /// The name's page a row opens with its swipe, its long press and its page's line; nil without other payments of
-    /// its name, for a covered row, in server mode, or on that name's own page.
+    /// its name, for a covered row, in the bundled sample, or on that name's own page.
     func nameRoute(for transaction: Transaction, namePage: String? = nil) -> DashboardRoute? {
         guard transaction.coveredBy == nil, let key = transaction.nameKey, key != namePage,
               shownNameGroup(id: transaction.id, key: key) != nil else { return nil }

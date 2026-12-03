@@ -547,17 +547,15 @@ final class TourWorld {
             try await phone.load()
             for id in TourData.chosen { try await ledger.choose(id) }
             try await phone.addCustom(named: TourData.customName(), side: .spend)
-            _ = try await phone.importFiles([TourData.bankFile(now: now)], auth: BackendAuth(token: nil))
+            _ = try await phone.importFiles([TourData.bankFile(now: now)])
             let trip = try await TourData.linkSamplePayback(in: phone)
-            // Its own session, never logged in: the tour asks no server and follows no login.
-            let session = EmpireSession(app: .aresium, storage: TourTokens(), restoreOnLaunch: false)
             let widgetFolder = root.appending(path: "widget", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: widgetFolder, withIntermediateDirectories: true)
             let widget = WidgetSnapshotPublisher(store: WidgetSnapshotStore(directory: widgetFolder), reloadTimelines: {})
             // Its own choices of adding up (brief 53), empty and in memory (never the person's `aresium.sums`): the
             // swipe's Add up, the list's icon and the name's page's switch work on them (brief 59). Nothing is added
             // up before the tour's Add up step, so the rows the earlier steps point at are single.
-            let dashboard = DashboardStore(session: session, backend: phone, widgetPublisher: widget,
+            let dashboard = DashboardStore(phone: phone, widgetPublisher: widget,
                                            sums: PaymentSums())
             await dashboard.reload()
             if let error = dashboard.error { throw TourError.dashboard(error) }
@@ -591,11 +589,4 @@ final class TourWorld {
             switch self { case .dashboard(let message): message }
         }
     }
-}
-
-/// The tour's session keeps no login.
-private final class TourTokens: TokenStorage {
-    func read() throws -> String? { nil }
-    func save(_ token: String) throws {}
-    func delete() throws {}
 }

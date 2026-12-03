@@ -7,9 +7,8 @@ support, the switcher cover, tours, privacy files. Read the section for what you
 
 - Login token: a Keychain item in the shared group; the App Group's `LoginMarker` holds only an account id, never a
   token; a 401 deletes a login only while it is still the refused token.
-- Central logout: account-bound widget snapshots (Aresus's status, Aresium's server mode) carry their account and are
-  deleted on a mismatch (Aresium's phone-mode snapshot belongs to the phone's store); logout removes every recorded
-  push device.
+- Central logout: Aresus’s widget status carries its account and is deleted on a mismatch. Logout removes every
+  recorded push device.
 - The app-switcher cover hides an app while it is inactive; `SystemPrompt.begin()`/`end()` keeps it out of the way of
   the app's own iOS prompts.
 - Samples and screenshots never touch the real account server (`SampleAccount`); sample mode only pretends to leave,
@@ -56,9 +55,8 @@ Used for TestFlight: Aresium's test information, the external group "Tester", bu
 
 Xcode project `Aresium/Aresium.xcodeproj` (2026-10-23): app + tests, folder-synchronized groups (new Swift
 files need no `project.pbxproj` edits), bundle id `de.ares-empire.aresium`, iOS 26+. Signing team: `WQN8SHAH9B`
-(project level). Launch argument `-sampleData` shows the server's bundled sample (`-scrollToEnd`: the start
-screen at its band); every sample runs on `SampleAccount`'s made-up account server, signed out
-(`-sampleSignedIn`: signed in).
+(project level). Launch argument `-sampleData` shows the bundled sample (`-scrollToEnd`: the start
+screen at its band). The login apps use `SampleAccount` for their own samples.
 
 ### Aresium's test fixtures
 
@@ -78,21 +76,20 @@ own code, `ares-empire/tools/empire_samples.py`; `ServerSamplesTests`) and the s
 (bundle id `de.ares-empire.empire`, made with `scripts/new-app-project.py`). `Shared/` (Empire login, network
 layer, `AppFont`, fonts, `EmpireShared`) is compiled into every app (and the Aresium widget, for the fonts).
 
-## One login for all apps
+## One login for the apps with accounts
 
-**One login for all apps:** the token is a Keychain item in the group `$(AppIdentifierPrefix)de.ares-empire.shared`
-(every app's entitlements + `AppIdentifierPrefix` in its Info.plist), the fresh-install wipe keys off the App
+**One login for the apps with accounts:** the token is a Keychain item in the group `$(AppIdentifierPrefix)de.ares-empire.shared`
+(the login apps’ entitlements and `AppIdentifierPrefix` in their Info.plist), the fresh-install wipe keys off the App
 Group `group.de.ares-empire.shared` (deleted by iOS only with the last Empire app). Rules in
 `Shared/Auth/EmpireSession.swift`: an invalid login (401, refresh refused) logs out everywhere; an account without
 this app's service, or a 403 from the app's server, closes only this app (`access = .denied`, the app forgets its
-data via `onAppDataReset`); a failed new login never ends an existing one. **Aresium works without it** (the owner,
-2026-10-27, brief 22; `EmpireAppIdentity.aresium.accountOptional`): no login screen; any login, or none, opens it, a
-login without the `aresium` service is not denied, and only its server's 403 denies (which means phone mode there). A refusal counts only for the login it
+data via `onAppDataReset`); a failed new login never ends an existing one. Aresium and Arestia have no Ares account.
+A refusal counts only for the login it
 was made with: every caller passes the token it sent (`handleAuthFailure(_:generation:token:)`), so a late 401 for
 an older token (one renewed or replaced in another app) changes nothing, and a 401 deletes the saved login only
 while it is still the refused token (council 2026-10-25). Only a 403 with the code `no_access`, or none, closes the
 app; other codes (`admin_only`) only refuse that request (`HTTPError.forbidden`), and a 503 shows the server's own
-sentence (`Shared/API/HTTP.swift`). Coming to the foreground, each app calls
+sentence (`Shared/API/HTTP.swift`). Coming to the foreground, each login app calls
 `followSharedLogin()`: it picks up a login or logout made in another app meanwhile (a renewed token of the same
 account is taken over without a server call); while the app is closed because the account lacks its service, it
 asks the account server again quietly, at most once a minute, so an approval opens the app by itself.
@@ -101,15 +98,15 @@ asks the account server again quietly, at most once a minute, so an approval ope
 
 **Central logout** (2026-10-26, brief 09): the shared App Group holds the saved login's account id
 (`LoginMarker`, key `empire.login.account`; never a token), written whenever a login is saved and cleared when it is
-deleted. It is readable while the phone is locked, so saved data is shown only where it matches: each app checks it
+deleted. It is readable while the phone is locked, so saved data is shown only where it matches: each login app checks it
 synchronously on coming to the foreground (`onEmpireForeground` → `followMarker()`, before `followSharedLogin()`),
-the Aresium widget's snapshot and the Aresus widget's status carry their account and are deleted on a mismatch (the
-Aresium widget refreshes at least hourly to notice), Arestoteles's saved vault is checked against it. Each app records
+the Aresus widget's status is deleted on a mismatch and Arestoteles's saved vault is checked against the marker.
+Each app with push records
 its accepted push device in the group (`PushDeviceStore`, `empire.push.devices`); the app where the person logs out
-removes every recorded device with the ended login (Aresium and Arestoteles through a cleanup-only `PushCenter`), so
+removes every recorded device with the ended login (Arestoteles through a cleanup-only `PushCenter`), so
 notifications of apps that are not running stop too (`ares-empire/docs/PUSH.md` → the limit). Every logout is written to the device log with the line that
 asked for it (`log show --predicate 'subsystem == "de.ares-empire.shared"'`; on a simulator via `xcrun simctl spawn
-<udid> log show …`). Verified across the two apps on the simulator with
+<udid> log show …`). The Empire and Arestemis apps exercise the shared Keychain with
 `scripts/check-shared-login.sh <udid>` (2026-10-24).
 
 ## App switcher cover
@@ -131,13 +128,11 @@ hides (debug level: `xcrun simctl spawn <udid> log config --subsystem de.ares-em
 "level:debug,persist:debug"`). Checked on the simulator 2026-10-26: all five apps in light and dark, and a round trip
 through Safari.
 
-## Accounts in every app
+## Account actions
 
-**Accounts in every app** (2026-10-25, brief F2; contract `docs/build-2026-10-25/briefs/F-accounts-contract.md`,
-server side `ares-empire/docs/ACCOUNTS.md` → Accounts in every app): one Ares account, made and run from any app.
-The login (`AresLogin` in `Shared/Design/ProvinceLogin.swift`, used by the provinces and the Empire app; Aresium has
-no login screen since brief 22, and since brief 215 no sign-in in Settings either; `SignInSheet` from the same pieces
-stays for an app that offers one) shows the app's mark, the fields and Log in (the line "One Ares account for all Ares apps" under the name went 2026-10-31, the owner) and offers Create account (email,
+**Account actions** (2026-10-25, brief F2; contract `docs/build-2026-10-25/briefs/F-accounts-contract.md`,
+server side `ares-empire/docs/ACCOUNTS.md` → Accounts in every app): one Ares account, managed from the apps that use it.
+The login (`AresLogin` in `Shared/Design/ProvinceLogin.swift`) shows the app's mark, the fields and Log in (the line "One Ares account for all Ares apps" under the name went 2026-10-31, the owner) and offers Create account (email,
 password twice, optional name; asks for this app's service, sends the app's language; then "confirm your email,
 the owner approves, an email follows") and Forgot password? (sheets, `Shared/Design/AccountSheets.swift`). Its error
 names an account not confirmed or approved yet too. An account without this app sees the no-access panel
@@ -146,14 +141,13 @@ request from another app is kept), then "Asked …"; Log out. Settings → Accou
 again with the new password at once and saves that login for all apps; while it does, a 401 of an older request is
 no logout, `EmpireSession.isChangingPassword`; if that login fails the page offers Try again, and leaving it logs out
 with a line), Leave <app> (the app's server data first, then `POST /api/empire/leave`; the session then closes this
-app like a denied one: its data on the phone and its push device go, the login stays; Aresium is not closed and its
-data on the iPhone stays, it only loses server mode), Delete Ares account (password
+app like a denied one: its data on the phone and its push device go, the login stays), Delete Ares account (password
 checked with a login first, then a confirmation, then `DELETE` with that login; logged out everywhere with a calm
 line, `EmpireSession.notice`). Logic in `Shared/Auth/EmpireAccountClient.swift` (calls, PocketBase errors → one line,
 `AccountFailure`) and `AccountForms.swift` (one model per action, on the session's transport); tests in
 `EmpireTests/AccountTests`. Nothing changes on the phone until the server said yes; a 401 logs out everywhere, any
 other failure leaves account and login as they were. Sample mode (`-sampleData`) only pretends; leaving or deleting
-there ends the sample. Screenshots (DEBUG, every app, `SampleAccount`: a made-up account on a fake account server,
+there ends the sample. Screenshots (DEBUG, login apps, `SampleAccount`: a made-up account on a fake account server,
 never the real one): `-sampleLogin`, `-sampleNoAccess`, `-sampleAccessAsked`, `-sampleAccountDeleted`; on the login
 `-openSheet createAccount|forgotPassword`; in Settings `-openAccount changePassword|leave|delete`; any form's state
 with `-accountPhase <state>` (sending, done, notSent, sent, asking, asked, changing, loginFailed, leaving,
@@ -171,16 +165,11 @@ posted with the Empire token to the account server's `feedback` collection, whic
 (`ares-empire/docs/ACCOUNTS.md` → Contact & support). Logic in `SupportForm`/`SupportMessage`/`SupportAPI` (tests in
 `EmpireTests/SupportTests`); a 401 logs out, a 429 says "too many", a 403 never closes the app; sample mode only
 pretends. Screenshots (DEBUG, any app showing the sheet): `-supportKind <kind>`, `-supportText <text>`,
-`-supportPhase sending|sent|offline|tooMany|loggedOut|other|invalidEmail`, `-supportEmail <text>`. **Without a login**
-(brief 22; since brief 25 **always** in Aresium, also while an Ares login exists, the owner 2026-10-27: the privacy policy
-handles Aresium's messages like the website's contact form, without accounts). It is a property of the app's identity,
-`EmpireAppIdentity.supportWithoutLogin` (`.aresium` and `.arestia`; `SupportForm.sendsWithoutLogin` reads it), never a check in
-a view; every other app always sends the account-linked `feedback` record. The form also asks for an email to answer
-to (filled with the account's address when one is logged in, editable) and an optional name, and posts a
-`ContactMessage` without a token to the account server's open `contact` collection (the website's form's; `name`,
-`email`, `message` with the footer "— Aresium <version> · iOS … · <topic>", `language`, the empty honeypot `website`;
-5 an hour per address). Tests in `AresiumTests/SupportContactTests` (a signed-in Aresium still posts `contact`). The account server's mail for it still says "the website's contact form"
-(`accounts/pb_hooks/contact.pb.js`); the footer names the app.
+`-supportPhase sending|sent|offline|tooMany|loggedOut|other|invalidEmail`, `-supportEmail <text>`. **Without a login**, Aresium and Arestia open the form as `.contact(identity)`. It asks for an email address,
+which starts empty, and an optional name. It posts a `ContactMessage` to the open `contact` collection. The message
+includes the app, version, iOS and topic in its footer. The record also carries the app language and the empty
+`website` honeypot. The server allows five messages per hour per address. The request and footer are tested in
+`AresiumTests/SupportContactTests`.
 
 ## Push
 
@@ -307,34 +296,25 @@ Every app has one Settings sheet, opened by the gear (`gearshape`) in its header
 app's own (a view-builder slot, built with `SettingsSection` / `SettingsRow`; Arestemis puts its application texts and
 hunt notifications there), General (Language; Appearance; Notifications, opening the app's notification page in iOS
 Settings, in apps with `sendsNotifications`), Help (Contact & support: the form from `Shared/Support`, sent to the account
-server's `feedback` collection, which emails the owner), About (Privacy and Imprint open `LegalPage` in the app's language, inside the app in Apple's in-app browser (`SFSafariViewController`, closed with its own X), brief 41, `Shared/Design/InAppBrowser.swift`: SwiftUI's own
+server's `feedback` or `contact` collection, which emails the owner), About (Privacy and Imprint open `LegalPage` in the app's language, inside the app in Apple's in-app browser (`SFSafariViewController`, closed with its own X), brief 41, `Shared/Design/InAppBrowser.swift`: SwiftUI's own
 `openURL(_:prefersInApp:)` presents from the window's root, which iOS 27.0 refuses while a sheet such as Settings is open; Fonts & licences shows the OFL texts from
 `Shared/Fonts` and an app's own licences, `SettingsApp.licences`, in a Data card (Aresium's shop list and local places) and a Code card (`BundledLicence.kind`; Aresium's engine packages, brief 315: the engine build lists them from the bundle, `scripts/aresium-engine.sh` writes their licences, and `EngineLicenceTests` fails when the app's list misses one), Version), Account (the email from the login answer, `EmpireSession.email`; Change password; Log out
 "in all Ares apps on this iPhone", which asks first (brief 41, `Shared/Settings/LogOutQuestion.swift`: Apple's
-confirmation dialog, as Leave and Delete, "Log out?" / "You'll be logged out of all Ares apps on this iPhone.", in an app
-that works without an account plus "Your data in <app> stays."; Log out, destructive, and Cancel, which iOS 26 shows as a
+confirmation dialog, as Leave and Delete, "Log out?" / "You'll be logged out of all Ares apps on this iPhone.";
+Log out, destructive, and Cancel, which iOS shows as a
 popover from the row, cancelled by a tap outside) and then does what the
 app's log-out did before (in sample mode it leaves the sample, as before); then, in the hub's soft red, Leave
-<app> and Delete Ares account: pages in `Shared/Design/AccountScreens.swift`, see "Accounts in every app" above). An app
+<app> and Delete Ares account: pages in `Shared/Design/AccountScreens.swift`, see "Account actions" above). An app
 whose server keeps data per account passes its `DELETE …/me` as `SettingsApp(serverData:)` (today only Arestemis:
-`ArestemisAPI.accountDataURL`); leaving deletes it there first. An app that works without an account
-(`EmpireAppIdentity.accountOptional`, only Aresium, brief 22) shows, while no Ares app is logged in, a quiet "Ares
-account" section last instead when it offers to sign in (`SettingsApp(offersSignIn:)`, true by default): Sign in
-(`Shared/Design/SignInSheet.swift`, the login without Create account) and the app's line `SettingsApp(signInNote:)`;
-signed in, the account section as everywhere (Leave <app> only while the account has the app); which one is
-`SettingsAccountSection.shown`. **Aresium offers no sign-in** (brief 215, the owner 2026-11-02, the first-run review's
-finding 5: an Ares account there is only for his own server, so testers met a sign-in they could not use): signed out,
-its Settings end with About; its "Ares account" section shows only while a login of the Ares apps exists on the iPhone
-(the owner signs in through his other apps). The Sign in sheet stays (DEBUG `-openSignIn`), without "One Ares account for
-all Ares apps" since brief 215. **Switches** (brief 47, the owner's phone: in dark mode "on" was a pale ink track under the white knob, so on
+`ArestemisAPI.accountDataURL`); leaving deletes it there first. Aresium and Arestia pass their identity to Settings. Their sheets end with About and open Contact & support
+without a session. **Switches** (brief 47, the owner's phone: in dark mode "on" was a pale ink track under the white knob, so on
 and off could not be told apart): `SettingsScreen` gives every switch inside it `EmpireSwitchStyle`
 (`Shared/Design/FormPieces.swift`): Apple's switch, on in the app's accent, or for the ink-only apps (Aresium, Empire)
 in the Empire's green for on and running (`StatusTone.activeColor`, the colour iOS gives a switch that is on); never
 ink. A switch outside Settings takes it with `.toggleStyle(EmpireSwitchStyle(accent:))` (the tour's picture of the Lock).
-`AppearanceTests` pins it (a colour, not a grey; the knob shows on it as on iOS's own green). Screenshots: `-openSignIn`,
-`-openSupport`. Links: `Shared/Settings/SettingsInfo.swift`. Every
+`AppearanceTests` pins it (a colour, not a grey; the knob shows on it as on iOS's own green). Screenshots: `-openSupport`. Links: `Shared/Settings/SettingsInfo.swift`. Every
 login screen ends with "Privacy · Imprint" (`LoginScroll`), opening inside the app too (`InAppBrowser` as the links'
-`openURL`; the Aresium widget compiles it with the rest of `Shared/`). Aresium's Sign in sheet has no such footer. Screenshots: `-sampleData -openSheet settings` in every app
+`openURL`; the Aresium widget compiles it with the rest of `Shared/`). Screenshots: `-sampleData -openSheet settings` in every app
 (`-scrollToAccount` shows the Account section; `-openFonts` the Fonts & licences page, `-openLicence <name>` one of the
 app's own licences). A new app: a gear in its header and `SettingsScreen` in a sheet. The
 sheet follows the app's appearance (dark in Aresium's red mode).
@@ -379,9 +359,8 @@ it, no restart.
 Upload with `scripts/testflight.sh <App>` (Setup above); before an upload, the Release resource audit
 (`scripts/check-release-resources.py`, see `CLAUDE.md` → Checks). Each app has an App Store Connect record with an
 internal group that gets every build automatically. The paid team is set at project level in every project; the App
-Groups `group.de.ares-empire.aresium` and `group.de.ares-empire.shared` are registered for the bundle ids, the widgets'
-too (`de.ares-empire.aresium.widget`, `de.ares-empire.aresus.widget`); the shared Keychain group needs only the team
-prefix. For people besides the owner: external testing with a public TestFlight link per app, entered as `install` in
+Group `group.de.ares-empire.aresium` is used by Aresium and its widget. The apps with accounts use
+`group.de.ares-empire.shared`. Aresus's widget uses that group too. Keychain access groups use the team prefix. For people besides the owner: external testing with a public TestFlight link per app, entered as `install` in
 `ares-empire/webauth/apps.json` (the Empire app's Install button shows it to accounts that have the app). The forms:
 `docs/APP-STORE.md`. Every build so far: `docs/BUILDS.md`.
 

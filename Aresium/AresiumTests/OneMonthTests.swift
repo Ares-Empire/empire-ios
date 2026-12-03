@@ -8,19 +8,17 @@ import Testing
 /// `ChartAxis.singlePointDomain`, and the range names the month once.
 @MainActor
 struct OneMonthTests {
-    private let none = BackendAuth(token: nil)
 
     @Test func oneMonthOfPaymentsGivesEachGraphItsOnePoint() async throws {
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         // The made-up unknown bank's week in February 2026, read with the layout the person confirmed.
         let file = try PhoneTest.fixture("unknown-fiktivbank.csv")
-        let first = PhoneTest.phoneResults(try await phone.importFiles([file], auth: none))
+        let first = try await phone.importFiles([file])
         try await phone.saveLayout(try #require(first.first?.readings.first?.layout))
-        let added = PhoneTest.phoneResults(try await phone.importFiles([file], auth: none))
+        let added = try await phone.importFiles([file])
         #expect(added.first?.added ?? 0 > 0)
 
-        let store = DashboardStore(session: session, backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         let dashboard = try #require(store.dashboard)
         #expect(dashboard.months.map(\.key) == ["2026-02"])

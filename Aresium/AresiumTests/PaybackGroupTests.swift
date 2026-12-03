@@ -37,7 +37,7 @@ struct PaybackGroupTests {
             accounts: [LedgerAccount(id: "fictional-group", name: "Fictional Bank")], payments: payments,
             categories: chosen, learned: [], layouts: []), catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.error == nil)
         return (phone, store)
@@ -126,7 +126,7 @@ struct PaybackGroupTests {
         let sum = PaymentListEntry.summed(SummedPayments(key: "fictional-group", rows: rows))
         let fromSum = try #require(try await store.paybackGroup(ids: store.selectionIDs(for: sum)))
         #expect(fromSum.ids == selected.ids && fromSum.totalRest == 50)
-        #expect(try await phone.dashboard(auth: BackendAuth(token: nil)).paybacksIgnored?.isEmpty != false)
+        #expect(try await phone.dashboard().paybacksIgnored?.isEmpty != false)
     }
 
     @Test func groupSuggestionsFitsFirstAndWindowSpansEveryExpense() throws {
@@ -246,7 +246,7 @@ struct PaybackGroupTests {
             await #expect(throws: PaybackError.invalidPayment) { _ = try await store.setPaybacks(group: selected, others: ids) }
         }
         #expect(await phone.ledger.paybackTestRevision() == saves)
-        let server = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), sample: true)
+        let server = DashboardStore(sample: try! Dashboard.sample())
         #expect(try await server.paybackGroup(ids: ["out"]) == nil)
         #expect(try await server.paybackSuggestions(forGroup: selected).isEmpty)
         #expect(try await server.paybackSearch("fictional", forGroup: selected).isEmpty)

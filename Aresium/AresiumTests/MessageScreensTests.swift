@@ -11,7 +11,7 @@ struct MessageScreensTests {
     private func model(center: FakeMessageCenter = FakeMessageCenter()) -> AresiumMessages {
         let defaults = UserDefaults(suiteName: "message-screens-" + UUID().uuidString)!
         let model = AresiumMessages(defaults: defaults, center: center)
-        model.setContext(MessageContext(phone: true, language: .english))
+        model.setContext(MessageContext(storeOpen: true, language: .english))
         return model
     }
 
@@ -123,14 +123,12 @@ struct MessageScreensTests {
     }
 
     private func setup(chosen: [String] = [], outbox: BankOutbox? = nil) async throws -> Setup {
-        let transport = RoutedTransport()
-        let session = await PhoneTest.session(nil, transport: transport)
         let phone = try await PhoneTest.backend(chosen: chosen)
-        let dashboard = DashboardStore(session: session, backend: phone)
+        let dashboard = DashboardStore(phone: phone)
         let center = FakeMessageCenter()
         await center.permission(.notAsked, answer: true)
         let messages = model(center: center)
-        messages.setPhoneMode(true, ledger: phone.ledger)
+        messages.setStore(phone.ledger)
         dashboard.messages = messages
         let imports = ImportStore(dashboard: dashboard, background: PhoneActivity(), outbox: outbox, bannerScheduler: ImportTestTimer().schedule)
         return Setup(phone: phone, dashboard: dashboard, imports: imports, messages: messages, center: center)

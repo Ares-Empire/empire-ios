@@ -105,8 +105,8 @@ final class AresiumMessages {
         enqueue(clearDelivered: hidesDelivered)
     }
 
-    func setPhoneMode(_ phone: Bool, ledger: PhoneLedger?) {
-        context.phone = phone
+    func setStore(_ ledger: PhoneLedger?) {
+        context.storeOpen = ledger != nil
         updateOffer()
         self.ledger = ledger
         dashboard = nil
@@ -143,10 +143,9 @@ final class AresiumMessages {
         await idle()
     }
 
-    func importFinished(_ results: [ImportFileResult], ledger: PhoneLedger) async {
+    func importFinished(_ files: [PhoneImportResult], ledger: PhoneLedger) async {
         guard context.permitsMessages else { return }
         let generation = dataGeneration
-        let files = results.compactMap { if case let .phone(value) = $0 { value } else { nil } }
         let ids = Set(files.flatMap(\.newIDs))
         do {
             // Every file read into an account counts as an import of it, also one that brought nothing new.

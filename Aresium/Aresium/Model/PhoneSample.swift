@@ -32,7 +32,7 @@ enum PhoneSample {
         }
         try await backend.addCustom(named: customName, side: .spend)
         if let size = LaunchArguments.value("-sampleSize").flatMap(Int.init), size > 0 {
-            _ = try await backend.importFiles([sizedFile(size: size)], auth: BackendAuth(token: nil))
+            _ = try await backend.importFiles([sizedFile(size: size)])
             backend.setOwnNames(true)
             return (backend, storage)
         }
@@ -89,7 +89,7 @@ enum PhoneSample {
                 files.append(ImportFile(name: name, data: try Data(contentsOf: url)))
             }
         }
-        _ = try await backend.importFiles(files, auth: BackendAuth(token: nil))
+        _ = try await backend.importFiles(files)
         // The made-up payback, linked as in the tour; `-sampleNoPayback` leaves it to be linked by hand (brief 203).
         if !LaunchArguments.current.contains("-sampleNoPayback") { try await TourData.linkSamplePayback(in: backend) }
         if paybackGroup { try await sortPaybackGroup(backend) }
@@ -470,8 +470,7 @@ enum PhoneSample {
             ;27.10.2026;27.10.2026;MUSTERMARKT LINDE;Kartenzahlung;Girocard 4713;47,65;EUR;S;
 
             """
-        _ = try await phone.importFiles([ImportFile(name: "Umsaetze-Fragen.csv", data: Data(csv.utf8))],
-                                        auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([ImportFile(name: "Umsaetze-Fragen.csv", data: Data(csv.utf8))])
     }
 
     /// `-sampleImportQuestion`: two made-up card receipts wait for their bank payments, then a made-up bank file brings
@@ -500,8 +499,7 @@ enum PhoneSample {
             }
         }
         let csv = rows.joined(separator: "\n") + "\n"
-        _ = try await phone.importFiles([ImportFile(name: "Umsaetze-Belege.csv", data: Data(csv.utf8))],
-                                        auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([ImportFile(name: "Umsaetze-Belege.csv", data: Data(csv.utf8))])
     }
 
     /// A made-up unknown bank's CSV (the engine's fixture), for the layout confirmation sheet (`-sampleLayout`).

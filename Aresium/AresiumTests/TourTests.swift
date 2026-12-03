@@ -525,11 +525,10 @@ struct TourTests {
         let personal = PhoneTest.storage()
         let person = try await PhoneTest.backend(storage: personal, chosen: ["groceries", "eating-out"])
         _ = try await person.importFiles([PhoneTest.vrBank([("01.10.2026", "REWE Markt GmbH", "REWE", -2000),
-                                                           ("02.10.2026", "Fiktiv Laden", "Einkauf", -500)])],
-                                         auth: BackendAuth(token: nil))
+                                                           ("02.10.2026", "Fiktiv Laden", "Einkauf", -500)])])
         let payment = try #require(try await person.ledger.payments().first)
         let eatingOut = try #require(try await person.categories().name(of: "eating-out"))
-        _ = try await person.switchCategory(id: payment.id, to: eatingOut, auth: BackendAuth(token: nil))
+        _ = try await person.switchCategory(id: payment.id, to: eatingOut)
         let before = try await person.ledger.export(on: Self.now)
 
         let parent = Self.parent()
@@ -540,7 +539,7 @@ struct TourTests {
         #expect(!world.root.path.hasPrefix(personal.root.path) && !personal.root.path.hasPrefix(world.root.path))
         // Changes in the tour: a payment moved and its shop learned, a category of one's own.
         let moved = try #require(try await world.phone.ledger.payments().first)
-        _ = try await world.phone.switchCategory(id: moved.id, to: eatingOut, auth: BackendAuth(token: nil))
+        _ = try await world.phone.switchCategory(id: moved.id, to: eatingOut)
         try await world.phone.addCustom(named: "Tour-Kategorie", side: .spend)
         #expect(FileManager.default.fileExists(atPath: world.root.path))
 

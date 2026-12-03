@@ -384,7 +384,7 @@ final class CategoryPickerModel {
 
 }
 
-/// Settings → Aresium in phone mode: export (one JSON file through the share sheet), restore from an export (only into
+/// Settings → Aresium : export (one JSON file through the share sheet), restore from an export (only into
 /// an empty store), and "Delete Aresium data on this iPhone".
 @MainActor @Observable
 final class PhoneDataModel {
@@ -398,19 +398,19 @@ final class PhoneDataModel {
     private(set) var message: String?
     private(set) var problem: String?
     private(set) var isWorking = false
-    @ObservationIgnored private let modes: ModeStore
+    @ObservationIgnored private let holder: PhoneStoreHolder
     @ObservationIgnored private let directory: URL
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "phone-data")
 
     /// - Parameter directory: where an export waits for the share sheet (a temporary folder; deleted afterwards).
-    init(modes: ModeStore,
+    init(holder: PhoneStoreHolder,
          directory: URL = FileManager.default.temporaryDirectory.appending(path: "Aresium-export", directoryHint: .isDirectory)) {
-        self.modes = modes
+        self.holder = holder
         self.directory = directory
     }
 
     /// The open phone store (a new one after "Delete Aresium data on this iPhone").
-    var phone: PhoneBackend? { modes.phone }
+    var phone: PhoneBackend? { holder.phone }
 
     /// Restoring is possible only while the store holds no data.
     var canRestore: Bool { phone?.summary.isEmpty ?? false }
@@ -455,7 +455,7 @@ final class PhoneDataModel {
             let data = try Data(contentsOf: url)
             guard let phone else { throw LedgerError.notFound }
             try await phone.restore(data)
-            await modes.dashboard.reloadAfterTransactionChange()
+            await holder.dashboard.reloadAfterTransactionChange()
             message = String(localized: "Restored: \(phone.summary.payments) payments.")
         } catch {
             problem = error.localizedDescription
@@ -469,7 +469,7 @@ final class PhoneDataModel {
         problem = nil
         message = nil
         defer { isWorking = false }
-        do { try await modes.deleteLocalData() }
+        do { try await holder.deleteLocalData() }
         catch { problem = error.localizedDescription }
     }
 }

@@ -13,7 +13,7 @@ struct ReceiptBookTests {
     private func phone(_ rows: [(String, String, String, Int)] = [],
                        chosen: [String] = ["groceries", "cash", "eating-out"]) async throws -> PhoneBackend {
         let phone = try await PhoneTest.backend(chosen: chosen)
-        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)], auth: BackendAuth(token: nil)) }
+        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)]) }
         return phone
     }
 
@@ -30,7 +30,7 @@ struct ReceiptBookTests {
     }
 
     private func dashboard(_ phone: PhoneBackend) async throws -> Dashboard {
-        try await phone.dashboard(auth: BackendAuth(token: nil))
+        try await phone.dashboard()
     }
 
     // MARK: storage
@@ -117,7 +117,7 @@ struct ReceiptBookTests {
         #expect(joined.id == before.id && gave)
         let after = try await payment(phone, "MUSTERMARKT LINDE")
         #expect(after.category == "groceries" && after.categorySource == .receipt)
-        let detail = try await phone.transactionDetail(id: after.id, auth: BackendAuth(token: nil))
+        let detail = try await phone.transactionDetail(id: after.id)
         #expect(PaymentPage(detail, language: .english).categoryReason == "Sorted by its receipt.")
         #expect(PaymentPage(detail, language: .german).categoryReason == "Nach seinem Beleg sortiert.")
 
@@ -186,8 +186,8 @@ struct ReceiptBookTests {
             ("27.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -2765),
             ("27.10.2026", "PIZZERIA FIKTIVA", "Kartenzahlung", -2340),
             ("29.10.2026", "PIZZERIA FIKTIVA", "Kartenzahlung", -2340),
-        ])], auth: BackendAuth(token: nil))
-        let files = PhoneTest.phoneResults(results)
+        ])])
+        let files = results
         #expect(files.map(\.receiptsJoined) == [1])
         #expect(phone.importSummary(results).hasSuffix("· 1 receipt joined"))
         #expect(ImportWording.summary(files, language: .german).hasSuffix("· 1 Beleg verbunden"))

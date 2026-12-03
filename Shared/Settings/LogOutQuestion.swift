@@ -2,10 +2,7 @@ import Foundation
 import Observation
 
 /// Settings → Account → Log out (brief 41): the row only asks; the login ends with the question's Log out. One login
-/// serves every Ares app on this iPhone, so the question says it ends in all of them; an app that works without an
-/// account (Aresium, `EmpireAppIdentity.accountOptional`) keeps its data on this iPhone and says that too, as Leave
-/// does. Shown as Apple's confirmation dialog, like the app's other questions before an account action (Leave, Delete
-/// Ares account): Log out (destructive) and Cancel.
+/// serves the signed-in Ares apps on this iPhone. The confirmation shows Log out and Cancel.
 @MainActor @Observable
 final class LogOutQuestion {
     /// The question is on screen.
@@ -28,13 +25,7 @@ final class LogOutQuestion {
         language.string(LocalizedStringResource("Log out?", table: "Shared"))
     }
 
-    /// - Parameters:
-    ///   - app: the app's name.
-    ///   - keepsData: the app works without an account and keeps its data on this iPhone (Aresium).
-    nonisolated static func message(app: String, keepsData: Bool, language: AppLanguage = .current) -> String {
-        keepsData
-            ? language.string(LocalizedStringResource("You'll be logged out of all Ares apps on this iPhone. Your data in \(app) stays.",
-                                                      table: "Shared"))
-            : language.string(LocalizedStringResource("You'll be logged out of all Ares apps on this iPhone.", table: "Shared"))
+    nonisolated static func message(language: AppLanguage = .current) -> String {
+        language.string(LocalizedStringResource("You'll be logged out of all Ares apps on this iPhone.", table: "Shared"))
     }
 }

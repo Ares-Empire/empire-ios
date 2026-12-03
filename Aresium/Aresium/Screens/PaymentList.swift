@@ -261,7 +261,7 @@ struct PaymentRowLabel: View {
     }
 }
 
-/// A row's page: a bank payment's (`TransactionDetailSheet`), or in phone mode a receipt's or entry's, or a covered
+/// A row's page: a bank payment's (`TransactionDetailSheet`), or a receipt's or entry's, or a covered
 /// row's receipts.
 struct PaymentPageSheet: View {
     let transaction: Transaction
@@ -275,7 +275,7 @@ struct PaymentPageSheet: View {
     var body: some View {
         switch store.page(for: transaction) {
         case let .receipt(id):
-            // Phone mode's receipt and cash entry rows open the receipt's page, with its "All from" card (brief 47).
+            // the receipt and cash entry rows open the receipt's page, with its "All from" card (brief 47).
             if let phone = store.phone {
                 ReceiptPageSheet(model: ReceiptPageModel(id: id, phone: phone) {
                     await store.reloadAfterTransactionChange()

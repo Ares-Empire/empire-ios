@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VisionKit
 
-/// What Import offers in phone mode (brief 31): the bank file as before, a receipt scanned with Apple's document
+/// What Import offers (brief 31): the bank file as before, a receipt scanned with Apple's document
 /// scanner (only where VisionKit says its camera is supported; the iOS 27 simulator says yes but cannot record, so its
 /// scanner stops at once: "The scanner stopped. Try again.", seen 2026-10-27) or a receipt's photo.
 struct ImportChoices {
@@ -49,12 +49,9 @@ struct ImportMenu<Label: View>: View {
 
 struct ImportButton: View {
     let store: ImportStore
-    let sample: Bool
     let palette: Palette
-    /// Phone mode and the tour: Import's menu (`ImportMenu`), whose owner picks and reads. Nil: server mode's button,
-    /// which opens its own file picker for the server's CSV and XML.
+    /// Import's menu choices. The bundled sample has only the unavailable action.
     var choices: ImportChoices? = nil
-    @State private var pickingFiles = false
 
     var body: some View {
         Group {
@@ -63,20 +60,9 @@ struct ImportButton: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(store.isBusy ? Text("Importing statements") : Text("Import"))
             } else {
-                Button {
-                    if sample { store.showSampleUnavailable() }
-                    else { pickingFiles = true }
-                } label: { icon }
-                .buttonStyle(.plain)
-                .accessibilityLabel(store.isBusy ? "Importing statements" : "Import statements")
-                .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.commaSeparatedText, .xml],
-                              allowsMultipleSelection: true) { result in
-                    switch result {
-                    case let .success(urls):
-                        if !urls.isEmpty { Task { await store.receive(urls) } }
-                    case let .failure(error): store.show(error.localizedDescription, success: false)
-                    }
-                }
+                Button { store.showSampleUnavailable() } label: { icon }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Import statements")
             }
         }
         .disabled(store.isBusy)
@@ -166,7 +152,7 @@ private struct ImportToast: View {
                 Text(result).font(AppFont.text(12)).foregroundStyle(palette.secondary)
             }
             if let share = banner.share {
-                // Phone mode, an unknown bank's file just read with the confirmed layout: the offer to send its format.
+                // an unknown bank's file just read with the confirmed layout: the offer to send its format.
                 Rectangle().fill(palette.line).frame(height: 1).padding(.vertical, 2)
                 BankFormatCardView(card: share, palette: palette) { store.close() }
             }

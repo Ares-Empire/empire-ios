@@ -8,7 +8,6 @@ import UIKit
 /// with the category; given to the own categories of an older store (schema 3) in the order they were made.
 @MainActor
 struct OwnCategoryLookTests {
-    private let none = BackendAuth(token: nil)
 
     private func icon(_ name: String, besides taken: [String] = []) -> String {
         OwnCategoryLook.icon(for: name, besides: taken)
@@ -123,8 +122,7 @@ struct OwnCategoryLookTests {
     @Test func anOwnCategoryKeepsTheLookItWasGiven() async throws {
         let storage = PhoneTest.storage()
         let phone = try await PhoneTest.backend(storage: storage, chosen: ["groceries"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("21.10.2026", "Fictional Gym Nord", "Beitrag", -2990)])],
-                                        auth: none)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("21.10.2026", "Fictional Gym Nord", "Beitrag", -2990)])])
         let gym = try await phone.addCustom(named: "Fitness", side: .spend)
         let dog = try await phone.addCustom(named: "Hund", side: .spend)
         let club = try await phone.addCustom(named: "Fictional club", side: .spend)
@@ -139,11 +137,11 @@ struct OwnCategoryLookTests {
         await picker.load()
         #expect(picker.custom.map(\.look.icon) == ["Dumbbell", "Dog", "Tag"])
         let payment = try #require(try await phone.ledger.payments().first)
-        _ = try await phone.switchCategory(id: payment.id, to: "Fitness", auth: none)
-        let dashboard = try await phone.dashboard(auth: none)
+        _ = try await phone.switchCategory(id: payment.id, to: "Fitness")
+        let dashboard = try await phone.dashboard()
         let fitness = try #require(dashboard.categories.first { $0.name == "Fitness" })
         #expect(fitness.icon == "Dumbbell" && fitness.color == "#FF9F1C")
-        #expect(try await phone.transactionDetail(id: payment.id, auth: none).categoryColor == "#FF9F1C")
+        #expect(try await phone.transactionDetail(id: payment.id).categoryColor == "#FF9F1C")
 
         // Removing one frees its icon for the next; the others never change, also after the store is opened again.
         try await phone.unchoose(dog, moveTo: nil)

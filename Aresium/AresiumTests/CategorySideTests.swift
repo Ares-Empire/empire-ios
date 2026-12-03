@@ -5,7 +5,6 @@ import Testing
 
 @MainActor
 struct CategorySideTests {
-    private let auth = BackendAuth(token: nil)
 
     private nonisolated static func payment(_ id: String, amount: String, category: String?, extras: [String] = []) -> LedgerPayment {
         LedgerPayment(id: id, account: "bank:fictional", source: "bank", externalId: id,
@@ -109,7 +108,7 @@ struct CategorySideTests {
         #expect(source.filter(\.excludeFromTotals).allSatisfy { $0.side == nil && $0.otherSide == nil })
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as! [[String: Any]]
         #expect(encoded.first { $0["name"] as? String == "Groceries" }?["otherSide"] == nil)
-        let dashboard = try await phone.dashboard(auth: auth)
+        let dashboard = try await phone.dashboard()
         for direction in [ReceiptDirection.out, .in] {
             let names = list.offered(for: direction).compactMap { list.name(of: $0) }
             let picks = direction == .in ? dashboard.pick.income : dashboard.pick.spend
@@ -139,8 +138,8 @@ struct CategorySideTests {
         _ = try await phone.importFiles([PhoneTest.vrBank([
             ("05.10.2026", "REWE Markt GmbH", "REWE", -2000),
             ("06.10.2026", "REWE Markt GmbH", "REWE", -1500),
-            ("01.10.2026", "Fictional employer", "Gehalt", 200000)])], auth: auth)
-        let dashboard = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+            ("01.10.2026", "Fictional employer", "Gehalt", 200000)])])
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         return (phone, dashboard)
     }
@@ -214,7 +213,7 @@ struct CategorySideTests {
         #expect(try await phone.categories().hasOtherSide("groceries"), "a home/current category is protected")
         // The current category is protected even when it is here through otherSide alone.
         try await phone.setOtherSide(true, for: "selling-things")
-        _ = try await phone.switchCategory(id: window.paymentID, to: "Selling things", auth: auth)
+        _ = try await phone.switchCategory(id: window.paymentID, to: "Selling things")
         await dashboard.reloadAfterTransactionChange()
         let row = try #require(dashboard.dashboard?.transactions.first { $0.id == window.paymentID })
         let again = dashboard.transactionDetailStore(for: row)

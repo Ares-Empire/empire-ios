@@ -52,7 +52,7 @@ struct SettingsWorkTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let messages = AresiumMessages(defaults: defaults, center: FakeMessageCenter())
-        messages.setContext(MessageContext(phone: true))
+        messages.setContext(MessageContext(storeOpen: true))
         await messages.idle()
         let changes = OSAllocatedUnfairLock(initialState: 0)
         func observe() {
@@ -88,7 +88,7 @@ struct SettingsWorkTests {
 
     @Test(arguments: [1250, 5000]) func sizedSampleHasExactCountAndYear(size: Int) async throws {
         let phone = try await PhoneCountingTests.backend()
-        _ = try await phone.importFiles([PhoneSample.sizedFile(size: size)], auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneSample.sizedFile(size: size)])
         #expect(phone.summary.payments == size)
         let payments = try await phone.ledger.payments()
         #expect(Set(payments.map { String($0.bookingDate.prefix(7)) }).count >= 12)

@@ -1,5 +1,11 @@
 import Foundation
 
+/// A bank file's original bytes. The engine detects its encoding.
+nonisolated struct ImportFile: Sendable, Equatable {
+    let name: String
+    let data: Data
+}
+
 nonisolated enum ImportFileSource: Sendable {
     /// Picked in the file picker: the person's own file, read where it is and never touched.
     case picker
@@ -9,29 +15,24 @@ nonisolated enum ImportFileSource: Sendable {
 }
 
 enum ImportFileError: LocalizedError {
-    case noExports
     case noBankFiles
     case tooLarge(String)
 
     var errorDescription: String? {
         switch self {
-        case .noExports: String(localized: "Pick a VR Bank or PayPal .csv (or CAMT .xml) export.")
         case .noBankFiles: String(localized: "Pick your bank's export: a .csv, CAMT .xml or MT940 file.")
-        case let .tooLarge(name): String(localized: "\(name) is too large (max 25 MB before JSON encoding)")
+        case let .tooLarge(name): String(localized: "\(name) is too large (max 25 MB)")
         }
     }
 }
 
 enum ImportFileReader {
     nonisolated static let maximumBytes = 25 * 1024 * 1024
-    /// Server mode: bank and PayPal CSVs and CAMT XML, as the server reads them.
-    nonisolated static let serverExtensions: Set<String> = ["csv", "xml"]
-    /// Phone mode: also MT940 (`.sta`, `.mt940`, `.txt`), ZIP and Excel, which the engine reads (`.xls` it refuses with
+    /// Bank exports include MT940 (`.sta`, `.mt940`, `.txt`), ZIP and Excel, which the engine reads (`.xls` it refuses with
     /// its own words).
-    nonisolated static let phoneExtensions: Set<String> = ["csv", "xml", "sta", "mt940", "txt", "zip", "xlsx", "xls"]
+    nonisolated static let extensions: Set<String> = ["csv", "xml", "sta", "mt940", "txt", "zip", "xlsx", "xls"]
 
     nonisolated static func read(_ urls: [URL], source: ImportFileSource = .picker,
-                                 extensions: Set<String> = serverExtensions,
                                  container: URL = URL(fileURLWithPath: NSHomeDirectory())) throws -> [ImportFile] {
         defer {
             if source == .shared { urls.forEach { removeSharedCopy($0, container: container) } }
@@ -52,7 +53,7 @@ enum ImportFileReader {
             return ImportFile(name: url.lastPathComponent, data: data)
         }
         guard !files.isEmpty else {
-            throw extensions == serverExtensions ? ImportFileError.noExports : ImportFileError.noBankFiles
+            throw ImportFileError.noBankFiles
         }
         return files
     }

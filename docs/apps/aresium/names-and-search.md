@@ -33,7 +33,7 @@ move to their longest current whole-word prefix; an existing rule at that curren
 ## Brief 44 API
 
 **Brief 44 API:** get a `TransactionDetailStore` with `DashboardStore.transactionDetailStore(for:)` as for category
-changes. `await prepareRename()` loads the detail and `renameInfo` (`PaymentRenameInfo`, nil in server mode);
+changes. `await prepareRename()` loads the detail and `renameInfo` (`PaymentRenameInfo`);
 `canRename` is false there. The info has `bankName`, effective `ownName`/`source` (`.shop` or `.payment`), both
 `paymentOwnName` and `shopOwnName` for scope-specific editing/removal, `canRenameShop`, and `otherPaymentCount` (N,
 all other bank payments of the same shop identity, 0 for an empty key). Call `await rename(to:scope:)` with `.shop` or
@@ -68,7 +68,7 @@ per query word of at least four letters (short words must match exactly as subst
 more payments, newer last payment; the opaque key breaks remaining ties. Empty queries return none; at most 50 hits.
 `NameSearchResult` returns `key` (also `id`), `shownName`, optional `matchedName` (the other original spelling),
 `count`, positive `moneyOut`/`moneyIn`, `newestDate` and `categoryName` (the newest row's); `nameGroup(_ key:)`
-looks up that result's group. Server mode has no name groups and returns no hits. The index builds once per
+looks up that result's group. The index builds once per
 dashboard; `NameSearchTests` times 1,000 groups / 5,000 payments.
 
 ## Setting
@@ -82,7 +82,7 @@ which scope, and `nameKey` is an opaque grouping key. These fields are absent in
 ## All payments of this name
 
 **All payments of this name:** `DashboardStore.nameGroup(for:)` looks up the prebuilt `Dashboard.nameGroups` dictionary
-by a row’s `nameKey` (nil for excluded/covered rows or server mode). `PaymentNameGroup` has `rows` newest first,
+by a row’s `nameKey` (nil for excluded/covered rows). `PaymentNameGroup` has `rows` newest first,
 `count`, separate positive `moneyOut`/`moneyIn`, and `months[YYYY-MM]` (`PaymentNameAmounts`, the same two numbers),
 including zeroes for every dashboard month. Built once per dashboard on the ledger worker, after the engine counted
 it: own names fold case and diacritics; otherwise the engine’s shop identities, or exact bank lines for empty merchant keys.
@@ -96,7 +96,7 @@ them back. The ledger executor also does name saving, merchant-key input and the
 **Renaming and the name's page** (brief 44, the screens; the owner 2026-10-30: swipe left only, no direction setting;
 **brief 47**, the owner's test of build 4: renaming was hard to find): the payment's page shows the shown name as its
 title and, whenever different, this payment's original bank line small under it. **The name is edited where it
-stands** (brief 47; brief 44's Name row, its Rename button and `RenameSheet` are gone): in phone mode with Own names on, a small pen
+stands** (brief 47; brief 44's Name row, its Rename button and `RenameSheet` are gone): with Own names on, a small pen
 (`PenButton`: SF `pencil`, muted ink, 44 pt tap area, VoiceOver "Rename") follows the title, and a single tap on the
 name or the pen (the owner asked for a double tap; a single tap is found without being told and a double tap still
 works, its first tap opens the field; the owner agreed 2026-10-30) turns the title into a field in the title's own font
@@ -113,7 +113,7 @@ through the shop's rule asks "Use the bank's name for all N+1 payments?": **All 
 one** (brief 47: this payment shows the bank's name while the shop keeps its name; stored as the payment's own name
 equal to the bank's name as names are kept, `PaymentNames.keptBankName`, read by `PaymentNames.shown` as no own name,
 so the payment shows the shop's bank name and counts with that shop; export and restore carry it as any own name),
-Cancel. Server mode and Own names off: no pen, no field. **The category** (brief 47): the chip and a pen beside it ("Change
+Cancel. The pen and field follow the Own names setting. **The category** (brief 47): the chip and a pen beside it ("Change
 category") open the change window, an extra category's chip opens it at Add; the Change button and the reason sentence
 went, the reason (`PaymentWording.categoryReason`) is one quiet line under "Currently in" at the window's top. Server
 mode the same wherever the page has categories to change to.
@@ -125,12 +125,12 @@ returns `DayPayments` cached by dashboard `revision`. `date`, `expenses` and `in
 `total`, also accessible as `day[.expenses]` / `day[.income]`. Each `DayPayments.Row` has the usual `TransactionRow`
 in `row`, a convenience `transaction`, `id`, and the dashboard's `Category` (name, icon, colour and kind) in
 `category`. Rows keep the month lists' stable order and covered rows, one occurrence per payment despite extra
-categories. The category is the primary list on that side, else its first list (server mode's Other, for example).
+categories. The category is the primary list on that side, else its first list.
 Totals come directly from `dayExpense` / `dayIncome`, including covered cash on the withdrawal's date; transfers
-stay absent as in month lists. Phone and server mode both work; invalid/absent dates return empty lists and zero.
+stay absent as in month lists. Invalid or absent dates return empty lists and zero.
 `dayDate(atChartIndex:scope:)` maps a zero-based day point on `.current` (including a review month) or `.month(key)`
 to its date; `.overview`, missing months and indices outside the graph return nil. `DayPaymentsTests` compares every
-sample day with the graphs and month lists in both modes, plus covered cash, extra categories and revision changes.
+sample day with the graphs and month lists, plus covered cash, extra categories and revision changes.
 
 ## A day's page and the search on screen
 
@@ -159,7 +159,7 @@ sideways swipe that starts on a row turns the side. "All" is in the long press a
 page asked for there closes the sheet, then is pushed on the dashboard's stack (`DashboardStack.afterDay`). In the
 tour the sheet has its spotlight and card; the tour's steps close it (`TourModel.closeSheets`). **The search**
 (`Screens/SearchScreen.swift`, words in `Model/SearchPage.swift`): a magnifying glass (`magnifyingglass`, an
-`IconButton` in `HeaderButtonLook`) in the start screen's header before the import button, phone mode only
+`IconButton` in `HeaderButtonLook`) in the start screen's header before the import button
 (`DashboardStore.offersSearch`: server rows have no names). It pushes `DashboardRoute.search` on the dashboard's stack
 (the header "Search" / "Suche" with its arrow and gear; the back swipe works): `SearchField` in Apple's search field
 look (a capsule with the magnifying glass, the prompt "Search names" / "Namen suchen" and the clear button; the second
@@ -181,7 +181,7 @@ Name für „…“ gefunden." DEBUG (with `-samplePhone`): `-openDay <YYYY-MM-D
 payments under two bank lines, "MGP Vinted - Kleiderkreisel" four and three months ago, "Vinted, UAB" since, with one
 sale on the 12th of last month: a search for "Kleider" finds it by the older line). Tests: `SearchAndDayScreensTests`
 (which tap opens which day on which side, the day page's words and empty side, the rows' category, the page
-following the store, the search only in phone mode, the result rows' lines in both languages, before typing),
+following the store, search availability, the result rows' lines in both languages, before typing),
 `TourTests`. Real touches (a temporary UI test in `Aresus/AresusUITests`, deleted; 3 of 3 runs each, the day's
 sheet again at medium height): a tap on the 12th opens its page on the side tapped, a sideways swipe starting on a row
 turns to Income and back, a swipe down closes it, a row's tap opens the payment's page over it, the long press's "All

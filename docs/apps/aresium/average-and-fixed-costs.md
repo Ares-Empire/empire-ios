@@ -8,13 +8,13 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 `DashboardStore.monthlyAverage(side:)` returns `MonthlyAverage?` (`amount`, integer `cents`, `count`, `first`/`last`
 month keys): all non-partial months, excluding the earliest payment's month when it starts after day 7; nil below
 two months. Both backends use the engine's monthly totals, including paybacks, rounded to whole cents.
-Phone mode's `fixedCosts(side:)` returns `FixedCostList?`: `running`, `ended`, `takenOut`, `monthlyTotal` and
+the `fixedCosts(side:)` returns `FixedCostList?`: `running`, `ended`, `takenOut`, `monthlyTotal` and
 `monthlyCents`. `fixedCost(id:)` resolves any entry, or nil after it disappears. Entries expose `name`, `category`,
 `side`, `cadence`, `amount`/`cents`, `monthlyEquivalent`/`monthlyCents`, `count`, `first`, `last`, `nextDue`,
 `running`, `notFixed`, row `ids` newest first and `newest` (`Transaction`). Detection groups eligible bank rows by
 `nameKey` and direction, splits amounts at 10% or €3, follows calendar cadences and uses the ledger's newest bank
 payment as its reference. A double cadence gap is normalized as one missed payment before the median is taken.
-The cache is built off main and published with each dashboard's revision, like `QuickSortCache`; server mode is nil.
+The cache is built off main and published with each dashboard's revision, like `QuickSortCache`; the bundled sample has no fixed-cost analysis.
 `try await setNotFixed(entry, true|false)` saves once, reloads once and returns `BatchUndo`. Schema/export 8 adds
 `FixedCostMark`: `key` (the anchor payment's original merchant key, else its exact bank line), direction,
 cadence, and a payment-id anchor to distinguish two subscriptions at one shop with one cadence. No amount enters
@@ -38,7 +38,7 @@ line: "Avg. €1,571 a month · €1,048 fixed ›" / "Ø 1.571 € im Monat · 
 fixed part in the second ink with a small chevron: a button over 44 pt that pushes the page. Where the line would not
 fit (large text) the fixed part takes a second line of its own (`ViewThatFits`), never a smaller font. The fixed part
 shows while any entry is running, a taken-out one too, so the person who took every one out still reaches the page (at
-€0) to count one again; server mode and sides with none show the average alone. "Finished months only" is said once,
+€0) to count one again; sides without fixed costs show the average alone. "Finished months only" is said once,
 in VoiceOver ("Average of the finished months: €1,571 a month" / "Durchschnitt der abgeschlossenen Monate: …"), no
 footnote; the fixed part reads "Fixed costs: €1,048 a month", a button. **The page** (`DashboardRoute.fixedCosts(side)`,
 `FixedCostsScreen`, pushed like a name's page: the header "Fixed costs" / "Fixkosten" or "Regular income" /

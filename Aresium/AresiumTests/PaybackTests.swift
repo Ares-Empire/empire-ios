@@ -6,7 +6,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PaybackTests {
-    private let auth = BackendAuth(token: nil)
 
     private func payment(_ id: String, _ amount: String, day: String = "2026-10-10", name: String? = nil,
                          category: String? = "other", links: [LedgerPayback]? = nil) -> LedgerPayment {
@@ -23,14 +22,14 @@ struct PaybackTests {
             accounts: [LedgerAccount(id: "fictional-paybacks", name: "Fictional Bank")], payments: payments,
             categories: chosen, learned: [], layouts: []), catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.error == nil)
         return (phone, store)
     }
 
     private func clean(_ phone: PhoneBackend) async throws {
-        #expect(try await phone.dashboard(auth: auth).paybacksIgnored?.isEmpty != false)
+        #expect(try await phone.dashboard().paybacksIgnored?.isEmpty != false)
     }
 
     @Test func theSwitchCountsLinkedPaymentsAsBookedAndKeepsTheLinks() async throws {
@@ -135,10 +134,10 @@ struct PaybackTests {
         #expect(store.day("2026-10-01").income.total == 0)
         #expect(store.selectionSummary(["trip"]).total == 60)
         #expect(store.selectionSummary(["in"]).total == 0 && store.selectionSummary(["in"]).side == .income)
-        let detail = try await phone.transactionDetail(id: "trip", auth: auth)
+        let detail = try await phone.transactionDetail(id: "trip")
         #expect(detail.amount == -120 && detail.countedAmount == -60 && detail.paidBack == 60)
         #expect(detail.paidBackBy == [PaybackDetailLink(payment: "in", place: "Robin Example", date: "2026-10-01", amount: 60, linkedAmount: 60)])
-        let other = try await phone.transactionDetail(id: "in", auth: auth)
+        let other = try await phone.transactionDetail(id: "in")
         #expect(other.paysBackTotal == 60 && other.countedAmount == 0)
         #expect(other.paysBack?.first?.payment == "trip" && other.paysBack?.first?.amount == -120)
         #expect(try await store.paybackState(for: "trip")?.rest == 60)
@@ -228,7 +227,7 @@ struct PaybackTests {
             let (phone, store) = try await setup([payment("out", "-120.00"), payment("in", "60.00")])
             _ = try await store.setPayback(from: "in", to: "out", amount: 60)
             let before = try await phone.export()
-            let result = try await phone.switchCategory(id: id, to: "Savings & investing", auth: auth)
+            let result = try await phone.switchCategory(id: id, to: "Savings & investing")
             #expect(try await phone.ledger.payment("in")?.paysBack == nil)
             try await clean(phone)
             #expect(try await result.undo?.perform() == .undone)
@@ -254,7 +253,7 @@ struct PaybackTests {
         _ = try await store.setPayback(from: "in", to: "out", amount: 60)
         #expect(store.quickSortGroups.first { $0.ids.contains("out") }?.total == 60)
         #expect(store.quickSortGroups.first { $0.ids.contains("in") }?.total == 0)
-        let server = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), sample: true)
+        let server = DashboardStore(sample: try! Dashboard.sample())
         await server.reload()
         #expect(try await server.paybackState(for: "any") == nil)
         #expect(try await server.paybackSuggestions(for: "any").isEmpty)
@@ -266,7 +265,7 @@ struct PaybackTests {
         let phone = try await PhoneCountingTests.backend(chosen: ["other"])
         let file = PhoneTest.vrBank([("10.10.2026", "Fictional Trip", "Trip", -12000),
                                      ("11.10.2026", "Robin Example", "Half of trip", 6000)])
-        _ = try await phone.importFiles([file], auth: auth)
+        _ = try await phone.importFiles([file])
         let payments = try await phone.ledger.payments()
         let out = try #require(payments.first { $0.amountValue < 0 }), incoming = try #require(payments.first { $0.amountValue > 0 })
         _ = try await phone.setPayback(from: incoming.id, to: out.id, amount: 60)
@@ -278,7 +277,7 @@ struct PaybackTests {
         try await copy.restore(decoded.encoded())
         #expect(try await copy.export().payments == before.payments)
         try await clean(copy)
-        _ = try await phone.importFiles([file], auth: auth)
+        _ = try await phone.importFiles([file])
         #expect(try await phone.export().payments == before.payments)
         try await clean(phone)
         var six = before
@@ -288,7 +287,7 @@ struct PaybackTests {
         let restored = try await PhoneCountingTests.backend()
         try await restored.restore(old.encoded())
         #expect(try await restored.export().payments.allSatisfy { $0.paysBack == nil })
-        #expect(try await restored.dashboard(auth: auth).total.expense == 120)
+        #expect(try await restored.dashboard().total.expense == 120)
     }
 
     @Test func setChangeRemoveAndUndoSaveAndRebuildOnceEach() async throws {
@@ -309,7 +308,7 @@ struct PaybackTests {
         #expect(try await engine.version() == String((Int(builds) ?? 0) + 1))
         #expect(await phone.ledger.paybackTestRevision() == saves + 1)
         builds = try await engine.version(); saves = await phone.ledger.paybackTestRevision()
-        _ = try await phone.transactionDetail(id: "out", auth: auth)
+        _ = try await phone.transactionDetail(id: "out")
         #expect(try await engine.version() == builds, "detail reuses the same engine result")
         #expect(try await undo.perform() == .undone)
         #expect(try await engine.version() == String((Int(builds) ?? 0) + 1))
@@ -367,7 +366,7 @@ struct PaybackTests {
         #expect(try await ledger.payment("out") == oldPayment)
         let phone = PhoneBackend(ledger: ledger, engine: try await AresiumEngine.bundledForPhone(), defaults: PhoneTest.defaults())
         try await phone.load()
-        _ = try await phone.importFiles([PhoneTest.vrBank([("11.10.2026", "Robin Example", "Half of trip", 6000)])], auth: auth)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("11.10.2026", "Robin Example", "Half of trip", 6000)])])
         let incoming = try #require(try await ledger.payments().first { $0.amountValue > 0 })
         _ = try await phone.setPayback(from: incoming.id, to: "out", amount: 60)
         let reopened = try await Task.detached { try storage.open() }.value
@@ -423,7 +422,7 @@ struct PaybackTests {
         let (phone, store) = try await setup([payment("out", "-120.00", category: "groceries"), payment("in", "60.00")])
         _ = try await store.setPayback(from: "in", to: "out", amount: 60)
         let dashboard = try #require(store.dashboard)
-        let widget = try #require(WidgetSnapshot(dashboard: dashboard, phone: true))
+        let widget = try #require(WidgetSnapshot(dashboard: dashboard))
         #expect(widget.expense == 60 && widget.dayExpenseRunning.last == 60)
         #expect(widget.categories.first { $0.name == "Groceries" }?.total == 60)
         var preferences = MessagePreferences()
@@ -431,7 +430,7 @@ struct PaybackTests {
         preferences.importReminder = false
         var history = MessageHistory()
         history.accountImports["fictional-paybacks"] = try #require(ReceiptDay.date("2026-11-01"))
-        let plan = MessagePlan.requests(preferences: preferences, history: history, context: MessageContext(phone: true, language: .english),
+        let plan = MessagePlan.requests(preferences: preferences, history: history, context: MessageContext(storeOpen: true, language: .english),
             dashboard: dashboard, accountsByMonth: ["2026-10": ["fictional-paybacks"]],
             now: try #require(ReceiptDay.date("2026-11-02")), calendar: ReceiptDay.calendar)
         #expect(plan.count == 1 && plan[0].body == "October: 60 € spent, 0 € in. Most on Groceries: 60 €.")

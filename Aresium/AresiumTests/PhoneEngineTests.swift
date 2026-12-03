@@ -21,7 +21,8 @@ struct EngineHostTests {
 
     @Test func decodesWindows1252ByItself() async throws {
         let engine = try PhoneTest.engine()
-        let text = PhoneTest.vrBank([("03.02.2026", "Bäckerei Fiktiv", "Brötchen", -320)]).content
+        let fileBytes = PhoneTest.vrBank([("03.02.2026", "Bäckerei Fiktiv", "Brötchen", -320)]).data
+        let text = String(decoding: fileBytes, as: UTF8.self)
         let latin1 = try #require(text.data(using: .windowsCP1252))
         let file = try await engine.readBankFile(latin1, layouts: [])
         #expect(file.encoding == "windows-1252")

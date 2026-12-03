@@ -2,21 +2,14 @@ import Foundation
 import Testing
 @testable import Aresium
 
-/// Contact & support without a login (brief 22, Aresium only): the message goes to the account server's open `contact`
-/// collection with an email to answer to, a short footer naming the app and the phone, the language and the empty
-/// honeypot; no token is sent. Always, also while an Ares login exists (brief 25 (owner, 2026-10-27)); the other apps
-/// keep the account-linked `feedback` record.
+/// The contact form uses the open collection and includes a reply address and app footer.
 @MainActor
 struct SupportContactTests {
     static let device = SupportDevice(appVersion: "1.0 (12)", system: "iOS 27.0 · iPhone")
 
-    /// A form in Aresium (signed out, or logged in as account A); the account server answers through `server`.
-    private func form(server: RoutedTransport, signedIn: Bool = false) async -> (SupportForm, EmpireSession) {
-        let login = RoutedTransport()
-        let session = await PhoneTest.session(signedIn ? "fictionalA" : nil, transport: login)
-        let form = SupportForm(session: session, api: SupportAPI(transport: server), device: { Self.device },
-                               language: .german, sampleDelay: .zero)
-        return (form, session)
+    private func form(server: RoutedTransport) -> SupportForm {
+        SupportForm(sender: .contact(.aresium), api: SupportAPI(transport: server), device: { Self.device },
+                    language: .german, sampleDelay: .zero)
     }
 
     private static func body(_ request: URLRequest?) -> [String: String]? {
@@ -26,8 +19,8 @@ struct SupportContactTests {
     @Test func withoutALoginItBuildsAContactRecord() async {
         let server = RoutedTransport()
         server.answer("POST /api/collections/contact/records", 200, ["id": "fictional"])
-        let (form, _) = await form(server: server)
-        #expect(form.sendsWithoutLogin && !form.canSend)
+        let form = form(server: server)
+        #expect(form.sendsWithoutLogin && form.email.isEmpty && !form.canSend)
         form.kind = .question
         form.text = "  Can I import two banks?  "
         #expect(!form.canSend)                                          // an email to answer to is needed
@@ -70,7 +63,7 @@ struct SupportContactTests {
 
     @Test func aRefusedAddressOrTooManyKeepTheText() async {
         let server = RoutedTransport()
-        let (form, _) = await form(server: server)
+        let form = form(server: server)
         form.text = "Fictional problem"
         form.email = "friend@nowhere"
         await form.send()
@@ -84,35 +77,5 @@ struct SupportContactTests {
         server.routes["POST /api/collections/contact/records"] = [(429, Data(#"{"message":"Too Many Requests."}"#.utf8))]
         await form.send()
         #expect(form.phase == .failed(.tooMany) && form.canSend)
-    }
-
-    @Test func signedInAresiumStillBuildsAContactRecord() async {
-        let server = RoutedTransport()
-        server.answer("POST /api/collections/contact/records", 200, ["id": "fictional"])
-        let (form, session) = await form(server: server, signedIn: true)
-        #expect(session.token != nil)
-        #expect(form.sendsWithoutLogin && form.maxLength < SupportMessage.maxLength)
-        // The account's address is there to answer to, and can be changed.
-        #expect(form.email == "fictionalA@example.invalid")
-        form.kind = .idea
-        form.text = "Fictional wish"
-        await form.send()
-        #expect(form.phase == .sent && server.requests.count == 1)
-        #expect(server.requests(to: "POST /api/collections/feedback/records").isEmpty)
-        let request = server.requests.first
-        #expect(request?.url == URL(string: "https://auth.ares-empire.de/api/collections/contact/records"))
-        #expect(request?.value(forHTTPHeaderField: "Authorization") == nil)          // the login never goes with it
-        #expect(Self.body(request) == [
-            "name": "", "email": "fictionalA@example.invalid",
-            "message": "Fictional wish\n\n— Aresium 1.0 (12) · iOS 27.0 · iPhone · Idea",
-            "language": "de", "website": "",
-        ])
-    }
-
-    /// Only Aresium's identity sends without a login; every other app keeps its account-linked `feedback`.
-    @Test func onlyAresiumSendsWithoutALogin() {
-        #expect(EmpireAppIdentity.aresium.supportWithoutLogin)
-        let others = EmpireAppIdentity.all.filter { $0 != .aresium }
-        #expect(others.count == 4 && others.allSatisfy { !$0.supportWithoutLogin })
     }
 }

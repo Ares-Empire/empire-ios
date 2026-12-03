@@ -2,7 +2,31 @@ import Foundation
 import Observation
 import os
 
-/// One file's import in phone mode: how many payments were new, already there, sorted, and waiting for a category.
+/// After a Switch: the payment's new detail and the question about the merchant's other payments.
+struct SwitchResult {
+    let detail: TransactionDetail
+    var followUp: MerchantFollowUp?
+    var undo: BatchUndo? = nil
+}
+
+/// The shop's other payments after Switch or an extras change. Switch moves eligible non-manual rows; extras
+/// change only additions/removals, regardless of their primary source. `wording` is shared with selections.
+struct MerchantFollowUp: Identifiable {
+    let id = UUID()
+    let shop: String
+    let category: String
+    let count: Int
+    var added: [String] = []
+    var removed: [String] = []
+    let apply: () async throws -> Void
+
+    var wording: CategoryQuestionWording {
+        CategoryQuestionWording(count: count, selectedCount: 1, shopCount: 1, shop: shop, category: category,
+                                added: added, removed: removed)
+    }
+}
+
+/// One file's import : how many payments were new, already there, sorted, and waiting for a category.
 nonisolated struct PhoneImportResult: Equatable, Sendable {
     let name: String
     var added = 0
@@ -15,26 +39,28 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     var accountID: String?
     var error: String?
     /// An unknown CSV: the guessed layout, which the person confirms before the file is read.
-    var layout: LayoutGuess?
+    var layoutGuess: LayoutGuess?
     /// An unknown CSV: the engine's ways of reading it, best first, for "Does this look right?" (empty: the column
     /// check).
     var readings: [FileReading] = []
     /// A file read with a layout the person confirmed (an unknown bank), when that layout may be sent to us: the result
     /// offers to send it (`BankOutbox`).
-    var format: BankFormat?
+    var bankFormat: BankFormat?
     /// The payments this file added, so its sorted and not sorted can be counted again later (`PhoneBackend.recount`).
     var newIDs: [String] = []
     /// Waiting card receipts that joined one of this file's payments.
     var receiptsJoined = 0
 
+    var failed: Bool { error?.isEmpty == false }
+
     var displayMessage: String {
         if let error, !error.isEmpty { return "\(name): \(error)" }
-        if layout != nil { return String(localized: "\(name): check its columns") }
+        if layoutGuess != nil { return String(localized: "\(name): check its columns") }
         return String(localized: "\(name): \(added) new · \(already) already there")
     }
 }
 
-/// The words for imports in phone mode (English here, German in the catalog).
+/// The words for imports (English here, German in the catalog).
 nonisolated enum ImportWording {
     /// The engine's bank-file error codes (aresium/src/engine/readers/table.ts → `BankFileErrorCode`), in plain words.
     static func bankFileProblem(_ code: String, language: AppLanguage = .current) -> String {
@@ -70,11 +96,11 @@ nonisolated enum ImportWording {
     }
 }
 
-/// Phone mode: the dashboard, a payment's detail, Switch, Add and imports from the phone's own store (`PhoneLedger`)
+/// the dashboard, a payment's detail, Switch, Add and imports from the phone's own store (`PhoneLedger`)
 /// and the shared engine (`AresiumEngine`), nothing over the network. Also the phone-only work the new screens use:
 /// categories, the merchant question, layouts, export and restore.
 @MainActor @Observable
-final class PhoneBackend: AresiumBackend {
+final class PhoneBackend {
     @ObservationIgnored let ledger: PhoneLedger
     @ObservationIgnored let engine: AresiumEngine
     /// What the store holds, for the first screen and Settings; refreshed after every change.
@@ -163,25 +189,44 @@ final class PhoneBackend: AresiumBackend {
 
     // MARK: AresiumBackend
 
-    var mode: AresiumMode { .phone }
-    func isReady(_ session: EmpireSession) -> Bool { true }
+    #if DEBUG
+    enum Work: Equatable { case dashboard, detail, change, importFiles }
+    @ObservationIgnored var beforeWork: ((Work) async throws -> Void)?
+    #endif
 
-    func dashboard(auth: BackendAuth) async throws -> Dashboard {
+    func dashboard() async throws -> Dashboard {
+        #if DEBUG
+        try await beforeWork?(.dashboard)
+        #endif
+        return try await buildDashboard()
+    }
+
+    private func buildDashboard() async throws -> Dashboard {
         try await ledger.dashboard(engine: engine, catalog: catalogValue(), language: .current, today: today(), preferences: dashboardPreferences)
     }
 
-    func transactionDetail(id: String, auth: BackendAuth) async throws -> TransactionDetail {
+    func transactionDetail(id: String) async throws -> TransactionDetail {
+        #if DEBUG
+        try await beforeWork?(.detail)
+        #endif
+        return try await buildDetail(id: id)
+    }
+
+    private func buildDetail(id: String) async throws -> TransactionDetail {
         var detail = try await ledger.namedDetail(id: id, engine: engine, catalog: catalogValue(), language: .current, enabled: ownNames)
-        detail.applyPaybacks(from: try await dashboard(auth: auth))
+        detail.applyPaybacks(from: try await buildDashboard())
         return detail
     }
 
     /// Moves the payment by hand, learns its merchant, and finds the merchant's other payments not set by hand.
-    func switchCategory(id: String, to category: String, auth: BackendAuth) async throws -> SwitchResult {
-        try await changeCategory(id: id, to: category, extras: nil, auth: auth)
+    func switchCategory(id: String, to category: String) async throws -> SwitchResult {
+        #if DEBUG
+        try await beforeWork?(.change)
+        #endif
+        return try await changeCategory(id: id, to: category, extras: nil)
     }
 
-    private func changeCategory(id: String, to category: String, extras: [String]?, auth: BackendAuth) async throws -> SwitchResult {
+    private func changeCategory(id: String, to category: String, extras: [String]?) async throws -> SwitchResult {
         let result: BatchChangeResult
         if let extras {
             let list = try await categories()
@@ -193,7 +238,7 @@ final class PhoneBackend: AresiumBackend {
         } else {
             result = try await switchCategory(ids: [id], to: category)
         }
-        let detail = try await transactionDetail(id: id, auth: auth)
+        let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
             MerchantFollowUp(shop: detail.place, category: question.category, count: question.count) {
                 _ = try await question.apply()
@@ -202,12 +247,11 @@ final class PhoneBackend: AresiumBackend {
         return SwitchResult(detail: detail, followUp: followUp, undo: result.undo)
     }
 
-    func setTags(id: String, categories names: [String], dropCurrent: Bool, auth: BackendAuth) async throws -> TransactionDetail {
-        try await saveTags(id: id, categories: names, dropCurrent: dropCurrent, auth: auth).detail
-    }
-
     /// Add's saved answer. Promoting an extra shares Switch's mutation, learning and follow-up code above.
-    func saveTags(id: String, categories names: [String], dropCurrent: Bool, auth: BackendAuth) async throws -> SwitchResult {
+    func saveTags(id: String, categories names: [String], dropCurrent: Bool) async throws -> SwitchResult {
+        #if DEBUG
+        try await beforeWork?(.change)
+        #endif
         let list = try await categories()
         let ids = try names.map { name in
             guard let id = list.id(named: name), id != CategoryCatalog.ownTransfers else { throw LedgerError.notFound }
@@ -215,12 +259,12 @@ final class PhoneBackend: AresiumBackend {
         }
         guard let payment = try await ledger.payment(id) else { throw LedgerError.notFound }
         if (dropCurrent || payment.category == nil), let first = names.first {
-            return try await changeCategory(id: id, to: first, extras: Array(ids.dropFirst()), auth: auth)
+            return try await changeCategory(id: id, to: first, extras: Array(ids.dropFirst()))
         }
         let added = zip(names, ids).filter { !payment.extraCategories.contains($0.1) && payment.category != $0.1 }.map(\.0)
         let removed = payment.extraCategories.filter { !ids.contains($0) }.compactMap { list.name(of: $0) }
         let result = try await addCategories(ids: [id], names: added, removing: removed)
-        let detail = try await transactionDetail(id: id, auth: auth)
+        let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
             MerchantFollowUp(shop: payment.place, category: question.category, count: question.count,
                              added: added, removed: removed) { _ = try await question.apply() }
@@ -228,16 +272,13 @@ final class PhoneBackend: AresiumBackend {
         return SwitchResult(detail: detail, followUp: followUp)
     }
 
-    var importExtensions: Set<String> { ImportFileReader.phoneExtensions }
-
-    func importPlan(_ files: [ImportFile], maximumBytes: Int) throws -> ImportPlan {
-        ImportPlan(batches: files.isEmpty ? [] : [files], refused: [])
-    }
-
     /// Reads each file with the engine (and the layouts the person confirmed), stores the payments that are new, then
     /// sorts: all payments in one `sortPayments` call (the own-transfer rules look across them), applied to the new
     /// ones and to the ones it affects (`PhoneLedger.applySort`).
-    func importFiles(_ files: [ImportFile], auth: BackendAuth) async throws -> [ImportFileResult] {
+    func importFiles(_ files: [ImportFile]) async throws -> [PhoneImportResult] {
+        #if DEBUG
+        try await beforeWork?(.importFiles)
+        #endif
         var results: [PhoneImportResult] = []
         var fresh: [[String]] = []          // per file: its new payment ids
         let layouts = try await ledger.layouts()
@@ -247,7 +288,7 @@ final class PhoneBackend: AresiumBackend {
             do {
                 let read = try await engine.readBankFile(file.data, layouts: layouts)
                 if let guess = read.needsLayout {
-                    result.layout = guess
+                    result.layoutGuess = guess
                     result.readings = await readings(of: file, layouts: layouts)
                 } else {
                     let account = AccountKey.account(for: read)
@@ -261,7 +302,7 @@ final class PhoneBackend: AresiumBackend {
                     // An unknown bank's file, read with the layout the person confirmed: its format may go to us.
                     if read.format == "csv", read.bank == nil, let layout = read.layout,
                        confirmed.contains(PhoneLedger.layoutID(layout)) {
-                        result.format = await bankFormat(of: layout, read: read)
+                        result.bankFormat = await bankFormat(of: layout, read: read)
                     }
                 }
             } catch let error as EngineError {
@@ -287,26 +328,26 @@ final class PhoneBackend: AresiumBackend {
             }
         }
         try await refresh()
-        return results.map { .phone($0) }
+        return results
     }
 
-    func importSummary(_ results: [ImportFileResult]) -> String {
-        ImportWording.summary(results.compactMap { if case let .phone(result) = $0 { result } else { nil } })
+    func importSummary(_ results: [PhoneImportResult]) -> String {
+        ImportWording.summary(results)
     }
 
     /// No category chosen yet: what an import adds waits as Not sorted, so the category picker follows it.
     var waitsForCategories: Bool { !hasChosenCategories }
 
     /// Each file's new payments counted as sorted or not as the store holds them now.
-    func recount(_ results: [ImportFileResult]) async throws -> [ImportFileResult] {
+    func recount(_ results: [PhoneImportResult]) async throws -> [PhoneImportResult] {
         let payments = try await ledger.payments()
         return PickerTiming.measure("import.recount") {
             let sorted = Set(payments.filter { $0.category != nil }.map(\.id))
             return results.map { result in
-                guard case var .phone(file) = result else { return result }
+                var file = result
                 file.sorted = file.newIDs.filter(sorted.contains).count
                 file.waiting = file.newIDs.count - file.sorted
-                return .phone(file)
+                return file
             }
         }
     }
@@ -542,7 +583,7 @@ nonisolated enum PhoneDashboard {
             tags: payment.extraCategories.compactMap { list.name(of: $0) },
             categorySource: category == nil ? nil : payment.categorySource.rawValue, categorized: category != nil,
             description: payment.text, counterparty: payment.counterparty, account: account?.name, iban: account?.iban,
-            source: payment.source, city: nil, country: nil, trip: nil, tripKind: nil, placeType: nil, recurring: false,
+            source: payment.source,
             externalId: payment.externalId, raw: payment.raw ?? .null)
     }
 }

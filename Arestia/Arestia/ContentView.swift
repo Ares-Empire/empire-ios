@@ -15,8 +15,6 @@ struct ContentView: View {
     /// The flat paired now and its store; Forget or a first pairing make a new store, and with it new screens.
     @State private var session: FlatSession?
     @State private var navigation: ArestiaNavigation
-    /// Settings needs a session for its contact form; Arestia never signs in (`EmpireAppIdentity.arestia`).
-    @State private var account = EmpireSession(app: .arestia, restoreOnLaunch: false)
     private let follows: Bool
     #if DEBUG
     private let connectionArguments: [String]
@@ -42,7 +40,7 @@ struct ContentView: View {
         Group {
             if let session, let store = session.store {
                 // A new store (Forget, a first pairing) gets new screens: nothing of the old one's stays on screen.
-                FlatRoot(store: store, session: session, navigation: navigation, account: account, follows: follows)
+                FlatRoot(store: store, session: session, navigation: navigation, follows: follows)
                     .id(session.generation)
             } else {
                 // The Keychain could not be read yet (the session reads it again by itself).
@@ -75,7 +73,6 @@ private struct FlatRoot: View {
     let store: FlatStore
     let session: FlatSession
     @Bindable var navigation: ArestiaNavigation
-    let account: EmpireSession
     let follows: Bool
     @Environment(\.scenePhase) private var scenePhase
 
@@ -101,7 +98,7 @@ private struct FlatRoot: View {
         .sheet(item: $navigation.sheet) { sheet in
             switch sheet {
             case .settings:
-                SettingsScreen(app: SettingsApp(name: "Arestia", accent: .arestia), session: account, logOut: {}) {
+                SettingsScreen(app: SettingsApp(name: "Arestia", accent: .arestia), identity: .arestia) {
                     ConnectionSection(store: store, session: session)
                     FlatViewSection()
                     #if DEBUG && ARESTIA_GATE

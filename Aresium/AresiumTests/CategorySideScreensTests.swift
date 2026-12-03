@@ -8,7 +8,6 @@ import Testing
 /// add row's side). The words in both languages. Everything is made up.
 @MainActor
 struct CategorySideScreensTests {
-    private let none = BackendAuth(token: nil)
 
     /// Groceries and eating out (spending), salary (income) and savings (a transfer) ticked; a few made-up payments, one
     /// of them a friend's share of a dinner paid back.
@@ -19,8 +18,8 @@ struct CategorySideScreensTests {
             ("05.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -2345),
             ("12.10.2026", "Restaurant Fiktiva", "Essen", -4200),
             ("14.10.2026", "Erika Mustermann", "Anteil Essen", 2100),
-            ("01.10.2026", "Fictional Employer GmbH", "Gehalt Oktober", 210000)])], auth: none)
-        let dashboard = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+            ("01.10.2026", "Fictional Employer GmbH", "Gehalt Oktober", 210000)])])
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         return (phone, dashboard)
     }
@@ -56,7 +55,7 @@ struct CategorySideScreensTests {
     }
 
     @Test func noOtherCategoryInServerMode() async throws {
-        let dashboard = DashboardStore(session: EmpireSession(app: .aresium, storage: PhoneTokens()), sample: true)
+        let dashboard = DashboardStore(sample: try! Dashboard.sample())
         await dashboard.reload()
         for amount in [-1.0, 1.0] {
             let row = try #require(dashboard.dashboard?.transactions.first { ($0.amount > 0) == (amount > 0) })

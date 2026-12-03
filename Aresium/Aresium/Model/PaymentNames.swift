@@ -8,7 +8,7 @@ nonisolated struct PaymentNameRule: Codable, Equatable, Sendable {
     let name: String
 }
 
-/// The rename window's starting values, independent of the display setting. Nil in server mode.
+/// The rename window's starting values, independent of the display setting. Available for stored payments.
 nonisolated struct PaymentRenameInfo: Equatable, Sendable {
     let bankName: String
     let merchantKey: String
@@ -270,7 +270,7 @@ extension PhoneBackend {
     func rename(id: String, name: String, scope: PaymentNameScope) async throws -> TransactionDetail {
         try await ledger.rename(id: id, name: name, scope: scope, engine: engine)
         try await refresh()
-        return try await transactionDetail(id: id, auth: BackendAuth(token: nil))
+        return try await transactionDetail(id: id)
     }
 }
 
@@ -284,7 +284,7 @@ extension DashboardStore {
         await reloadAfterTransactionChange()
     }
 
-    /// O(1) access to the group built with the dashboard; nil for excluded rows and server mode.
+    /// O(1) access to the group built with the dashboard; nil for excluded rows and the bundled sample.
     /// Search hits and name routes already carry the opaque group key.
     func nameGroup(_ key: String) -> PaymentNameGroup? { dashboard?.nameGroups?[key] }
 

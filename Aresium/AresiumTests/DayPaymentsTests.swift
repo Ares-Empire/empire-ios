@@ -5,8 +5,7 @@ import Testing
 @MainActor
 struct DayPaymentsTests {
     private func store(phone: PhoneBackend? = nil) async -> DashboardStore {
-        let session = EmpireSession(app: .aresium, storage: PhoneTokens(), restoreOnLaunch: false)
-        let store = phone.map { DashboardStore(session: session, backend: $0) } ?? DashboardStore(session: session, sample: true)
+        let store = phone.map { DashboardStore(phone: $0) } ?? DashboardStore(sample: try! Dashboard.sample())
         await store.reload()
         return store
     }
@@ -71,14 +70,13 @@ struct DayPaymentsTests {
     }
 
     @Test func coveredRowsExtraCategoriesTransfersAndBothDirections() async throws {
-        let auth = BackendAuth(token: nil)
         let phone = try await PhoneCountingTests.backend(chosen: ["groceries", "hobbies", "cash", "salary", "selling-things"])
         _ = try await phone.importFiles([PhoneTest.vrBank([
             ("01.10.2026", "Fictional Shop", "Purchase", -2000),
             ("01.10.2026", "Fictional Shop", "Refund", 500),
             ("01.10.2026", "Geldautomat Fiktivbank", "Bargeldauszahlung", -10000),
             ("01.10.2026", "Fictional Transfer", "Transfer", -4000),
-            ("02.10.2026", "Fictional Buyer", "Money returned", -800)])], auth: auth)
+            ("02.10.2026", "Fictional Buyer", "Money returned", -800)])])
         let payments = try await phone.ledger.payments()
         let purchase = try #require(payments.first { $0.amountValue == -20 })
         let refund = try #require(payments.first { $0.amountValue == 5 })
@@ -87,8 +85,8 @@ struct DayPaymentsTests {
         for payment in [purchase, refund] { try await phone.ledger.setCategory(payment.id, category: "groceries", source: .manual) }
         try await phone.ledger.setCategory(transfer.id, category: CategoryCatalog.ownTransfers, source: .structural)
         try await phone.ledger.setCategory(returned.id, category: "selling-things", source: .manual)
-        _ = try await phone.setTags(id: purchase.id, categories: ["Hobbies"], dropCurrent: false, auth: auth)
-        _ = try await phone.setTags(id: refund.id, categories: ["Hobbies"], dropCurrent: false, auth: auth)
+        _ = try await phone.saveTags(id: purchase.id, categories: ["Hobbies"], dropCurrent: false)
+        _ = try await phone.saveTags(id: refund.id, categories: ["Hobbies"], dropCurrent: false)
         _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 25, date: "2026-10-03", what: "Fictional stall", category: "groceries"))
         let store = await store(phone: phone)
         try checkEveryDay(store)

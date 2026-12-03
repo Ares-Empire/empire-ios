@@ -34,48 +34,7 @@ final class RoutedTransport: HTTPTransport {
 }
 
 @MainActor
-final class PhoneTokens: TokenStorage {
-    var token: String?
-    func read() throws -> String? { token }
-    func save(_ token: String) throws { self.token = token }
-    func delete() throws { token = nil }
-}
-
-@MainActor
 enum PhoneTest {
-    static let login = "/api/collections/users/auth-with-password"
-    static let refresh = "/api/collections/users/auth-refresh"
-
-    /// A PocketBase-like token naming the account (so renewals of one account are recognised).
-    static func token(_ account: String) -> String {
-        let payload = Data(#"{"id":"\#(account)","type":"auth"}"#.utf8).base64EncodedString()
-            .replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
-        return "eyJhbGciOiJIUzI1NiJ9.\(payload).fictional-signature"
-    }
-
-    static func loginAnswer(_ account: String, services: [String] = ["empire", "aresium"]) -> [String: Any] {
-        ["token": token(account),
-         "record": ["id": account, "approved": true, "services": services, "email": "\(account)@example.invalid"]]
-    }
-
-    /// A session logged in as `account` through `transport` (the account server's answers are queued there); nil:
-    /// nobody is logged in.
-    static func session(_ account: String? = "fictionalA", services: [String] = ["empire", "aresium"],
-                        transport: RoutedTransport, tokens: PhoneTokens = PhoneTokens(),
-                        markerDefaults: UserDefaults? = nil) async -> EmpireSession {
-        let session = EmpireSession(app: .aresium, storage: tokens, client: EmpireAuthClient(transport: transport),
-                                    restoreOnLaunch: false, sharedDefaults: markerDefaults)
-        if let account { await login(session, as: account, services: services, transport: transport) }
-        return session
-    }
-
-    static func login(_ session: EmpireSession, as account: String, services: [String] = ["empire", "aresium"],
-                      transport: RoutedTransport) async {
-        transport.routes["POST " + login] = [(200, try! JSONSerialization.data(withJSONObject: loginAnswer(account, services: services)))]
-        await session.login(email: "\(account)@example.invalid", password: "fictional-password")
-        transport.routes["POST " + login] = nil
-    }
-
     static func defaults() -> UserDefaults {
         let name = "aresium-tests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
@@ -122,9 +81,28 @@ enum PhoneTest {
         return ImportFile(name: name, data: Data((lines.joined(separator: "\n") + "\n").utf8))
     }
 
-    static func phoneResults(_ results: [ImportFileResult]) -> [PhoneImportResult] {
-        results.compactMap { if case let .phone(result) = $0 { result } else { nil } }
-    }
 }
 
 private final class FixtureAnchor: NSObject {}
+
+
+/// Records the public work and can hold or fail the next call of a chosen kind.
+@MainActor
+final class PhoneWork {
+    struct Failure: LocalizedError {
+        var errorDescription: String? { "Fictional store failure" }
+    }
+
+    private(set) var calls: [PhoneBackend.Work] = []
+    var intercept: [PhoneBackend.Work: () async throws -> Void] = [:]
+
+    init(_ phone: PhoneBackend) {
+        phone.beforeWork = { [weak self] work in
+            guard let self else { return }
+            self.calls.append(work)
+            try await self.intercept.removeValue(forKey: work)?()
+        }
+    }
+
+    func count(_ work: PhoneBackend.Work) -> Int { calls.filter { $0 == work }.count }
+}

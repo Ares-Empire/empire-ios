@@ -1,6 +1,6 @@
 import Foundation
 
-// Receipts in phone mode (brief 31 part B): reading, keeping, joining to the bank payment, and what the dashboard gets.
+// Receipts (brief 31 part B): reading, keeping, joining to the bank payment, and what the dashboard gets.
 // The rules are D8's (ares-empire/docs/ARESIUM-FOR-OTHERS.md → part 6) and the engine's (`readReceipt`, `matchReceipt`,
 // `buildDashboardSource`): only an exact single match joins by itself; every other candidate is asked.
 

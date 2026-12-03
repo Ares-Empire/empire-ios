@@ -16,7 +16,7 @@ struct SupportTests {
                                     client: EmpireAuthClient(transport: EmpireFakeTransport(data: SharedLoginTests.response(Self.token))),
                                     restoreOnLaunch: false)
         if signedIn { await session.login(email: "member@example.invalid", password: "fictional-password") }
-        let form = SupportForm(session: session, sample: sample, api: SupportAPI(transport: server),
+        let form = SupportForm(sender: .login(session), sample: sample, api: SupportAPI(transport: server),
                                device: { Self.device }, language: .german, sampleDelay: .zero)
         return (form, session, storage)
     }
@@ -185,7 +185,7 @@ struct SupportTests {
         let server = EmpireFakeTransport()
         let (plain, session, _) = await form(server: server)
         #expect(plain.kind == .problem && plain.text.isEmpty && !plain.startsWithText)
-        let form = SupportForm(session: session, api: SupportAPI(transport: server), device: { Self.device },
+        let form = SupportForm(sender: .login(session), api: SupportAPI(transport: server), device: { Self.device },
                                language: .german, sampleDelay: .zero, kind: .idea, text: "Shop vorschlagen: ")
         #expect(form.kind == .idea && form.text == "Shop vorschlagen: " && form.startsWithText)
         #expect(!form.canSend && !form.hasUnsentText)

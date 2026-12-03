@@ -1,12 +1,12 @@
 import Foundation
 
-// Cash in phone mode (brief 33 part B): hand entries, Paid from, and the Cash page's data. Entries are receipts of kind
+// Cash (brief 33 part B): hand entries, Paid from, and the Cash page's data. Entries are receipts of kind
 // manual (`CashEntryDraft`); the engine counts them and builds `Dashboard.cash` (brief 32). See `Model/Cash.swift`.
 
 extension PhoneBackend {
     /// The Cash page's data: the engine's `cash` of a dashboard built now (nil only from an engine without it).
     func cash() async throws -> CashView? {
-        try await dashboard(auth: BackendAuth(token: nil)).cash
+        try await dashboard().cash
     }
 
     /// Paid from's choices for a cash payment on `day`: the withdrawals and cash received on or before it, newest first,

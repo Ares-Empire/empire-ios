@@ -68,7 +68,7 @@
 	     InfoPlist.xcstrings. -->
 	<key>NSCameraUsageDescription</key>
 	<string>The camera scans your receipts. The photo stays on this iPhone and is not kept.</string>
-	<!-- The team prefix of the shared Keychain group (Shared/EmpireShared.swift). -->
+	<!-- The team prefix of Aresium’s lock Keychain group. -->
 	<key>AppIdentifierPrefix</key>
 	<string>$(AppIdentifierPrefix)</string>
 	<!-- Only standard HTTPS: exempt, so App Store Connect stops asking about encryption on every build. -->

@@ -5,7 +5,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct AddQuestionsTests {
-    private let auth = BackendAuth(token: nil)
 
     private func payment(_ id: String, shop: String = "Vinted UAB", category: String? = "groceries",
                          extras: [String] = [], source: CategorySource = .starter) -> LedgerPayment {
@@ -31,7 +30,7 @@ struct AddQuestionsTests {
             accounts: [LedgerAccount(id: "fictional-add", name: "Fictional bank")], payments: payments,
             categories: chosen, learned: [], layouts: [], receipts: receipts), catalog: #require(phone.catalog))
         try await phone.refresh()
-        let dashboard = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         #expect(dashboard.error == nil)
         return (phone, dashboard)
@@ -141,7 +140,7 @@ struct AddQuestionsTests {
         }
         #expect(after.learned.isEmpty)
         // A later import from the shop does not inherit the occasion's extra.
-        _ = try await phone.importFiles([PhoneTest.vrBank([("04.10.2026", "Vinted UAB", "Fictional purchase", -1500)])], auth: auth)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("04.10.2026", "Vinted UAB", "Fictional purchase", -1500)])])
         #expect(try await phone.ledger.payments().last?.extraCategories.isEmpty == true)
     }
 

@@ -55,7 +55,7 @@
         {
           "source": "Aresium/Aresium/Preview Content/transaction-detail.sample.json",
           "classification": "debug_only",
-          "reason": "TransactionDetail.sample is used only by the DEBUG server sample dashboard; the shipping phone tour uses PhoneBackend."
+          "reason": "TransactionDetail.sample is used only by the DEBUG bundled sample dashboard; the shipping tour uses PhoneBackend."
         },
         {
           "source": "Aresium/AresiumShared/dashboard.sample.json",

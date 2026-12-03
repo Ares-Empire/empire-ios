@@ -4,40 +4,37 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 
 ## The widget snapshot
 
-**The widget snapshot** belongs to the store it shows: phone mode's carries `phone: true` and is shown whoever is
-logged in; server mode's carries its account and follows the marker as before (`WidgetSnapshotStore.readShown`).
+**The widget snapshot** carries `phone: true`. The widget deletes older snapshots lacking that flag
+(`WidgetSnapshotStore.readShown`).
 
 ## The lock
 
 **The lock** (brief 22, `Model/AppLock.swift`, `Screens/LockScreen.swift`, `Screens/LockSettings.swift`): optional,
-off by default; Settings → Lock (both modes): "Lock with Face ID" (Touch ID on such phones; without an own code the
+off by default; Settings → Lock: "Lock with Face ID" (Touch ID on such phones; without an own code the
 iPhone's code is the fallback, `deviceOwnerAuthentication`; turning it on or, when it is the whole lock, off asks
 Face ID first) and Own code (set, change, remove; 6 digits; changing and removing ask the current code; with it only
 Face ID or the code opens Aresium, `deviceOwnerAuthenticationWithBiometrics`). The code is kept as a salted
 PBKDF2-SHA256 hash (310,000 rounds, CommonCrypto), with the Face ID switch and the wrong-code count, in one Keychain
-item of Aresium's own group (`$(AppIdentifierPrefix)de.ares-empire.aresium`, named explicitly, since the default
-group is the first in the entitlements, the shared one; `AfterFirstUnlockThisDeviceOnly`). Wrong codes: after 5 wait
+item of Aresium's own group (`$(AppIdentifierPrefix)de.ares-empire.aresium`, named explicitly; `AfterFirstUnlockThisDeviceOnly`). Wrong codes: after 5 wait
 1 minute, then 5, 15, 60 (the count survives a restart; a clock set back never shortens a wait). A file
 `Application Support/Aresium/lock-in-use` marks a lock set in this install: a Keychain lock without it is left from a
 deleted install and is removed. It locks at launch and after more than 10 seconds in the background (`LockTiming`;
 inactive, as under the Files picker, the share sheet or Control Center, never locks). The lock screen is a window of
 its own above everything, the app switcher cover included (`LockWindow`, level alert + 2; the cover is alert + 1),
 shown before the app is seen when it comes back; it is the cover's wall and band with the code pad (a Face ID key
-when Face ID is on; "Forgot the code?" deletes Aresium's data on this iPhone and the lock, and in server mode also
-logs out, so the lock never opens the server's data to someone without the code) or, with Face ID alone, one Face ID
+when Face ID is on; "Forgot the code?" deletes Aresium's data on this iPhone and then resets the lock) or, with Face ID alone, one Face ID
 button under the band where the cover has it. Face ID is offered once by itself when locked and active. A file shared
 into Aresium (or dropped on it) while locked waits unread until it is unlocked (brief 204, `first-run-and-import.md` → Files from outside). While the lock is
 on, the widgets show only "Locked" (no numbers are kept for them: `widget-locked.json` in the App Group).
 `NSFaceIDUsageDescription` in `Info.plist`, German in
-`InfoPlist.xcstrings`. **Contact & support** always without a login: the `contact` path (above). **Push:** Aresium never
-registers a device (only the cleanup-only center that removes the other apps' devices when someone logs out here).
+`InfoPlist.xcstrings`. **Contact & support** always without a login: the `contact` path (above).
 
 ## Local messages
 
-**Local messages** (brief 45, logic only; Settings and the offer are brief 46): phone mode uses
+**Local messages** (brief 45, logic only; Settings and the offer are brief 46): Aresium uses
 `UNUserNotificationCenter`, never remote push. `DashboardStore.messages: AresiumMessages?` is the page's model;
-only the live `ContentView` installs it (`installMessages(lock:active:)`). Tests and the server sample have none (the
-phone sample a pretend one since brief 46, below); the tour
+only the live `ContentView` installs it (`installMessages(lock:active:)`). Tests and the bundled sample have none (the
+phone-store sample a pretend one since brief 46, below); the tour
 suspends scheduling and removes Aresium's pending/delivered messages until it ends. The model and its serial queue
 survive a language restart (`AresiumMessages.live`); the rebuilt store supplies the new language and dashboard.
 All notification-center calls and review planning run on `MessageScheduler`, a worker actor. Account reductions
@@ -60,9 +57,9 @@ answered. `finishReminderOffer()` consumes it, including Not now; the offer page
 advances, but the reminder and offer move only with new payments. `ImportStore` calls `importFinished(_:ledger:)`
 after each batch, including confirmed layouts, before rebuilding the dashboard. Each file read into an account counts
 as an import of it, also one that added nothing (`PhoneImportResult.accountID`).
-- `dashboardBuilt(_:)`, `setPhoneMode(_:ledger:)`, `setTour(_:)`, `setLocked(_:)`: wired to dashboard builds,
-backend switches, the tour and `AppLock`'s saved settings. `deleteAll()` resets all message defaults and removes
-owned pending/delivered notifications; `ModeStore.deleteLocalData()` awaits it (Settings and Forgot the code).
+- `dashboardBuilt(_:)`, `setStore(_:)`, `setTour(_:)`, `setLocked(_:)`: wired to dashboard builds,
+store changes, the tour and `AppLock`'s saved settings. `deleteAll()` resets all message defaults and removes
+owned pending/delivered notifications; `PhoneStoreHolder.deleteLocalData()` awaits it (Settings and Forgot the code).
 Reminders are three absolute one-shot requests (`aresium.reminder.1...3`), each another interval after the anchor,
 at the chosen wall-clock time, using calendar arithmetic across DST. The anchor is the last import that added
 payments; before one exists it is when the reminder was enabled. Past dates are never queued again; persisted elapsed slots prevent a time/interval change or relaunch
@@ -81,10 +78,10 @@ clears delivered messages, so earlier numbers disappear. Turning Messages off re
 
 **Taps:** Aresium's own `InboxLaunchDelegate` is the notification delegate (set before launch finishes), retaining
 a tapped URL in `MessageTapRouter`; no shared push registration changes. `ContentView` feeds it into the existing
-file/widget URL route, ending a tour first. `AresiumURL.importData` (`aresium://import`) opens phone mode's file
+file/widget URL route, ending a tour first. `AresiumURL.importData` (`aresium://import`) opens the file
 picker after the store and lock are ready; `.review("2026-10")` (`aresium://review/2026-10`) opens that month's
 dashboard totals/categories/graph (`DashboardStore.showReview(month:)`). This month stays focused until the app goes to the background, a widget/start
-link, backend switch or a rebuilt root; `showReview(month: nil)` restores Current's own month (below). No new screen.
+link, store change or a rebuilt root; `showReview(month: nil)` restores Current's own month (below). No new screen.
 
 ## DEBUG verification
 
@@ -103,7 +100,7 @@ your statements to complete %@.", "%@: %@ spent, %@ in. Most on %@: %@.", "%@: %
 ## Settings → Messages and the offer
 
 **Settings → Messages and the offer** (brief 46, the screens; `Screens/MessagesSettings.swift`, words and choices in
-`Model/MessageSettings.swift`): phone mode only, a section "Messages" / "Mitteilungen" of its own after "Your data on
+`Model/MessageSettings.swift`): a section "Messages" / "Mitteilungen" of its own after "Your data on
 this iPhone" and before Lock (the messages are about the data; Dashboard stays last, above Appearance), one row
 "Reminder and review" / "Erinnerung & Rückblick" (the ampersand keeps it on one line beside "Nur Erinnerung") with its
 state on the right (`MessageWording.state`: Off, On, Reminder only, Review only, None

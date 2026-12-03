@@ -5,7 +5,7 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 ## Several payments at once — data API
 
 **Several payments at once — data API** (brief 81; screens in 82; `Model/BatchChanges.swift`,
-`Model/BatchLedger.swift`): phone mode's category month lists, Current and Overview, Not sorted included.
+`Model/BatchLedger.swift`): the category month lists, Current and Overview, Not sorted included.
 `DashboardStore.offersSelection(in:)` (or `category:month:side:`) and `selectableRows(in:)` exclude covered rows;
 `selectionIDs(for: PaymentListEntry)` returns one id or all a sum's member ids. Keep a `Set<String>` of these row ids.
 `selectionRows(_:)` resolves live rows; `selectionSummary(_:)` returns `PaymentSelectionSummary`: `counts`
@@ -13,7 +13,7 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 `currentCategory`, `canSwitch`, `canRename` (Own names must show). `offeredCategories(for:)` returns `[Category]`
 from `PhoneCategoryList.offered` for that side, leaving out a common primary category. Empty, missing, mixed-month
 or mixed-side action selections are refused (`switchCategory(ids:to:span: .allMonths)`, brief 99, lets one name's
-payments of one direction span every month: the quick sort's card). Server mode offers nothing; the tour's ledger
+payments of one direction span every month: the quick sort's card). The tour's ledger
 uses the same API.
 `switchCategory(ids:to:)`, `addCategory(ids:name:)`, `rename(ids:to:scope:)` are async/throwing and return
 `BatchChangeResult`: `action`, `category`, `changed` and `skipped` counts, localized `message`, `undo`, optional
@@ -44,7 +44,7 @@ for each correction in one JSON crossing. Tests: `BatchChangesTests`, including 
 **Several payments at once on screen** (brief 82, the owner 2026-11-01: "make expenses / incomes selectable and then
 moveable / changable at the same time … like in Mail when selecting mails"; logic `Model/PaymentSelection.swift`, look
 `Screens/SelectionScreens.swift`). **The icon:** a category's month list (Current and Overview, Not sorted included;
-phone mode, while `DashboardStore.offersSelection(on:)`) has `checkmark.circle` in the header's buttons
+while `DashboardStore.offersSelection(on:)`) has `checkmark.circle` in the header's buttons
 (`ScreenHeader.select`, after red mode's X, before the icon of adding up; VoiceOver "Select" / "Auswählen"); nowhere
 else. **Selecting** (`PaymentSelection`: the list's route and the ticked row ids, kept in `DashboardPlace.selection`, so
 the header, the rows and the bar read one state; it follows its list through a rename, `isSameList`, and ends when

@@ -6,7 +6,7 @@
      The widget only reads the figures the app saved in its App Group; it sends nothing. -->
 <plist version="1.0">
 <dict>
-	<!-- No tracking: no analytics, ads or third-party SDKs; data goes only to the Empire's own servers. -->
+	<!-- No tracking: no analytics, ads or third-party SDKs; the widget sends nothing. -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
@@ -18,14 +18,11 @@
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
-				<!-- 1C8F.1: the App Group's defaults it shares with the app (Shared/Language/WidgetLanguage.swift: the
-				     app's language choice, so the widget shows the app's language; the login marker of the shared group,
-				     Shared/Auth/LoginMarker.swift, so it shows only the current login's numbers). -->
+				<!-- 1C8F.1: Aresium's App Group supplies the app's language choice. -->
 				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>
-	<!-- Everything is linked to the account and used only to run the app. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
 </dict>

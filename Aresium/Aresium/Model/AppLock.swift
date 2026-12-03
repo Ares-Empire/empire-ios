@@ -157,8 +157,7 @@ protocol LockStorage {
 struct LockKeychain: LockStorage {
     let service: String
     let account = "lock"
-    /// `$(AppIdentifierPrefix)de.ares-empire.aresium`: the app's own group. Named, because without a group new items
-    /// would go to the first group in the entitlements, the shared one.
+    /// `$(AppIdentifierPrefix)de.ares-empire.aresium`: the app's own group. Also used by earlier builds.
     let accessGroup: String
 
     init(service: String = "de.ares-empire.aresium.lock") {

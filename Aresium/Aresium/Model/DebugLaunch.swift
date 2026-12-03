@@ -7,16 +7,5 @@ enum DebugLaunch {
         NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
-    static func testingSession() -> EmpireSession {
-        let tokens = Tokens()
-        tokens.token = nil
-        return EmpireSession(app: .aresium, storage: tokens, restoreOnLaunch: false)
-    }
-    private final class Tokens: TokenStorage {
-        var token: String? = "fictional-screenshot-token"
-        func read() throws -> String? { token }
-        func save(_ token: String) throws { self.token = token }
-        func delete() throws { token = nil }
-    }
 }
 #endif

@@ -170,7 +170,7 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
     }
 }
 
-/// Phone mode's storage work: the person's accounts and payments, chosen categories, learned rules and saved layouts,
+/// the storage work: the person's accounts and payments, chosen categories, learned rules and saved layouts,
 /// export and restore. Values in, values out; the models never leave the actor. The engine is not used here
 /// (`PhoneBackend` brings the two together).
 actor PhoneLedger: ModelActor {

@@ -188,7 +188,7 @@ struct PaymentList {
     /// Every such name shows as one row: the category's icon shows on.
     let allSummed: Bool
 
-    /// `offered: false` (server mode, the tour): every row single, no Add up.
+    /// `offered: false` when adding up is unavailable: every row single, no Add up.
     init(rows: [TransactionRow], offered: Bool = true, sums: (String) -> Bool) {
         self.rows = rows
         var positions: [String: [Int]] = [:]
@@ -267,9 +267,9 @@ extension DashboardStore {
         return list
     }
 
-    /// A category's key for the choices: in phone mode its id (Clothes and Kleidung are one, and one's own category keeps
+    /// A category's key for the choices: its id (Clothes and Kleidung are one, and one's own category keeps
     /// it), which survives a language switch and its shown name changing; otherwise (the dashboard's own entries such as
-    /// Refunds, server mode) its name, which the engine keeps in both languages.
+    /// Refunds) its name, which the engine keeps in both languages.
     func sumCategoryKey(_ name: String) -> String {
         if let phone, let catalog = phone.catalog,
            let id = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen).id(named: name) {
@@ -278,7 +278,7 @@ extension DashboardStore {
         return "name:" + name
     }
 
-    /// Names add up only where they exist: phone mode (server rows carry no name key); in the tour on its own choices.
+    /// Names add up where a row has a name key. The tour keeps its own choices.
     var offersSums: Bool { phone != nil && sums.isOffered }
 
     /// The long press of a row in a category's list: what its page offers, with Add up before "All with this name" when

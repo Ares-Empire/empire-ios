@@ -407,13 +407,13 @@ struct PaybackPlanSummary: Equatable {
     }
 }
 
-/// A payment's links on its page (phone mode): whether it can take part and how much is still free (`state`, loaded
+/// A payment's links on its page : whether it can take part and how much is still free (`state`, loaded
 /// off the main thread when the page opens), the window that makes or changes a link, and the undo bar's offer after
 /// any change. Every change saves once and rebuilds the dashboard once (`DashboardStore.setPayback`/`setPaybacks`/
 /// `removePayback`); the page then reads its payment again (`TransactionDetailStore.refresh`).
 @MainActor @Observable
 final class PaybackLinks {
-    /// Nil while it loads, in server mode, and where the payment cannot take part (a transfer, a withdrawal, a receipt,
+    /// Nil while it loads and where the payment cannot take part (a transfer, a withdrawal, a receipt,
     /// another currency).
     private(set) var state: PaybackState?
     private(set) var isLoaded = false

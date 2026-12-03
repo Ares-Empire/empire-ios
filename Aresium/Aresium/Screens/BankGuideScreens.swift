@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 struct GuideImport {
     /// What the file picker offers.
     let types: [UTType]
-    /// The picked files (or why the picker failed); the owner imports them once the guide has closed (in phone mode the
+    /// The picked files (or why the picker failed); the owner imports them once the guide has closed (the
     /// category picker follows the import while none is chosen, `ImportStore.asksForCategories`).
     let finished: (Result<[URL], Error>) -> Void
 }

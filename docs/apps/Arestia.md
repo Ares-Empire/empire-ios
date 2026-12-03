@@ -82,7 +82,7 @@ A completed timing run also requires seeing the result on the phone.
 **Arestia app** (2026-11-19, `Arestia/`, bundle id `de.ares-empire.arestia`, URL scheme `arestia`; decisions
 `docs/ARESTIA-APP.md`): the owner's flat through his own flat service **flatd** (its contract and the flat stay private, outside every repo; nothing of the flat is in this one: devices, names, modes and the 3D page come
 from flatd at runtime). **No Ares account** (owner: "no account needed, just me"): `EmpireAppIdentity.arestia`
-(`hasAccount` false, not in `all`), no login, no account section in Settings, the contact form without a login; its
+(outside `EmpireAppIdentity.all`), no login, no account section in Settings, the contact form without a login; its
 own App Group `group.de.ares-empire.arestia` and Keychain group `de.ares-empire.arestia` (device names, language;
 the pairing, flatd's address, key and identity pin as one item, readable after the first unlock), shared with **`ArestiaControlsExtension`** (`Arestia/ArestiaControls/`,
 `de.ares-empire.arestia.controls`: Control Center's Cooking, Fans and Blind controls). `Arestia/ArestiaShared/` is

@@ -5,8 +5,7 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 ## Adding up names in a category's list
 
 **Adding up names in a category's list** (brief 53, the owner's D after build 4: "10 Vinted purchases in Clothes in
-October" as one row; `Model/PaymentSums.swift`, `Screens/SummedRows.swift`; phone mode only, server rows have no
-names): only how a month's list of a category shows (Current and Overview); totals, the category's numbers, the export
+October" as one row; `Model/PaymentSums.swift`, `Screens/SummedRows.swift`; payments with names): only how a month's list of a category shows (Current and Overview); totals, the category's numbers, the export
 and the engine never change. **Choices** (`SumChoices`, the more specific wins): everywhere (Settings → Dashboard →
 "Add up same names" / "Gleiche Namen summieren", off by default), a category (the icon), a name (the name's page's
 switch "Add up in every category" / "In jeder Kategorie summieren", on a card under the totals), a name in a category
@@ -81,17 +80,15 @@ clock (`DashboardStore(clock:)`): tests, the tour and previews show the newest m
 ## The payment page
 
 **The payment page** (brief 28, the owner 2026-10-27;
-`Screens/TransactionDetailSheet.swift`, its words in `Model/PaymentPage.swift`, one place for both modes): "Payment" /
+`Screens/TransactionDetailSheet.swift`, its words in `Model/PaymentPage.swift`): "Payment" /
 "Buchung"; the shop, the amount, the booking date written out ("Sunday, 4 October 2026" / "Sonntag, 4. Oktober 2026");
 the category's chip with a pen (brief 47: both open the change window), the sentence on why it is there moved into that
 window's top (`PaymentWording.categoryReason`; phone `structural` "A transfer
 between your own accounts.", `learned` "Aresium learned this from a change you made.", `starter` "Sorted by Aresium's
-built-in list.", `manual` "You chose this category."; server `rule` "Sorted by a rule.", `llm` "Sorted
-automatically."; nothing for `none`, a payment not sorted, or a value it does not know); then Account (name,
+built-in list.", `manual` "You chose this category."; nothing for `none`, a payment not sorted, or a value it does not know); then Account (name,
 IBAN in groups of four, "From your PayPal file" only when a PayPal payment's account is not called PayPal), To / From
 (An / Von) by the direction, Payment text (Verwendungszweck; not when it repeats the title), Balance after, Value date
-only when it is another day, and the server's Location, Trip, Kind of place (only the place types it knows) and
-Recurring. No Source, Booking date or External ID rows. The bank's own row comes last, closed ("As in your bank's
+only when it is another day. No Source, Booking date or External ID rows. The bank's own row comes last, closed ("As in your bank's
 file", or PayPal's). The labels form one column as wide as the longest (a `Grid`), above their values at the
 accessibility text sizes. Its Edit and Unjoin are Apple's regular-size bordered buttons (brief 41; drawn 32 pt
 tall, they take taps about 5 pt beyond their edges by themselves, measured on iOS 27.0; neither a tap area in the label
@@ -100,7 +97,7 @@ nor a content shape on the button widens that).
 ## Comfort on the dashboard
 
 **Comfort on the dashboard** (brief 41, the owner's approved list of 2026-10-30,
-`docs/reviews/2026-10-30-swipe-and-comfort.md`): **a long press on a payment row** (a month's list, both modes) is
+`docs/reviews/2026-10-30-swipe-and-comfort.md`): **a long press on a payment row** (a month's list) is
 Apple's context menu with what the row's page offers (`Model/PaymentRows.swift`: `DashboardStore.page(for:)` decides
 what a row's tap opens and `rowActions(for:)` its menu, so the two never differ): a payment Change category (only when
 its page shows Change), opening the same change sheet at once (`TransactionDetailStore.beginRecategorisationFromRow`:

@@ -86,7 +86,6 @@ struct DashboardPlaceTests {
 
 @MainActor
 struct NameMonthsTests {
-    private let auth = BackendAuth(token: nil)
 
     /// Penny over three months with a gap: July (a purchase), August (none of Penny, only another shop), September (a
     /// refund only) and October (two purchases and a refund, under two spellings of the shop).
@@ -98,9 +97,8 @@ struct NameMonthsTests {
             ("12.09.2026", "PENNY Markt Berlin", "Refund", 300),
             ("05.10.2026", "PENNY Markt Berlin", "Refund", 500),
             ("03.10.2026", "PENNY Markt Berlin", "Purchase", -3000),
-            ("02.10.2026", "Kartenzahlung PENNY Markt 12345", "Purchase", -2000)])], auth: auth)
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
-        let dashboard = DashboardStore(session: session, backend: phone)
+            ("02.10.2026", "Kartenzahlung PENNY Markt 12345", "Purchase", -2000)])])
+        let dashboard = DashboardStore(phone: phone)
         await dashboard.reload()
         return (phone, dashboard)
     }

@@ -74,13 +74,13 @@ struct FileDropTests {
     // MARK: when
 
     @Test func theTargetIsOnOnlyOnPhoneModesMainScreen() {
-        #expect(FileDrop.targetOn(screen: .firstScreen, phoneMode: true, locked: false))
-        #expect(FileDrop.targetOn(screen: .dashboard, phoneMode: true, locked: false))
-        for screen: MainScreen in [.tour, .opening, .waitingForLogin] {
-            #expect(!FileDrop.targetOn(screen: screen, phoneMode: true, locked: false), "\(screen)")
+        #expect(FileDrop.targetOn(screen: .firstScreen, storeOpen: true, locked: false))
+        #expect(FileDrop.targetOn(screen: .dashboard, storeOpen: true, locked: false))
+        for screen: MainScreen in [.tour, .opening] {
+            #expect(!FileDrop.targetOn(screen: screen, storeOpen: true, locked: false), "\(screen)")
         }
-        #expect(!FileDrop.targetOn(screen: .dashboard, phoneMode: false, locked: false), "server mode")
-        #expect(!FileDrop.targetOn(screen: .dashboard, phoneMode: true, locked: true), "behind the lock")
+        #expect(!FileDrop.targetOn(screen: .dashboard, storeOpen: false, locked: false), "no open store")
+        #expect(!FileDrop.targetOn(screen: .dashboard, storeOpen: true, locked: true), "behind the lock")
     }
 
     // MARK: the copies
@@ -110,7 +110,7 @@ struct FileDropTests {
         let first = try FileDrop.copy(original, name: "Umsaetze.csv", into: dropped)
         let second = try FileDrop.copy(original, name: "Umsaetze.csv", into: dropped)
         #expect(first != second && first.lastPathComponent == "Umsaetze.csv")
-        let files = try ImportFileReader.read([first, second], source: .shared, extensions: ImportFileReader.phoneExtensions,
+        let files = try ImportFileReader.read([first, second], source: .shared,
                                               container: container)
         #expect(files.map(\.name) == ["Umsaetze.csv", "Umsaetze.csv"] && files[0].data == Data("fictional".utf8))
         #expect((try? FileManager.default.contentsOfDirectory(atPath: dropped.path)) == [], "the copies and their folders")
@@ -167,9 +167,8 @@ struct FileDropTests {
     /// End to end below the gesture: the copies of a drop go through the import as a shared file (the payments in, the
     /// category picker after it, the copies gone).
     @Test func aDropImportsLikeASharedFile() async throws {
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
         let phone = try await PhoneTest.backend()
-        let dashboard = DashboardStore(session: session, backend: phone)
+        let dashboard = DashboardStore(phone: phone)
         let imports = ImportStore(dashboard: dashboard, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }

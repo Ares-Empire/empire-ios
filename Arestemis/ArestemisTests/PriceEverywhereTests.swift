@@ -278,7 +278,7 @@ struct PriceEverywhereTests {
         let start = PriceSites.suggestion(language: language)
         #expect(start.kind == .idea && start.text == (language == .german ? "Shop vorschlagen: " : "Suggest a shop: "))
         let session = await signedInSession()
-        let form = SupportForm(session: session, sample: true, sampleDelay: .zero, kind: start.kind, text: start.text)
+        let form = SupportForm(sender: .login(session), sample: true, sampleDelay: .zero, kind: start.kind, text: start.text)
         // Opened as an idea with its start: nothing written yet, so closing asks nothing and Send waits.
         #expect(form.kind == .idea && form.text == start.text && form.startsWithText)
         #expect(!form.hasUnsentText && !form.canSend)
@@ -287,7 +287,7 @@ struct PriceEverywhereTests {
         await form.send()
         #expect(form.phase == .sent)
         // The form opened without a start is as before.
-        let plain = SupportForm(session: session, sample: true)
+        let plain = SupportForm(sender: .login(session), sample: true)
         #expect(plain.kind == .problem && plain.text.isEmpty && !plain.startsWithText && !plain.canSend)
     }
 

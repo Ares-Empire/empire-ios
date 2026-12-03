@@ -11,7 +11,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct FirstRunTests {
-    private let none = BackendAuth(token: nil)
 
     /// Made-up payments over three months, the newest on 1 and 2 November: the review's fresh export early in a month.
     /// 3 groceries (REWE), 2 rent (the landlord), 1 that fits no category.
@@ -39,8 +38,8 @@ struct FirstRunTests {
         -> (PhoneBackend, DashboardStore) {
         let phone = try await PhoneTest.backend(chosen: chosen)
         phone.today = { "2026-11-02" }
-        _ = try await phone.importFiles([Self.threeMonths], auth: none)
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone,
+        _ = try await phone.importFiles([Self.threeMonths])
+        let store = DashboardStore(phone: phone,
                                    clock: clock.map { clock in { clock.now } })
         await store.reload()
         #expect(store.error == nil)
@@ -209,28 +208,26 @@ struct FirstRunTests {
 
     @Test func nothingThatFitsClosesWithoutAsking() async throws {
         let phone = try await PhoneTest.backend()
-        _ = try await phone.importFiles([PhoneTest.vrBank([("03.10.2026", "Fiktiv Laden", "Einkauf", -500)])],
-                                        auth: none)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("03.10.2026", "Fiktiv Laden", "Einkauf", -500)])])
         let picker = CategoryPickerModel(phone: phone) {}
         await picker.load()
         #expect(picker.fitting.isEmpty)
         #expect(await picker.closes() && !picker.asksToUseFitting)
     }
 
-    @Test func noCardBeforeAnyPaymentOrInServerMode() async throws {
+    @Test func noCardBeforeAnyPaymentOrInTheBundledSample() async throws {
         let phone = try await PhoneTest.backend()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(phone.waitsForCategories && !store.waitsForCategories, "no payments: the first screen shows instead")
-        let server = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), sample: true)
+        let server = DashboardStore(sample: try! Dashboard.sample())
         await server.reload()
         #expect(!server.waitsForCategories)
     }
 
     @Test func theQuickSortsOfferWaitsForACategory() async throws {
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
         let phone = try await PhoneTest.backend()
-        let store = DashboardStore(session: session, backend: phone)
+        let store = DashboardStore(phone: phone)
         let imports = ImportStore(dashboard: store, background: PhoneActivity())
         func moment() -> QuickSortOffer.Moment {
             QuickSortOffer.Moment(imports: imports, store: store, tour: false, locked: false, window: false)
@@ -274,7 +271,7 @@ struct FirstRunTests {
     /// A messages model on defaults of its own (`suite`, removed by the test), in phone mode.
     private func messages(_ suite: String) -> AresiumMessages {
         let model = AresiumMessages(defaults: UserDefaults(suiteName: suite)!, center: FakeMessageCenter())
-        model.setContext(MessageContext(phone: true))
+        model.setContext(MessageContext(storeOpen: true))
         return model
     }
 
@@ -325,24 +322,6 @@ struct FirstRunTests {
         store.appReturned()
         #expect(!model.offerWaitsForNextOpening)
         await model.idle()
-    }
-
-    // MARK: finding 5: Settings' Ares account section
-
-    @Test func theAresAccountSectionOnlyWithALogin() {
-        // Aresium (works without an account, offers no sign-in): the section only while an Ares login exists.
-        #expect(SettingsAccountSection.shown(accountOptional: true, offersSignIn: false, signedIn: false) == .hidden)
-        #expect(SettingsAccountSection.shown(accountOptional: true, offersSignIn: false, signedIn: true) == .account)
-        // An app that works without an account and offers it (none today): Sign in while signed out.
-        #expect(SettingsAccountSection.shown(accountOptional: true, offersSignIn: true, signedIn: false) == .signIn)
-        // Every other app: the account, as before (they show Settings only behind their login).
-        for signedIn in [true, false] {
-            for offers in [true, false] {
-                #expect(SettingsAccountSection.shown(accountOptional: false, offersSignIn: offers, signedIn: signedIn)
-                        == .account)
-            }
-        }
-        #expect(EmpireAppIdentity.aresium.accountOptional && SettingsApp(name: "Other").offersSignIn)
     }
 
     // MARK: finding 12: the running month's stretch

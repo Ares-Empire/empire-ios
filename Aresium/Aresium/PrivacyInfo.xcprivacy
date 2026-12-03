@@ -17,13 +17,9 @@
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
-				<!-- CA92.1: this app's own defaults (ContentView's @AppStorage: the remembered theme;
-				     Shared/Language/LanguageSetting.swift: the app's language; Model/ModeStore.swift: each
-				     account's mode, server or phone). -->
+				<!-- CA92.1: this app's preferences, including theme and language. -->
 				<string>CA92.1</string>
-				<!-- 1C8F.1: the App Groups' defaults (Shared/EmpireShared.swift: the first-launch flag;
-				     Shared/Language/WidgetLanguage.swift: the language choice for the widgets; the login marker,
-				     Shared/Auth/LoginMarker.swift; the push device record, Shared/Push/PushDeviceStore.swift). -->
+				<!-- 1C8F.1: the widget reads the app's language choice from Aresium's own App Group. -->
 				<string>1C8F.1</string>
 			</array>
 		</dict>
@@ -39,13 +35,9 @@
 			</array>
 		</dict>
 	</array>
-	<!-- Used only to run the app. The account (email, name, user id) only for someone who signs in, which Aresium does not
-	     need (brief 22: only for an Aresium server of one's own); Contact & support without a login sends the email and
-	     the optional name typed into the form (the account server's `contact` collection). -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
-		<!-- Email address: the Empire login (Shared/Auth), kept by the account server; or the address typed into Contact &
-		     support without a login (Shared/Support, `ContactMessage`), so the owner can answer. -->
+		<!-- Email address from Contact & support, so the owner can answer. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeEmailAddress</string>
@@ -58,8 +50,7 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- Name: optional in Contact & support without a login (Shared/Support), kept by the account server. (Aresium no
-		     longer creates accounts; another Ares app's sign-up may have asked for it.) -->
+		<!-- Optional name from Contact & support. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeName</string>
@@ -72,12 +63,12 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- User ID: the Empire account id; every request carries the login token that names it. -->
+		<!-- Other User Content: a bank name or file layout the person chooses to send, kept up to 12 months. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypeUserID</string>
+			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<true/>
+			<false/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>
@@ -85,8 +76,6 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- No financial info: other people's bank data stays on their iPhone (phone mode); server mode is only the
-		     owner's own data. Why: docs/APP-STORE.md. -->
 		<!-- Customer support: the Contact & support form (Shared/Support, brief E5): message, app and iOS version, language. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>

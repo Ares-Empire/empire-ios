@@ -8,14 +8,12 @@ import Testing
 /// search follow the store.
 @MainActor
 struct SearchAndDayScreensTests {
-    private let auth = BackendAuth(token: nil)
     /// 30 Oct 2026, noon: the made-up payments are in 2026.
     private static let now = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 30, hour: 12))!
 
     private func store(_ phone: PhoneBackend? = nil) async -> DashboardStore {
-        let session = EmpireSession(app: .aresium, storage: PhoneTokens(), restoreOnLaunch: false)
-        let store = phone.map { DashboardStore(session: session, backend: $0) }
-            ?? DashboardStore(session: session, sample: true)
+        let store = phone.map { DashboardStore(phone: $0) }
+            ?? DashboardStore(sample: try! Dashboard.sample())
         await store.reload()
         return store
     }
@@ -29,7 +27,7 @@ struct SearchAndDayScreensTests {
             ("12.10.2026", "Vinted, UAB", "Fictional sale", 3500),
             ("12.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -1240),
             ("14.10.2026", "REWE Markt GmbH", "REWE SAGT DANKE", -860),
-        ])], auth: auth)
+        ])])
         return phone
     }
 
@@ -180,7 +178,7 @@ struct SearchAndDayScreensTests {
         #expect(SearchPage.hint(language: .german) == "Findet deine eigenen Namen und die der Bank.")
         #expect(SearchPage.prompt(language: .german) == "Namen suchen")
         #expect(SearchPage.latestHeading(language: .german) == "Zuletzt")
-        #expect(await self.store().latestNames().isEmpty, "server mode: none")
+        #expect(await self.store().latestNames().isEmpty, "bundled sample: none")
 
         let groups = ["b": group("Beta", date: "2026-10-03"), "a": group("Alpha", date: "2026-10-03", count: 2),
                       "c": group("Gamma", date: "2026-10-05")]

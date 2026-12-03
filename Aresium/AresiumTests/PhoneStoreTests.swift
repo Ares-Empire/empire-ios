@@ -2,14 +2,14 @@ import Foundation
 import Testing
 @testable import Aresium
 
-/// Phone mode's storage (`PhoneLedger`, `PhoneStorage`): one store per iPhone, an older per-account store moved over,
+/// the storage (`PhoneLedger`, `PhoneStorage`): one store per iPhone, an older per-account store moved over,
 /// payments unique by (account, source, export id), categories, rules and layouts kept, export and restore.
 @MainActor
 struct PhoneStoreTests {
     @Test func thePhoneHasOneProtectedStoreThatOpensAgain() async throws {
         let storage = PhoneTest.storage()
         let first = try await PhoneTest.backend(storage: storage, chosen: ["groceries"])
-        _ = try await first.importFiles([PhoneTest.fixture("dkb.csv")], auth: BackendAuth(token: nil))
+        _ = try await first.importFiles([PhoneTest.fixture("dkb.csv")])
         #expect(first.summary.payments > 0)
         #expect(storage.directory.lastPathComponent == "local" && storage.hasStore)
         // Opened again later (a new launch, whoever is logged in), the data is there.
@@ -33,7 +33,7 @@ struct PhoneStoreTests {
         func fill() async throws {
             let backend = try await PhoneTest.backend(storage: old, chosen: ["groceries"])
             let rows = (0..<payments).map { ("0\($0 + 1).10.2026", "REWE Markt GmbH", "REWE \(account) \($0)", -1000 - $0) }
-            if !rows.isEmpty { _ = try await backend.importFiles([PhoneTest.vrBank(rows)], auth: BackendAuth(token: nil)) }
+            if !rows.isEmpty { _ = try await backend.importFiles([PhoneTest.vrBank(rows)]) }
         }
         try await fill()
         try FileManager.default.createDirectory(at: storage.root, withIntermediateDirectories: true)
@@ -84,8 +84,7 @@ struct PhoneStoreTests {
     @Test func anExistingPhoneStoreIsNeverReplaced() async throws {
         let storage = PhoneTest.storage()
         let phone = try await PhoneTest.backend(storage: storage, chosen: ["rent"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fiktiv Laden", "Einkauf", -500)])],
-                                        auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fiktiv Laden", "Einkauf", -500)])])
         try await oldStore("fictionalAccountA", in: storage, payments: 4, daysAgo: 0)
         #expect(try storage.moveOldStore() == .nothing)
         let again = try await PhoneTest.backend(storage: storage)
@@ -101,11 +100,11 @@ struct PhoneStoreTests {
     @Test func aPaymentIsStoredOnceByAccountSourceAndExportID() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         let file = try PhoneTest.fixture("dkb.csv")
-        let first = PhoneTest.phoneResults(try await phone.importFiles([file], auth: BackendAuth(token: nil)))
+        let first = try await phone.importFiles([file])
         let count = phone.summary.payments
         #expect(first.first?.added == count && first.first?.already == 0 && count > 0)
         // The same export again, and twice in one import: nothing new.
-        let second = PhoneTest.phoneResults(try await phone.importFiles([file, file], auth: BackendAuth(token: nil)))
+        let second = try await phone.importFiles([file, file])
         #expect(second.map(\.added) == [0, 0] && second.map(\.already) == [count, count])
         #expect(phone.summary.payments == count)
         // The same booking id on another account is another payment.
@@ -119,7 +118,7 @@ struct PhoneStoreTests {
 
     @Test func storesWhatTheDetailAndSortingNeed() async throws {
         let phone = try await PhoneTest.backend(chosen: ["utilities", "rent"])
-        _ = try await phone.importFiles([PhoneTest.fixture("dkb.csv")], auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneTest.fixture("dkb.csv")])
         let payments = try await phone.ledger.payments()
         let power = try #require(payments.first { $0.text == "Abschlag Strom Februar" })
         #expect(power.amount == "-36.40" && power.bookingDate == "2026-02-06" && power.source == "bank")
@@ -128,7 +127,7 @@ struct PhoneStoreTests {
         #expect(accounts.map(\.id) == ["iban:DE55120300000000556699"] && accounts.first?.iban == "DE55120300000000556699")
         let snapshot = try await phone.ledger.sortingSnapshot()
         #expect(snapshot.payments.allSatisfy { $0.accountIban == "DE55120300000000556699" && $0.raw != nil })
-        let detail = try await phone.transactionDetail(id: power.id, auth: BackendAuth(token: nil))
+        let detail = try await phone.transactionDetail(id: power.id)
         #expect(detail.place == "Fiktiv Stadtwerke" && detail.amount == -36.4 && detail.account == accounts.first?.name)
         #expect(detail.originalRows?.contains { $0.label == "Verwendungszweck" && $0.value == "Abschlag Strom Februar" } == true)
         #expect(detail.category == "Utilities" && detail.categorySource == "starter")
@@ -150,7 +149,7 @@ struct PhoneStoreTests {
     @Test func exportRoundTripsIntoAnEmptyStore() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "rent", "utilities"])
         try await phone.addCustom(named: "Fictional hobby", side: .spend)
-        _ = try await phone.importFiles([PhoneTest.fixture("dkb.csv")], auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneTest.fixture("dkb.csv")])
         let guess = try #require(try await phone.engine.readBankFile(PhoneTest.fixture("unknown-fiktivbank.csv").data,
                                                                     layouts: []).needsLayout)
         try await phone.saveLayout(try #require(guess.layout))
@@ -165,14 +164,14 @@ struct PhoneStoreTests {
         #expect(restored == export)
         #expect(fresh.summary.payments == phone.summary.payments && fresh.summary.layouts == 1 && fresh.summary.learned == 1)
         // A restored store works as before: its dashboard is the same.
-        let one = try await phone.dashboard(auth: BackendAuth(token: nil))
-        let two = try await fresh.dashboard(auth: BackendAuth(token: nil))
+        let one = try await phone.dashboard()
+        let two = try await fresh.dashboard()
         #expect(one.total.expense == two.total.expense && one.transactions.map(\.id) == two.transactions.map(\.id))
     }
 
     @Test func restoreGoesOnlyIntoAnEmptyStore() async throws {
         let phone = try await PhoneTest.backend(chosen: ["rent"])
-        _ = try await phone.importFiles([PhoneTest.fixture("dkb.csv")], auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneTest.fixture("dkb.csv")])
         let data = try await phone.export().encoded()
         let before = try await phone.export()
         await #expect(throws: LedgerError.notEmpty) { try await phone.restore(data) }
@@ -181,7 +180,7 @@ struct PhoneStoreTests {
 
     @Test func aDamagedExportChangesNothing() async throws {
         let source = try await PhoneTest.backend(chosen: ["rent"])
-        _ = try await source.importFiles([PhoneTest.fixture("dkb.csv")], auth: BackendAuth(token: nil))
+        _ = try await source.importFiles([PhoneTest.fixture("dkb.csv")])
         var export = try await source.export()
         let target = try await PhoneTest.backend(chosen: ["groceries"])
 

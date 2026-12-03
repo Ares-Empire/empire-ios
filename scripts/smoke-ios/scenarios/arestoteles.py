@@ -2,8 +2,8 @@
 # The normal sample accepts quick notes immediately. Its offline sample keeps
 # the cached invented vault searchable and the note visibly waiting on the phone.
 ARGS = ('-sampleOffline',)
-# AXe sends physical keys; this text avoids punctuation and Y/Z layout changes.
-NOTE = 'Smoke sample note 244'
+# AXe sends physical keys. The short note avoids layout differences and autocorrection.
+NOTE = 'Smoke 244'
 
 
 def run(r):
@@ -19,8 +19,9 @@ def run(r):
     r.screenshot('searched-note')
     r.tap(id='BackButton', type='Button')
     r.expect('Brief', type='Button', present=False)
-    r.swipe(start=(200, 460), end=(200, 240))
-    r.expect(id='space', present=False)
+    if any(element.get('AXUniqueId') == 'space' for element in r.visible()):
+        r.swipe(start=(200, 460), end=(200, 240))
+        r.expect(id='space', present=False)
     r.tap('Library', type='RadioButton')
     r.wait_for('Search the library', in_value=True)
     # The system's search-role tab says “Suchen” in German, while the app's

@@ -67,7 +67,7 @@ final class CategoryPicks {
     /// The names made or picked from the other side in this opening, in their insertion order.
     private(set) var madeHere: [String] = []
     private(set) var pickedOtherSide: Set<String> = []
-    /// Phone mode: the person's categories (their sides and offers); nil in server mode or before they are read.
+    /// The person's categories and their sides, once read from the store.
     var list: PhoneCategoryList?
 
     /// The window opens: nothing picked but the extras the payment has, nothing made, no alert.
@@ -161,7 +161,7 @@ extension CategoryWindow {
         }
     }
 
-    /// Other category… (brief 70): the tile before New category, in Switch and Add, phone mode only, while the other
+    /// Other category… (brief 70): the tile before New category, in Switch and Add, while the other
     /// side has a category not offered here yet.
     var offersOtherCategory: Bool { offersNewCategory && !otherSideChoices.isEmpty }
 

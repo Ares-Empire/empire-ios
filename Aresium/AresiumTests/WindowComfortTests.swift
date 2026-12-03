@@ -14,7 +14,7 @@ struct WindowComfortTests {
     private func phone(_ rows: [(String, String, String, Int)] = [],
                        chosen: [String] = ["groceries", "cash", "eating-out", "clothes", "salary"]) async throws -> PhoneBackend {
         let phone = try await PhoneTest.backend(chosen: chosen)
-        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)], auth: BackendAuth(token: nil)) }
+        if !rows.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(rows)]) }
         return phone
     }
 
@@ -96,7 +96,7 @@ struct WindowComfortTests {
         _ = try await phone.importFiles([PhoneTest.vrBank(Self.twoOfItsAmount + [
             ("27.10.2026", "PIZZERIA FIKTIVA", "Kartenzahlung", -2343),
             ("28.10.2026", "PIZZERIA FIKTIVA", "Kartenzahlung", -2343),
-        ])], auth: BackendAuth(token: nil))
+        ])])
         let questions = phone.receiptQuestions
         #expect(questions.count == 2)
         let first = try #require(questions.first)
@@ -106,8 +106,7 @@ struct WindowComfortTests {
         let stored = try #require(try await phone.receipt(first.receipt.id))
         #expect(stored.state == .waiting && stored.declined.isEmpty)
 
-        _ = try await phone.importFiles([PhoneTest.vrBank([("29.10.2026", "FIKTIV KIOSK", "Kartenzahlung", -150)])],
-                                        auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneTest.vrBank([("29.10.2026", "FIKTIV KIOSK", "Kartenzahlung", -150)])])
         #expect(phone.receiptQuestions.map(\.id).contains(first.id), "asked again after the next import")
     }
 
@@ -138,9 +137,8 @@ struct WindowComfortTests {
 
     /// The file check's window for the made-up card statement (four readings).
     private func fileCheck() async throws -> (PhoneBackend, FileCheckModel) {
-        let session = await PhoneTest.session(nil, transport: RoutedTransport())
         let phone = try await PhoneTest.backend(chosen: ["groceries", "eating-out"])
-        let imports = ImportStore(dashboard: DashboardStore(session: session, backend: phone), background: PhoneActivity())
+        let imports = ImportStore(dashboard: DashboardStore(phone: phone), background: PhoneActivity())
         imports.debugImport([FileCheckTests.cardFile])
         await imports.importAndWait()
         let request = try #require(imports.layoutRequest)
@@ -191,8 +189,7 @@ struct WindowComfortTests {
     @Test func noBackWhenTheColumnCheckCameAtOnce() async throws {
         let (phone, model) = try await fileCheck()
         let bare = FileCheckModel(request: LayoutRequest(file: model.request.file, guess: model.request.guess, readings: []),
-                                  phone: phone, imports: ImportStore(dashboard: DashboardStore(
-                                      session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone),
+                                  phone: phone, imports: ImportStore(dashboard: DashboardStore(phone: phone),
                                                                      background: PhoneActivity()))
         #expect(bare.step == .columns && !bare.canGoBack)
         bare.back()

@@ -1,26 +1,14 @@
-# Aresium: Phone mode, storage and the engine
+# Aresium: Storage and the engine
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers the two modes, the store and its schema versions, moving over, the bundled engine and local places, Settings' and the picker's timings, targets and Info.plist, Fonts & licences, the phone-mode launch arguments.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers the store and its schema versions, moving over, the bundled engine and local places, Settings' and the picker's timings, targets and Info.plist, Fonts & licences, the sample launch arguments.
 
-## Aresium phone mode
+## Opening the store
 
-**Aresium phone mode** (2026-10-27, briefs 15, 18 and 22; plan `ares-empire/docs/ARESIUM-FOR-OTHERS.md`): everyone
-but the owner keeps their Aresium data on their iPhone. **No account** (owner, 2026-10-27, brief 22): Aresium opens in
-phone mode on the phone's one store at once, without a login and without waiting for any server (`ModeStore.start`);
-the first screen or the dashboard. **Server mode** stays in the app, unused since 2026-10-31: the server answers
-`server` only for ids in its `APP_SERVER_MODE_USERS` (empty), so the owner's Aresium shows the phone's data as
-everyone's (logging in to another Ares app had switched it to his old server data). While a login
-whose account has the `aresium` service exists, the app asks `GET /api/mode` once per session and remembers the answer
-per account id (`aresium.mode.<id>` in the app's defaults): `server` → today's server dashboard (`ServerBackend` on
-`APIClient`); `phone`, 401 (logs out everywhere), 403 (remembered as phone), an error or offline without a
-remembered answer → phone mode. A remembered `server` works offline, at launch too (the saved login's account from
-the marker; `ModeStore` starts there, so the phone screens never flash for the owner). When that login ends (a logout
-here or elsewhere, the central logout's marker, the server's 403, leaving Aresium) the app goes back to phone mode:
-the server dashboard and its widget numbers go (`DashboardStore` clears only server data), the phone's store is
-untouched. Phone mode (`PhoneBackend`) reads bank files, sorts and builds the same `Dashboard` with the shared engine,
-the server's own TypeScript (`aresium/src/engine`) bundled as `Engine/aresium-engine.js` and run in JavaScriptCore
-(`AresiumEngine`, an actor with one `JSContext`). `DashboardStore`, `TransactionDetailStore` and `ImportStore` go
-through `AresiumBackend` and never know which. **Storage:** SwiftData, one store per iPhone in `Application
+Aresium opens its store on this iPhone (`PhoneStoreHolder.start`). The login code in `Shared/` is compiled into
+Aresium and Arestia, and neither app creates a session. The old `aresium.mode.<id>` defaults are left in place.
+`PhoneBackend` reads statements, sorts payments and builds the dashboard with the bundled TypeScript engine
+(`AresiumEngine`, JavaScriptCore). The store holder supplies the backend to the dashboard, payment and import models.
+**Storage:** SwiftData, one store per iPhone in `Application
 Support/Aresium/local/ledger.store`, file protection complete (`PhoneLedger`, `PhoneStorage`): accounts, payments
 (unique by account, source and `externalId`; who set the category), chosen categories, learned merchants, the CSV
 layouts the person confirmed, receipts (schema version 2, brief 31), the receipts' direction, kind, `paidFrom` and the
@@ -63,15 +51,14 @@ Learned merchants are rebuilt from corrections when the bundled engine changes
 (`PhoneBackend.rebuildLearnedKeys`). **Moving over** (builds before 22 kept one store per account in `Aresium/<account
 id>/`): when there is no `local/` store, the most recently changed older store (its newest file) is moved (never
 copied) to `local/` at the first open; with several, the others stay untouched where they are (logged, category
-`storage`). **Lifecycle:** the data belongs to the iPhone, not to a login: logging in or out, leaving Aresium and
-deleting the Ares account never touch it; it goes only with Settings → Delete Aresium data on this iPhone or the
-lock's "Forgot the code?". Settings → Your data on this iPhone (phone mode): Categories, Receipts, Export (one JSON file,
+`storage`). **Lifecycle:** Settings → Delete Aresium data on this iPhone and the lock's "Forgot the code?" delete
+the store. Settings → Your data on this iPhone offers Categories, Receipts, Export (one JSON file,
 schema 8 with the receipts, cash entries, corrected shop names, payment names, category sides, default personal names,
 links of money paid back (brief 202) and fixed-cost marks (brief 208), `Aresium-<date>.json`, through the share sheet), Restore
 from an export (only into an empty store, all or nothing; chosen categories and corrected shop names are replaced;
 schema 1–7 files still restore).
 
-## Engine, Fonts & licences, phone-mode launch arguments
+## Engine, Fonts & licences, sample launch arguments
 
 Settings →
 About → Fonts & licences also lists the shop list's name-suggestion-index notice (BSD-3-Clause,
@@ -81,7 +68,7 @@ notice (`Engine/name-suggestion-index-licence.txt`); the bundle is never edited 
 `-samplePhone` (a made-up store in a temporary folder, filled through the real import), `-samplePhoneEmpty` (the
 first screen; `-importData` taps Import data at launch: the file picker; `-sampleImport` imports the tour's made-up
 bank file as if picked, so on the empty store the category picker opens after it as after a real import),
-`-sampleSignedIn` (signed in on the made-up account server), `-sampleOverview` (Overview, not Current) and
+`-sampleOverview` (Overview, not Current) and
 the graph (Settings → Dashboard → Graph, `aresium.graph`, on by default since brief 42, `Model/GraphSetting.swift`; on
 a category's page above its months; whether it moves away while its list scrolls, `aresium.graphMoves`, brief 56,
 `dashboard-and-graph.md` → The graph moves away; `-toggleGraph` flips the saved setting once; with only one month of data each graph is one point, drawn as a stem with a dot,
@@ -99,19 +86,19 @@ question; `-openOriginal` opens the bank's own row and shows the page's end; an 
 transfers" -sampleMonth 2026-02 -samplePhoneTransaction PayPal`, the sample's made-up PayPal bank line),
 `-sampleImportResult` (the result
 line); `-sampleOwn <names>` (own categories in the sample), `-openCategories` (Settings → Categories),
-`-sampleRecategorise` (the change sheet, also in phone mode; `-samplePick <category>` picks one); the lock in memory: `-sampleLock faceID|code|both` (the code is 123456), `-sampleUnlocked` (open at launch),
+`-sampleRecategorise` (the change sheet; `-samplePick <category>` picks one); the lock in memory: `-sampleLock faceID|code|both` (the code is 123456), `-sampleUnlocked` (open at launch),
 `-sampleWrongCodes <n>`, `-openCode` (Settings → Lock → Own code), `-openCodeEntry set|change|remove`. Tests:
 `PhoneModeTests`, `PhoneBackendTests`, `PhoneStoreTests` (with the moving over), `PhoneEngineTests`,
 `PhoneLookTests`, `LockTests`, `SupportContactTests`, `CategoryRouteTests`, `FileCheckTests`, `BankFormatTests`,
 `BankRequestTests`, `FirstScreenTests`, `ImportThenCategoriesTests`, `CategoryCountsTests`, `PaymentPageTests`,
 `OneMonthTests`, `ReceiptCaptureTests`, `ReceiptBookTests`.
-Screenshots of every phone-mode screen in both looks and languages, and at the largest text size: `build/18-*.png`
+Screenshots of every screen in both looks and languages, and at the largest text size: `build/18-*.png`
 (2026-10-27); without an account and the lock: `build/22-*.png`, contact sheet `build/22-sheet.png`; the unknown
 file's window and sending: `build/23-*.png`, contact sheet `build/23-sheet.png`; the first screen, the lighter tour
 with the lock and contact, the guide's no-match and sent states: `build/25-*.png`, contact sheet `build/25-sheet.png`;
 Import data's file picker, the category picker after an import with its numbers, the dashboard after ticking (both
 languages and looks, the largest text size): `build/27-*.png`, contact sheet `build/27-sheet.png`; the payment page
-(phone, own transfer, server sample, the tour's payment steps): `build/28-*.png`, contact sheet `build/28-sheet.png`.
+(phone, own transfer, bundled sample, the tour's payment steps): `build/28-*.png`, contact sheet `build/28-sheet.png`.
 
 ## Targets
 

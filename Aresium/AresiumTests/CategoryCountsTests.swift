@@ -7,7 +7,6 @@ import Testing
 /// nothing stored); no number at 0 or before any payment; counted again after every tick. Made-up payments only.
 @MainActor
 struct CategoryCountsTests {
-    private let none = BackendAuth(token: nil)
 
     /// 2 groceries (REWE), 1 rent (the landlord), 2 at a made-up climbing hall that fits no default category.
     static let bankFile = PhoneTest.vrBank([
@@ -29,7 +28,7 @@ struct CategoryCountsTests {
     @Test func tickedUntickedAndOwnCategories() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         let climbing = try await phone.addCustom(named: "Climbing", side: .spend)
-        _ = try await phone.importFiles([Self.bankFile], auth: none)
+        _ = try await phone.importFiles([Self.bankFile])
         // One climbing payment put into one's own category by hand (the other stays Not sorted: not asked here).
         let hall = try #require(try await phone.ledger.payments().first { $0.counterparty == "Fiktiv Kletterhalle" })
         try await phone.ledger.setCategory(hall.id, category: climbing, source: .manual)
@@ -53,7 +52,7 @@ struct CategoryCountsTests {
 
     @Test func countedAgainAfterATick() async throws {
         let phone = try await PhoneTest.backend()
-        _ = try await phone.importFiles([Self.bankFile], auth: none)
+        _ = try await phone.importFiles([Self.bankFile])
         let picker = CategoryPickerModel(phone: phone) {}
         await picker.load()
         // Nothing ticked: every number is what ticking would bring.
@@ -75,7 +74,7 @@ struct CategoryCountsTests {
     @Test func untickedCategoriesShareOnlyTheWaitingPayments() async throws {
         // A payment already in a ticked category is not counted again for an unticked one.
         let phone = try await PhoneTest.backend(chosen: ["groceries", "rent"])
-        _ = try await phone.importFiles([Self.bankFile], auth: none)
+        _ = try await phone.importFiles([Self.bankFile])
         let counts = try await phone.categoryCounts()
         #expect(counts["groceries"] == 2 && counts["rent"] == 1)
         let catalog = try #require(phone.catalog)

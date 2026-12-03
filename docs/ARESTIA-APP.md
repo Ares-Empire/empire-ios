@@ -29,13 +29,11 @@ loaded with the key and never bundled.
 
 ## The decisions
 
-- **No Ares account** (owner: "no account needed, just me"), a deliberate deviation from the Empire standard, where
-  every app logs in with the one Ares account. Arestia authenticates to flatd with flatd's own key, entered once. So:
+- **No Ares account** (owner: "no account needed, just me"), like Aresium. Arestia authenticates to flatd with flatd's own key, entered once. So:
   no login screen, not in the shared login's Keychain group or App Group, no account section in Settings
-  (`EmpireAppIdentity.arestia.hasAccount` false, `SettingsAccountSection.hidden`), not in `EmpireAppIdentity.all` (the
-  account server has no `arestia` service). Contact & support goes without a login, as Aresium's
-  (`supportWithoutLogin`). Everything else of the standard applies: English and German, light and dark, Settings
-  behind the gear, the band at the end of the main screen, the shared design.
+  (Settings receives only the app identity). Arestia is outside `EmpireAppIdentity.all` (the
+  account server has no `arestia` service). Contact & support goes without a login, as Aresium's does. Arestia uses the shared design,
+  including English and German, light and dark, Settings behind the gear and the band at the end of the main screen.
 - **Pairing once, and who the app trusts** (2026-11-19, flatd contract v1.2; replaces "the key goes only to an address
   that answers like flatd"). On the home network flatd speaks **HTTPS only**, with a self-signed certificate for one
   private key it made itself. `flatd pair`, run on flatd's own machine, shows a QR code with JSON

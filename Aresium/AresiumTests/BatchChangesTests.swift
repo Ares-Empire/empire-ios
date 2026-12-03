@@ -34,7 +34,7 @@ struct BatchChangesTests {
             categories: chosen, learned: learned, layouts: [], receipts: receipts, nameRules: names),
             catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let store = DashboardStore(phone: phone)
         await store.reload()
         #expect(store.error == nil)
         return (phone, store)
@@ -236,8 +236,7 @@ struct BatchChangesTests {
         await #expect(throws: BatchChangeError.unavailable) { _ = try await question.apply() }
         #expect(try await snapshot(phone) == unchanged)
         let second = try await store.addCategory(ids: ["p1"], name: "Hobbies")
-        _ = try await phone.importFiles([PhoneTest.vrBank([("10.10.2026", "Fictional Other Shop", "Purchase", -123)])],
-                                        auth: BackendAuth(token: nil))
+        _ = try await phone.importFiles([PhoneTest.vrBank([("10.10.2026", "Fictional Other Shop", "Purchase", -123)])])
         let imported = try await snapshot(phone)
         #expect(try await second.undo.perform() == .unavailable)
         #expect(try await snapshot(phone) == imported)
@@ -259,7 +258,7 @@ struct BatchChangesTests {
         #expect(!store.offeredCategories(for: ["p1"]).contains { $0.name == "Groceries" })
         #expect(store.offeredCategories(for: ["p1", "p2"]).contains { $0.name == "Groceries" })
         #expect(store.offeredCategories(for: []).isEmpty)
-        let server = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), sample: true)
+        let server = DashboardStore(sample: try! Dashboard.sample())
         await server.reload()
         let row = try #require(server.dashboard?.transactions.first)
         let entry = PaymentListEntry.payment(TransactionRow(transaction: row, tagged: false), addsUp: false)
@@ -276,7 +275,7 @@ struct BatchChangesTests {
             await #expect(throws: BatchChangeError.invalidSelection) { _ = try await store.rename(ids: ids, to: "No", scope: .payments) }
         }
         let phone = try await PhoneSample.backend(empty: false, storage: PhoneTest.storage()).backend
-        let tour = DashboardStore(session: await PhoneTest.session(nil, transport: RoutedTransport()), backend: phone)
+        let tour = DashboardStore(phone: phone)
         await tour.reload()
         let row = try #require(tour.dashboard?.transactions.first { $0.receiptId == nil && $0.coveredBy == nil && !$0.categoriesIn.isEmpty })
         let result = try await tour.rename(ids: [row.id], to: "Fictional tour name", scope: .payments)

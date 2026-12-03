@@ -2,11 +2,11 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// Phone mode's own screens, built from Aresium's pieces: the dashboard's rows (`CategoryTile`, `DayTile`, the metrics
+// the own screens, built from Aresium's pieces: the dashboard's rows (`CategoryTile`, `DayTile`, the metrics
 // of `ValueRow` and the payment list: 38 pt tiles, 14.5 pt titles, 12.5 pt lines; the website's `.cat-row` and
 // `.txn-row`), the Settings pieces (`SettingsSection`, glass cards, `FormNote`, `FormButtonStyle`) and Aresium's palette.
 // Ink only: the colours are the categories' own and the dashboard's expense and income. The logic is in Model/
-// (ModeStore, CategoryPickerModel, PhoneDataModel). An unknown bank's file has its own window (FileCheck*.swift).
+// (PhoneStoreHolder, CategoryPickerModel, PhoneDataModel). An unknown bank's file has its own window (FileCheck*.swift).
 
 /// The file types phone mode imports: bank CSVs, CAMT XML, MT940 (`.sta`, `.mt940`, `.txt`), ZIP (a bank's statements
 /// packed together, as Sparkassen send CAMT) and Excel (`.xlsx`; an old `.xls` is taken so the engine can say to save it
@@ -33,13 +33,13 @@ struct TileRowDivider: View {
 
 /// While the phone's store opens (a moment at launch), or when it did not open: a calm centred state (a mark in a thin
 /// circle, as `CalmDone`) with Try again.
-struct ModeStatusScreen: View {
-    let modes: ModeStore
+struct StoreStatusScreen: View {
+    let holder: PhoneStoreHolder
     let palette: Palette
 
     var body: some View {
         Group {
-            switch modes.state {
+            switch holder.state {
             case .failed(let message):
                 state(symbol: "exclamationmark", title: Text("Aresium could not open your data"),
                       text: Text(verbatim: message))
@@ -65,7 +65,7 @@ struct ModeStatusScreen: View {
                 text.font(AppFont.text(14)).foregroundStyle(palette.secondary).lineSpacing(3)
                     .multilineTextAlignment(.center).padding(.top, 10)
                 // The header's quiet button look (card and line), with words.
-                Button { Task { await modes.retry() } } label: {
+                Button { Task { await holder.retry() } } label: {
                     Text("Try again").font(AppFont.text(15, weight: .semibold)).foregroundStyle(palette.ink)
                         .padding(.horizontal, 24).frame(minHeight: 44)
                         .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
@@ -87,7 +87,7 @@ struct ModeStatusScreen: View {
 // MARK: - the first screen
 
 /// Phone mode without data (brief 25 (owner, 2026-10-27)): a calm empty state a little above the middle, as the store's
-/// own states look (`ModeStatusScreen`: a mark in a thin circle, a title, a line): "No data yet", what Aresium does and
+/// own states look (`StoreStatusScreen`: a mark in a thin circle, a title, a line): "No data yet", what Aresium does and
 /// that it all stays on this iPhone, then Import data (the main button: Import's menu, `ImportMenu`, whose Choose file
 /// opens the file picker; the category picker follows an import that added payments while none is chosen,
 /// `ImportStore`) and Start tour (quiet, the header's button look),
@@ -632,10 +632,10 @@ private struct UntickSheet: View {
 
 // MARK: - Settings → Aresium
 
-/// Aresium's own section in Settings, in phone mode: Categories, Export, Restore from an export, a line on where the data
+/// Aresium's own section in Settings, : Categories, Export, Restore from an export, a line on where the data
 /// is kept, and "Delete Aresium data on this iPhone" apart in the soft red.
 struct PhoneSettingsSection: View {
-    let modes: ModeStore
+    let holder: PhoneStoreHolder
     @State var data: PhoneDataModel
     let palette: Palette
     @State private var confirmsDelete = false
@@ -653,7 +653,7 @@ struct PhoneSettingsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSection(String(localized: "Your data on this iPhone")) {
-                if let phone = modes.phone {
+                if let phone = holder.phone {
                     Button { openCategories() } label: {
                         SettingsRow(title: String(localized: "Categories"), value: String(phone.summary.chosen.count))
                     }
@@ -664,9 +664,9 @@ struct PhoneSettingsSection: View {
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
-                    OwnNamesSetting(dashboard: modes.dashboard)
+                    OwnNamesSetting(dashboard: holder.dashboard)
                     SettingsDivider()
-                    SubtractPaybacksSetting(dashboard: modes.dashboard)
+                    SubtractPaybacksSetting(dashboard: holder.dashboard)
                     SettingsDivider()
                 }
                 Button { Task { await data.export() } } label: {
@@ -677,7 +677,7 @@ struct PhoneSettingsSection: View {
                         }
                 }
                 .buttonStyle(SettingsRowStyle())
-                .disabled(data.isWorking || modes.phone == nil)
+                .disabled(data.isWorking || holder.phone == nil)
                 SettingsDivider()
                 Button { pickingExport = true } label: {
                     SettingsRow(title: String(localized: "Restore from an export"),
@@ -697,7 +697,7 @@ struct PhoneSettingsSection: View {
                                 tint: FormButtonStyle.dangerInk)
                 }
                 .buttonStyle(SettingsRowStyle())
-                .disabled(data.isWorking || modes.phone == nil)
+                .disabled(data.isWorking || holder.phone == nil)
             }
             .glassCard()
             .padding(.top, 16)
@@ -713,8 +713,8 @@ struct PhoneSettingsSection: View {
         .task { if LaunchArguments.current.contains("-openCategories") && picker == nil { openCategories() } }
         #endif
         .navigationDestination(isPresented: $showsReceipts) {
-            if let phone = modes.phone {
-                ReceiptListView(phone: phone, palette: palette) { await modes.dashboard.reloadAfterTransactionChange() }
+            if let phone = holder.phone {
+                ReceiptListView(phone: phone, palette: palette) { await holder.dashboard.reloadAfterTransactionChange() }
             }
         }
         .confirmationDialog(Text("Delete Aresium data on this iPhone?"), isPresented: $confirmsDelete,
@@ -733,13 +733,13 @@ struct PhoneSettingsSection: View {
     }
 
     private func openCategories() {
-        guard let phone = modes.phone else { return }
-        picker = CategoryPickerModel(phone: phone) { await modes.dashboard.reloadAfterTransactionChange() }
+        guard let phone = holder.phone else { return }
+        picker = CategoryPickerModel(phone: phone) { await holder.dashboard.reloadAfterTransactionChange() }
         showsCategories = true
     }
 }
 
-/// Settings → Your data on this iPhone → Own names (brief 44, phone mode): on, payments show the names given them; off,
+/// Settings → Your data on this iPhone → Own names (brief 44): on, payments show the names given them; off,
 /// the banks' names, and the names given are kept. A switch in the Lock's look. It goes through
 /// `DashboardStore.setOwnNames`, which keeps the setting and builds the dashboard and the widget again.
 struct OwnNamesSetting: View {

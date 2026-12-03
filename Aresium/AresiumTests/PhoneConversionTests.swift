@@ -2,11 +2,10 @@ import Foundation
 import Testing
 @testable import Aresium
 
-/// PayPal's own rows in phone mode (engine brief 34): a purchase in another currency and its two conversion rows, and
+/// PayPal's own rows (engine brief 34): a purchase in another currency and its two conversion rows, and
 /// a withdrawal to the bank. Made-up rows only.
 @MainActor
 struct PhoneConversionTests {
-    private let auth = BackendAuth(token: nil)
 
     private func paypal() -> ImportFile {
         ImportFile(name: "fictional-paypal-usd.csv", data: Data("""
@@ -22,13 +21,13 @@ struct PhoneConversionTests {
     /// its euro cost; the app passes PayPal's transaction code to the sorting (`SortingPayment.externalId`).
     @Test func conversionRowsAndWithdrawalsNeverWaitOrCount() async throws {
         let phone = try await PhoneCountingTests.backend(chosen: ["groceries"])
-        _ = try await phone.importFiles([paypal()], auth: auth)
+        _ = try await phone.importFiles([paypal()])
         let payments = try await phone.ledger.payments()
         #expect(payments.count == 4)
         let structural = payments.filter { $0.categorySource == .structural }.map(\.externalId).sorted()
         #expect(structural == ["FICT-CONV-1", "FICT-CONV-2", "FICT-WITHDRAWAL"])
         #expect(phone.summary.unsorted == 1)
-        let dashboard = try await phone.dashboard(auth: auth)
+        let dashboard = try await phone.dashboard()
         #expect(abs(dashboard.total.expense - 9.20) < 0.000001)
         #expect(abs(dashboard.total.income) < 0.000001)
     }
@@ -37,7 +36,7 @@ struct PhoneConversionTests {
     /// a correction of one never carries over to another.
     @Test func paypalsOwnRowsHaveNoCounterparty() async throws {
         let phone = try await PhoneCountingTests.backend()
-        _ = try await phone.importFiles([paypal()], auth: auth)
+        _ = try await phone.importFiles([paypal()])
         let own = try await phone.ledger.payments().filter { $0.externalId != "FICT-USD" }
         #expect(own.allSatisfy { ($0.counterparty ?? "").isEmpty })
     }

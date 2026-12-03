@@ -6,30 +6,16 @@ import os
 struct EmpireAppIdentity: Equatable, Sendable {
     let service: String
     let name: String
-    /// The app works without an Ares account (Aresium (owner, 2026-10-27)): it never shows a login screen, any login
-    /// (or none) opens it, and its service matters only to the app itself (Aresium's server mode for the owner). Every
-    /// other app needs a login with its service.
-    var accountOptional = false
-    /// Contact & support always goes as a contact message without the login (the account server's open `contact`
-    /// collection, the website's form's: an email to answer to, an optional name), also while an Ares login exists
-    /// (Aresium (owner, 2026-10-27): the privacy policy handles its messages like the website's contact form, without
-    /// accounts). Every other app sends the account-linked `feedback` record with its login.
-    var supportWithoutLogin = false
-    /// The app has no Ares account at all (Arestia (owner, 2026-11-19): "no account needed, just me"): it never restores
-    /// or offers a login, and Settings shows no account section. It still sends the contact form, without a login.
-    var hasAccount = true
-    static let aresium = EmpireAppIdentity(service: "aresium", name: "Aresium", accountOptional: true,
-                                           supportWithoutLogin: true)
+    static let aresium = EmpireAppIdentity(service: "aresium", name: "Aresium")
     static let empire = EmpireAppIdentity(service: "empire", name: "Ares Empire")
     static let arestemis = EmpireAppIdentity(service: "arestemis", name: "Arestemis")
     static let aresus = EmpireAppIdentity(service: "aresus", name: "Aresus")
     static let arestoteles = EmpireAppIdentity(service: "arestoteles", name: "Arestoteles")
     /// The flat (flatd on the home network, its own key): no Ares account, so no service on the account server and not
     /// in `all`.
-    static let arestia = EmpireAppIdentity(service: "arestia", name: "Arestia", accountOptional: true,
-                                           supportWithoutLogin: true, hasAccount: false)
+    static let arestia = EmpireAppIdentity(service: "arestia", name: "Arestia")
 
-    /// Every Ares app with an account, in the order the account server lists its services (Arestia has none).
+    /// Display names for the services the account server lists, in its order.
     static let all: [EmpireAppIdentity] = [.empire, .aresium, .arestemis, .aresus, .arestoteles]
 
     /// The app's name for a service id ("arestemis" → "Arestemis"); the id itself for one this build does not know.
@@ -115,8 +101,7 @@ struct EmpireAuthClient {
 ///   everywhere.
 /// - The account is fine but may not use THIS app (its `services` lack this app's service, or the app's server
 ///   answers 403): `access = .denied` in this app only; this app forgets its own data (`onAppDataReset`), the shared
-///   login stays for the other apps. An app that works without an account (`accountOptional`, Aresium) is denied only
-///   by its server's 403; a login without its service opens it all the same.
+///   login stays for the other apps.
 /// - The account's own actions (Settings → Account, the login's sheets, "Ask for access") are in `AccountForms.swift`;
 ///   they change the session only through `updateAccess`, `takeOverLogin`, `accountDeleted` and the password-change
 ///   guard below.
@@ -314,7 +299,7 @@ final class EmpireSession {
         services = response.record.services
         requested = response.record.requested
         lastRenewedAt = .now
-        if app.accountOptional || response.record.services.contains(app.service) {
+        if response.record.services.contains(app.service) {
             if isDenied { error = nil }             // the no-access line goes with the denial
             access = .granted
         } else {
@@ -421,7 +406,7 @@ final class EmpireSession {
         guard token != nil else { return }
         self.services = services
         self.requested = requested
-        if !app.accountOptional, !services.contains(app.service), !isDenied { deny(noAccessMessage) }
+        if !services.contains(app.service), !isDenied { deny(noAccessMessage) }
     }
 
     /// After a password change: the login with the new password replaces the refused token here and, through the
