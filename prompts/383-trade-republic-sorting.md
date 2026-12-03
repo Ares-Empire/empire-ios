@@ -1,6 +1,6 @@
 # 383: Trade Republic rows sorted by what they are
 
-Status: running (2026-12-03)
+Status: merged 2026-12-03 (aresium PR3, `0cc15fc`); reaches the app with the next `scripts/aresium-engine.sh`
 Repo: `aresium` (the engine) · Branch: `codex/383-trade-republic-sorting` · Worktree: `~/aresium-383-trade-republic-sorting` · Model: `gpt-6.2-sol`, effort `high` (clear scope, but a wrong rule would miscount money without showing it)
 
 ## Goal
@@ -47,6 +47,12 @@ was read completely, and its columns and comma separator match our fixture. Sort
   of yours has to stand before it, say why.
 - Extend the fixture with made-up rows for every new type, with invented names, IBANs and ids, and correct the profile's
   `unconfirmed` line: the comma variant with these columns is confirmed by a real export (2026-12-03).
+
+## Changed by the reviews
+
+Money **out** is never an own transfer by IBAN alone (it hid real spending whenever the other account's files had a gap);
+money **in** is, unless the person's learned choice says otherwise. Rules and known limits: the comment at the top of
+`aresium/src/engine/sorting/transfers.ts`.
 
 ## Settled: do not re-open
 
