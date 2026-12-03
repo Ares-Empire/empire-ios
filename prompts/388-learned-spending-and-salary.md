@@ -24,6 +24,10 @@ In `sortPayments` (`src/engine/sorting/sort.ts`): for money **in**, a learned **
 reimbursement (Erstattung, Auslagen, Spesen, Reisekosten, refund, reimbursement, expenses; as whole words or word
 beginnings, whatever fits German compounds like "Reisekostenerstattung"). Then:
 
+- **Only with a clear salary word in the payment's text** (changed after the review of `3c8ebff`): Gehalt, Lohn and their
+  compounds on the built-in list, such as Gehaltszahlung or Lohnabrechnung. The sender's name alone, "Vergütung", "Honorar"
+  and "Bezüge" are not enough: the pay office also pays Beihilfe, and a "EEG-Vergütung" is no salary. A person's own
+  correction must win there, as it does today.
 - Salary, if it is on the person's list; if not, the payment stays not sorted, so it shows up and can be corrected.
 - Other income categories don't do this: a refund from momox learned as Hobbies stays there, although the list knows the
   name as Selling things. "Reisekostenerstattung laut Gehaltsabrechnung" from an employer learned as Work stays in Work.
