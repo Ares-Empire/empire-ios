@@ -1,0 +1,47 @@
+# 388: a salary doesn't follow a spending rule
+
+Status: draft (2026-12-03)
+Repo: `aresium` (the engine only) · Branch: `codex/388-learned-spending-and-salary` · Worktree: `~/aresium-388-learned-spending-and-salary` · Model: `gpt-6.2-sol`, effort `high`
+Review: one fresh Claude reviewer (nothing stored changes, and a revert takes it back)
+
+## Goal
+
+What the app learns belongs to a name, whichever way the money went. Made-up example: lunch is paid to the employer,
+"Beispiel GmbH", and sorted into Eating out; the next salary follows it. The salary should be sorted as a salary.
+
+## The decision
+
+Storing a spending and an income rule per name was designed and dropped. In the owner's ledger (1,605 payments, 127 rules)
+one payment was sorted wrongly this way; 19 rules belong to names with money both ways. A migration of the only copy of
+somebody's data, with guessed directions for old rules, costs more than that is worth. What remains is covered by "Only
+this one", which teaches nothing after brief 386.
+
+## Build
+
+In `sortPayments` (`src/engine/sorting/sort.ts`): for money **in**, a learned **default spending** category gives way if
+the built-in list finds an **income** category for this payment by itself (a salary word, for example). Then:
+
+- that income category, if it is on the person's list; if not, the payment stays not sorted, so it shows up and can be
+  corrected, instead of following the spending rule.
+- Everything else stays: a refund from a shop learned as Clothes stays in Clothes (the built-in list finds no income
+  category there); learned income and transfer categories win as today; money out is unchanged.
+- A person's own categories win as today, whatever side they have: the engine isn't told their side, and an own category
+  for a job must not lose to Salary. Known limit, in the comment.
+- What stands before learned rules today stays there (Trade Republic's own types, PayPal, paired transfers), and a credit
+  by IBAN alone still gives way to a learned choice, with the new rule applied to it like to any other.
+
+## Never change
+
+The shape of `learned`, `learn`, the website's results apart from this case, anything stored.
+
+## Tests
+
+The salary with and without a salary word, with Salary on and off the list; a refund, whole and in part, from a learned
+shop; interest and a tax refund from a name learned as spending; an own category; a learned income category; money out to
+the same name; amount 0. Those that show the defect fail before the change. `npm run typecheck`,
+`npm test -- --test-concurrency=1`, `npm run engine` and the sorting evaluation with its numbers before and after. No other
+bank fixture changes its result.
+
+## Final message
+
+As in `aresium/AGENTS.md`, plus the payments of the fixtures and the evaluation whose result changes, if any.

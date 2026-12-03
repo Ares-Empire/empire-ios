@@ -39,6 +39,9 @@ Lidl payment goes to Drugstore, "Only this one", and next month all of Lidl land
   `single`, treated like `.manual` everywhere except in learning (`keeps`, the reason line, validation, Undo). It stays
   `single` when its category is deleted and its payments move. A payment has it while the question is open; the first two
   answers make it `.manual`.
+- **The saved rule wins over the replay.** Today the replay lets the newest hand-set payment overwrite a rule, so an old
+  correction can silently take back a newer "All". From now on it only fills names (and shops) that have no rule, for an
+  engine change and for a restore. Test: "Only this one" and "All" against an older hand-set payment that disagrees.
 - **Stored data:** the source is stored as text, so the store needs no new version. **The export does:** schema 9; 1 to 8
   still restore. Payments set by hand before this update keep teaching: nobody can tell which were one-offs.
 
@@ -107,7 +110,7 @@ app and widget.
   the guide's web address, cash shown twice, the list's lower edge, the tour's length, the small display points, the
   sorting offer's "From 1 name".
 - Version 1.0 belongs to the release. Category suggestions, colours and large text are 387's.
-- Which direction a rule counts for is 388's. "All" counts and moves what it does today.
+- Rules stay per name, not per direction (388 says why). "All" counts and moves what it does today.
 
 ## Never change
 

@@ -30,9 +30,13 @@ A fund purchase left in Not sorted counts as spending. So this category becomes 
   without an entry may create one, and that alone must not count as having chosen.
 - **People who had unticked it:** purchases waiting in Not sorted move there with the next sort, so past months show less
   spending. Make that sort run once after the update, even if the engine didn't change. Payments they moved elsewhere stay.
+- **Links of money paid back are never lost to this.** A sort deletes a link when either end becomes a transfer
+  (`removeTransferPaybacks`). The sort after the update, and every later automatic one, therefore leaves a payment with a
+  link where it is; only the person's own move ends a link, as today. Test both ends, on the update and after a restore.
 - **The export:** `LedgerExport.validate` refuses a payment in a category that isn't chosen. Accept this one, also as an
   extra category on an old payment; otherwise the app writes exports it can't restore. The set of transfer categories that
-  paybacks use (`transferCategoryIDs`) includes it too. No new store or export version.
+  paybacks use (`transferCategoryIDs`) includes it too. No new store version. The export gets the next schema number, so that an older
+  build says it can't read the file instead of calling it damaged; every older schema still restores.
 
 ### 2. "Not counted" at the end of each month
 
@@ -102,8 +106,7 @@ page. A running month says "Result so far" / "Ergebnis bisher". Second ink, no r
 
 ## Out of scope
 
-Learned rules and their directions (388 works on them beside you: leave `PhoneStore`, `BatchLedger` and `ShopIdentities`
-alone where you can), a search field in the sorting, searching amounts and texts, new tour steps. Don't run
+Learned rules (386 and 388), a search field in the sorting, searching amounts and texts, new tour steps. Don't run
 `scripts/aresium-engine.sh`.
 
 ## Tests
