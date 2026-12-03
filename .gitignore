@@ -16,6 +16,8 @@ arestia-gate.local.json
 .DS_Store
 # Codex run outputs (final messages), see CLAUDE.md → Workflow
 codex-runs/
+# Design drafts and app checks with their screenshots (large; what is decided goes into docs/ and prompts/)
+/drafts/
 # Bank/PayPal exports and signing material never belong in the repo (aresync auto-commits this checkout)
 *.csv
 *.p12
