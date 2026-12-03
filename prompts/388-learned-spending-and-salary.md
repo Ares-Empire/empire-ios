@@ -1,6 +1,6 @@
 # 388: a salary doesn't follow a spending rule
 
-Status: draft (2026-12-03)
+Status: merged 2026-12-03 (aresium PR4, `39de6ce`); reaches the app with the next `scripts/aresium-engine.sh`
 Repo: `aresium` (the engine only) · Branch: `codex/388-learned-spending-and-salary` · Worktree: `~/aresium-388-learned-spending-and-salary` · Model: `gpt-6.2-sol`, effort `high`
 Review: one fresh Claude reviewer (nothing stored changes shape; payments sorted meanwhile keep their category)
 Reaches the app with the engine bundle the lead makes after brief 382 (together with 383)
