@@ -1,6 +1,6 @@
 # 382: Aresium without server mode and without the shared Ares login
 
-Status: running (2026-12-03)
+Status: merged 2026-12-04 (PR13, `8546a63`); the `ares-empire` docs lines below are still to do before the release
 Branch: `codex/382-aresium-no-server-mode` · Worktree: `../empire-ios-382-aresium-no-server-mode` · Model: `gpt-6.2-sol`, effort `high` (a tight brief over many files; Astra's extra price buys little here)
 Review: full (the update in place must not lose data): finders of both families, findings checked by the other
 
