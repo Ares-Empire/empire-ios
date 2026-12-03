@@ -77,6 +77,7 @@ private struct FlatRoot: View {
     @Bindable var navigation: ArestiaNavigation
     let account: EmpireSession
     let follows: Bool
+    @State private var flatPage = FlatPage()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -103,7 +104,6 @@ private struct FlatRoot: View {
             case .settings:
                 SettingsScreen(app: SettingsApp(name: "Arestia", accent: .arestia), session: account, logOut: {}) {
                     ConnectionSection(store: store, session: session)
-                    FlatViewSection()
                     #if DEBUG && ARESTIA_GATE
                     GateTimingSection()
                     #endif
@@ -125,7 +125,19 @@ private struct FlatRoot: View {
                     .accessibilityIdentifier("arestia.tab.home")
             }
             Tab(value: ArestiaNavigation.Tab.flat) {
-                FlatScreen(store: store, isShown: navigation.tab == .flat)
+                let shown = navigation.tab == .flat && navigation.sheet == nil
+                ZStack {
+                    // The transparent bar supplies the status-bar contrast without insetting the full-bleed viewer.
+                    NavigationStack {
+                        Color.clear
+                            .toolbarBackground(.clear, for: .navigationBar)
+                            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+                            .toolbarColorScheme(flatPage.usesLightStatusBar(isShown: shown) ? .dark : nil, for: .navigationBar)
+                    }
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                    FlatScreen(store: store, isShown: navigation.tab == .flat, page: flatPage)
+                }
             } label: {
                 Label { Text("Flat") } icon: { Image(systemName: "cube") }
             }

@@ -1304,14 +1304,20 @@ final class FlatStore {
     /// A device command from the 3D page, in line behind that device's earlier commands (the page's and Home's alike):
     /// its place is taken when the page sends it, so two taps reach flatd in the order they were made (round 8). Its
     /// one result: nil once flatd took it (its state reaches the page through the listeners), else the bridge's error.
+    /// A second level change while one is pending gets the same refusal as flatd's busy response.
     func pageRequest(_ id: String, body: Data) -> Task<FlatdError?, Never> {
-        pageCommand(id) { [weak self] in
+        let levelKey = FlatdClient.isLevelCommand(body) ? "level:" + id : nil
+        if let levelKey {
+            guard !isRetired, working.insert(levelKey).inserted else { return Task { .notPossible } }
+        }
+        return pageCommand(id) { [weak self] in
             guard let self else { return .notPossible }
+            defer { if let levelKey { working.remove(levelKey) } }
             return await sendPageRequest(id, body: body)
         }
     }
 
-    /// A mode change from the 3D page (it only ever ends cooking), in line behind the mode's earlier changes.
+    /// A mode change from the 3D page, in line behind the mode's earlier changes.
     func pageMode(_ id: String, body: Data) -> Task<FlatdError?, Never> {
         pageCommand("mode:" + id) { [weak self] in
             guard let self else { return .notPossible }

@@ -13,7 +13,7 @@ import WebKit
 struct FlatScreen: View {
     let store: FlatStore
     let isShown: Bool
-    @State private var page = FlatPage()
+    let page: FlatPage
 
     var body: some View {
         GeometryReader { proxy in
@@ -60,6 +60,8 @@ struct FlatScreen: View {
 final class FlatPage {
     /// The page sent `ready` and has its state.
     var isReady = false
+    /// The current document's reported look. Each replacement document starts with the normal status bar.
+    var evening = false
     /// Why the page is not shown (flatd out of reach, no viewer configured); nil while it loads.
     var problem: String?
     /// The tab was shown at least once: the page loads only then (it is heavy).
@@ -67,9 +69,12 @@ final class FlatPage {
     /// Counts up to ask the web view to load again.
     private(set) var loads = 0
 
+    func usesLightStatusBar(isShown: Bool) -> Bool { isShown && isReady && evening }
+
     func reload() {
         problem = nil
         isReady = false
+        evening = false
         loads += 1
     }
 }
@@ -86,7 +91,6 @@ struct FlatWebView: UIViewRepresentable {
     let load: String?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(PageScript.alwaysDaylightKey) private var alwaysDaylight = false
 
     func makeCoordinator() -> Coordinator { Coordinator(store: store, page: page) }
 
@@ -110,7 +114,6 @@ struct FlatWebView: UIViewRepresentable {
         #endif
         context.coordinator.webView = webView
         context.coordinator.dark = scheme == .dark
-        context.coordinator.alwaysDaylight = alwaysDaylight
         return webView
     }
 
@@ -120,11 +123,9 @@ struct FlatWebView: UIViewRepresentable {
             coordinator.retire()
             return
         }
-        if coordinator.dark != (scheme == .dark) || coordinator.coveredBottom != coveredBottom
-            || coordinator.alwaysDaylight != alwaysDaylight {
+        if coordinator.dark != (scheme == .dark) || coordinator.coveredBottom != coveredBottom {
             coordinator.dark = scheme == .dark
             coordinator.coveredBottom = coveredBottom
-            coordinator.alwaysDaylight = alwaysDaylight
             coordinator.sendConfig()
         }
         coordinator.sendConnection(store.link)
@@ -152,7 +153,9 @@ struct FlatWebView: UIViewRepresentable {
         weak var webView: WKWebView?
         var dark = true
         var coveredBottom: CGFloat = 0
-        var alwaysDaylight = false
+        #if DEBUG
+        var onDocumentCommit: (() -> Void)?
+        #endif
         private var loadedCount: String?
         private var isShown = true
         private var isActive = true
@@ -382,6 +385,7 @@ struct FlatWebView: UIViewRepresentable {
             _ = handover.begin()
             timing = nil
             page.isReady = false
+            page.evening = false
             if pendingPolicy == nil { webView?.stopLoading() }
         }
 
@@ -512,6 +516,14 @@ struct FlatWebView: UIViewRepresentable {
                 #endif
             case let .invalid(reqId):
                 send(PageScript.result(reqId: reqId, error: .failed(status: 400, message: nil)))
+            case let .prefs(prefs):
+                if let prefs {
+                    prefs.save()
+                } else {
+                    Self.log.notice("Ignored invalid or oversized viewer preferences")
+                }
+            case let .view(evening):
+                page.evening = evening
             case let .haptic(style):
                 switch style {
                 case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -574,7 +586,7 @@ struct FlatWebView: UIViewRepresentable {
             // The tab bar over the page's bottom, beyond the safe area the page sees itself (the home indicator).
             let bars = max(0, coveredBottom - (webView?.window?.safeAreaInsets.bottom ?? 0))
             send(PageScript.config(dark: dark, language: .current, accent: PageScript.accentHex,
-                                   alwaysDaylight: alwaysDaylight, bottomBar: Double(bars)))
+                                   prefs: ViewerPreferences.load(), bottomBar: Double(bars)))
         }
 
         func sendConnection(_ link: FlatStore.Link) {
@@ -690,6 +702,9 @@ struct FlatWebView: UIViewRepresentable {
             guard let loading = activeLoad, isLoading(loading), handover.awaits(navigation) else { return }
             handover.committed(navigation)
             timing?.committed = .now
+            #if DEBUG
+            onDocumentCommit?()
+            #endif
         }
 
         /// Never trust a server from inside the web view: the page has no business with one, and flatd's identity is

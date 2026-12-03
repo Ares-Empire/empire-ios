@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import Testing
 @testable import Arestia
 
@@ -18,10 +19,9 @@ private func named(_ object: [String: Any], _ label: String, default original: S
 @MainActor
 private func handed(_ event: FlatEvent) throws -> [String: Any] {
     let script = PageScript.receive(try #require(event.json))
-    let start = "window.flat3d && flat3d.receive && flat3d.receive(", end = ");"
-    #expect(script.hasPrefix(start) && script.hasSuffix(end))
-    let json = String(script.dropFirst(start.count).dropLast(end.count))
-    return try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+    let javascript = try #require(JSContext())
+    javascript.evaluateScript("var window = this; var flat3d = { receive: message => message };")
+    return try #require(javascript.evaluateScript(script)?.toDictionary() as? [String: Any])
 }
 
 /// A frame of flatd's event stream, read as the app reads it.

@@ -98,6 +98,48 @@ struct LampLevelTests {
         #expect(transport.sent.map(\.timeoutInterval) == [40, 12, 12, 12, 6])
     }
 
+    @Test(arguments: ["low", "mid", "high"])
+    func viewerLevelsReachFlatdUnchanged(level: String) async throws {
+        let (store, transport, _, _) = Flat.store()
+        store.apply(.snapshot(devices: [try Flat.decode(Device.self, lamp())], modes: nil))
+        transport.answer(route, body: lamp(level: level))
+        let parsed = PageMessage.parse(["v": 1, "type": "request", "reqId": "r1", "id": id, "body": ["level": level]])
+        guard case let .request(reqId, device, body) = parsed else { Issue.record("Expected a device request"); return }
+        let error = await store.pageRequest(device, body: body).value
+        let post = try #require(transport.sent.last)
+        #expect(post.httpBody == Data("{\"level\":\"\(level)\"}".utf8))
+        #expect(post.timeoutInterval == 45)
+        #expect(store.device(id)?.state.level == level)
+        let result = try #require(try JSONSerialization.jsonObject(with: PageScript.result(reqId: reqId, error: error))
+                                  as? [String: Any])
+        #expect(result["reqId"] as? String == "r1")
+        #expect(result["ok"] as? Bool == true)
+    }
+
+    @Test func aBusyViewerLevelReturnsARefusalWithoutQueueingAnotherChange() async throws {
+        let (store, transport, _, _) = Flat.store()
+        let arrived = AsyncStream<Void>.makeStream()
+        let release = AsyncStream<Void>.makeStream()
+        defer { release.continuation.finish() }
+        transport.answer(route, status: 409, body: ["error": "busy"]) {
+            arrived.continuation.finish()
+            for await _ in release.stream {}
+        }
+        let first = store.pageRequest(id, body: Data(#"{"level":"mid"}"#.utf8))
+        for await _ in arrived.stream {}
+        let second = store.pageRequest(id, body: Data(#"{"level":"high"}"#.utf8))
+        #expect(await second.value == .notPossible)
+        release.continuation.finish()
+        let error = await first.value
+        #expect(error == .notPossible)
+        #expect(transport.bodies(for: route).count == 1)
+        #expect(!store.isWorking("level:" + id))   // the lock is free again, or Home's lamp controls stay disabled
+        let result = try #require(try JSONSerialization.jsonObject(with: PageScript.result(reqId: "r1", error: error))
+                                  as? [String: Any])
+        #expect(result["error"] as? String == "refused")
+        #expect(result["ok"] as? Bool == false)
+    }
+
     @Test func theCurrentLevelSendsNothing() throws {
         let (store, transport, _, _) = Flat.store()
         store.apply(.snapshot(devices: [try Flat.decode(Device.self, lamp())], modes: nil))
