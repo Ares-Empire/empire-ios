@@ -68,6 +68,10 @@ The check found the whole dashboard with its amounts in the accessibility tree b
   Do it in `LockWindow` together with `isLocked`, not after an animation. Remove the old modifier once this is proven.
 - Cover: launch while locked, coming back locked with a payment's page open, "Forgot the code?", and unlocking (everything
   is back at once).
+- **"Forgot the code?" closes every window behind the lock.** After the deletion only `path` and `day` are reset
+  (`ContentView`, where `holder.state` leaves `.open`). Also close quick sort (it can come back showing an old payment
+  group), an open payment, Add cash (its Save then does nothing, without a word), the receipts' sheets and a category
+  window. Test: each open while everything is deleted; afterwards only the empty start screen shows.
 - **Proof:** a unit test that walks the windows' accessibility elements, locked and unlocked; and AXe's `describe-ui`
   before and after the change, saved as `build/386-lock-*.txt`. Locked, it lists only the lock's elements.
 
@@ -98,11 +102,10 @@ app and widget.
 - Import → "Choose receipt photo" / "Belegfoto auswählen", also where the receipts page names that button.
 - The guide's Consorsbank entry says Aresium can't read Excel. Keep only the part about the PDF; CSV stays the advice.
 
-## The owner decides (the lead asks before the start)
+## Decided by the owner
 
-1. The third answer, "This and new ones" / "Diese und neue". Advice: yes. Without it, only "All" teaches.
-2. To take a shared PDF, Aresium has to appear in the share list of every PDF on the iPhone. Advice: yes, that is where
-   people first try it.
+1. The third answer, "This and new ones" / "Diese und neue": **decided, yes** (owner, 2026-12-03).
+2. Aresium appears in the share list of every PDF on the iPhone, to take a shared one: **decided, yes** (owner, 2026-12-03).
 
 ## Settled: do not re-open
 

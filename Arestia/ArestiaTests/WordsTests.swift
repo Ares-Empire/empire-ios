@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import Testing
 @testable import Arestia
 
@@ -113,7 +114,7 @@ struct BridgeTests {
             return
         }
         #expect(PageMessage.parse(["type": "haptic", "style": "success"]) == .haptic("success"))
-        #expect(PageMessage.parse(["type": "view", "room": "kitchen"]) == .other)
+        #expect(PageMessage.parse(["type": "view", "room": "kitchen"]) == .view(evening: false))
         #expect(PageMessage.parse(["type": "request", "id": "fan:fan_1"]) == nil)       // no reqId, no body
         #expect(PageMessage.parse("ready") == nil)
     }
@@ -174,7 +175,7 @@ struct BridgeTests {
 
     @Test func theCallIntoThePage() {
         let script = PageScript.receive(Data(#"{"type":"connection","status":"offline","x":"a\#u{2028}b"}"#.utf8))
-        #expect(script.hasPrefix("window.flat3d && flat3d.receive && flat3d.receive({"))
+        #expect(script.hasPrefix("window.flat3d && flat3d.receive && flat3d.receive(JSON.parse("))
         #expect(!script.contains("\u{2028}"))
         #expect(script.contains("\\u2028"))
     }
@@ -185,15 +186,84 @@ struct BridgeTests {
         let live = try #require(try JSONSerialization.jsonObject(with: PageScript.connection(.live)) as? [String: Any])
         #expect(live["status"] as? String == "connected")
         let config = try #require(try JSONSerialization.jsonObject(
-            with: PageScript.config(dark: false, language: .german, accent: "#FF9A62", alwaysDaylight: false,
+            with: PageScript.config(dark: false, language: .german, accent: "#FF9A62", prefs: nil,
                                     bottomBar: 49.4)) as? [String: Any])
         #expect(config["theme"] as? String == "light")
-        #expect(config["lighting"] as? String == "real")
-        let day = try #require(try JSONSerialization.jsonObject(
-            with: PageScript.config(dark: true, language: .english, accent: "#FF9A62", alwaysDaylight: true,
-                                    bottomBar: 0)) as? [String: Any])
-        #expect(day["lighting"] as? String == "day")
+        #expect(config["lighting"] == nil)
+        #expect((config["prefs"] as? [String: Any])?.isEmpty == true)
         #expect(config["language"] as? String == "de")
         #expect((config["insets"] as? [String: Any])?["bottom"] as? Double == 49)
+    }
+
+    @Test @MainActor func viewerPreferencesRoundTripThroughDefaultsAndConfig() throws {
+        let suite = "viewer-prefs-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let original = Data(#"{"__proto__":{"custom":true},"nested":{"choices":[1,true,0,false,2.25,null,"day"]}}"#.utf8)
+        let object = try JSONSerialization.jsonObject(with: original)
+        let message = PageMessage.parse(["v": 1, "type": "prefs", "prefs": object])
+        guard case let .prefs(prefs?) = message else { Issue.record("Expected viewer preferences"); return }
+        prefs.save(to: defaults)
+        let stored = ViewerPreferences.load(from: try #require(UserDefaults(suiteName: suite)))
+        #expect(stored == prefs)
+        let json = PageScript.config(dark: true, language: .english, accent: "#FF9A62", prefs: stored, bottomBar: 0)
+        let config = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+        #expect(config["lighting"] == nil)
+        let returned = try #require(config["prefs"])
+        #expect(try JSONSerialization.data(withJSONObject: returned, options: [.sortedKeys]) == original)
+        let javascript = try #require(JSContext())
+        javascript.evaluateScript("var window = this; var flat3d = { receive: message => JSON.stringify(message.prefs) };")
+        #expect(javascript.evaluateScript(PageScript.receive(json))?.toString() == String(decoding: original, as: UTF8.self))
+    }
+
+    @Test @MainActor func onlyTheVisibleEveningViewerUsesTheLightStatusBar() throws {
+        let page = FlatPage()
+        page.isReady = true
+        for (fields, expected) in [
+            (["look": "evening"], true), (["look": "day"], false), ([:], false),
+        ] {
+            let message = PageMessage.parse(fields.merging(["type": "view"]) { $1 })
+            guard case let .view(evening) = message else { Issue.record("Expected a view message"); return }
+            #expect(evening == expected)
+            page.evening = evening
+            #expect(page.usesLightStatusBar(isShown: true) == expected)
+            #expect(!page.usesLightStatusBar(isShown: false))
+        }
+        page.evening = true
+        page.reload()
+        #expect(!page.usesLightStatusBar(isShown: true))
+    }
+
+    @Test func viewerPreferencesAcceptOnlyObjectsUpToFourKilobytes() {
+        // The serialized object's braces, key and quotes take eight bytes. Each "é" takes two.
+        let exactlyFourKB = String(repeating: "é", count: 2044)
+        let limit: [String: Any] = ["x": exactlyFourKB]
+        #expect(ViewerPreferences(limit) != nil)
+        #expect(ViewerPreferences(["x": exactlyFourKB + "!"]) == nil)
+        #expect(ViewerPreferences([:]) != nil)
+        for value: Any in [NSNull(), true, 1, "{}", [1, 2], ["x": Double.infinity], ["x": Date()]] {
+            #expect(PageMessage.parse(["type": "prefs", "prefs": value]) == .prefs(nil))
+        }
+        #expect(PageMessage.parse(["type": "prefs"]) == .prefs(nil))
+    }
+
+    @Test(arguments: [true, false, nil] as [Bool?], [true, false])
+    func movesOnlyAnUnmigratedDaylightChoice(legacy: Bool?, alreadyMoved: Bool) throws {
+        let suite = "viewer-prefs-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "arestia.alwaysDaylight"
+        let existing = try #require(ViewerPreferences(["light": "evening", "other": 1]))
+        if alreadyMoved { existing.save(to: defaults) }
+        if let legacy { defaults.set(legacy, forKey: key) }
+        let expected = alreadyMoved ? existing : (legacy == true ? ViewerPreferences(["light": "day"]) : nil)
+        #expect(ViewerPreferences.load(from: defaults) == expected)
+        #expect(defaults.object(forKey: key) == nil)
+        #expect(ViewerPreferences.load(from: defaults) == expected)
+        let config = try #require(try JSONSerialization.jsonObject(
+            with: PageScript.config(dark: false, language: .english, accent: "#FF9A62",
+                                    prefs: ViewerPreferences.load(from: defaults), bottomBar: 0)) as? [String: Any])
+        let prefs = try #require(config["prefs"] as? [String: Any])
+        #expect(prefs["light"] as? String == expected?.object?["light"] as? String)
     }
 }
