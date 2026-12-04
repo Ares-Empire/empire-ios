@@ -364,7 +364,7 @@ private struct ActionTile: View {
             VStack(alignment: .leading, spacing: 2) {
                 BusyLabel(text: title.font(AppFont.text(TileLook.name, weight: .semibold)), busy: busy, tint: palette.secondary)
                 if let detail, !busy {
-                    Text(verbatim: "“\(detail)”").font(AppFont.text(11, weight: .medium)).lineLimit(2)
+                    Text(verbatim: CategorySearch.quoted(detail)).font(AppFont.text(11, weight: .medium)).lineLimit(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

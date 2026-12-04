@@ -108,6 +108,11 @@ struct CategorySearchTests {
     }
 
     /// A built-in one that isn't ticked is in no tile: its name, typed in either language, brings it back.
+    @Test func theTypedTextStandsInTheLanguagesQuotationMarks() {
+        #expect(CategorySearch.quoted("Beekeeping", language: .english) == "“Beekeeping”")
+        #expect(CategorySearch.quoted("Bienenzucht", language: .german) == "„Bienenzucht“")
+    }
+
     @Test func typingABuiltInNameBringsItBack() async throws {
         let phone = try await phone(Self.chosen.filter { $0 != "rent" } + ["gifts"])
         let store = try await window(phone)
