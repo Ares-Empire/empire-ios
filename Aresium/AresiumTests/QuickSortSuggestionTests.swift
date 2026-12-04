@@ -106,6 +106,37 @@ struct QuickSortSuggestionTests {
         #expect(try await phone.paymentCount(in: "pets") == 3)
     }
 
+    @Test func undoDisablesTilesAndCategoryCreationDisablesUndo() async throws {
+        let (phone, store) = try await setup()
+        let flow = QuickSortFlow(store: store)
+        await flow.prepare()
+        try await #require(flow.card).sort("Pets")
+        let next = try #require(flow.card)
+        #expect(flow.canUndo && flow.canUseTiles)
+
+        let dashboard = TestSuspension()
+        phone.beforeWork = { work in if work == .dashboard { try await dashboard.sleep() } }
+        next.newCategory.name = "Fictional crafts"
+        let creating = Task { await next.createCategory() }
+        await dashboard.entered()
+        #expect(next.newCategory.isMaking && !flow.canUndo && !flow.canSkip)
+        await flow.undo()
+        #expect(flow.position == 1)
+        dashboard.release()
+        _ = await creating.value
+
+        // Creating a category changes the ledger and makes the old undo stale. Sort the next card first.
+        phone.beforeWork = nil
+        await next.sort("Groceries")
+        phone.beforeWork = { work in if work == .dashboard { try await dashboard.sleep() } }
+        let undoing = Task { await flow.undo() }
+        await dashboard.entered()
+        #expect(flow.isUndoing && !flow.canUseTiles && !flow.canUndo && !flow.canSkip)
+        dashboard.release()
+        await undoing.value
+        #expect(flow.position == 1 && flow.canUseTiles)
+    }
+
     @Test func theMostFrequentResultOfTheCardsDirection() async throws {
         let (phone, _) = try await setup()
         let list = try await phone.categories()
@@ -140,7 +171,16 @@ struct QuickSortSuggestionTests {
             categories: [ChosenCategory(id: "groceries", order: 0)], learned: [], layouts: [], receipts: [], nameRules: []),
             catalog: #require(phone.catalog))
         let suggestions = try await phone.sortingSuggestions()
-        #expect(suggestions["p1"] == CategoryCatalog.savings && suggestions["p2"] == nil)
+        #expect(suggestions.fits["p1"] == CategoryCatalog.savings)
+        #expect(suggestions.linked == ["p2", "p3"])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let flow = QuickSortFlow(store: store)
+        await flow.prepare()
+        let card = try #require(flow.card)
+        #expect(card.ids == ["p1", "p2"])
+        #expect(card.suggested == nil)
+        #expect(card.choices.contains { $0.name == "Savings & investing" }, "a deliberate Switch is still offered")
     }
 
     @Test func suggestionsThatTakeTooLongStartWithTheNextCard() async throws {

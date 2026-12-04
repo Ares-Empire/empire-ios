@@ -159,7 +159,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         // Payments may be in a chosen category or one that is always there (Savings & investing needs no entry); learned
         // rules may also point at a default category that is not ticked now (they wait for it).
         let paymentCategories = chosenIDs.union(CategoryCatalog.alwaysThere)
-        // Own transfers is never an extra category, nor a receipt's.
+        // Own transfers is never an extra category.
         let listedIDs = Set(list.listedIDs)
         let ruleCategories = paymentCategories.union(known)
         var ids = Set<String>(), keys = Set<String>()
@@ -212,7 +212,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             guard receipt.currency.count == 3, receipt.currency.allSatisfy({ $0.isASCII && $0.isUppercase })
             else { throw fail("receipt currency") }
             if let category = receipt.category {
-                guard listedIDs.contains(category) else { throw fail("receipt category \(category)") }
+                guard paymentCategories.contains(category) else { throw fail("receipt category \(category)") }
             }
             guard (receipt.category == nil) == (receipt.categorySource == .none) else { throw fail("receipt category source") }
             if let payment = receipt.paymentID {

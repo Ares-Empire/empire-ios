@@ -163,12 +163,21 @@ final class PhoneBackend {
         let catalog = try await engine.catalog()
         self.catalog = catalog
         await ledger.configurePaybacks(catalog: catalog)
-        let rebuilt = try await rebuildLearnedKeys()
-        let due = defaults.integer(forKey: Self.sortingRevisionKey) < Self.sortingRevision
-        if rebuilt || due { try await sort() }
-        // Remembered only once it was sorted: a launch cut short sorts at the next one.
-        if due { try remember(Self.sortingRevision, for: Self.sortingRevisionKey) }
+        try await sortIfNeeded()
         try await refresh()
+    }
+
+    private func sortIfNeeded() async throws {
+        let version = try engineVersion()
+        let rebuild = defaults.string(forKey: Self.learnedVersionKey) != version
+        let due = defaults.integer(forKey: Self.sortingRevisionKey) < Self.sortingRevision
+        guard rebuild || due else { return }
+        // Keep old rules and add current keys from manual corrections for shops without a saved rule.
+        if rebuild { try await ledger.rebuildMerchantRules(engine: engine) }
+        try await sort()
+        // A launch or restore cut short leaves the unfinished sort due at the next launch.
+        if rebuild { try remember(version, for: Self.learnedVersionKey) }
+        if due { try remember(Self.sortingRevision, for: Self.sortingRevisionKey) }
     }
 
     private func remember(_ value: Any, for key: String) throws {
@@ -182,18 +191,6 @@ final class PhoneBackend {
             throw EngineError.missingBundle
         }
         return try String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// Keep old rules (including shops absent from this store), and add current keys from manual corrections.
-    /// The newest manual payment supplies a rule only for a shop without a saved rule.
-    @discardableResult
-    private func rebuildLearnedKeys(force: Bool = false) async throws -> Bool {
-        if force { defaults.removeObject(forKey: Self.learnedVersionKey) }
-        let version = try engineVersion()
-        guard defaults.string(forKey: Self.learnedVersionKey) != version else { return false }
-        try await ledger.rebuildMerchantRules(engine: engine)
-        try remember(version, for: Self.learnedVersionKey)
-        return true
     }
 
     func refresh() async throws {
@@ -217,6 +214,7 @@ final class PhoneBackend {
     #if DEBUG
     enum Work: Equatable { case dashboard, detail, change, importFiles, restore, saveReceipt }
     @ObservationIgnored var beforeWork: ((Work) async throws -> Void)?
+    @ObservationIgnored var beforeSort: (() async throws -> Void)?
     #endif
 
     func dashboard(language: AppLanguage = .current) async throws -> Dashboard {
@@ -387,6 +385,9 @@ final class PhoneBackend {
     /// status changed. Returns the new categories of `fresh`.
     @discardableResult
     func sort(fresh: Set<String> = []) async throws -> [String: String?] {
+        #if DEBUG
+        try await beforeSort?()
+        #endif
         let interval = PickerTiming.begin("sort")
         defer { interval.end() }
         return try await ledger.sort(engine: engine, catalog: catalogValue(), fresh: fresh)
@@ -473,7 +474,7 @@ final class PhoneBackend {
 
     /// What the engine would sort each payment waiting as Not sorted into, ticked or not (brief 387: the quick sort's
     /// suggestions): the dry run behind the picker's numbers, payment by payment.
-    func sortingSuggestions() async throws -> [String: String] {
+    func sortingSuggestions() async throws -> (fits: [String: String], linked: Set<String>) {
         try await ledger.sortingSuggestions(engine: engine, catalog: catalogValue())
     }
 
@@ -547,9 +548,10 @@ final class PhoneBackend {
                                                     today: today(), receipts: export.receipts))
             guard checked.paybacksIgnored?.isEmpty != false else { throw LedgerError.invalidExport("ignored payback") }
         }
+        defaults.removeObject(forKey: Self.learnedVersionKey)
+        defaults.removeObject(forKey: Self.sortingRevisionKey)
         try await ledger.restore(export, catalog: catalog)
-        try await rebuildLearnedKeys(force: true)
-        try await sort()
+        try await sortIfNeeded()
         try await refresh()
     }
 

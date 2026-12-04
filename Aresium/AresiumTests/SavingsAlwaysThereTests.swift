@@ -4,7 +4,7 @@ import Testing
 
 /// Brief 387, part 1: Savings & investing is always there, as Own transfers is, because a fund purchase left in Not
 /// sorted counts as spending. The list has it once without storing it, the sort after the update moves what waited, and
-/// nothing but the person's own move ends a link of money paid back. Made-up payments only.
+/// moving into Savings & investing automatically preserves links of money paid back. Made-up payments only.
 @MainActor
 @Suite(.serialized)
 struct SavingsAlwaysThereTests {
@@ -241,6 +241,45 @@ struct SavingsAlwaysThereTests {
     }
 
     // MARK: export and restore
+
+    @Test func anInterruptedRestoreAndLaunchLeaveTheSortDue() async throws {
+        struct Interrupted: Error {}
+        let source = try await PhoneCountingTests.backend()
+        _ = try await source.importFiles([PhoneTest.vrBank([
+            ("10.10.2026", "Trade Republic Bank GmbH", "Sparplan Weltfonds", -15000)
+        ])])
+        var old = try await source.export()
+        old.schema = 9
+        old.payments[0].category = nil
+        old.payments[0].categorySource = .none
+
+        let defaults = PhoneTest.defaults()
+        let phone = try await PhoneCountingTests.backend(engine: source.engine, defaults: defaults)
+        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "counting-test")
+        #expect(defaults.integer(forKey: PhoneBackend.sortingRevisionKey) == PhoneBackend.sortingRevision)
+        phone.beforeSort = { throw Interrupted() }
+        await #expect(throws: Interrupted.self) { try await phone.restore(old.encoded()) }
+        #expect(try await phone.ledger.payments() == old.payments)
+        #expect(defaults.object(forKey: PhoneBackend.learnedVersionKey) == nil)
+        #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
+
+        let launch = PhoneBackend(ledger: phone.ledger, engine: phone.engine, defaults: defaults,
+                                  engineVersion: { "counting-test" })
+        launch.today = { "2026-10-30" }
+        launch.beforeSort = { throw Interrupted() }
+        await #expect(throws: Interrupted.self) { try await launch.load() }
+        #expect(defaults.object(forKey: PhoneBackend.learnedVersionKey) == nil)
+        #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
+
+        let relaunched = PhoneBackend(ledger: phone.ledger, engine: phone.engine, defaults: defaults,
+                                      engineVersion: { "counting-test" })
+        relaunched.today = launch.today
+        try await relaunched.load()
+        #expect(try await relaunched.payment(old.payments[0].id)?.category == savings)
+        #expect(try await relaunched.dashboard().total.expense == 0)
+        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "counting-test")
+        #expect(defaults.integer(forKey: PhoneBackend.sortingRevisionKey) == PhoneBackend.sortingRevision)
+    }
 
     @Test func anExportWithoutAnEntryForItRestores() async throws {
         let phone = try await PhoneCountingTests.backend(chosen: ["groceries", "salary"])

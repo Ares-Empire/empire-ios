@@ -69,11 +69,17 @@ restored; `isChosen` still means an entry in the store, which Savings only gets 
 - **After the update** `PhoneBackend.load` sorts once (`sortingRevision`, its own key in the defaults, remembered only
   after the sort). Purchases waiting as Not sorted move to Savings, so past months' expenses can go down. `manual`,
   `single` and `receipt` stay as the person set them.
-- **Money paid back:** an automatic sort (an update, an import, a new category, a restore) and a bank payment joining
-  its receipt never put a payment with a link at either end into one of the two, so it keeps its link
-  (`PhoneLedger.linkedPayments`). Its other sorting goes on as before. Only the person's own change into one of them takes
-  the link off.
+- **Money paid back:** an automatic sort keeps a linked payment out of Savings & investing and non-structural transfers
+  (`PhoneLedger.linkedPayments`). A bank payment also keeps its link when joining a receipt in either transfer category.
+  A manual move into a transfer category ends the link.
 - Tests: `SavingsAlwaysThereTests`.
+
+Known limits:
+
+- One-sided own transfers in opposite directions in the same month can offset each other in the displayed amount.
+- A PayPal withdrawal appears on both sides in the list, and the sum counts it once.
+- A link ends when the PayPal file shows that the bank line for a purchase was an own transfer.
+- Removing a link leaves the payment in its category until the next sort.
 
 ## Category sides
 
@@ -207,7 +213,7 @@ few ticked the cards offered mostly wrong ones. It is marked "Suggestion" / "Vor
 - **Where it comes from:** the engine's dry run that also gives the picker its numbers (`waitingFits` in
   `Model/PhonePickerWork.swift`, `PhoneBackend.sortingSuggestions`), payment by payment. `QuickSort.suggestion` takes the
   one most of the card's payments get, and only one offered for the card's direction: a shop's money back isn't meant
-  for Groceries. None: no tile more.
+  for Groceries. A card with either end of a paid-back link cannot suggest a transfer. None: no tile more.
 - **When:** once as the flow opens (`QuickSortFlow.prepare`), not with every dashboard. The first card's tiles show when it
   is there, or after 1.5 s without it, so none moves away under a finger. Then it starts with the next card.
 - **One save:** `changeBatch(…, ticking:)` adds the category in the same save as the payments and the learned name, and the
@@ -223,7 +229,7 @@ line for an empty merchant key; a person paying or paid by transfer is a name to
 (`CategorySide(amount:)`: a name's money in and money out are two cards), ranked by count, then money in integer cents,
 then the newest payment, then the key (singles last by that). A group has the newest row (its shown name), count,
 cents, first and last day, up to three example texts (`Transaction.purpose`, the bank's text, set on phone rows by
-`PhoneDashboard.addPurposes`; tidied, newest first, none repeated ignoring case and accents, none that only repeats
+`PhoneDashboard.addBankDetails`; tidied, newest first, none repeated ignoring case and accents, none that only repeats
 the name or the bank's line) and its ids. Built off the main thread (`QuickSortCache.build`, a detached task) from each
 phone dashboard in `DashboardStore.reload` before it is published, and published in the same turn with its
 `revision` (`builtQuickSort`), so `quickSortGroups` (and `quickSortTally`: names, payments, `hasRepeats`) never belong

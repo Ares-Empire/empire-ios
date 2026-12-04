@@ -5,10 +5,10 @@ enum RecategorisationMode: String, CaseIterable {
     case switchCategory = "Switch", add = "Add"
 
     /// The segment's word in the app's language (the raw value is the website's English word).
-    var title: String {
+    nonisolated func title(language: AppLanguage = .current) -> String {
         switch self {
-        case .switchCategory: String(localized: "Switch")
-        case .add: String(localized: "Add")
+        case .switchCategory: language.string("Switch")
+        case .add: language.string("Add")
         }
     }
 }
@@ -209,7 +209,8 @@ final class TransactionDetailStore: CategoryWindow {
     /// The change window, in Switch (the category's chip or pen) or in Add (an extra category's chip, brief 47).
     func beginRecategorisation(mode: RecategorisationMode = .switchCategory) {
         guard !choices.isEmpty, !isSaving, let detail else { return }
-        picks.begin(mode: mode, extras: detail.tags)
+        picks.begin(mode: dashboardStore.countsOnNoSide(category: detail.category) ? .switchCategory : mode,
+                    extras: detail.tags)
         saveError = nil
         removeCurrentQuestion = nil
         followUp = nil

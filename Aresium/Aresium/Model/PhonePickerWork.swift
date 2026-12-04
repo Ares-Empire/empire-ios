@@ -61,14 +61,13 @@ extension PhoneLedger {
         return fits
     }
 
-    /// The quick sort's suggestions (brief 387), payment by payment. As in every automatic sort, a payment with money paid
-    /// back linked to it is never meant for a transfer category.
-    func sortingSuggestions(engine: AresiumEngine, catalog: CategoryCatalog) async throws -> [String: String] {
-        configurePaybacks(catalog: catalog)
+    /// The dry run and the linked payments. A card with either end of a link cannot suggest a transfer.
+    func sortingSuggestions(engine: AresiumEngine, catalog: CategoryCatalog) async throws
+        -> (fits: [String: String], linked: Set<String>) {
         let list = PhoneCategoryList(catalog: catalog, chosen: try chosen())
         let fits = try await waitingFits(engine: engine, list: list)
         let linked = Self.linkedPayments(try fetch(FetchDescriptor<StoredPayment>()))
-        return fits.filter { !(linked.contains($0.key) && transferCategoryIDs.contains($0.value)) }
+        return (fits, linked)
     }
 
     func dashboard(engine: AresiumEngine, catalog: CategoryCatalog, language: AppLanguage, today: String,

@@ -36,8 +36,7 @@ final class QuickSortFlow: Identifiable {
     private(set) var problem: String?
     /// The card came back with Undo: it slides in from the left, not the right.
     private(set) var cameBack = false
-    /// Payment id → the category Aresium would choose (`PhoneBackend.sortingSuggestions`).
-    @ObservationIgnored private var fits: [String: String] = [:]
+    @ObservationIgnored private var suggestions: (fits: [String: String], linked: Set<String>) = ([:], [])
     /// The first card's tiles wait for the suggestions, so none moves away under a finger.
     private(set) var isPrepared = false
 
@@ -56,7 +55,7 @@ final class QuickSortFlow: Identifiable {
             try? await Task.sleep(for: patience)
             if !Task.isCancelled { isPrepared = true }
         }
-        fits = (try? await phone.sortingSuggestions()) ?? [:]
+        suggestions = (try? await phone.sortingSuggestions()) ?? ([:], [])
         limit.cancel()
         guard !isPrepared else { return }
         if card?.isSaving == false, card?.newCategory.isMaking == false { showCard() }
@@ -81,7 +80,8 @@ final class QuickSortFlow: Identifiable {
         QuickSortWording.progress(card: min(position + 1, max(groups.count, 1)), of: groups.count, sorted: sortedPayments)
     }
 
-    var canUndo: Bool { lastSorted != nil && !isUndoing && card?.isSaving != true }
+    var canUseTiles: Bool { isPrepared && !isUndoing }
+    var canUndo: Bool { lastSorted != nil && !isUndoing && card?.isSaving != true && card?.newCategory.isMaking != true }
     var canSkip: Bool { card != nil && !isUndoing && card?.isSaving != true && card?.newCategory.isMaking != true }
 
     /// Skip: this name stays Not sorted; the next card.
@@ -132,7 +132,8 @@ final class QuickSortFlow: Identifiable {
             let group = groups[position]
             let ids = QuickSort.live(group, in: store.dashboard)
             guard ids.isEmpty else {
-                card = QuickSortCard(group: group, ids: ids, store: store, fits: fits) { [weak self] result, applied in
+                card = QuickSortCard(group: group, ids: ids, store: store, fits: suggestions.fits,
+                                     linked: suggestions.linked) { [weak self] result, applied in
                     self?.sorted(result, applied: applied)
                 }
                 return
@@ -173,6 +174,7 @@ final class QuickSortCard: CategoryWindow, Identifiable {
     @ObservationIgnored private let done: (BatchChangeResult, BatchChangeResult?) -> Void
 
     init(group: QuickSortGroup, ids: Set<String>, store: DashboardStore, fits: [String: String] = [:],
+         linked: Set<String> = [],
          done: @escaping (BatchChangeResult, BatchChangeResult?) -> Void) {
         self.group = group
         self.ids = ids
@@ -183,7 +185,7 @@ final class QuickSortCard: CategoryWindow, Identifiable {
             phone.catalog.map { PhoneCategoryList(catalog: $0, chosen: phone.summary.chosen) }
         }
         picks.list = list
-        if let list, let id = QuickSort.suggestion(for: ids, side: group.side, fits: fits, list: list),
+        if let list, let id = QuickSort.suggestion(for: ids, side: group.side, fits: fits, list: list, linked: linked),
            let category = list.dashboardCategory(id), (list.id(named: category.name) ?? id) == id {
             suggestedID = id
             suggested = category.name

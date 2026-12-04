@@ -540,7 +540,7 @@ private struct PaymentDetailPage: View {
                     .tourAnchor(.change)
                 }
             case .tags:
-                // The extra categories: a tap opens the change window at Add, where they are chosen.
+                // The extra categories: a tap opens Add, or Switch if the payment is a transfer.
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(detail.tags, id: \.self) { name in
                         let chip = CategoryChip(name: name, color: store.categoryColor(for: name), palette: palette)

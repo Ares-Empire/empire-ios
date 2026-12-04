@@ -147,7 +147,7 @@ private struct NameResultRow: View {
                 } amount: {
                     amount(lines.moneyOut ?? lines.moneyIn, income: lines.moneyOut == nil)
                     if let nothing = lines.nothing {
-                        Text(verbatim: nothing).font(AppFont.number(14)).foregroundStyle(palette.muted).fixedSize()
+                        WholeWords(nothing).font(AppFont.number(14)).foregroundStyle(palette.muted)
                     }
                 }
                 RowColumns(alignment: .firstTextBaseline, spacing: 8) {
@@ -174,9 +174,8 @@ private struct NameResultRow: View {
 
     @ViewBuilder private func amount(_ text: String?, income: Bool) -> some View {
         if let text {
-            Text(verbatim: text).font(AppFont.number(14))
+            WholeWords(text).font(AppFont.number(14))
                 .foregroundStyle(result.notCounted ? palette.secondary : income ? palette.incomeText : palette.expenseText)
-                .fixedSize()
         }
     }
 }

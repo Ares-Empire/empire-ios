@@ -111,10 +111,13 @@ nonisolated enum QuickSort {
     /// category id) gives most of its payments, ticked or not; with as many each, the first in the engine's order. Only one
     /// the card's direction is offered, or would be once ticked: a shop's money back isn't meant for Groceries. nil: the
     /// engine knows none.
-    static func suggestion(for ids: Set<String>, side: CategorySide, fits: [String: String], list: PhoneCategoryList) -> String? {
+    static func suggestion(for ids: Set<String>, side: CategorySide, fits: [String: String], list: PhoneCategoryList,
+                           linked: Set<String> = []) -> String? {
+        let allowsTransfers = ids.isDisjoint(with: linked)
         var counts: [String: Int] = [:]
         for id in ids {
             guard let category = fits[id], offers(category, side: side, list: list) else { continue }
+            guard allowsTransfers || !list.isTransfer(category) else { continue }
             counts[category, default: 0] += 1
         }
         guard let most = counts.values.max() else { return nil }

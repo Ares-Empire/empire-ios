@@ -8343,6 +8343,22 @@
         }
       }
     },
+    "“%@” can only be chosen with %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ gibt es nur unter „%2$@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” can only be chosen with %2$@."
+          }
+        }
+      }
+    },
     "“%@” is your name for every payment from %@." : {
       "localizations" : {
         "de" : {

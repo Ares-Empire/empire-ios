@@ -38,8 +38,8 @@ nonisolated struct NotCountedRow: Identifiable {
     let meaning: Meaning
     var id: String { category.name }
 
-    /// `isSavings`: paid in minus taken out. Own transfers: the larger of the two sums, so a transfer seen from both
-    /// accounts counts once, and one seen from a single account still counts. Integer cents, as the name's page counts.
+    /// `isSavings`: paid in minus taken out. Own transfers: the larger of the two monthly sums. One-sided transfers
+    /// in opposite directions can offset each other. Integer cents, as the name's page counts.
     init(category: Category, isSavings: Bool, payments: [Transaction]) {
         self.category = category
         var out = 0, incoming = 0

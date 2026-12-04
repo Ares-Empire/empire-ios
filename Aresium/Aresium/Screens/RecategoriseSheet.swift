@@ -35,7 +35,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                             header(heading)
                             if window.offersAdd {
                                 Picker("Mode", selection: Binding(get: { window.mode }, set: { window.mode = $0 })) {
-                                    ForEach(RecategorisationMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+                                    ForEach(RecategorisationMode.allCases, id: \.self) { mode in Text(mode.title()).tag(mode) }
                                 }.pickerStyle(.segmented)
                                     .disabled(window.newCategory.isMaking)   // the new category is picked in the mode it was asked in
                             }
@@ -136,6 +136,9 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                     SearchField(text: Binding(get: { window.picks.query }, set: { window.picks.search($0) }),
                                 prompt: CategorySearch.prompt(), palette: palette, focused: $searching)
                         .disabled(window.newCategory.isMaking)
+                }
+                if let category = window.picks.switchOnlyCategory {
+                    FormNote(text: CategoryWindowWording.switchOnly(category))
                 }
                 CategoryGrid(window: window, palette: palette)
             }

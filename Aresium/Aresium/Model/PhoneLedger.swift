@@ -596,9 +596,8 @@ actor PhoneLedger: ModelActor {
     /// payment in `fresh` (new from an import); of the others, those without a category, and those whose structural
     /// status changed (a new PayPal export makes the bank's PayPal lines own transfers; a new account's payment pairs
     /// with an older one). A category set by hand never changes, and neither does one sorted before by a shop rule or
-    /// a learned merchant (the "also N others?" answer stays as given). A transfer carries no link of money paid back, so
-    /// a payment with one stays where it is when the engine would make it a transfer, whatever the sort is for (an update,
-    /// a restore, an import, an unticked category): only the person's own move ends a link (`removeTransferPaybacks`).
+    /// a learned merchant (the "also N others?" answer stays as given). A linked payment stays put if it would otherwise
+    /// move into Savings or a non-structural transfer. A structural own transfer applies and ends its link.
     /// - Returns: the new category of each payment in `fresh` (nil: not sorted).
     @discardableResult
     func applySort(ids: [String], results: [SortResult], fresh: Set<String>) throws -> [String: String?] {
@@ -614,7 +613,9 @@ actor PhoneLedger: ModelActor {
                 let wasStructural = payment.categorySource == CategorySource.structural.rawValue
                 let applies = fresh.contains(id) || payment.category == nil || wasStructural != (source == .structural)
                 guard applies else { continue }
-                if linked.contains(id), let category = result.categoryId, transferCategoryIDs.contains(category) {
+                let structuralTransfer = source == .structural && result.categoryId == CategoryCatalog.ownTransfers
+                if !structuralTransfer, linked.contains(id),
+                   let category = result.categoryId, transferCategoryIDs.contains(category) {
                     if fresh.contains(id) { sortedFresh[id] = payment.category }
                     continue
                 }
@@ -623,6 +624,7 @@ actor PhoneLedger: ModelActor {
                 if let category = result.categoryId { payment.extraCategories.removeAll { $0 == category } }
                 if fresh.contains(id) { sortedFresh[id] = result.categoryId }
             }
+            try removeTransferPaybacks()
             if modelContext.hasChanges { try saveChanges() }
             return sortedFresh
         }
