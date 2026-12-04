@@ -47,18 +47,31 @@ struct RouteTLSTests {
         let remoteArrivals = URL(filePath: try #require(environment["ARESTIA_ARRIVALS"])).appending(path: "remote.arrivals")
         let arrivalsBefore = Self.arrivals(remoteArrivals).count
         let logFrom = Date.now
-        let loadStarted = ContinuousClock.now
+        var loadStarted = ContinuousClock.now
+        var firstTry: String?
         await FlatdTransport.$loopbackFixtureHost.withValue(host) {
             coordinator.load()
             // Longer than the app's own ready limit, so the test ends on the app's verdict (ready, or a problem), not
             // on a slow first WebKit start: GitHub's run of 2026-12-04 06:38 stopped at the old 20 s with neither.
             _ = await eventually({ page.isReady || page.problem != nil },
                                  timeout: FlatWebView.Coordinator.readyWithin + .seconds(10))
+            // A slow GitHub runner can miss the remote probe's 4 s cap (HomeRoute.select) on the first connection, the
+            // known liveness limit routePinsRejectOppositeKeyBeforeAnyRequest retries too: run 47273772474 ended
+            // "unreachable" after 4.5 s, never on this Mac. Only that case gets one more load, as Try again would; it
+            // starts from the same cold state (nothing kept, no live link). A quick failure still fails.
+            let firstTook = loadStarted.duration(to: .now)
+            if page.problem == FlatdError.unreachable.message(), firstTook >= .seconds(4) {
+                firstTry = "first try unreachable after \(Self.seconds(firstTook))"
+                loadStarted = ContinuousClock.now
+                coordinator.load()
+                _ = await eventually({ page.isReady || page.problem != nil },
+                                     timeout: FlatWebView.Coordinator.readyWithin + .seconds(10))
+            }
         }
         // GitHub's runs failed here now and then (2026-12-03 and 12-04; never on this Mac, also not under load), and
         // their summary prints only a failure's first line: it says how far the load got.
         if !page.isReady {
-            let elapsed = Self.seconds(loadStarted.duration(to: .now))
+            let elapsed = (firstTry.map { $0 + ", then " } ?? "") + Self.seconds(loadStarted.duration(to: .now))
             let kept = await cache.page(pairing: pairing.id, pin: home.pin) != nil
             let remote = Self.arrivals(remoteArrivals).dropFirst(arrivalsBefore).map { arrival in
                 switch arrival.event {
@@ -98,7 +111,8 @@ struct RouteTLSTests {
                 at: store.position(date: date),
                 matching: NSPredicate(format: "subsystem == %@ AND category == %@", "de.ares-empire.arestia", "viewer"))
         else { return "the log could not be read" }
-        let lines = entries.compactMap { ($0 as? OSLogEntryLog)?.composedMessage }
+        // The position alone let earlier tests' lines through (run 47273772474), so the date is checked per entry.
+        let lines = entries.compactMap { $0 as? OSLogEntryLog }.filter { $0.date >= date }.map(\.composedMessage)
         return lines.isEmpty ? "no 3D page log lines" : lines.joined(separator: "; ")
     }
 
