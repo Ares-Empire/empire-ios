@@ -355,7 +355,7 @@ struct StartScreen: View {
                     Text("Overview").tag(false)
                 }
                 .pickerStyle(.segmented).frame(maxWidth: 260)
-                .tourAnchor(.range)
+                .tourAnchor(.overview)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 14).padding(.bottom, 2)
                 DashboardStatus(store: store, palette: palette)
@@ -450,9 +450,9 @@ struct DashboardPages: View {
             switch head {
             case .dots:
                 // The area of the dots reaching over the pages below lies above them (`zIndex`).
-                PageDots(side: $side, palette: palette).tourAnchor(.pageDots).padding(.vertical, 2).zIndex(1)
+                PageDots(side: $side, palette: palette).tourAnchor(.sides).padding(.vertical, 2).zIndex(1)
             case .threeNumbers:
-                if !headScrolls { threeNumbers.zIndex(1) }
+                if !headScrolls { threeNumbers(shown: true).zIndex(1) }
             }
             if case let .picture(_, chooser) = rest {
                 // A card of the chooser: the page shown alone, cut off above the home indicator as the pager cuts it.
@@ -487,9 +487,9 @@ struct DashboardPages: View {
         }
     }
 
-    private var threeNumbers: some View {
+    private func threeNumbers(shown: Bool) -> some View {
         ThreeNumbersHead(store: store, palette: palette, scope: scope, side: $side,
-                         turn: swipesPages && !rest.isPicture ? turn : nil)
+                         turn: swipesPages && !rest.isPicture ? turn : nil, shown: shown)
     }
 
     /// One side's page, knowing whether it is the one shown.
@@ -498,7 +498,7 @@ struct DashboardPages: View {
                   graph: layout.showsGraph(scope), graphMoves: layout.graphMoves(setting: graphMoves), graphAway: $graphAway,
                   band: band, openGuide: openGuide, openDay: openDay, openCategories: openCategories, rest: rest, pick: pick,
                   namesItself: head == .dots) {
-            if headScrolls { threeNumbers }
+            if headScrolls { threeNumbers(shown: page == side) }
         }
     }
 }

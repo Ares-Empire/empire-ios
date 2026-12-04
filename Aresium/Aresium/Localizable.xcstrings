@@ -2730,6 +2730,16 @@
         }
       }
     },
+    "Choose the layout here, or hold an empty spot on the start screen. You can also add up same names in every list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle hier die Ansicht, oder halte auf der Startseite eine leere Stelle gedrückt. Hier summierst du auch gleiche Namen überall."
+          }
+        }
+      }
+    },
     "Choose your categories" : {
       "localizations" : {
         "de" : {
@@ -3747,26 +3757,6 @@
         }
       }
     },
-    "Here you add up same names in every list." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hier summierst du gleiche Namen in jeder Liste."
-          }
-        }
-      }
-    },
-    "Here you switch the graph, its moving away as you scroll, and adding up in every list." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hier schaltest du das Diagramm, sein Ausweichen beim Scrollen und das Summieren in jeder Liste."
-          }
-        }
-      }
-    },
     "Hides its payments" : {
       "localizations" : {
         "de" : {
@@ -3783,6 +3773,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Halte den Finger auf dem Diagramm und zieh: jeder Monat mit seiner Zahl. Antippen öffnet den Monat, zeigt es Tage, den Tag."
+          }
+        }
+      }
+    },
+    "Hold the graph and slide to read each month. A tap opens the month." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte den Finger auf dem Diagramm und zieh: jeder Monat mit seiner Zahl. Antippen öffnet den Monat."
           }
         }
       }
@@ -6543,6 +6543,16 @@
         }
       }
     },
+    "Swipe sideways or tap Income: your income by category." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wisch zur Seite oder tippe auf Einnahmen: deine Einnahmen nach Kategorien."
+          }
+        }
+      }
+    },
     "Swipe sideways: your income." : {
       "localizations" : {
         "de" : {
@@ -6603,12 +6613,32 @@
         }
       }
     },
-    "Tap a category: its payments this month." : {
+    "Tap Expenses: the month by category." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf Ausgaben: der Monat nach Kategorien."
+          }
+        }
+      }
+    },
+    "Tap a category: the month's payments." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tippe auf eine Kategorie: ihre Buchungen in diesem Monat."
+          }
+        }
+      }
+    },
+    "Tap a month: its numbers show above." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf einen Monat: Seine Zahlen stehen dann oben."
           }
         }
       }

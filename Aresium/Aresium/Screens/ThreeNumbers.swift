@@ -9,6 +9,8 @@ struct ThreeNumbersHead: View {
     @Binding var side: DashboardSide
     /// Where the pager under it stands (nil: the pages turn only with a tap).
     let turn: PageTurn?
+    /// The head in view: where it scrolls with the lists, each page has one.
+    let shown: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -17,6 +19,7 @@ struct ThreeNumbersHead: View {
                 RangeLine(store: store, palette: palette, scope: scope, picksMonth: true)
             }
             ThreeNumbers(result: store.result(scope), side: $side, turn: turn, palette: palette)
+                .tourAnchor(shown ? .sides : nil)
         }
         .padding(.horizontal, 18).padding(.top, 16)
     }

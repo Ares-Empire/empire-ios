@@ -118,7 +118,9 @@ struct BackSwipeTests {
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: parent) }
         let now = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 27, hour: 12))!
-        let tour = TourModel { try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() }) }
+        let tour = TourModel(layout: .graph) {
+            try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
+        }
         await tour.start()
         defer { tour.end() }
         let world = try #require(tour.world)

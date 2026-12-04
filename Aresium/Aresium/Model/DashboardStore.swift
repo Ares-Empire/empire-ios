@@ -154,6 +154,8 @@ final class DashboardStore {
     @ObservationIgnored var onRecategorised: (() -> Void)?
     /// Told when a payment's name was saved on its page (brief 59: the tour moves on with it). Nil outside the tour.
     @ObservationIgnored var onRenamed: (() -> Void)?
+    /// Told when a month was chosen for the start screen (brief 390: the tour moves on with it). Nil outside the tour.
+    @ObservationIgnored var onMonthPicked: (() -> Void)?
 
     /// `sums`: the person's choices (`PaymentSums(defaults:)`) only for the app's own dashboard; by default an empty set in
     /// memory (the tour, tests).
@@ -373,8 +375,12 @@ final class DashboardStore {
     /// own month again (`CurrentMonth`).
     func showReview(month: String?) { currentChoice = month.map(CurrentChoice.month) }
 
-    /// The range line's other month tapped (brief 215): Current shows it until the app goes to the background.
-    func showCurrent(month key: String) { currentChoice = .month(key) }
+    /// A month chosen for the start screen (the range line's other month, brief 215, and its menu; a row of Numbers' months):
+    /// Current shows it until the app goes to the background.
+    func showCurrent(month key: String) {
+        currentChoice = .month(key)
+        onMonthPicked?()
+    }
 
     /// A widget's link: the newest month, as the widget shows it.
     func showNewestMonth() { currentChoice = .newest }

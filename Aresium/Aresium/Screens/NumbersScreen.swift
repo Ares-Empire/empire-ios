@@ -33,6 +33,7 @@ struct NumbersScreen: View {
                     numbersAway = away
                 }
                 .rests(rest, on: .expenses, position: $position)
+                .tourScrollsToTarget()
                 #if DEBUG
                 .task(id: store.dashboard == nil) {
                     guard store.dashboard != nil, !rest.isPicture else { return }
@@ -153,6 +154,7 @@ private struct SideCards: View {
     private var cards: some View {
         ForEach(ThreeNumbers.sides, id: \.self) { side in
             SideCard(side: side, amounts: ThreeNumbers.sides.map(amount), amount: amount(side), palette: palette) { open(side) }
+                .tourAnchor(side == .expenses ? .expensesCard : nil)
         }
     }
 
@@ -235,6 +237,7 @@ private struct MonthsList: View {
                         if let month = byKey[row.month] {
                             ResultRow(month: month, result: row.result, scale: months.scale, columns: columns,
                                       picked: row.month == shown, palette: palette) { show(row.month) }
+                                .tourAnchor(.month(row.month))
                         }
                     }
                 }
@@ -268,6 +271,7 @@ private struct MonthsList: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Overview"))
             .accessibilityIdentifier("overview")
+            .tourAnchor(.overview)
     }
 }
 
