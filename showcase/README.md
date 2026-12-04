@@ -8,11 +8,12 @@ Made by `scripts/showcase.py`, which also writes this file; change a shot or cap
 
 | Image | What it shows |
 |---|---|
-| <a href="aresium/01-overview-dark.png"><img src="aresium/01-overview-dark.png" width="220" alt="Three months of spending by category, with the monthly chart"></a> | **01-overview-dark.png**<br>Three months of spending by category, with the monthly chart |
-| <a href="aresium/02-overview-light.png"><img src="aresium/02-overview-light.png" width="220" alt="The same overview in light mode"></a> | **02-overview-light.png**<br>The same overview in light mode |
-| <a href="aresium/03-red-mode.png"><img src="aresium/03-red-mode.png" width="220" alt="Red mode: the overview with its chart, scrolled down to the ARESIUM band"></a> | **03-red-mode.png**<br>Red mode: the overview with its chart, scrolled down to the ARESIUM band |
-| <a href="aresium/04-income-dark.png"><img src="aresium/04-income-dark.png" width="220" alt="The income side: where the money came from over three months"></a> | **04-income-dark.png**<br>The income side: where the money came from over three months |
-| <a href="aresium/05-transaction-light.png"><img src="aresium/05-transaction-light.png" width="220" alt="A transaction's details, with its category and where else it counts"></a> | **05-transaction-light.png**<br>A transaction's details, with its category and where else it counts |
+| <a href="aresium/01-numbers-dark.png"><img src="aresium/01-numbers-dark.png" width="220" alt="A month's result with its income and expenses, and every month before it"></a> | **01-numbers-dark.png**<br>A month's result with its income and expenses, and every month before it |
+| <a href="aresium/02-numbers-light.png"><img src="aresium/02-numbers-light.png" width="220" alt="The same start screen in light mode"></a> | **02-numbers-light.png**<br>The same start screen in light mode |
+| <a href="aresium/03-overview-dark.png"><img src="aresium/03-overview-dark.png" width="220" alt="Three months of spending by category, with the monthly chart"></a> | **03-overview-dark.png**<br>Three months of spending by category, with the monthly chart |
+| <a href="aresium/04-red-mode.png"><img src="aresium/04-red-mode.png" width="220" alt="Red mode: the overview with its chart, scrolled down to the ARESIUM band"></a> | **04-red-mode.png**<br>Red mode: the overview with its chart, scrolled down to the ARESIUM band |
+| <a href="aresium/05-income-dark.png"><img src="aresium/05-income-dark.png" width="220" alt="The income side: where the money came from over three months"></a> | **05-income-dark.png**<br>The income side: where the money came from over three months |
+| <a href="aresium/06-transaction-light.png"><img src="aresium/06-transaction-light.png" width="220" alt="A transaction's details, with its category and where else it counts"></a> | **06-transaction-light.png**<br>A transaction's details, with its category and where else it counts |
 
 ## Empire (the hub)
 

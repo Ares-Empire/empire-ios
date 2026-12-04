@@ -999,6 +999,7 @@ struct TransactionsScreen: View {
             let arguments = LaunchArguments.current
             if store.isSample, let index = arguments.firstIndex(of: "-sampleTransaction"),
                arguments.indices.contains(index + 1) {
+                for _ in 0..<40 where store.dashboard == nil { try? await Task.sleep(for: .milliseconds(100)) }
                 selection = store.dashboard?.transactions.first { $0.id == arguments[index + 1] }
             }
             // Phone sample (ids are made on import): the first payment of this list whose place contains the text.

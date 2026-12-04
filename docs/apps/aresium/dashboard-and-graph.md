@@ -42,8 +42,10 @@ screen shows Current and expenses, without a page or a chosen month. Cancel keep
 
 **Something from outside** (a widget's link, the tap on a message, a shared file) first makes way to the dashboard, by one
 function for all of them (`Model/DashboardCover.swift`, which also holds Settings, the chooser and the layout in use):
-- The chooser, Settings, the quick sort, a day's page and a payment's page (`makesWay`, in every list) close. A layout just taken in the chooser is put in use first, at
-  once, so its start screen doesn't replace what the link opened; the late end of the card's motion finds nothing to do.
+- The chooser, Settings, the quick sort, a day's page and a payment's page (`makesWay`, in every list) close. A layout just
+  taken in the chooser is put in use first, at once, so its start screen doesn't replace what the link opened; the late end of
+  the card's motion finds nothing to do. Under the chooser Settings closes unseen in an update of its own: together with the
+  link's change the month's heading kept the old month (`closeSettings`).
 - A window that holds something typed or not answered yet stays, over what was led to: the quick sort while a new category is
   named, Settings while Contact & support holds an unsent message (`holdsUnsentMessage`), a payment's page while its name is
   being changed or another window lies over it, and always the guide, the categories' list, an import's or a receipt's windows
