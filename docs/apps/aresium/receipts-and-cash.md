@@ -33,7 +33,9 @@ amount", "Paid in another currency"; "None of these" declines them and it waits)
 statement", counted on its own meanwhile, `provisional`). After every bank import (`PhoneBackend.importFiles` →
 `matchWaitingReceipts`) the waiting card receipts are matched again: exact ones join (the result line adds "· 1
 receipt joined"), candidates queue in `PhoneBackend.receiptQuestions` and ContentView asks them once each after the
-import's windows and the category picker (`ReceiptQuestionSheet`; closing it lets the receipt wait). A saved
+import's windows and the category picker (`ReceiptQuestionSheet`; closing it lets the receipt wait). A question whose
+receipt an import joins goes, also an open one, and an answer changes something only while the receipt waits and the
+payment is free (`PhoneLedger.answer` checks both). A saved
 receipt's line goes to the import's result banner. **Cash** counts in its category and is taken out of the
 withdrawals before it by the engine: the withdrawal's category shows a "Covered by receipts" row (`coveredBy`), which
 opens those receipts. A card receipt in another currency waits outside the dashboard until joined (Settings → Receipts

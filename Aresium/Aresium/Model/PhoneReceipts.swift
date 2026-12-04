@@ -173,15 +173,14 @@ extension PhoneBackend {
     }
 
     /// "Is this the same payment?" answered: a payment joins; nil ("None of these") leaves the receipt waiting and never
-    /// offers those payments for it again.
-    func answer(_ question: ReceiptQuestion, with paymentID: String?) async throws {
+    /// offers those payments for it again. The ledger applies it only if it still holds (`PhoneLedger.answer`).
+    /// - Returns: whether the receipt belongs to a payment now.
+    @discardableResult
+    func answer(_ question: ReceiptQuestion, with paymentID: String?) async throws -> Bool {
         receiptQuestions.removeAll { $0.id == question.id }
-        if let paymentID {
-            try await ledger.join(question.receipt.id, to: paymentID)
-        } else {
-            try await ledger.decline(question.options.map(\.payment.id), for: question.receipt.id)
-        }
+        let joined = try await ledger.answer(question.receipt.id, with: paymentID, of: question.options.map(\.payment.id))
         try await refresh()
+        return joined
     }
 
     /// The question about a receipt was closed without an answer: it is not asked again for this import.
@@ -254,13 +253,14 @@ extension PhoneBackend {
     // MARK: after a bank import
 
     /// Every card receipt waiting for its bank payment is matched again: one exact match joins by itself; candidates
-    /// are asked once after the import (`receiptQuestions`).
+    /// are asked once after the import (`receiptQuestions`). A question left from before goes once its receipt has joined.
     func matchWaitingReceipts() async throws -> ReceiptMatchRound {
         var round = ReceiptMatchRound()
         for receipt in try await ledger.receipts() where receipt.state == .waiting {
             let match = try await match(receipt, declined: receipt.declined)
             if let exact = match.exact {
                 try await ledger.join(receipt.id, to: exact)
+                receiptQuestions.removeAll { $0.id == receipt.id }
                 round.joined[receipt.id] = exact
             } else {
                 let options = try await options(for: match.candidates)

@@ -728,6 +728,22 @@ actor PhoneLedger: ModelActor {
         try saveChanges()
     }
 
+    /// An answer to "Is this the same payment?": the payment joins, or with nil those `offered` are declined. Only while the
+    /// receipt still waits and the payment is free: an import or another answer may have come since it was asked, and then
+    /// nothing changes.
+    /// - Returns: whether the receipt belongs to a payment now.
+    func answer(_ receiptID: String, with paymentID: String?, of offered: [String]) throws -> Bool {
+        guard let receipt = try receipt(receiptID) else { throw LedgerError.receiptNotFound }
+        guard receipt.state == .waiting else { return receipt.state == .joined }
+        guard let paymentID else {
+            try decline(offered, for: receiptID)
+            return false
+        }
+        guard try !takenPayments(besides: receiptID).contains(paymentID) else { return false }
+        try join(receiptID, to: paymentID)
+        return true
+    }
+
     /// Deletes a receipt or cash entry: its payment, if joined, loses a category it took from it; the cash it covered is
     /// uncovered (the dashboard counts again without it); what was paid from it (cash received) goes back to automatic.
     func deleteReceipt(_ receiptID: String) throws {

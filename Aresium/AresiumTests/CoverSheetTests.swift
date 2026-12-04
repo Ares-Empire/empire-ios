@@ -285,6 +285,13 @@ struct CoverSheetTests {
         return url
     }
 
+    /// One of €27.65 that waits for its payment.
+    private func saveReceipt(in app: ShownApp) async throws {
+        _ = try await app.phone.saveReceipt(ReceiptDraft(date: "2026-10-26", time: "14:31", shop: "MUSTERMARKT LINDE", total: 27.65,
+                                                         currency: "EUR", method: .card, category: "groceries", categorySource: .starter,
+                                                         rows: ["MUSTERMARKT LINDE", "SUMME EUR 27.65"], from: "text"))
+    }
+
     /// The categories wait under Settings, and so does an import link: the file picker comes first, then the categories.
     @Test func thePromptThatWaitsAndAnImportLinkDontBlockEachOther() async throws {
         let app = try await ShownApp(chosen: [])
@@ -312,9 +319,7 @@ struct CoverSheetTests {
     @Test func aQuestionThatIsOpenStaysUntilItIsAnswered() async throws {
         let app = try await ShownApp()
         defer { app.close() }
-        _ = try await app.phone.saveReceipt(ReceiptDraft(date: "2026-10-26", time: "14:31", shop: "MUSTERMARKT LINDE", total: 27.65,
-                                                         currency: "EUR", method: .card, category: "groceries", categorySource: .starter,
-                                                         rows: ["MUSTERMARKT LINDE", "SUMME EUR 27.65"], from: "text"))
+        try await saveReceipt(in: app)
         let twice = ["26.10.2026", "27.10.2026"].map { ($0, "MUSTERMARKT LINDE", "Kartenzahlung", -2_765) }
         await app.models.imports.receive([try file(twice)])
         try await app.wait("the receipt's question") { app.windows.count == 1 && app.rests }
@@ -327,5 +332,20 @@ struct CoverSheetTests {
         #expect(app.windows == question && app.cover.link == .importData && !app.phone.receiptQuestions.isEmpty)
         app.window.rootViewController?.dismiss(animated: true)
         try await expectFollowed(.importData, in: app)
+    }
+
+    /// But it closes by itself once an import has answered it.
+    @Test func aQuestionThatAnImportAnswersCloses() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        try await saveReceipt(in: app)
+        await app.models.imports.receive([try file([("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -4_765)])])
+        try await app.wait("the receipt's question") { app.windows.count == 1 && app.rests }
+        await app.models.imports.receive([try file([("27.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -2_765)])], source: .shared)
+        await app.models.imports.pendingImportsFinished()
+        try await app.wait("the question to go") { app.windows.isEmpty && app.rests }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.windows.isEmpty && app.phone.receiptQuestions.isEmpty)
+        #expect(try await app.phone.receipts().map(\.state) == [.joined])
     }
 }
