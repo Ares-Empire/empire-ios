@@ -203,23 +203,27 @@ private struct SensorSection: View {
     var body: some View {
         Section("Sensor") {
             if let sensor { Text(verbatim: sensor.label) }
-            LabeledContent("Battery") {
-                Text(verbatim: MotionWords.batteryReading(sensor?.state.battery))
-            }
-            if sensor?.state.hasLowBattery == true {
-                Label("Sensor battery is low", systemImage: "battery.25percent")
-                    .foregroundStyle(StatusTone.issueColor)
-            }
-            LabeledContent("Light level") {
-                Text(verbatim: MotionWords.sensorLightName(sensor?.state.sensorLightLevel))
-            }
-            if let lastSeen = sensor?.state.sensorLastSeen {
-                Text(verbatim: FlatWords.lastSeen(lastSeen, now: .now))
-            } else {
-                LabeledContent("Last seen") { Text("Unknown") }
-            }
-            LabeledContent("Signal") {
-                Text(verbatim: MotionWords.signalReading(sensor?.state.rssi))
+            if let status = MotionWords.sensorStatus(sensor?.state) {
+                Text(verbatim: status)
+            } else if let state = sensor?.state {
+                LabeledContent("Battery") {
+                    Text(verbatim: MotionWords.batteryReading(state.battery))
+                }
+                if state.hasLowBattery {
+                    Label("Sensor battery is low", systemImage: "battery.25percent")
+                        .foregroundStyle(StatusTone.issueColor)
+                }
+                LabeledContent("Light level") {
+                    Text(verbatim: MotionWords.sensorLightName(state.sensorLightLevel))
+                }
+                if let lastSeen = state.sensorLastSeen {
+                    Text(verbatim: FlatWords.lastSeen(lastSeen, now: .now))
+                } else {
+                    LabeledContent("Last seen") { Text("Unknown") }
+                }
+                LabeledContent("Signal") {
+                    Text(verbatim: MotionWords.signalReading(state.rssi))
+                }
             }
         }
     }

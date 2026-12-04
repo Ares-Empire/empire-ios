@@ -85,6 +85,17 @@ struct MotionLightTests {
         #expect(MotionWords.signalReading(nil, language: .english) == "Unknown")
     }
 
+    @Test func offlineAndMissingSensorsHaveTheSameStatus() throws {
+        let online = try Flat.decode(DeviceState.self, ["online": true, "battery": 18])
+        let offline = online.merging(.init(fields: ["online": .bool(false)]))
+        #expect(MotionWords.sensorStatus(online, language: .english) == nil)
+        #expect(MotionWords.sensorStatus(online, language: .german) == nil)
+        for state in [offline, nil] {
+            #expect(MotionWords.sensorStatus(state, language: .english) == "Offline")
+            #expect(MotionWords.sensorStatus(state, language: .german) == "Offline")
+        }
+    }
+
     @Test func schedulesDecodeInEveryModeAndKeepUnknownSettings() throws {
         for mode in MotionLight.Schedule.Mode.allCases {
             let schedule = MotionLight.Schedule(mode: mode,
@@ -210,28 +221,130 @@ struct MotionLightTests {
         ])
     }
 
-    @Test func settingsConflictReloadsTheCurrentScheduleAndFailureReleasesTheControl() async throws {
+    @Test(arguments: [false, true])
+    func settingsConflictKeepsTheDraftForTheNextSave(addingPhase: Bool) async throws {
         let (store, transport, _, _) = Flat.store()
         defer { store.retire() }
         let route = "PATCH /api/motion-lights/" + motionID
         let initial = try Flat.decode(MotionLight.self, motion())
         store.apply(.snapshot(devices: [], modes: nil, motionLights: [initial]))
-        let changed = MotionLight.Schedule(mode: .everyDay, plans: ["every_day": [night, evening]])
+        var editor = PhaseEditor(light: initial, plan: "every_day", index: addingPhase ? nil : 1, revision: 4)
+        let storedStayOn = editor.storedStayOn
+        if addingPhase {
+            editor.phase.name = "Day"
+            editor.phase.from = "08:00"
+            editor.phase.to = "10:00"
+        }
+        editor.phase.brightness = 5
+        editor.phase.stayOn = 60
+        let draft = editor.phase
+
+        var updatedEvening = evening
+        updatedEvening.name = "Late afternoon"
+        let morning = MotionLight.Phase(name: "Morning", from: "06:00", to: "08:00", motion: true,
+                                        brightness: 20, stayOn: 30, onlyWhenDark: true)
+        let changed = MotionLight.Schedule(mode: .everyDay, plans: ["every_day": [morning, updatedEvening, night]])
         let latest = try motion(schedule: changed, revision: 5)
         transport.answer(route, status: 409, body: ["error": "Changed elsewhere", "motion_light": latest])
-        #expect(await store.saveSchedule(motionID, initial.schedule, revision: 4) == .changedElsewhere)
+        let first = try #require(editor.scheduleForSave(deleting: false))
+        #expect(await store.saveSchedule(motionID, first, revision: editor.revision) == .changedElsewhere)
         #expect(store.motionLight(motionID)?.schedule == changed)
-        var editor = PhaseEditor(light: initial, plan: "every_day", index: 0, revision: 4)
         editor.reload(store.motionLight(motionID))
-        #expect(editor.index == 1)
-        #expect(editor.phase == evening)
+        #expect(editor.canEdit)
+        #expect(editor.index == (addingPhase ? nil : 2))
+        #expect(editor.phase == draft)
+        #expect(editor.storedStayOn == storedStayOn)
         #expect(editor.revision == 5)
 
+        let retried = try #require(editor.scheduleForSave(deleting: false))
+        let phases = addingPhase ? [morning, updatedEvening, night, draft] : [morning, updatedEvening, draft]
+        let expected = MotionLight.Schedule(mode: .everyDay, plans: ["every_day": phases])
+        transport.answer(route, body: try motion(schedule: expected, revision: 6))
+        #expect(await store.saveSchedule(motionID, retried, revision: editor.revision) == .saved)
+        let bodies = transport.bodies(for: route)
+        try #require(bodies.count == 2)
+        #expect(bodies.compactMap { $0["revision"] as? Int } == [4, 5])
+        let sent = try #require(bodies[1]["schedule"])
+        #expect(try Flat.decode(MotionLight.Schedule.self, sent) == expected)
+    }
+
+    @Test func reloadDisablesEditingWhenTheOriginalPhaseIsGoneOrAmbiguous() throws {
+        let initial = try Flat.decode(MotionLight.self, motion())
+        for phases in [[evening], [evening, night, night]] {
+            var editor = PhaseEditor(light: initial, plan: "every_day", index: 1, revision: 4)
+            editor.phase.brightness = 5
+            let changed = MotionLight.Schedule(mode: .everyDay, plans: ["every_day": phases])
+            editor.reload(try Flat.decode(MotionLight.self, motion(schedule: changed, revision: 5)))
+            #expect(!editor.canEdit)
+            #expect(editor.phase.brightness == 5)
+            #expect(editor.scheduleForSave(deleting: false) == nil)
+        }
+    }
+
+    @Test func settingsFailureReleasesTheControl() async throws {
+        let (store, transport, _, _) = Flat.store()
+        defer { store.retire() }
+        let route = "PATCH /api/motion-lights/" + motionID
+        let initial = try Flat.decode(MotionLight.self, motion())
+        store.apply(.snapshot(devices: [], modes: nil, motionLights: [initial]))
         transport.answer(route, status: 504, body: ["error": "No answer"])
         #expect(await store.setMotionEnabled(motionID, false) == .failed)
         #expect(store.offer != nil)
         #expect(!store.isWorkingOnMotion(motionID))
         #expect(transport.bodies(for: route).last?["enabled"] as? Bool == false)
+    }
+
+    @Test func sensorStateDuringAnEnabledWriteDoesNotDropItsAnswer() async throws {
+        let (store, transport, _, _) = Flat.store()
+        let reply = AsyncStep()
+        defer {
+            reply.release()
+            store.retire()
+        }
+        let initial = try Flat.decode(MotionLight.self, motion())
+        let sensorID = "motion:" + motionID
+        let sensor = try Flat.decode(Device.self, ["id": sensorID, "kind": "motion", "controls": []])
+        store.apply(.snapshot(devices: [sensor], modes: nil, motionLights: [initial]))
+        transport.answer("PATCH /api/motion-lights/" + motionID, body: try motion(enabled: false)) {
+            await reply.wait()
+        }
+        let pending = Task { await store.setMotionEnabled(motionID, false) }
+        try #require(await eventually { reply.entered })
+        #expect(store.isWorkingOnMotion(motionID))
+        store.apply(.state(id: sensorID, state: .init(fields: ["motion": .bool(true)]), source: "device"))
+        reply.release()
+        #expect(await pending.value == .saved)
+        #expect(store.motionLight(motionID)?.enabled == false)
+        #expect(store.motionLight(motionID)?.revision == initial.revision)
+    }
+
+    @Test(arguments: [4, 6])
+    func scheduleReplyAndStreamEventKeepTheNewerRevision(eventRevision: Int) async throws {
+        let (store, transport, _, _) = Flat.store()
+        let reply = AsyncStep()
+        defer {
+            reply.release()
+            store.retire()
+        }
+        let initial = try Flat.decode(MotionLight.self, motion())
+        let schedule = MotionLight.Schedule(mode: .everyDay, plans: ["every_day": [evening]])
+        let saved = try motion(schedule: schedule, revision: 5)
+        let eventSchedule = eventRevision == 4 ? initial.schedule
+            : MotionLight.Schedule(mode: .everyDay, plans: ["every_day": [night]])
+        let event = try Flat.decode(MotionLight.self, motion(schedule: eventSchedule, active: false, revision: eventRevision))
+        store.apply(.snapshot(devices: [], modes: nil, motionLights: [initial]))
+        transport.answer("PATCH /api/motion-lights/" + motionID, body: saved) {
+            await reply.wait()
+        }
+        let pending = Task { await store.saveSchedule(motionID, schedule, revision: 4) }
+        try #require(await eventually { reply.entered })
+        store.apply(.motionLight(event, source: "motion"))
+        #expect(store.motionLight(motionID) == event)
+        reply.release()
+        #expect(await pending.value == .saved)
+        let savedLight = try Flat.decode(MotionLight.self, saved)
+        let expected = eventRevision == 4 ? savedLight : event
+        #expect(store.motionLight(motionID) == expected)
     }
 
     @Test func allSixConversionsKeepTheSettledSourcePlans() throws {
@@ -288,6 +401,10 @@ struct MotionLightTests {
             MotionWords.lightStatus(state, motion: light, now: date, timeZone: .gmt, language: language)
         }
         #expect(try status(on, Flat.decode(MotionLight.self, motion(heldBy: "motion"))) == "On · motion")
+        let timed = on.merging(.init(fields: ["off_at": .string("2026-12-01T19:00:00Z")]))
+        #expect(try status(timed, Flat.decode(MotionLight.self, motion(heldBy: "motion"))) == "On · motion")
+        #expect(try status(timed, Flat.decode(MotionLight.self, motion(heldBy: "motion")), .german) == "An · Bewegung")
+        #expect(try status(timed, Flat.decode(MotionLight.self, motion(heldBy: "manual"))) == "On · off at 19:00")
         #expect(try status(on, Flat.decode(MotionLight.self, motion(heldBy: "manual"))) == "On · until you switch it off")
         #expect(status(on, active) == "On")
         #expect(status(off, active) == "Off · motion until 21:00")

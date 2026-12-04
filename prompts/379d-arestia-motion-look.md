@@ -39,7 +39,9 @@ and change the schedule without thinking about the screen.
    - Schedule: the mode as a segmented control or menu in the app's style, the day picker for the other two modes, the
      **24-hour bar**, the phase rows and "Add phase";
    - Sensor: battery, light level, last seen, signal as rows with SF Symbols; the low-battery and offline lines in
-     `StatusTone`'s warning colour.
+     `StatusTone`'s warning colour. While the sensor is offline (379c2 shows only "Offline" today), keep "Offline"
+     first and add the last-seen time and the last battery reading, marked as the last known values: a dead battery
+     is the likeliest reason, and the owner needs to see that.
 3. **The 24-hour bar:** hour marks at 0, 6, 12, 18, 24; each phase a segment in the accent (a phase with motion off in
    a quieter tone), its name inside when it fits; a phase crossing midnight runs to 24 and its morning part shows at
    the start of the bar in a quieter tone, so the morning visibly belongs to the night before (the segment function in

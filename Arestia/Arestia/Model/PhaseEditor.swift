@@ -65,8 +65,6 @@ struct PhaseEditor: Identifiable {
                 return
             }
             self.index = match
-            phase = phases[match]
-            storedStayOn = phase.stayOn
         }
         schedule = light.schedule
         self.revision = revision

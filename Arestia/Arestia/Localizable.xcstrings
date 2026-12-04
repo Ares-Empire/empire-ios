@@ -1403,16 +1403,6 @@
         }
       }
     },
-    "On · motion · off at %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "An · Bewegung · aus um %@"
-          }
-        }
-      }
-    },
     "On · off at %@" : {
       "localizations" : {
         "de" : {

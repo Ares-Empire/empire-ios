@@ -84,16 +84,12 @@ enum MotionWords {
                             language: AppLanguage = .current) -> String {
         guard state.online else { return language.string("Offline") }
         if state.on == true {
-            let on = switch motion?.heldBy {
-            case .motion: language.string("On · motion")
-            case .manual: language.string("On · until you switch it off")
-            default: language.string("On")
-            }
+            if motion?.heldBy == .motion { return language.string("On · motion") }
             if let end = visibleOffTime(state.offAt, now: now, timeZone: timeZone, language: language) {
-                if motion?.heldBy == .motion { return language.string("On · motion · off at \(end)") }
                 return language.string("On · off at \(end)")
             }
-            return on
+            if motion?.heldBy == .manual { return language.string("On · until you switch it off") }
+            return language.string("On")
         }
         guard let motion else { return language.string("Off") }
         guard motion.enabled, motion.activePhase?.motion != false else {
@@ -128,6 +124,11 @@ enum MotionWords {
         guard let until = light.now?.until else { return language.string("Between phases") }
         let time = clock(until, timeZone: timeZone, language: language)
         return language.string("Between phases: motion does nothing until \(time)")
+    }
+
+    static func sensorStatus(_ state: DeviceState?, language: AppLanguage = .current) -> String? {
+        guard state?.online == true else { return language.string("Offline") }
+        return nil
     }
 
     static func sensorLightName(_ level: SensorLightLevel?, language: AppLanguage = .current) -> String {

@@ -80,7 +80,6 @@ PLAN_DAYS = {
     "each_day": DAYS,
 }
 DAY_MINUTES = 1440
-WEEK_MINUTES = 7 * DAY_MINUTES
 
 
 def clock_minute(value):
@@ -89,66 +88,88 @@ def clock_minute(value):
     return int(value[:2]) * 60 + int(value[3:])
 
 
-def validate_schedule(schedule: dict) -> list[dict]:
-    if not isinstance(schedule, dict) or set(schedule) - {"mode", "plans"}:
-        return [{"kind": "field"}]
-    mode = schedule.get("mode")
-    if not isinstance(mode, str) or mode not in PLAN_DAYS:
-        return [{"kind": "mode"}]
-    days = PLAN_DAYS[mode]
-    plans = schedule.get("plans")
-    if not isinstance(plans, dict) or set(plans) - set(days):
-        return [{"kind": "field"}]
+class InvalidMotionSettings(ValueError):
+    def __init__(self, kind: str, message: str, **location):
+        super().__init__(message)
+        self.problem = {"kind": kind, **location}
 
-    problems = []
+
+def validate_schedule(schedule) -> dict:
+    if not isinstance(schedule, dict) or set(schedule) != {"mode", "plans"}:
+        raise InvalidMotionSettings("field", "A schedule needs mode and plans")
+    mode, plans = schedule["mode"], schedule["plans"]
+    if not isinstance(mode, str) or mode not in PLAN_DAYS:
+        raise InvalidMotionSettings("mode", "Unknown schedule mode")
+    days = PLAN_DAYS[mode]
+    if not isinstance(plans, dict) or set(plans) != set(days):
+        raise InvalidMotionSettings("field", "The plans must match the schedule mode")
+
+    normalized = {}
     spans = {}
     fields = {"name", "from", "to", "motion", "brightness", "stay_on_s", "only_when_dark"}
-    for plan, phases in plans.items():
+    for plan in dict.fromkeys(days):
+        phases = plans[plan]
         if not isinstance(phases, list):
-            problems.append({"kind": "field", "plan": plan})
-            continue
+            raise InvalidMotionSettings("field", "A plan must be an array of phases", plan=plan)
         if len(phases) > 8:
-            problems.append({"kind": "too_many", "plan": plan})
+            raise InvalidMotionSettings("too_many", "A plan can contain at most eight phases", plan=plan)
+        normalized[plan] = []
+        spans[plan] = []
         for i, phase in enumerate(phases):
             location = {"plan": plan, "phase": i}
-            if not isinstance(phase, dict) or set(phase) - fields:
-                problems.append({"kind": "field", **location})
-                continue
-            if type(phase.get("motion")) is not bool or type(phase.get("only_when_dark")) is not bool:
-                problems.append({"kind": "field", **location})
-            name = phase.get("name")
-            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40:
-                problems.append({"kind": "name", **location})
-            brightness, stay_on = phase.get("brightness"), phase.get("stay_on_s")
-            if type(brightness) is not int or not 1 <= brightness <= 100:
-                problems.append({"kind": "brightness", **location})
-            if type(stay_on) is not int or not 0 <= stay_on <= 3600:
-                problems.append({"kind": "stay_on", **location})
-            start, end = clock_minute(phase.get("from")), clock_minute(phase.get("to"))
+            if not isinstance(phase, dict) or set(phase) != fields:
+                raise InvalidMotionSettings("field", "A phase must contain exactly the required fields", **location)
+            name = phase["name"]
+            name = unicodedata.normalize("NFC", name.strip()) if isinstance(name, str) else ""
+            if not 1 <= len(name) <= 40 or any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") for c in name):
+                raise InvalidMotionSettings("name", "Invalid phase name", **location)
+            start, end = clock_minute(phase["from"]), clock_minute(phase["to"])
             if start is None or end is None:
-                problems.append({"kind": "time", **location})
-            elif start == end:
-                problems.append({"kind": "same_times", **location})
-            else:
-                spans[plan, i] = (start, end if end > start else end + DAY_MINUTES)
+                raise InvalidMotionSettings("time", "Phase times must be HH:MM", **location)
+            if start == end:
+                raise InvalidMotionSettings("same_times", "Phase start and end must differ", **location)
+            brightness, stay_on = phase["brightness"], phase["stay_on_s"]
+            if type(brightness) is not int or not 1 <= brightness <= 100:
+                raise InvalidMotionSettings("brightness", "Phase brightness must be an integer from 1 to 100", **location)
+            if type(stay_on) is not int or not 0 <= stay_on <= 3600:
+                raise InvalidMotionSettings("stay_on", "stay_on_s must be an integer from 0 to 3600", **location)
+            if type(phase["motion"]) is not bool or type(phase["only_when_dark"]) is not bool:
+                raise InvalidMotionSettings("field", "motion and only_when_dark must be booleans", **location)
+            normalized[plan].append({**phase, "name": name})
+            spans[plan].append((start, end))
 
-    # Expand the plans over a week so that overnight phases can overlap a different day's own phases.
-    occurrences = sorted((day * DAY_MINUTES + start, day * DAY_MINUTES + end, plan, index)
-                         for day, key in enumerate(days) for (plan, index), (start, end) in spans.items() if plan == key)
-    following_week = [(start + WEEK_MINUTES, end + WEEK_MINUTES, plan, index)
-                      for start, end, plan, index in occurrences]
-    overlaps = set()
-    wrapped_week = occurrences + following_week
-    for i, (_, end, plan, index) in enumerate(occurrences):
-        for other_start, _, other_plan, other_index in wrapped_week[i + 1:]:
-            if other_start >= end:
-                break
-            pair = tuple(sorted(((plan, index), (other_plan, other_index))))
-            if pair not in overlaps:
-                overlaps.add(pair)
-                problems.append({"kind": "overlap", "plan": plan, "phase": index,
-                                 "other": {"plan": other_plan, "phase": other_index}})
-    return problems
+    # Check each day together with overnight phases from the previous day.
+    for day, plan in enumerate(days):
+        previous = days[day - 1]
+        intervals = [(start, end if start < end else DAY_MINUTES, plan, i)
+                     for i, (start, end) in enumerate(spans[plan])]
+        intervals += [(0, end, previous, i) for i, (start, end) in enumerate(spans[previous]) if 0 < end < start]
+        intervals.sort()
+        for (_, end, first, i), (start, _, second, j) in zip(intervals, intervals[1:]):
+            if start < end:
+                raise InvalidMotionSettings("overlap", "Phases overlap", plan=second, phase=j,
+                                            other={"plan": first, "phase": i})
+    return {"mode": mode, "plans": {plan: sorted(phases, key=lambda phase: phase["from"])
+                                   for plan, phases in normalized.items()}}
+
+
+def validate_motion_patch(body) -> dict:
+    fields = {"enabled", "manual_brightness", "schedule", "revision"}
+    if not isinstance(body, dict) or not body or set(body) - fields:
+        raise InvalidMotionSettings("field", "Expected enabled, manual_brightness or a schedule with its revision")
+    if ("revision" in body) != ("schedule" in body):
+        raise InvalidMotionSettings("field", "Send revision with a schedule only")
+    if "revision" in body and (type(body["revision"]) is not int or body["revision"] < 1):
+        raise InvalidMotionSettings("field", "revision must be a positive integer")
+    if "enabled" in body and type(body["enabled"]) is not bool:
+        raise InvalidMotionSettings("field", "enabled must be a boolean")
+    if "manual_brightness" in body:
+        brightness = body["manual_brightness"]
+        if type(brightness) is not int or not 1 <= brightness <= 100:
+            raise InvalidMotionSettings("brightness", "manual_brightness must be an integer from 1 to 100")
+    if "schedule" in body:
+        return {**body, "schedule": validate_schedule(body["schedule"])}
+    return body
 
 
 class Flat:
@@ -363,39 +384,33 @@ class Flat:
     def emit_motion_light(self, light: dict, source: str) -> None:
         self.emit({"type": "motion_light", "motion_light": copy.deepcopy(light), "source": source})
 
+    def write_motion_settings(self, light: dict, changes: dict, source: str) -> None:
+        light.update(changes)
+        if "schedule" in changes:
+            light["revision"] += 1
+            light["error"] = None
+        light["updated_at"] = now_iso()
+        light["now"] = self.motion_now(light)
+        self.emit_motion_light(light, source)
+
     def patch_motion_light(self, light_id: str, body) -> tuple[int, dict]:
         with self.lock:
             light = self.motion_lights.get(light_id)
             if not light:
                 return 404, {"error": "unknown motion light"}
-            fields = {"enabled", "manual_brightness", "schedule", "revision"}
-            invalid = {"error": "Invalid motion light settings", "problems": [{"kind": "field"}]}
-            if not isinstance(body, dict) or not body or set(body) - fields:
-                return 400, invalid
-            if "enabled" in body and type(body["enabled"]) is not bool:
-                return 400, invalid
-            if "manual_brightness" in body:
-                brightness = body["manual_brightness"]
-                if type(brightness) is not int or not 1 <= brightness <= 100:
-                    return 400, {"error": "Invalid brightness", "problems": [{"kind": "brightness"}]}
-            if "schedule" in body:
-                if type(body.get("revision")) is not int:
-                    return 400, invalid
-                if body["revision"] != light["revision"]:
-                    return 409, {"error": "Changed elsewhere", "motion_light": copy.deepcopy(light)}
-                problems = validate_schedule(body["schedule"])
-                if problems:
-                    return 400, {"error": "Invalid schedule", "problems": problems}
-            elif "revision" in body:
-                return 400, invalid
+            try:
+                body = validate_motion_patch(body)
+                replacing = "schedule" in body
+                if replacing and body["revision"] != light["revision"]:
+                    return 409, {"error": "The schedule revision has changed", "motion_light": copy.deepcopy(light)}
+                if light["error"] and not replacing:
+                    raise InvalidMotionSettings("field", "Supply a valid schedule to repair the stored settings")
+            except InvalidMotionSettings as exc:
+                return 400, {"error": str(exc), "problems": [exc.problem]}
 
-            light.update({key: value for key, value in body.items() if key != "revision"})
-            light["revision"] += 1
-            light["updated_at"] = now_iso()
-            light["now"] = self.motion_now(light)
-            if not light["enabled"] and light["held_by"] == "motion":
-                self.dim(self.devices[light["light"]], {"on": False}, "motion")
-            self.emit_motion_light(light, "api")
+            changes = {key: value for key, value in body.items() if key != "revision"}
+            if replacing or any(light[key] != value for key, value in changes.items()):
+                self.write_motion_settings(light, changes, "api")
             return 200, copy.deepcopy(light)
 
     def dim(self, device: dict, body: dict, source: str) -> tuple[int, dict]:
@@ -413,6 +428,9 @@ class Flat:
 
         device_id = device["id"]
         light = next((light for light in self.motion_lights.values() if light["light"] == device_id), None)
+        if (light and source != "motion" and on and brightness is not None and for_s is None
+                and not light["error"] and brightness != light["manual_brightness"]):
+            self.write_motion_settings(light, {"manual_brightness": brightness}, source)
         moment = time.time()
         target = (brightness or (light["manual_brightness"] if light else 100)) if on else None
         self.timers.pop(device_id, None)
@@ -789,14 +807,16 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
             if not self.authorized(parse_qs(url.query)):
                 return self.refuse()
             body = self.body()
+            if url.path.startswith("/api/motion-lights/"):
+                if latency:
+                    time.sleep(latency)
+                return self.answer(*flat.patch_motion_light(unquote(url.path[len("/api/motion-lights/"):]), body))
             if body is None:
                 return self.answer(400, {"error": "The body must be JSON"})
             if latency:
                 time.sleep(latency)
             if url.path.startswith("/api/devices/"):
                 return self.answer(*flat.rename(unquote(url.path[len("/api/devices/"):]), body))
-            if url.path.startswith("/api/motion-lights/"):
-                return self.answer(*flat.patch_motion_light(unquote(url.path[len("/api/motion-lights/"):]), body))
             self.answer(405, {"error": "Method Not Allowed"})
 
         def fake(self, path: str, query: dict):

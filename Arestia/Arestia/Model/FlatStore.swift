@@ -623,7 +623,7 @@ final class FlatStore {
             // A control's trouble may have been kept before this event arrived (round 7): said now, if it fits.
             if mode.id == FlatMode.cookingID { sayTroubleFromOutside() }
         case let .motionLight(light, _):
-            revisions["motion:" + light.id, default: 0] += 1
+            revisions[motionLightKey(light.id), default: 0] += 1
             store(light)
             lastSeen = now
             tell(event)
@@ -959,10 +959,12 @@ final class FlatStore {
         await updateMotionLight(id, patch: .init(schedule: schedule, revision: revision))
     }
 
-    func isWorkingOnMotion(_ id: String) -> Bool { isWorking("motion:" + id) }
+    func isWorkingOnMotion(_ id: String) -> Bool { isWorking(motionLightKey(id)) }
+
+    private func motionLightKey(_ id: String) -> String { "motion-light:" + id }
 
     private func updateMotionLight(_ id: String, patch: MotionLight.Patch) async -> ScheduleSave {
-        let key = "motion:" + id
+        let key = motionLightKey(id)
         return await withCheckedContinuation { continuation in
             var result: ScheduleSave = .failed
             let accepted = send(key, affects: key, finished: { continuation.resume(returning: result) }) { client in
