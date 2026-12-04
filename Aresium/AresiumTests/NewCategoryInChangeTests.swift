@@ -311,7 +311,7 @@ struct NewCategoryInChangeTests {
         let parent = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appending(path: "build/60-test-tours/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        let tour = TourModel(showsGraph: true, graphMoves: true) {
+        let tour = TourModel(layout: .graph, graphMoves: true) {
             try await TourWorld.make(in: parent, now: Self.now, makeEngine: { try PhoneTest.engine() })
         }
         await tour.start(at: .switchCategory)

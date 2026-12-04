@@ -12,7 +12,7 @@ struct NameScreen: View {
     let store: DashboardStore
     let palette: Palette
     let band: AresiumBand
-    /// The graph above the months, drawn as a category's page draws it (Settings → Dashboard → Graph, `GraphSetting`).
+    /// The graph above the months, drawn as a category's page draws it (`DashboardLayout.showsMonthsGraph`).
     var showsGraph = true
     /// The rows' long press (`DashboardStack.shortcuts`): the payments under "Not counted".
     var shortcuts = true

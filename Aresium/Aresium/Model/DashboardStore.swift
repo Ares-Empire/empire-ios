@@ -28,7 +28,7 @@ struct TransactionRow: Identifiable {
 /// What a page of the dashboard counts (brief 56): Current's month (this month, or the month a review message opened),
 /// every month (Overview), or one month opened from Overview's graph (that month's own page, `DashboardRoute.monthPage`).
 /// The start screen and a month's page are the same pieces over a scope.
-enum DashboardScope: Hashable {
+nonisolated enum DashboardScope: Hashable {
     case current, overview
     case month(String)
 
@@ -103,6 +103,8 @@ final class DashboardStore {
     @ObservationIgnored var builtNotCounted = NotCountedCache()
     /// The names of the expenses payments in pay back (brief 203), for the rows' lines (`paybackName`).
     @ObservationIgnored var builtPaybackNames = PaybackNamesCache()
+    /// The start screen's months since the dashboard last changed (`resultMonths`, brief 390).
+    @ObservationIgnored var builtResultMonths: (revision: Int, months: ResultMonths)?
     /// The euros linked as paid back per month and category (brief 314), for the note beside the totals.
     @ObservationIgnored var builtPaybackTotals: (revision: Int, totals: PaybackTotals)?
     /// The quick sort's groups (brief 99), built with each phone dashboard and published in the same turn as it, so the

@@ -19,6 +19,9 @@ struct DashboardRoute: Hashable {
     var fixedCosts = false
     /// Phone category pages follow personal names by their stable id.
     var categoryID: String? = nil
+    /// Overview as a page of its own (brief 390), where the start screen has no switch to it (`DashboardLayout`); it opens on
+    /// `side`, `category` is unused (`.overview(_:)`).
+    var overview = false
     /// A month's list of Own transfers or Savings & investing (brief 387, `notCountedRoute`): its payments out and in
     /// together, as they count on neither side; `side` only keeps the wall of the page it was opened from.
     var notCounted = false
@@ -30,13 +33,18 @@ extension DashboardRoute {
         self.init(category: "", side: side, monthPage: key)
     }
 
+    /// Overview's page, opening on `side`.
+    static func overview(_ side: DashboardSide = .expenses) -> DashboardRoute {
+        DashboardRoute(category: "", side: side, overview: true)
+    }
+
     /// The search (brief 77), from the magnifying glass in the start screen's header.
     static let search = DashboardRoute(category: "", side: .expenses, search: true)
 }
 
 /// Where a dashboard is: the screens pushed, Current or Overview, the expenses or income page, the payment open. The
-/// person's dashboard keeps it in `ContentView`, the tour's in `TourModel` (so the tour can move it). Whether the graph
-/// shows is no part of it: that is a setting (`GraphSetting`, brief 42).
+/// person's dashboard keeps it in `ContentView`, the tour's in `TourModel` (so the tour can move it). What its pages show is
+/// no part of it: that is the layout (`DashboardLayout`, brief 390).
 struct DashboardPlace {
     var path: [DashboardRoute] = [] {
         didSet { followSelection() }
@@ -99,10 +107,46 @@ struct DashboardPlace {
         }
     }
 
+    /// The start screen as it opens: Current on its own month, expenses, nothing over it. So it shows when another layout is
+    /// put in use, which may have none of the pages open before.
+    mutating func showStart(in store: DashboardStore) {
+        self = DashboardPlace()
+        store.showReview(month: nil)
+    }
+
+    /// Where a widget's link or a message's tap leads, whatever the layout and the pages open: the start screen on the link's
+    /// month (the widgets show the newest), or a category's payments of that month over it. The import is the owner's.
+    mutating func follow(_ link: AresiumURL, in store: DashboardStore) {
+        current = true
+        side = .expenses
+        day = nil
+        switch link {
+        case .start:
+            store.showNewestMonth()
+            path = []
+        case .review(let month):
+            store.showReview(month: month)
+            path = []
+        case .category(let name):
+            store.showNewestMonth()
+            path = store.widgetCategoryRoute(name).map { [$0] } ?? []
+        case .importData: break
+        }
+    }
+
     /// One page back, as the header's arrow.
     mutating func back() {
         if !path.isEmpty { path.removeLast() }
     }
+
+    #if DEBUG
+    /// The launch arguments' place in a layout: where Overview is a page, what was asked for over it lies over that page.
+    mutating func arrange(for layout: DashboardLayout) {
+        guard layout.overviewIsPage, !current else { return }
+        current = true
+        path.insert(.overview(side), at: 0)
+    }
+    #endif
 }
 
 /// The dashboard's navigation: the start screen (or what the owner shows in its place), a category's months and a month's
@@ -111,9 +155,9 @@ struct DashboardStack<Top: View, Root: View>: View {
     let store: DashboardStore
     let palette: Palette
     @Binding var place: DashboardPlace
-    /// The graph on the category pages (Settings → Dashboard → Graph, `GraphSetting`); the start screen is the owner's.
-    let graph: Bool
-    /// Whether the graph moves away while its list scrolls (Settings → Dashboard, `GraphMotionSetting`, brief 56).
+    /// What the pushed pages show (`DashboardLayout`, brief 390); the start screen is the owner's.
+    let layout: DashboardLayout
+    /// The setting "Graph moves away when scrolling" (`GraphMotionSetting`, brief 56), for the layout that follows it.
     let graphMoves: Bool
     let band: AresiumBand
     /// The shortcuts: the back swipe on a pushed screen (`.backSwipe`, brief 38), which does what the header's back arrow
@@ -152,14 +196,17 @@ struct DashboardStack<Top: View, Root: View>: View {
                         FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
                                          shortcuts: rows, pick: open)
                     } else if let month = route.monthPage {
-                        MonthScreen(month: month, opensOn: route.side, store: store, palette: palette, graph: graph,
-                                    graphMoves: graphMoves, band: band, openDay: openDay, pick: open)
+                        PagesScreen(scope: .month(month), opensOn: route.side, store: store, palette: palette,
+                                    layout: layout, graphMoves: graphMoves, band: band, openDay: openDay, pick: open)
+                    } else if route.overview {
+                        PagesScreen(scope: .overview, opensOn: route.side, store: store, palette: palette,
+                                    layout: layout, graphMoves: graphMoves, band: band, openDay: openDay, pick: open)
                     } else if let name = route.name, let month = route.month {
                         NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
                                         shortcuts: rows, pick: open, follow: follow, back: back)
                     } else if let name = route.name {
-                        NameScreen(route: name, store: store, palette: palette, band: band, showsGraph: graph,
-                                   shortcuts: rows, pick: open, follow: follow)
+                        NameScreen(route: name, store: store, palette: palette, band: band,
+                                   showsGraph: layout.showsMonthsGraph, shortcuts: rows, pick: open, follow: follow)
                     } else if route.cash, let month = route.month {
                         CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
                                    pick: open)
@@ -171,8 +218,8 @@ struct DashboardStack<Top: View, Root: View>: View {
                                            pick: open, quickSort: { place.quickSort = QuickSortFlow(store: store) },
                                            openCategories: { place.choosesCategories = true })
                     } else {
-                        CategoryScreen(route: route, store: store, palette: palette, graph: graph,
-                                       graphMoves: graphMoves, band: band, pick: open)
+                        CategoryScreen(route: route, store: store, palette: palette, graph: layout.showsMonthsGraph,
+                                       graphMoves: layout.graphMoves(setting: graphMoves), band: band, pick: open)
                     }
                 }
                 .background { Wall(palette: palette) }
@@ -180,7 +227,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                 // The bar is hidden (the header is the app's own); this keeps the system's back swipe, which a hidden
                 // bar turns off. The edge swipe and the swipe from anywhere both: a graph reads only after a hold
                 // (`SeriesChart`), and the start page's sideways swipe is on the root, which stays the system's. A
-                // month's page turns its pages only with its dots (`DashboardPages.swipesPages`). While a list selects
+                // month's page turns its pages only with a tap (`DashboardPages.swipesPages`). While a list selects
                 // (brief 82) the back swipe waits, as the arrow does, until Done.
                 .backSwipe(shortcuts && place.selection == nil)
                 .tourSpotlight()
@@ -268,16 +315,15 @@ private struct PageHeader<Top: View>: View {
     }
 }
 
-/// The start screen (brief 56): the range picker on its own row under the header (the import button moved up beside the
-/// gear), then the pages of the range chosen.
+/// The start screen of the layout in use (`DashboardLayout.start`): the month in numbers, or the range picker on its own row
+/// under the header (brief 56; the import button moved up beside the gear) and the pages of the range chosen.
 struct StartScreen: View {
     let store: DashboardStore
     let palette: Palette
     @Binding var current: Bool
     @Binding var side: DashboardSide
-    /// The graph on the pages (Settings → Dashboard → Graph, `GraphSetting`).
-    let graph: Bool
-    /// Whether it moves away while the categories scroll (Settings → Dashboard, `GraphMotionSetting`).
+    let layout: DashboardLayout
+    /// The setting "Graph moves away when scrolling" (`GraphMotionSetting`), for the layout that follows it.
     let graphMoves: Bool
     let band: AresiumBand
     /// "How do I get my file?" under an empty page (nil: not offered).
@@ -287,33 +333,40 @@ struct StartScreen: View {
     /// The category list over the dashboard, from the card shown while no category is chosen (brief 215).
     var openCategories: (() -> Void)? = nil
     let pick: (DashboardRoute) -> Void
+
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Range", selection: $current) {
-                Text("Current").tag(true)
-                Text("Overview").tag(false)
+        switch layout.start {
+        case .numbers:
+            NumbersScreen(store: store, palette: palette, band: band, openGuide: openGuide, openCategories: openCategories,
+                          pick: pick)
+        case .pages:
+            VStack(spacing: 0) {
+                Picker("Range", selection: $current) {
+                    Text("Current").tag(true)
+                    Text("Overview").tag(false)
+                }
+                .pickerStyle(.segmented).frame(maxWidth: 260)
+                .tourAnchor(.range)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 14).padding(.bottom, 2)
+                DashboardStatus(store: store, palette: palette)
+                DashboardPages(store: store, palette: palette, scope: DashboardScope(current: current), side: $side,
+                               layout: layout, graphMoves: graphMoves, band: band, openGuide: openGuide, openDay: openDay,
+                               openCategories: openCategories, pick: pick)
             }
-            .pickerStyle(.segmented).frame(maxWidth: 260)
-            .tourAnchor(.range)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 14).padding(.bottom, 2)
-            DashboardStatus(store: store, palette: palette)
-            DashboardPages(store: store, palette: palette, scope: DashboardScope(current: current), side: $side,
-                           graph: graph, graphMoves: graphMoves, band: band, openGuide: openGuide, openDay: openDay,
-                           openCategories: openCategories, pick: pick)
         }
     }
 }
 
-/// A month's page (brief 56, as the website's): opened from a month of Overview's graph and pushed on the dashboard's
-/// stack, that month as Current shows this month: its days' graph, the range line with the month, Expenses and Income
-/// with the dots, its categories (each opens that month's payments) and its Cash row. The start screen's pages over the
-/// month's scope; it opens on the page Overview showed.
-struct MonthScreen: View {
-    let month: String
+/// A scope's two pages on a screen of their own, pushed on the dashboard's stack: a month's page (brief 56, as the
+/// website's), that month as Current shows this month, with its categories (each opens that month's payments) and its Cash
+/// row; or Overview, where the start screen has no switch to it (brief 390). The start screen's pages over that scope; it
+/// opens on the side it was opened from.
+struct PagesScreen: View {
+    let scope: DashboardScope
     let store: DashboardStore
     let palette: Palette
-    let graph: Bool
+    let layout: DashboardLayout
     let graphMoves: Bool
     let band: AresiumBand
     /// A tap on a day of its graph: that day's page (brief 77).
@@ -321,13 +374,13 @@ struct MonthScreen: View {
     let pick: (DashboardRoute) -> Void
     @State private var side: DashboardSide
 
-    init(month: String, opensOn side: DashboardSide, store: DashboardStore, palette: Palette, graph: Bool,
-         graphMoves: Bool, band: AresiumBand, openDay: @escaping (DayRoute) -> Void,
+    init(scope: DashboardScope, opensOn side: DashboardSide, store: DashboardStore, palette: Palette,
+         layout: DashboardLayout, graphMoves: Bool, band: AresiumBand, openDay: @escaping (DayRoute) -> Void,
          pick: @escaping (DashboardRoute) -> Void) {
-        self.month = month
+        self.scope = scope
         self.store = store
         self.palette = palette
-        self.graph = graph
+        self.layout = layout
         self.graphMoves = graphMoves
         self.band = band
         self.openDay = openDay
@@ -338,56 +391,75 @@ struct MonthScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             DashboardStatus(store: store, palette: palette)
-            DashboardPages(store: store, palette: palette, scope: .month(month), side: $side, graph: graph,
+            DashboardPages(store: store, palette: palette, scope: scope, side: $side, layout: layout,
                            graphMoves: graphMoves, band: band, swipesPages: false, openDay: openDay, pick: pick)
         }
     }
 }
 
-/// The pages of a scope (the start screen's Current or Overview, a month's page): the Expenses/Income dots, then the two
-/// pages side by side, each with its graph, its heading and its categories. The dots stay above the pages, so they are
-/// always in reach, also while the graph is away (brief 56); a swipe sideways moves a whole page, graph and all.
+/// The pages of a scope (the start screen's Current or Overview, a month's page): their head, then the two pages side by
+/// side, each with its categories and, where the layout shows it, its graph. The head is the Expenses/Income dots, each page
+/// then heading itself with its side and total, or the month and its three numbers (`DashboardLayout.head`). It stays above
+/// the pages, so it is always in reach, also while the graph is away (brief 56); only at the accessibility sizes the three
+/// numbers scroll with the list, which they would leave no room. A swipe sideways moves a whole page, graph and all.
 struct DashboardPages: View {
     let store: DashboardStore
     let palette: Palette
     let scope: DashboardScope
     @Binding var side: DashboardSide
-    let graph: Bool
+    let layout: DashboardLayout
     let graphMoves: Bool
     let band: AresiumBand
     var openGuide: (() -> Void)? = nil
     /// Whether a sideways swipe turns the pages (the start screen). A month's page is pushed, and there a swipe right
-    /// goes back as on every pushed page, so its pages turn only with the dots (they still slide): with a pager there,
-    /// the edge swipe and the pages raced (real touches, brief 56: the edge swipe was lost now and then).
+    /// goes back as on every pushed page, so its pages turn only with a tap on the head (they still slide): with a pager
+    /// there, the edge swipe and the pages raced (real touches, brief 56: the edge swipe was lost now and then).
     var swipesPages = true
     /// A tap on a day of a day graph (Current, a month's page): that day's page (brief 77; nil: the days open nothing).
     var openDay: ((DayRoute) -> Void)? = nil
     /// The category list, from the card shown while no category is chosen (brief 215; nil: no card).
     var openCategories: (() -> Void)? = nil
-    /// The pages' width, for the dots' slide when they do not swipe.
+    /// The pages' width, for their slide when they do not swipe.
     @State private var width: CGFloat = 0
     let pick: (DashboardRoute) -> Void
     /// How far the graph has gone up on the page shown, as its scroll last came to rest (0 at rest up to the graph's
     /// height): the other page takes the same place while it is out of sight, so switching pages never makes the graph
     /// jump (`GraphMotion`).
     @State private var graphAway: CGFloat = 0
+    /// Where the pager stands while a finger or a tap moves it, for the line under the three numbers.
+    @State private var turn = PageTurn()
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var head: DashboardLayout.Head { layout.head(scope) }
+    /// The three numbers are the first part of each page's list.
+    private var headScrolls: Bool { head == .threeNumbers && typeSize.isAccessibilitySize }
 
     var body: some View {
         VStack(spacing: 0) {
-            // The area of the dots reaching over the pages below lies above them (`zIndex`).
-            PageDots(side: $side, palette: palette).tourAnchor(.pageDots).padding(.vertical, 2).zIndex(1)
+            switch head {
+            case .dots:
+                // The area of the dots reaching over the pages below lies above them (`zIndex`).
+                PageDots(side: $side, palette: palette).tourAnchor(.pageDots).padding(.vertical, 2).zIndex(1)
+            case .threeNumbers:
+                if !headScrolls { threeNumbers.zIndex(1) }
+            }
             if swipesPages {
                 TabView(selection: $side) {
-                    ForEach(DashboardSide.allCases, id: \.self) { page in
+                    ForEach(head.sides, id: \.self) { page in
                         self.page(page).tag(page)
+                            .onGeometryChange(for: CGFloat?.self) { [sides = head.sides] proxy in
+                                PageTurn.position(of: page, in: sides, proxy: proxy)
+                            } action: { _, position in
+                                if let position { turn.position = position }
+                            }
                     }
                 }.tabViewStyle(.page(indexDisplayMode: .never))
                 .coordinateSpace(.named(GraphMotion.pages))
             } else {
-                // Side by side as the pager lays them, the one shown in place; the dots slide them (no sideways pan).
+                // Side by side as the pager lays them, the one shown in place; the head slides them (no sideways pan).
                 ZStack {
-                    ForEach(Array(DashboardSide.allCases.enumerated()), id: \.element) { index, page in
-                        let shown = DashboardSide.allCases.firstIndex(of: side) ?? 0
+                    ForEach(Array(head.sides.enumerated()), id: \.element) { index, page in
+                        let shown = head.sides.firstIndex(of: side) ?? 0
                         self.page(page)
                             .offset(x: CGFloat(index - shown) * width)
                             .allowsHitTesting(page == side)
@@ -395,19 +467,31 @@ struct DashboardPages: View {
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                .clipped()
+                .clipShape(SidesOnly())
                 .coordinateSpace(.named(GraphMotion.pages))
             }
         }
     }
+
+    private var threeNumbers: some View {
+        ThreeNumbersHead(store: store, palette: palette, scope: scope, side: $side, turn: swipesPages ? turn : nil)
+    }
+
+    /// One side's page, knowing whether it is the one shown.
+    private func page(_ page: DashboardSide) -> some View {
+        StartPage(store: store, palette: palette, side: page, scope: scope, shown: page == side,
+                  graph: layout.showsGraph(scope), graphMoves: layout.graphMoves(setting: graphMoves), graphAway: $graphAway,
+                  band: band, openGuide: openGuide, openDay: openDay, openCategories: openCategories, pick: pick,
+                  namesItself: head == .dots) {
+            if headScrolls { threeNumbers }
+        }
+    }
 }
 
-extension DashboardPages {
-    /// One side's page, knowing whether it is the one shown.
-    fileprivate func page(_ page: DashboardSide) -> some View {
-        StartPage(store: store, palette: palette, side: page, scope: scope, shown: page == side, graph: graph,
-                  graphMoves: graphMoves, graphAway: $graphAway, band: band, openGuide: openGuide, openDay: openDay,
-                  openCategories: openCategories, pick: pick)
+/// Cuts off what lies beside a page, and nothing below it: the list goes on under the home indicator to the screen's edge.
+private struct SidesOnly: Shape {
+    nonisolated func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + 200))
     }
 }
 
@@ -451,8 +535,8 @@ struct SideTotal: View {
 }
 
 /// One page: the graph (at the top of the list while it moves away, else fixed above it), the range line and the side's
-/// total, the categories, and the Cash row.
-private struct StartPage: View {
+/// total where the page names itself, the categories, and the Cash row.
+private struct StartPage<Head: View>: View {
     let store: DashboardStore
     let palette: Palette
     let side: DashboardSide
@@ -467,6 +551,10 @@ private struct StartPage: View {
     var openDay: ((DayRoute) -> Void)?
     var openCategories: (() -> Void)?
     let pick: (DashboardRoute) -> Void
+    /// The page starts with its range and its side's total; under the three numbers they would say the same twice.
+    let namesItself: Bool
+    /// What scrolls with the list at its top (the three numbers at the accessibility sizes).
+    @ViewBuilder let head: Head
     @State private var position = ScrollPosition(edge: .top)
     /// Where this page's list last came to rest (how far it is scrolled).
     @State private var restingAt: CGFloat = 0
@@ -481,6 +569,7 @@ private struct StartPage: View {
             ScrollViewReader { proxy in
                 WordmarkScrollView {
                     VStack(spacing: 0) {
+                        head
                         if moves { chart }
                         list
                     }
@@ -550,39 +639,16 @@ private struct StartPage: View {
         return { index in if let day = store.dayRoute(atChartIndex: index, side: side, scope: scope) { openDay(day) } }
     }
 
-    /// The page's months, and on Current its other month, one tap away (brief 215: the running month while the first days
-    /// show the month before, and back); below each other where a larger text size leaves no room for both.
-    @ViewBuilder private var range: some View {
-        let range = Text(store.rangeLabel(scope).uppercased()).font(AppFont.text(11, weight: .semibold))
-            .tracking(1.3).foregroundStyle(palette.muted)
-        if scope == .current, let other = store.currentOtherMonth, let shown = store.currentMonth {
-            let link = OtherMonthLink(month: other, later: other.key > shown.key, palette: palette) {
-                store.showCurrent(month: other.key)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    range.lineLimit(1)
-                    Spacer(minLength: 8)
-                    link
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    range
-                    link
-                }
-            }
-        } else {
-            range
-        }
-    }
-
     private var list: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                range
-                let total = store.totals(scope).map { Money.total(side == .income ? $0.income : $0.expense) }
-                SideTotal(side: side, total: total, palette: palette)
-                // Brief 387: a month's result, from both sides' totals.
-                if let result = store.monthResult(scope) { MonthResultLine(result: result, side: side, palette: palette) }
+                if namesItself {
+                    RangeLine(store: store, palette: palette, scope: scope)
+                    let total = store.totals(scope).map { Money.total(side == .income ? $0.income : $0.expense) }
+                    SideTotal(side: side, total: total, palette: palette)
+                    // Brief 387: a month's result, from both sides' totals.
+                    if let result = store.monthResult(scope) { MonthResultLine(result: result, side: side, palette: palette) }
+                }
                 if let note = store.paybackNote(side: side, scope: scope) { PaybackNoteLine(note: note, palette: palette) }
                 // Brief 209: Overview's average month and what of it is fixed, which opens the fixed costs.
                 if scope == .overview, let line = AverageLine(average: store.monthlyAverage(side: side),
@@ -590,7 +656,7 @@ private struct StartPage: View {
                     AverageLineView(line: line, palette: palette) { pick(.fixedCosts(side)) }
                         .tourAnchor(shown ? .averageLine : nil)
                 }
-            }.padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 8)
+            }.padding(.horizontal, 18).padding(.top, namesItself ? 6 : 10).padding(.bottom, namesItself ? 8 : 4)
             LazyVStack(spacing: 0) {
                 // Brief 215: while no category is chosen, the way to them comes first.
                 if let openCategories, store.waitsForCategories {
@@ -632,47 +698,11 @@ private struct StartPage: View {
     }
 }
 
-/// The range line's way to Current's other month (brief 215): its name in the line's own small capitals, a little
-/// stronger than the line, with a chevron towards it ("NOVEMBER SO FAR ›", "‹ OCTOBER"). A tap shows that month until
-/// the app goes to the background.
-private struct OtherMonthLink: View {
-    let month: Month
-    /// The month comes after the one shown (the chevron points forward).
-    let later: Bool
-    let palette: Palette
-    let show: () -> Void
-
-    var body: some View {
-        let words = CurrentMonthWording.other(month)
-        Button(action: show) {
-            HStack(spacing: 4) {
-                if !later { chevron("chevron.left") }
-                Text(verbatim: words.uppercased()).font(AppFont.text(11, weight: .semibold)).tracking(1.3)
-                    .multilineTextAlignment(.leading)
-                if later { chevron("chevron.right") }
-            }
-            .foregroundStyle(palette.secondary)
-            .minimumTapArea()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: words))
-        .accessibilityIdentifier("otherMonth")
-    }
-
-    /// Laid over an empty piece of its size: a symbol has a baseline of its own, which lifted or sank the words beside the
-    /// range line at the larger text sizes (brief 387).
-    private func chevron(_ name: String) -> some View {
-        Color.clear.frame(width: 7, height: 10)
-            .overlay { Image(systemName: name).font(.system(size: 9, weight: .bold)) }
-            .accessibilityHidden(true)
-    }
-}
-
 /// The graph moving away (brief 56): it stands at the top of its list and scrolls up with it, so nothing happens per
 /// frame; these numbers only line the two pages up when a scroll comes to rest (pure, so tests pin them).
 enum GraphMotion {
     /// The pages' own space: a page beside the one shown stands a page's width away in it.
-    static let pages = "dashboard-pages"
+    nonisolated static let pages = "dashboard-pages"
 
     /// How far a list is scrolled, from its scroll geometry (never below its top while it is pulled to refresh).
     static func offset(_ geometry: ScrollGeometry) -> CGFloat {
@@ -704,7 +734,7 @@ struct CategoryScreen: View {
     let route: DashboardRoute
     let store: DashboardStore
     let palette: Palette
-    /// The graph above the months (Settings → Dashboard → Graph, `GraphSetting`).
+    /// The graph above the months (`DashboardLayout.showsMonthsGraph`).
     let graph: Bool
     /// Whether it moves away while the months scroll (brief 56, `GraphMotionSetting`): it is then the list's first part.
     let graphMoves: Bool
@@ -1160,52 +1190,54 @@ struct TransactionsScreen: View {
 
 // MARK: - Settings → Dashboard
 
-/// Aresium's dashboard settings include the dashboard's graph (brief 42; `GraphSetting`) and, while it shows, whether it
-/// moves away while its list scrolls (brief 56; `GraphMotionSetting`), switches in the Lock
-/// section's look (Settings pieces; its on colour is Settings' own, `EmpireSwitchStyle`). It changes the dashboard under the sheet at once.
+/// Settings → Dashboard: the layout (brief 390) and, in the layout that offers it, whether the graph moves away while its
+/// list scrolls (brief 56; `GraphMotionSetting`), in the Lock section's look (Settings pieces; the switches' on colour is
+/// Settings' own, `EmpireSwitchStyle`). It changes the dashboard under the sheet at once.
 /// In phone mode also Add up same names (brief 53, `sums`): every name with several payments in a month's list of a
 /// category as one row, unless a category, a name or a name in a category is chosen otherwise.
 struct DashboardSettingsSection: View {
+    let layout: LayoutChoice
     /// The person's choices of adding up; nil in the bundled sample.
     var sums: PaymentSums? = nil
-    @AppStorage(GraphSetting.key) private var showsGraph = GraphSetting.shownByDefault
     @AppStorage(GraphMotionSetting.key) private var graphMoves = GraphMotionSetting.movesByDefault
 
     var body: some View {
         SettingsSection(String(localized: "Dashboard")) {
-            DashboardSettingsRows(showsGraph: $showsGraph, graphMoves: $graphMoves,
+            DashboardSettingsRows(layout: Binding(get: { layout.layout }, set: { layout.use($0) }), graphMoves: $graphMoves,
                                   sumsEverywhere: sums.map { sums in
                                       Binding(get: { sums.choices.everywhere }, set: { sums.setEverywhere($0) })
                                   })
         }
-        #if DEBUG
-        .task {
-            // Screenshots and the relaunch check: `-toggleGraph` turns the switch once as it opens, as a tap does.
-            if LaunchArguments.current.contains("-toggleGraph") { showsGraph.toggle() }
-        }
-        #endif
     }
 }
 
-/// Settings → Dashboard's switches (one place for their words and look): Graph, Graph moves away (under it, while the
-/// graph shows) and Add up same names . The person's Settings binds them to the saved settings; the tour's
+/// Settings → Dashboard's rows (one place for their words and look): Layout, Graph moves away (under it, in the layout that
+/// offers it) and Add up same names. The person's Settings binds them to the saved settings; the tour's
 /// Settings shows them as a picture of its own state (constant values, `TourSettingsSheet`).
 struct DashboardSettingsRows: View {
-    @Binding var showsGraph: Bool
+    @Binding var layout: DashboardLayout
     @Binding var graphMoves: Bool
     /// Add up same names everywhere; nil: unavailable in the bundled sample.
     var sumsEverywhere: Binding<Bool>? = nil
 
     var body: some View {
-        Toggle(isOn: $showsGraph) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Graph").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
-                Text("Above the categories and months").font(AppFont.text(12)).foregroundStyle(Ink.muted)
+        HStack(spacing: 12) {
+            Text("Layout").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary).accessibilityHidden(true)
+            Spacer(minLength: 8)
+            Menu {
+                Picker(selection: $layout) {
+                    ForEach(DashboardLayout.allCases) { Text(verbatim: $0.name()).tag($0) }
+                } label: { EmptyView() }
+            } label: {
+                MenuChip(text: layout.name())
             }
+            .accessibilityLabel(Text("Layout"))
+            .accessibilityValue(Text(verbatim: layout.name()))
+            .accessibilityIdentifier("layout")
         }
-        .padding(.horizontal, 16).frame(minHeight: 58)
-        // Brief 56: under the Graph it belongs to, and only while there is a graph to move.
-        if showsGraph {
+        .padding(.horizontal, 16).frame(minHeight: 52)
+        // Brief 56: under the graph's layout, and only there.
+        if layout.offersGraphMotion {
             SettingsDivider()
             Toggle(isOn: $graphMoves) {
                 // One line that says what it does (the brief's words).

@@ -20,9 +20,9 @@ struct TourTests {
         return url
     }
 
-    /// The graph shown (the default), unless a test says otherwise; never the simulator's own setting.
-    private static func model(in parent: URL, showsGraph: Bool = true) -> TourModel {
-        TourModel(showsGraph: showsGraph, graphMoves: true) {
+    /// In the layout Graph, unless a test says otherwise; never the simulator's own setting.
+    private static func model(in parent: URL, layout: DashboardLayout = .graph) -> TourModel {
+        TourModel(layout: layout, graphMoves: true) {
             try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
         }
     }
@@ -34,7 +34,7 @@ struct TourTests {
     }
 
     /// The person's settings and choices the tour must never write, as the app's own defaults hold them.
-    private static let personsKeys = [PaymentSums.key, GraphSetting.key, GraphMotionSetting.key, PhoneBackend.ownNamesKey,
+    private static let personsKeys = [PaymentSums.key, DashboardLayout.key, GraphMotionSetting.key, PhoneBackend.ownNamesKey,
                                       AresiumMessages.preferencesKey, AresiumMessages.historyKey,
                                       AresiumMessages.progressKey]
 
@@ -359,14 +359,14 @@ struct TourTests {
         #expect(Self.tourFolders(in: parent).isEmpty)
     }
 
-    /// With the graph hidden in Settings (brief 42), the tour has no graph step: twenty-two steps, counted 1 to 22 on the
+    /// In a layout without a graph, the tour has no graph step: twenty-two steps, counted 1 to 22 on the
     /// card, fixed costs followed by the search (brief 77); a DEBUG start at the graph's step starts at the search; no card
     /// mentions the graph (brief 59).
-    @Test func withTheGraphHiddenTheGraphStepIsLeftOut() async throws {
+    @Test func withoutAGraphTheGraphStepIsLeftOut() async throws {
         #expect(TourStep.steps(showingGraph: true) == TourStep.allCases)
         #expect(TourStep.steps(showingGraph: false) == TourStep.allCases.filter { $0 != .graph })
 
-        let tour = Self.model(in: Self.parent(), showsGraph: false)
+        let tour = Self.model(in: Self.parent(), layout: .categories)
         await tour.start()
         #expect(tour.count == 22)
         var numbers: [Int] = []
@@ -388,7 +388,7 @@ struct TourTests {
             #expect(!step.text(.german, showingGraph: false).localizedCaseInsensitiveContains("diagramm"))
         }
 
-        let started = Self.model(in: Self.parent(), showsGraph: false)
+        let started = Self.model(in: Self.parent(), layout: .categories)
         await started.start(at: .graph)
         #expect(started.step == .search && started.number == 5)
         started.end()

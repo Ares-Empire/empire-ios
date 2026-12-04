@@ -163,7 +163,7 @@ struct MonthRouteTests {
         let parent = FileManager.default.temporaryDirectory.appending(path: "aresium-56-tour-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: parent) }
         let now = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 27, hour: 12))!
-        let tour = TourModel(showsGraph: true, graphMoves: true) {
+        let tour = TourModel(layout: .graph, graphMoves: true) {
             try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
         }
         await tour.start(at: .category)
@@ -193,7 +193,7 @@ struct GraphMotionSettingTests {
         #expect(GraphMotionSetting.movesByDefault)
         #expect(GraphMotionSetting.moves(in: Self.defaults()))
         #expect(GraphMotionSetting.key.hasPrefix("aresium."))
-        #expect(GraphMotionSetting.key != GraphSetting.key)
+        #expect(GraphMotionSetting.key != DashboardLayout.key)
     }
 
     @Test(arguments: [false, true])
@@ -213,7 +213,6 @@ struct GraphMotionSettingTests {
         #expect(!GraphMotionSetting.moves(in: defaults))
         #expect(!AppStorage(wrappedValue: GraphMotionSetting.movesByDefault, GraphMotionSetting.key,
                             store: defaults).wrappedValue)
-        #expect(GraphSetting.isShown(in: defaults), "the graph itself stays shown")
     }
 
     /// Not in the export: the export carries the data, not how the dashboard looks.

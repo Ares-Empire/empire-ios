@@ -18,8 +18,8 @@ nonisolated enum TourStep: Int, CaseIterable, Sendable {
     case welcome = 1, income, overview, fixedCosts, graph, search, category, payment, rename, switchCategory, payback,
          select, addUp, sumIcon, allFrom, categories, messages, lock, dashboardSettings, contact, importFiles, quickSort, done
 
-    /// The steps a tour shows: all of them, but the graph's only while the dashboard shows the graph (Settings →
-    /// Dashboard → Graph, `GraphSetting`); without the graph that step would point at nothing.
+    /// The steps a tour shows: all of them, but the graph's only while its dashboard shows the graph (its layout,
+    /// `DashboardLayout`); without the graph that step would point at nothing.
     static func steps(showingGraph: Bool) -> [TourStep] {
         showingGraph ? allCases : allCases.filter { $0 != .graph }
     }
@@ -115,9 +115,11 @@ final class TourModel {
 
     private(set) var phase = Phase.preparing
     private(set) var step = TourStep.welcome
-    /// Whether the tour's dashboard shows the graph: the person's setting when the tour starts (their Settings cannot
-    /// be opened during it), so the screens and the steps agree.
-    let showsGraph: Bool
+    /// The layout of the tour's dashboard. For now always Graph, which its steps are written for; brief 390's third step
+    /// lets it run in the one in use.
+    let layout: DashboardLayout
+    /// Whether that dashboard shows the graph, so the screens and the steps agree.
+    var showsGraph: Bool { layout.showsGraph(.current) }
     /// Whether that graph moves away while its list scrolls (Settings → Dashboard, `GraphMotionSetting`, brief 56): the
     /// person's setting when the tour starts, as the graph's.
     let graphMoves: Bool
@@ -136,11 +138,11 @@ final class TourModel {
     @ObservationIgnored private let makeWorld: () async throws -> TourWorld
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "tour")
 
-    init(showsGraph: Bool = GraphSetting.isShown(), graphMoves: Bool = GraphMotionSetting.moves(),
+    init(layout: DashboardLayout = .graph, graphMoves: Bool = GraphMotionSetting.moves(),
          makeWorld: @escaping () async throws -> TourWorld = { try await TourWorld.make() }) {
-        self.showsGraph = showsGraph
+        self.layout = layout
         self.graphMoves = graphMoves
-        self.steps = TourStep.steps(showingGraph: showsGraph)
+        self.steps = TourStep.steps(showingGraph: layout.showsGraph(.current))
         self.makeWorld = makeWorld
     }
 

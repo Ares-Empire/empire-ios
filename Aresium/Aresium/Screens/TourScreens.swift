@@ -80,16 +80,16 @@ struct TourScreen<Header: View>: View {
     var body: some View {
         Group {
             if tour.phase == .running, let world = tour.world {
-                // The graph as the person's settings were when the tour started (`TourModel.showsGraph`, `graphMoves`).
+                // The tour's own layout, the graph's motion as the person had it when the tour started.
                 // The back swipe and the rows' shortcuts are off while the tour holds the screen; at its swipe steps
                 // the rows' swipe and long press work on the ringed row (`TourModel.rowShortcuts`).
-                DashboardStack(store: world.dashboard, palette: palette, place: place, graph: tour.showsGraph,
+                DashboardStack(store: world.dashboard, palette: palette, place: place, layout: tour.layout,
                                graphMoves: tour.graphMoves, band: band, shortcuts: !tour.holdsTheScreen,
                                rowShortcuts: tour.rowShortcuts) { route in
                     header(route) { tour.openSettings() }
                 } root: {
                     StartScreen(store: world.dashboard, palette: palette, current: place.current, side: place.side,
-                                graph: tour.showsGraph, graphMoves: tour.graphMoves, band: band,
+                                layout: tour.layout, graphMoves: tour.graphMoves, band: band,
                                 openDay: { place.wrappedValue.day = $0 }) {
                         place.wrappedValue.path.append($0)
                     }
@@ -268,13 +268,13 @@ private struct TourSettingsSheet: View {
     }
 
     /// Settings → Dashboard (`DashboardSettingsRows`, the person's Settings' rows) as a picture of the tour's own state:
-    /// the graph and its moving away as they were when the tour started (`TourModel.showsGraph`, `graphMoves`), Add up
+    /// its layout and the graph's motion as they were when the tour started (`TourModel.layout`, `graphMoves`), Add up
     /// same names as the tour's own choices have it. One button over all: it only answers its step.
     private var dashboard: some View {
         SettingsSection(String(localized: "Dashboard")) {
             Button { tour.settingsRowTapped(.dashboardRows) } label: {
                 VStack(spacing: 0) {
-                    DashboardSettingsRows(showsGraph: .constant(tour.showsGraph), graphMoves: .constant(tour.graphMoves),
+                    DashboardSettingsRows(layout: .constant(tour.layout), graphMoves: .constant(tour.graphMoves),
                                           sumsEverywhere: .constant(world.dashboard.sums.choices.everywhere))
                         .allowsHitTesting(false)
                 }

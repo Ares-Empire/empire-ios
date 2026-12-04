@@ -17,8 +17,8 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @AppStorage(ThemeState.preferenceKey) private var rememberedRed = false
-    /// Settings → Dashboard → Graph (brief 42): the dashboard's graph, on by default and kept across launches.
-    @AppStorage(GraphSetting.key) private var showsGraph = GraphSetting.shownByDefault
+    /// The dashboard's layout (Settings → Dashboard → Layout, brief 390), kept across launches.
+    @State private var layout: LayoutChoice
     /// Settings → Dashboard → the graph moving away while its list scrolls (brief 56), on by default.
     @AppStorage(GraphMotionSetting.key) private var graphMoves = GraphMotionSetting.movesByDefault
     /// Light or dark as Settings → Appearance (or the iPhone) says; red mode shows over it.
@@ -141,6 +141,7 @@ struct ContentView: View {
         models = Self.liveModels
         #endif
         _receipts = State(initialValue: models.receipts)
+        _layout = State(initialValue: .forLaunch(arguments: arguments))
         _store = State(initialValue: models.holder.dashboard)
         _imports = State(initialValue: models.imports)
         _holder = State(initialValue: models.holder)
@@ -153,7 +154,8 @@ struct ContentView: View {
             _showsSettings = State(initialValue: arguments[index + 1] == "settings")
         }
         if phoneSample {
-            // Screenshots: `-sampleOverview` (Overview, not Current), `-sampleCategory`. The graph follows the setting.
+            // Screenshots: `-sampleOverview` (Overview, not Current), `-sampleCategory`. They show the same in every layout
+            // (`-layout numbers|categories|graph`, else the one in use; `DashboardPlace.arrange`).
             // `-sampleIncome`: the income side, also for `-sampleCategory` (a payment of money in, brief 70).
             let side: DashboardSide = arguments.contains("-sampleIncome") ? .income : .expenses
             var place = DashboardPlace(current: !arguments.contains("-sampleOverview"), side: side)
@@ -191,6 +193,7 @@ struct ContentView: View {
                 let month = LaunchArguments.value("-cashMonth") ?? String(LedgerExport.day(.now).prefix(7))
                 place.path = [DashboardRoute(category: "", side: .expenses, month: place.current ? month : nil, cash: true)]
             }
+            place.arrange(for: LayoutChoice.forLaunch(arguments: arguments).layout)
             _place = State(initialValue: place)
         }
         // Screenshots: `-openGuide list|<bank id>` (the guide), `-tour <step>` (the tour at that step, 1–23).
@@ -214,6 +217,7 @@ struct ContentView: View {
                 }
                 place.path = routes
             }
+            place.arrange(for: LayoutChoice.forLaunch(arguments: arguments).layout)
             _place = State(initialValue: place)
         }
         #endif
@@ -239,7 +243,7 @@ struct ContentView: View {
                         StoreStatusScreen(holder: holder, palette: palette)
                     }
                 case .firstScreen, .dashboard:
-                    DashboardStack(store: store, palette: palette, place: $place, graph: showsGraph,
+                    DashboardStack(store: store, palette: palette, place: $place, layout: layout.layout,
                                    graphMoves: graphMoves, band: band(in: geometry)) { route in
                         // The import button beside the gear on the start screen's title row (brief 56), only where the
                         // dashboard shows (the first screen has its own Import data); the search beside it (brief 77).
@@ -256,7 +260,7 @@ struct ContentView: View {
                                              restore: { restoringExport = true })
                         default:
                             StartScreen(store: store, palette: palette, current: $place.current,
-                                        side: $place.side, graph: showsGraph, graphMoves: graphMoves,
+                                        side: $place.side, layout: layout.layout, graphMoves: graphMoves,
                                         band: band(in: geometry), openGuide: { showsGuide = true },
                                         openDay: { place.day = $0 },
                                         openCategories: { place.choosesCategories = true }) {
@@ -299,6 +303,12 @@ struct ContentView: View {
             .task { await outbox.sendWaiting() }
             #if DEBUG
             .task { await startPhoneSample() }
+            .task(id: store.dashboard == nil) {
+                // `-sampleIncome` without a page: the income side of the month shown, which only a page shows in Numbers.
+                guard sampleActive, layout.layout.start == .numbers, place.path.isEmpty, let month = store.currentMonth,
+                      LaunchArguments.current.contains("-sampleIncome") else { return }
+                place.path = [DashboardRoute(monthPage: month.key, side: .income)]
+            }
             #endif
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
@@ -352,7 +362,7 @@ struct ContentView: View {
                     LockSettingsSection(lock: lock)
                     // Last of Aresium's own, so it sits just above General → Appearance: how the app looks. Adding up
                     // names (brief 53) when the store is open.
-                    DashboardSettingsSection(sums: holder.phone != nil ? store.sums : nil)
+                    DashboardSettingsSection(layout: layout, sums: holder.phone != nil ? store.sums : nil)
                 } help: {
                     NavigationLink {
                         BankGuideList(importing: guideImport { showsSettings = false }, outbox: outbox)
@@ -427,6 +437,7 @@ struct ContentView: View {
         .onChange(of: MessageTapRouter.shared.openedURL, initial: true) { _, _ in
             if let url = MessageTapRouter.shared.take() { route(url) }
         }
+        .onChange(of: layout.layout) { place.showStart(in: store) }
         .onChange(of: tour != nil) { _, touring in store.messages?.setTour(touring) }
         // Brief 99: the quick sort opened from Not sorted's list answers its offer too; and an offer whose import left
         // nothing Not sorted (or it was sorted since) is over, so it never shows later without an import.
@@ -482,19 +493,8 @@ struct ContentView: View {
                 return
             }
             heldLink = nil
-            place.current = true
-            place.side = .expenses
-            place.day = nil
-            switch destination {
-            // The widget's links: the newest month, as the widget shows it (brief 215: in a month's first days Current
-            // would open on the month before).
-            case .start: store.showNewestMonth(); place.path = []
-            case .importData: if holder.phone != nil { importData() }
-            case .review(let month): store.showReview(month: month); place.path = []
-            case .category(let name):
-                store.showNewestMonth()
-                place.path = store.widgetCategoryRoute(name).map { [$0] } ?? []
-            }
+            place.follow(destination, in: store)
+            if destination == .importData, holder.phone != nil { importData() }
         }
     }
 
@@ -886,12 +886,13 @@ struct ContentView: View {
                         openSettings: (() -> Void)? = nil) -> some View {
         let store = dashboard ?? store
         let category = route.flatMap {
-            $0.cash || $0.monthPage != nil || $0.fixedCosts ? nil : store.category($0.category, side: $0.side)
+            $0.cash || $0.monthPage != nil || $0.overview || $0.fixedCosts ? nil : store.category($0.category, side: $0.side)
         }
         let subtitle: String? = route.flatMap { route -> String? in
             if route.search { return nil }                                                   // the search (brief 77)
             if route.fixedCosts { return nil }                                   // the fixed costs page (brief 209)
-            if route.monthPage != nil { return String(localized: "Expenses and income") }  // a month's page (brief 56)
+            // A month's page (brief 56), Overview's (brief 390).
+            if route.monthPage != nil || route.overview { return String(localized: "Expenses and income") }
             // A name's page (brief 44); its months' pages (brief 55) read as a category's month list, below.
             if route.name != nil && route.month == nil { return String(localized: "All payments") }
             // The Cash page: its month, or its months (Overview).
@@ -906,6 +907,7 @@ struct ContentView: View {
             if route.search { return String(localized: "Search") }
             if route.fixedCosts { return FixedCostWords.title(route.side) }
             if let month = route.monthPage { return store.monthTitle(month) }
+            if route.overview { return String(localized: "Overview") }
             return route.name?.title ?? (route.cash ? String(localized: "Cash") : CategoryName.shown(route.category))
         } ?? "Aresium"
         return ScreenHeader(title: title, subtitle: subtitle,

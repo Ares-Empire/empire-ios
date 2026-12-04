@@ -340,6 +340,22 @@
         }
       }
     },
+    "%@, result %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, Ergebnis %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, result %2$@"
+          }
+        }
+      }
+    },
     "%@, suggestion" : {
       "localizations" : {
         "de" : {
@@ -1280,16 +1296,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Umbuchung zwischen deinen eigenen Konten."
-          }
-        }
-      }
-    },
-    "Above the categories and months" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Über den Kategorien und Monaten"
           }
         }
       }
@@ -4161,6 +4167,16 @@
         }
       }
     },
+    "Layout" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ansicht"
+          }
+        }
+      }
+    },
     "Left" : {
       "localizations" : {
         "de" : {
@@ -4427,6 +4443,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ausgaben pro Monat"
+          }
+        }
+      }
+    },
+    "Months" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monate"
           }
         }
       }
@@ -5057,6 +5083,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch nichts zu zeigen."
+          }
+        }
+      }
+    },
+    "Numbers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlen"
           }
         }
       }
@@ -5981,6 +6017,16 @@
         }
       }
     },
+    "Result" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis"
+          }
+        }
+      }
+    },
     "Result %@" : {
       "localizations" : {
         "de" : {
@@ -5991,12 +6037,32 @@
         }
       }
     },
+    "Result so far" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis bisher"
+          }
+        }
+      }
+    },
     "Result so far %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ergebnis bisher %@"
+          }
+        }
+      }
+    },
+    "Result until %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis bis %@"
           }
         }
       }
@@ -6257,6 +6323,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ältere anzeigen"
+          }
+        }
+      }
+    },
+    "Shows its numbers above." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt oben seine Zahlen."
           }
         }
       }
@@ -8163,6 +8239,16 @@
         }
       }
     },
+    "minus %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minus %@"
+          }
+        }
+      }
+    },
     "monthly" : {
       "localizations" : {
         "de" : {
@@ -8239,6 +8325,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "plus %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "plus %@"
           }
         }
       }
