@@ -151,6 +151,9 @@ Switch saves the new category first. If other payments can move, **All** moves t
 immediately. The other categories stay as they are.
 **Only this one** (or **Only these**) leaves the other payments and rules in place. All counts the selected changes too.
 If all eligible other payments are Not sorted, the question offers only All and the one-off answer.
+With all three buttons and Not sorted payments among the others, the question names the buttons that take them along and
+the one that doesn't: "New payments from REWE and those not sorted yet go there with All and “This and new ones”, not with
+“Only this one”."
 If nothing can move but a saved rule or another hand-set payment points elsewhere, only the new-payments and
 one-off choices are offered. With no conflict the change teaches immediately, as quick sort and a receipt's page do.
 

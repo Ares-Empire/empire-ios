@@ -4591,6 +4591,26 @@
         }
       }
     },
+    "New payments from %@ and those not sorted yet go there with All and “%@”, not with “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue und noch nicht sortierte Buchungen von %1$@ landen mit „Alle“ und „%2$@“ dort, mit „%3$@“ nicht."
+          }
+        }
+      }
+    },
+    "New payments from these shops and those not sorted yet go there with All and “%@”, not with “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue und noch nicht sortierte Buchungen von diesen Geschäften landen mit „Alle“ und „%1$@“ dort, mit „%2$@“ nicht."
+          }
+        }
+      }
+    },
     "Next" : {
       "localizations" : {
         "de" : {
@@ -5527,16 +5547,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buchungen vom Tag des Belegs bis eine Woche später. Tipp auf die, zu der dieser Beleg gehört."
-          }
-        }
-      }
-    },
-    "Payments not sorted yet go there in both cases." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch nicht sortierte Buchungen landen in beiden Fällen dort."
           }
         }
       }
