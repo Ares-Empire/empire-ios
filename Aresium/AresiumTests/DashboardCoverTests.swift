@@ -72,7 +72,8 @@ struct DashboardCoverTests {
         cover.settingsAppeared()
         let chooser = try growing(.categories, in: cover, from: .settings)
         end(chooser, in: cover, &place, store)
-        #expect(!cover.showsSettings && cover.chooser === chooser)
+        #expect(cover.showsSettings && cover.chooser === chooser, "not in the update that changes the start screen")
+        await waitForViewState { !cover.showsSettings }
         cover.ended(chooser)
         #expect(cover.chooser === chooser, "Settings still stand under it")
         cover.settingsGone()
@@ -93,9 +94,11 @@ struct DashboardCoverTests {
 
         cover.follow(.category("Groceries"), place: &place, in: store)
         #expect(cover.layout.layout == .graph, "the layout tapped is in use")
-        #expect(place.path.map(\.category) == ["Groceries"] && !cover.showsSettings)
+        #expect(place.path.map(\.category) == ["Groceries"])
         if origin == .settings {
             #expect(cover.chooser === chooser, "over Settings until they are gone")
+            await waitForViewState { !cover.showsSettings }
+            #expect(cover.chooser === chooser)
             cover.settingsGone()
         }
         #expect(cover.chooser == nil)

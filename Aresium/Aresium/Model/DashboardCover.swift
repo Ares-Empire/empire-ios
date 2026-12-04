@@ -20,6 +20,8 @@ final class DashboardCover {
     @ObservationIgnored var holdsMessage = false
     /// Settings are on the screen: after they were closed until they have slid away.
     @ObservationIgnored private var settingsStand = false
+    /// They close under the chooser, in the next update.
+    @ObservationIgnored private var settingsClosing = false
     /// Whether any window of the app's is open over its screen or still closes (`readsWindows`). Asked when it matters and never
     /// remembered: a sheet goes in many ways (with the list it came from, with the data, with a language switch), and one missed
     /// would hold back every window after it.
@@ -86,10 +88,15 @@ final class DashboardCover {
     private func closeSettings() {
         guard showsSettings, !holdsMessage else { return }
         guard chooser != nil else { return showsSettings = false }
-        // Under the chooser, where it isn't seen.
-        var quiet = SwiftUI.Transaction()
-        quiet.disablesAnimations = true
-        withTransaction(quiet) { showsSettings = false }
+        // Under the chooser, where it isn't seen, and in an update of its own: in one with what a link changes, the start
+        // screen kept the old month's name over the new month's sums (a `ViewThatFits` under a sheet that goes at once).
+        settingsClosing = true
+        Task {
+            settingsClosing = false
+            var quiet = SwiftUI.Transaction()
+            quiet.disablesAnimations = true
+            withTransaction(quiet) { showsSettings = false }
+        }
     }
 
     /// The data is gone or opens anew: nothing stays, and nothing waits.
@@ -125,7 +132,7 @@ final class DashboardCover {
 
     /// At once, but after Settings while that closes: without the chooser over it, it would stand there for two seconds.
     private func removeChooser() {
-        if settingsStand, !showsSettings { return }
+        if settingsStand, settingsClosing || !showsSettings { return }
         chooser = nil
     }
 }
