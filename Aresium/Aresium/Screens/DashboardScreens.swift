@@ -177,6 +177,9 @@ struct DashboardStack<Top: View, Root: View>: View {
     private var rows: Bool { rowShortcuts ?? shortcuts }
     /// Holding an empty spot of the start screen: the chooser of the layouts (brief 390); nil where there is none.
     var chooseLayout: (() -> Void)? = nil
+    /// "How do I get my file?" on the pages that stand in for the start screen's (`DashboardLayout.pagesOfferTheStart`); nil:
+    /// not offered.
+    var openGuide: (() -> Void)? = nil
     /// Told while a day's page or the quick sort is on the screen (the person's dashboard; nil in the tour).
     var cover: DashboardCover? = nil
     /// The header (and any line under it) of the start screen (nil) or a pushed screen.
@@ -208,11 +211,9 @@ struct DashboardStack<Top: View, Root: View>: View {
                         FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
                                          shortcuts: rows, pick: open)
                     } else if let month = route.monthPage {
-                        PagesScreen(scope: .month(month), opensOn: route.side, store: store, palette: palette,
-                                    layout: layout, graphMoves: graphMoves, band: band, openDay: openDay, pick: open)
+                        pages(.month(month), opensOn: route.side)
                     } else if route.overview {
-                        PagesScreen(scope: .overview, opensOn: route.side, store: store, palette: palette,
-                                    layout: layout, graphMoves: graphMoves, band: band, openDay: openDay, pick: open)
+                        pages(.overview, opensOn: route.side)
                     } else if let name = route.name, let month = route.month {
                         NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
                                         shortcuts: rows, pick: open, follow: follow, back: back)
@@ -274,6 +275,14 @@ struct DashboardStack<Top: View, Root: View>: View {
             cover?.gone(.day)
             cover?.gone(.quickSort)
         }
+    }
+
+    /// A month's page or Overview's.
+    private func pages(_ scope: DashboardScope, opensOn side: DashboardSide) -> some View {
+        let offers = layout.pagesOfferTheStart
+        return PagesScreen(scope: scope, opensOn: side, store: store, palette: palette, layout: layout, graphMoves: graphMoves,
+                           band: band, openGuide: offers ? openGuide : nil, openDay: openDay,
+                           openCategories: offers ? { place.choosesCategories = true } : nil, pick: open)
     }
 
     /// A page pushed (`DashboardPlace.open`).
@@ -390,7 +399,7 @@ struct StartScreen: View {
 /// A scope's two pages on a screen of their own, pushed on the dashboard's stack: a month's page (brief 56, as the
 /// website's), that month as Current shows this month, with its categories (each opens that month's payments) and its Cash
 /// row; or Overview, where the start screen has no switch to it (brief 390). The start screen's pages over that scope; it
-/// opens on the side it was opened from.
+/// opens on the side it was opened from. What it offers is said by whoever opens it, so nothing is left out by default.
 struct PagesScreen: View {
     let scope: DashboardScope
     let store: DashboardStore
@@ -398,21 +407,27 @@ struct PagesScreen: View {
     let layout: DashboardLayout
     let graphMoves: Bool
     let band: AresiumBand
+    /// "How do I get my file?" under an empty page (nil: not offered).
+    let openGuide: (() -> Void)?
     /// A tap on a day of its graph: that day's page (brief 77).
     let openDay: (DayRoute) -> Void
+    /// The category list, from the card shown while no category is chosen (nil: no card).
+    let openCategories: (() -> Void)?
     let pick: (DashboardRoute) -> Void
     @State private var side: DashboardSide
 
     init(scope: DashboardScope, opensOn side: DashboardSide, store: DashboardStore, palette: Palette,
-         layout: DashboardLayout, graphMoves: Bool, band: AresiumBand, openDay: @escaping (DayRoute) -> Void,
-         pick: @escaping (DashboardRoute) -> Void) {
+         layout: DashboardLayout, graphMoves: Bool, band: AresiumBand, openGuide: (() -> Void)?,
+         openDay: @escaping (DayRoute) -> Void, openCategories: (() -> Void)?, pick: @escaping (DashboardRoute) -> Void) {
         self.scope = scope
         self.store = store
         self.palette = palette
         self.layout = layout
         self.graphMoves = graphMoves
         self.band = band
+        self.openGuide = openGuide
         self.openDay = openDay
+        self.openCategories = openCategories
         self.pick = pick
         _side = State(initialValue: side)
     }
@@ -421,7 +436,8 @@ struct PagesScreen: View {
         VStack(spacing: 0) {
             DashboardStatus(store: store, palette: palette)
             DashboardPages(store: store, palette: palette, scope: scope, side: $side, layout: layout,
-                           graphMoves: graphMoves, band: band, swipesPages: false, openDay: openDay, pick: pick)
+                           graphMoves: graphMoves, band: band, openGuide: openGuide, swipesPages: false, openDay: openDay,
+                           openCategories: openCategories, pick: pick)
         }
     }
 }

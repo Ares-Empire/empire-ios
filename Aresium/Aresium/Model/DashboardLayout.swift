@@ -54,6 +54,10 @@ nonisolated enum DashboardLayout: String, CaseIterable, Identifiable, Sendable {
     /// Overview is a page of its own behind the start screen's link, not a side of its switch.
     var overviewIsPage: Bool { self == .numbers }
 
+    /// Overview's and a month's pages stand in for Current and Overview on the start screen, so they offer what those do: the
+    /// way to the guide where a side is empty, and the card while no category is chosen.
+    var pagesOfferTheStart: Bool { start == .numbers }
+
     func head(_ scope: DashboardScope) -> Head {
         switch self {
         case .numbers: scope.isMonth ? .threeNumbers : .dots

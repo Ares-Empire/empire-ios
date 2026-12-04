@@ -12,9 +12,10 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 | A month's page | three numbers, no graph | three numbers, no graph | the graph, the dots |
 | Overview | a page behind the start screen's link, with its graph and the dots | the switch, no graph | the switch, with its graph |
 | Graph on a category's months and a name's page | yes | no | yes |
+| Guide on an empty side, card while no category is chosen | start screen, a month's page, Overview | start screen | start screen |
 
 - **`Model/DashboardLayout.swift` answers what each layout shows** (`start`, `overviewIsPage`, `head(_:)`, `showsGraph(_:)`,
-  `showsMonthsGraph`, `graphMoves(setting:)`, `offersGraphMotion`); the tour's steps ask it too. No
+  `showsMonthsGraph`, `pagesOfferTheStart`, `graphMoves(setting:)`, `offersGraphMotion`); the tour's steps ask it too. No
   view compares layouts: a new difference is a new answer there.
 - **`LayoutChoice`** holds the one in use: `aresium.layout` in the app's defaults, not in the export; none or an unknown
   value is Numbers.

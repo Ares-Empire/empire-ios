@@ -247,7 +247,7 @@ struct ContentView: View {
                     DashboardStack(store: store, palette: palette, place: $place, layout: layout,
                                    graphMoves: graphMoves, band: band(in: geometry),
                                    chooseLayout: offersChooser ? { openChooser(from: .start) } : nil,
-                                   cover: cover) { route in
+                                   openGuide: { showsGuide = true }, cover: cover) { route in
                         // The import button beside the gear on the start screen's title row (brief 56), only where the
                         // dashboard shows (the first screen has its own Import data); the search beside it (brief 77).
                         let start = route == nil && mainScreen == .dashboard

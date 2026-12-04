@@ -87,6 +87,12 @@ struct DashboardLayoutTests {
         #expect(DashboardLayout.graph.head(.overview) == .dots)
     }
 
+    /// In Numbers the pages stand in for the start screen's, which offered the guide and the categories' card; a month's page
+    /// in the other layouts never did.
+    @Test func thePagesOfNumbersOfferWhatTheStartScreenDid() {
+        #expect(DashboardLayout.allCases.map(\.pagesOfferTheStart) == [true, false, false])
+    }
+
     @Test func theGraphOverMonthsAndItsMotion() {
         #expect(DashboardLayout.allCases.map(\.showsMonthsGraph) == [true, false, true])
         #expect(DashboardLayout.allCases.map(\.offersGraphMotion) == [false, false, true])
