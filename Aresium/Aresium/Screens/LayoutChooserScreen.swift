@@ -106,7 +106,7 @@ struct LayoutChooserScreen<Card: View>: View {
                 ChooserWords(chooser: chooser, palette: palette).padding(.top, 18)
                 UseButton(chooser: chooser, palette: palette, use: useMiddle).padding(.top, 22).padding(.bottom, 22)
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, 14)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
         .modifier(FadesWithZoom(chooser: chooser))
