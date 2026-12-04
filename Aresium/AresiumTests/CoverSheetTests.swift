@@ -201,15 +201,17 @@ struct CoverSheetTests {
         #expect(app.cover.layout.layout == .graph && app.cover.chooser == nil && !app.cover.showsSettings)
     }
 
-    /// "All from" closes the payment's page, then the day's, and then shows the name's page: what came from outside wins.
-    @Test(arguments: [false, true])
-    func aLinkWinsOverThePageAWindowOpensAsItCloses(late: Bool) async throws {
+    /// "All from" closes the payment's page (over a day's, then that too), and then shows the name's page: what came from outside
+    /// wins.
+    @Test(arguments: [false, true], [false, true])
+    func aLinkWinsOverThePageAWindowOpensAsItCloses(late: Bool, overDay: Bool) async throws {
         let app = try await ShownApp()
         defer { app.close() }
-        app.cover.place.day = DayRoute(date: "2026-09-05", side: .expenses)
+        somewhere(in: app)
+        if overDay { app.cover.place.day = DayRoute(date: "2026-09-05", side: .expenses) }
         try await app.tap("REWE Markt GmbH")
         try await app.tap("All from REWE Markt GmbH")
-        if late { try await app.wait("the day's page on its way out") { app.cover.place.day == nil } }
+        if late { try await app.wait("the page on its way out") { app.cover.place.day == nil && app.cover.place.payment == nil } }
         app.receive(.category("Groceries"))
         var pages: Set<String> = []
         while app.cover.link != nil || !app.rests {
@@ -218,6 +220,66 @@ struct CoverSheetTests {
         }
         #expect(pages.isEmpty, "the name's page never showed")
         try await expectFollowed(.category("Groceries"), in: app)
+    }
+
+    // MARK: windows on their way
+
+    enum Asked: CaseIterable { case day, payment, paymentOfAName, quickSort }
+
+    /// A window just asked for isn't there for iOS yet, and what waits for the screen (here the category list) must not ask too.
+    @Test(arguments: Asked.allCases)
+    func nothingElseAsksForTheScreenWhileAWindowIsOnItsWay(asked: Asked) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        somewhere(in: app)
+        if asked == .paymentOfAName {
+            let key = try #require(app.store.dashboard?.transactions.first { $0.place == "REWE Markt GmbH" }?.nameKey)
+            app.cover.place.path = [DashboardRoute(name: PaymentNameRoute(key: key, title: "REWE Markt GmbH"), month: "2026-09")]
+        }
+        try await app.wait("the row") { app.rests && app.control("60.00") != nil }
+        #expect(!app.cover.windows.areOpen)
+        switch asked {
+        case .day: app.cover.place.day = DayRoute(date: "2026-09-05", side: .expenses)
+        case .payment, .paymentOfAName: _ = app.control("60.00")?.accessibilityActivate()
+        case .quickSort: app.cover.place.quickSort = QuickSortFlow(store: app.store)
+        }
+        #expect(app.windows.isEmpty && app.cover.windows.areOpen, "asked for, not there yet")
+        app.cover.place.choosesCategories = true
+        try await app.wait("the window") { app.windows.count == 1 && app.rests }
+        let window = app.windows.first
+        app.window.rootViewController?.dismiss(animated: true)
+        try await app.wait("the category list") { app.windows.count == 1 && app.windows.first !== window && app.rests }
+        #expect(app.cover.place.choosesCategories, "it came second")
+        app.window.rootViewController?.dismiss(animated: true)
+        try await app.wait("the dashboard") { !app.cover.windows.areOpen }
+        #expect(!app.cover.place.choosesCategories)
+    }
+
+    /// What a window opens as it closes is there as soon as nothing counts as open any more.
+    @Test(arguments: [false, true])
+    func aWindowIsOpenUntilItsOwnEndHasRun(overDay: Bool) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        somewhere(in: app)
+        if overDay { app.cover.place.day = DayRoute(date: "2026-09-05", side: .expenses) }
+        try await app.tap("REWE Markt GmbH")
+        try await app.tap("All from REWE Markt GmbH")
+        while app.cover.windows.areOpen { await Task.yield() }
+        #expect(app.cover.place.path.last?.name?.title == "REWE Markt GmbH")
+    }
+
+    /// Its list taken away under it, a payment's page goes and the payment stays chosen: that holds nothing back.
+    @Test func aPaymentWhoseListIsGoneHoldsNothingBack() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        somewhere(in: app)
+        try await app.tap("REWE Markt GmbH")
+        try await app.wait("its page") { app.windows.count == 1 && app.rests }
+        app.cover.place.path = []
+        try await app.wait("its end") { app.windows.isEmpty && app.rests }
+        #expect(app.cover.place.payment != nil)
+        app.receive(.importData)
+        try await expectFollowed(.importData, in: app)
     }
 
     // MARK: the slot
