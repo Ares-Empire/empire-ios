@@ -26,12 +26,7 @@ extension NameSearch {
     /// The names whose newest payment is newest, as results without a match (what the page lists before typing):
     /// newest payment first, then more payments, then the key, so the order never changes between two looks.
     static func latest(in groups: [String: PaymentNameGroup], limit: Int) -> [NameSearchResult] {
-        groups.compactMap { key, group -> NameSearchResult? in
-            guard let newest = group.rows.first else { return nil }
-            return NameSearchResult(key: key, shownName: newest.place, matchedName: nil, count: group.count,
-                                    moneyOut: group.moneyOut, moneyIn: group.moneyIn, newestDate: newest.date,
-                                    categoryName: newest.categoryName)
-        }
+        groups.compactMap { NameSearchResult(key: $0, group: $1) }
         .sorted {
             if $0.newestDate != $1.newestDate { return $0.newestDate > $1.newestDate }
             if $0.count != $1.count { return $0.count > $1.count }
@@ -76,7 +71,7 @@ nonisolated enum SearchPage {
     /// another name, else its shown name), a receipt's or entry's typed Shop, else a name of one's own.
     static func kind(of name: String, in group: PaymentNameGroup?) -> MatchKind {
         guard let group else { return .other }
-        if group.rows.contains(where: { $0.receiptId == nil && ($0.bankName ?? $0.place) == name }) { return .bank }
+        if group.allRows.contains(where: { $0.receiptId == nil && ($0.bankName ?? $0.place) == name }) { return .bank }
         if group.rows.contains(where: { $0.receiptId != nil && $0.place == name }) { return .other }
         return .own
     }
@@ -114,6 +109,9 @@ nonisolated enum SearchPage {
         let moneyIn: String?
         /// "0.00" when nothing counts either way (its payments paid back in full, or used to pay back).
         let nothing: String?
+        /// "Not counted" for a name with only payments in Own transfers or Savings & investing (brief 387): its amounts
+        /// are written in the second ink, and VoiceOver reads this after them.
+        let notCounted: String?
 
         init(_ result: NameSearchResult, group: PaymentNameGroup?, now: Date = .now,
              language: AppLanguage = .current) {
@@ -126,11 +124,12 @@ nonisolated enum SearchPage {
             moneyIn = result.moneyIn > 0 ? Money.transaction(result.moneyIn, language: language) : nil
             // Brief 203: a name that counts nothing (all of it paid back) still says so, without a sign.
             nothing = moneyOut == nil && moneyIn == nil ? String(Money.transaction(0, language: language).dropFirst()) : nil
+            notCounted = result.notCounted ? language.string("Not counted") : nil
         }
 
         /// What VoiceOver reads for the row, in one go.
         var spoken: String {
-            [title, line, match, moneyOut, moneyIn, nothing].compactMap { $0 }.joined(separator: ", ")
+            [title, line, match, moneyOut, moneyIn, nothing, notCounted].compactMap { $0 }.joined(separator: ", ")
         }
     }
 

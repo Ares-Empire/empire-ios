@@ -31,6 +31,10 @@ final class CategoryPickerModel {
     var newSide = CategorySide.spend
     private(set) var problem: String?
     private(set) var notice: String?
+    /// What is typed in the search field (brief 387).
+    private(set) var query = ""
+    /// The text the add row took from the search, so it goes with it.
+    @ObservationIgnored private var takenOver: String?
     private(set) var renamingID: String?
     var renameName = ""
     var showsRename = false
@@ -43,7 +47,7 @@ final class CategoryPickerModel {
     }
 
     func beginRename(_ id: String) {
-        guard let list, list.isChosen(id), let name = list.name(of: id) else { return }
+        guard let list, list.isListed(id), let name = list.name(of: id) else { return }
         if renamingID != id { renameName = name }
         renamingID = id
         renameOriginal = name
@@ -77,7 +81,8 @@ final class CategoryPickerModel {
     func askToRemove(_ id: String) async {
         await work {
             try await self.flushPending()
-            guard let list = self.list, list.isChosen(id), let name = list.name(of: id) else { return }
+            guard let list = self.list, !CategoryCatalog.alwaysThere.contains(id), list.isChosen(id),
+                  let name = list.name(of: id) else { return }
             self.removal = CategoryRemoval(id: id, name: name, count: try await self.phone.paymentCount(in: id))
         }
     }
@@ -128,18 +133,55 @@ final class CategoryPickerModel {
 
     var groups: [CategoryGroup] { PickerTiming.measure("picker.groups") { list?.groups ?? [] } }
     var custom: [CategoryGroup.Item] { list?.custom ?? [] }
-    var chosenCount: Int { list?.chosen.count ?? 0 }
+    /// The ones the person ticked (Savings & investing is always there and counts as none of them).
+    var chosenCount: Int { ChosenCategory.ticked(list?.chosen ?? []) }
+
+    /// The search field's text. While no category has the typed name, the add row below holds it.
+    func search(_ text: String) {
+        guard text != query else { return }
+        query = text
+        problem = nil
+        notice = nil
+        if findsNothing {
+            newName = searched
+            takenOver = searched
+        } else if let taken = takenOver {
+            if newName == taken { newName = "" }
+            takenOver = nil
+        }
+    }
+
+    /// What is searched for; empty while nothing is typed.
+    var searched: String { CategorySearch.typed(query) }
+
+    /// The groups with what the search finds in them, or all of them.
+    var shownGroups: [CategoryGroup] {
+        guard !searched.isEmpty else { return groups }
+        return groups.compactMap { group in
+            var found = group
+            found.items = group.items.filter(finds)
+            return found.items.isEmpty ? nil : found
+        }
+    }
+
+    var shownCustom: [CategoryGroup.Item] { searched.isEmpty ? custom : custom.filter(finds) }
+
+    var findsNothing: Bool { !searched.isEmpty && list != nil && shownGroups.isEmpty && shownCustom.isEmpty }
+
+    private func finds(_ item: CategoryGroup.Item) -> Bool {
+        CategorySearch.matches(searched, shown: item.name, id: item.id, catalog: list?.catalog)
+    }
 
     /// The number a row shows; nil at 0 (and so while there are no payments).
     func count(of id: String) -> Int? {
         counts[id].flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// Done with nothing ticked (brief 215): the default categories the payments waiting as Not sorted fit into, as the
-    /// rows count them (`counts`), in the list's order; empty while any category is ticked, or none fits.
+    /// The default categories not ticked that payments waiting as Not sorted fit into, as the rows count them (`counts`),
+    /// in the list's order. The button above the list ticks them (brief 387), also when others are ticked; with nothing
+    /// ticked Done asks about them too (brief 215).
     var fitting: [String] {
-        guard chosenCount == 0 else { return [] }
-        return groups.flatMap(\.items).filter { !$0.chosen && (counts[$0.id] ?? 0) > 0 }.map(\.id)
+        groups.flatMap(\.items).filter { !$0.chosen && (counts[$0.id] ?? 0) > 0 }.map(\.id)
     }
 
     /// The question on Done with nothing ticked (brief 215): showing now, and how many categories it names (kept as
@@ -147,13 +189,16 @@ final class CategoryPickerModel {
     var asksToUseFitting = false
     private(set) var fittingAsked = 0
 
+    /// Nothing is ticked and some categories fit: the way out is Done, which asks.
+    var asksOnDone: Bool { chosenCount == 0 && !fitting.isEmpty }
+
     /// Done in a picker that closes (after an import, or from the dashboard's card): with nothing ticked and categories
     /// the payments fit into, it asks first (`asksToUseFitting`); true when it may close now.
     func closes() async -> Bool {
         guard await flush() else { return false }
         // Done tapped before the numbers were first counted: count them now rather than close without asking.
         if chosenCount == 0 && counts.isEmpty { await loadCounts() }
-        guard !fitting.isEmpty else { return true }
+        guard asksOnDone else { return true }
         fittingAsked = fitting.count
         asksToUseFitting = true
         return false
@@ -162,13 +207,20 @@ final class CategoryPickerModel {
     /// The question's Use: every category in `fitting` ticked, the waiting payments sorted into them, and the
     /// dashboard built again; true once done (the picker then closes).
     func useFitting() async -> Bool {
+        let ticked = await tickFitting()
+        return await flush() && ticked
+    }
+
+    /// The button's tap: every category in `fitting` ticked, and the payments sorted a moment later as after any tick.
+    @discardableResult
+    func tickFitting() async -> Bool {
         let ids = fitting
-        guard !ids.isEmpty else { return await flush() }
-        let ticked = await work {
+        guard !ids.isEmpty else { return true }
+        return await work {
+            self.problem = nil
             for id in ids { try await self.phone.choose(id, sorting: false) }
             try await self.selectionChanged()
         }
-        return await flush() && ticked
     }
 
     /// Some row shows a number: the picker says what the numbers mean.
@@ -198,8 +250,10 @@ final class CategoryPickerModel {
 
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "categories")
 
-    /// Ticks or unticks a category. Unticking one with payments asks first (`untick`).
+    /// Ticks or unticks a category. Unticking one with payments asks first (`untick`). Savings & investing is always
+    /// there: its tick stays.
     func toggle(_ id: String) async {
+        guard !CategoryCatalog.alwaysThere.contains(id) else { return }
         let interval = PickerTiming.begin("toggle")
         defer { interval.end() }
         await work {
@@ -220,8 +274,8 @@ final class CategoryPickerModel {
                 try await self.phone.unchoose(id, moveTo: nil, sorting: false)
                 try await self.selectionChanged()
             } else {
-                let targets = list.chosen.filter { $0.id != id }.compactMap { chosen in
-                    list.name(of: chosen.id).map { Untick.Target(id: chosen.id, name: $0, look: list.look(of: chosen.id)) }
+                let targets = list.listedIDs.filter { $0 != id }.compactMap { other in
+                    list.name(of: other).map { Untick.Target(id: other, name: $0, look: list.look(of: other)) }
                 }
                 self.untick = Untick(id: id, name: list.name(of: id) ?? id, look: list.look(of: id), count: count,
                                 targets: targets, notSortedName: list.notSortedName,

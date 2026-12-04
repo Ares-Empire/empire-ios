@@ -160,8 +160,10 @@ struct ContentView: View {
             if let index = arguments.firstIndex(of: "-sampleCategory"), arguments.indices.contains(index + 1) {
                 place.path = [DashboardRoute(category: arguments[index + 1], side: side)]
                 if let month = arguments.firstIndex(of: "-sampleMonth"), arguments.indices.contains(month + 1) {
-                    place.path.append(DashboardRoute(category: arguments[index + 1], side: side,
-                                                     month: arguments[month + 1]))
+                    var list = DashboardRoute(category: arguments[index + 1], side: side, month: arguments[month + 1])
+                    // Brief 387: Own transfers' or Savings & investing's list, as its row under "Not counted" opens it.
+                    list.notCounted = arguments.contains("-sampleNotCountedList")
+                    place.path.append(list)
                 }
             }
             // `-openMonthPage <YYYY-MM>`: that month's page, as a tap on Overview's graph opens it (brief 56).
@@ -924,14 +926,14 @@ struct ContentView: View {
     /// A category's payments in a month (brief 53): the icon of adding up, while some name has more payments there
     /// for a category’s payments. A tap adds up every name in the category, or none.
     private func sumsIcon(_ route: DashboardRoute, in store: DashboardStore) -> ScreenHeader.Sums? {
-        guard store.offersSums, let month = route.month, !route.cash, route.name == nil else { return nil }
-        let list = store.paymentList(category: route.category, month: month, side: route.side)
+        guard store.offersSums, route.month != nil, !route.cash, route.name == nil else { return nil }
+        let list = store.paymentList(route)
         guard list.canSum else { return nil }
         let category = store.sumCategoryKey(route.category)
         // On while the list shows every name with two or more payments as one row (fix 58); the tap reads the list
         // again, in case the dashboard changed since the header was drawn.
         return ScreenHeader.Sums(on: list.allSummed) {
-            let names = store.paymentList(category: route.category, month: month, side: route.side).sumKeys
+            let names = store.paymentList(route).sumKeys
             withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) { store.sums.toggleCategory(category, names: names) }
         }
     }

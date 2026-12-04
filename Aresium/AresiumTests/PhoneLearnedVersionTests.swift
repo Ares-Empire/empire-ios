@@ -104,8 +104,8 @@ struct PhoneLearnedVersionTests {
         #expect(followUp.unsortedCount == (existingRule ? 0 : shops.count))
         #expect(followUp.wording.offersNewPayments)
         if !existingRule {
-            #expect(followUp.wording.message()?.hasSuffix("Payments not sorted yet go there in both cases.") == true)
-            #expect(followUp.wording.message(language: .german)?.hasSuffix("Noch nicht sortierte Buchungen landen in beiden Fällen dort.") == true)
+            #expect(followUp.wording.message(language: .english)?.hasSuffix("those not sorted yet go there with All and “These and new ones”, not with “Only these”.") == true)
+            #expect(followUp.wording.message(language: .german)?.hasSuffix("landen mit „Alle“ und „Diese und neue“ dort, mit „Nur diese“ nicht.") == true)
         }
         let pending = try await phone.ledger.export(on: .distantPast)
         #expect(pending.learned == before.learned)

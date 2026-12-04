@@ -74,6 +74,10 @@ enum PhoneSample {
         if LaunchArguments.current.contains("-sampleQuickSort") {
             files.append(ImportFile(name: "Umsaetze-Privat.csv", data: Data(quickSortLines(now: .now).utf8)))
         }
+        // Brief 387: a pet shop eleven times, whose category the sample hasn't ticked: the quick sort's first suggestion.
+        if LaunchArguments.current.contains("-sampleSuggestion") {
+            files.append(ImportFile(name: "Umsaetze-Tier.csv", data: Data(petShopLines(now: .now).utf8)))
+        }
         let paybackGroup = LaunchArguments.current.contains("-samplePaybackGroup")
         if paybackGroup {
             files.append(ImportFile(name: "Umsaetze-Geteilt.csv", data: Data(paybackGroupLines(now: .now).utf8)))
@@ -82,6 +86,11 @@ enum PhoneSample {
         if fixedCosts {
             for id in FixedCostSample.categories.values where !chosen.contains(id) { try await ledger.choose(id) }
             files.append(ImportFile(name: "Umsaetze-Vorjahr.csv", data: Data(fixedCostLines(now: .now).utf8)))
+        }
+        if LaunchArguments.current.contains("-sampleNotCounted") {
+            let lines = notCountedLines(now: .now)
+            files.append(ImportFile(name: "Umsaetze-Sparen.csv", data: Data(lines.current.utf8)))
+            files.append(ImportFile(name: "Umsaetze-Tagesgeld.xml", data: Data(lines.savings.utf8)))
         }
         for name in ["sample-paypal.csv", "sample-camt.xml"] {
             let parts = name.split(separator: ".")
@@ -215,6 +224,21 @@ enum PhoneSample {
                 + lines).joined(separator: "\n") + "\n"
     }
 
+    /// `-sampleSuggestion` (brief 387): made-up purchases at a pet shop chain the shop list knows.
+    private static func petShopLines(now: Date) -> String {
+        let calendar = ReceiptDay.calendar
+        let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+        let rows = [(1, 9, "31,97"), (2, 12, "24,48"), (3, 8, "42,15"), (4, 15, "18,99"), (5, 11, "36,40"), (6, 13, "27,80"),
+                    (7, 10, "22,35"), (8, 14, "29,90"), (1, 23, "12,49"), (2, 25, "16,80"), (3, 22, "9,95")].map { back, day, amount in
+            let month = calendar.date(byAdding: .month, value: -back, to: thisMonth) ?? thisMonth
+            let date = ReceiptDay.day(calendar.date(byAdding: .day, value: day - 1, to: month) ?? month)
+            let shown = date.split(separator: "-").reversed().joined(separator: ".")
+            return ";\(shown);\(shown);FRESSNAPF FIKTIVSTADT;Kartenzahlung;Fressnapf Einkauf;\(amount);EUR;S;"
+        }
+        return (["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
+                + rows).joined(separator: "\n") + "\n"
+    }
+
     /// `-sampleQuickSort` (brief 99, the quick sort's cards): made-up personal payments no rule can sort, as a new
     /// person's first import has them: a made-up relative's monthly transfers in and one payment back to her, a made-up
     /// friend paid for a garage every month, and a made-up drinks shop a few times. Made-up names, dates and amounts.
@@ -250,6 +274,43 @@ enum PhoneSample {
         let lines = rows.map { ";\($0.0);\($0.0);\($0.1);\($0.2);\($0.3);\($0.4);EUR;\($0.5);" }
         return (["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
                 + lines).joined(separator: "\n") + "\n"
+    }
+
+    /// `-sampleNotCounted` (brief 387, "Not counted"): over the last seven months a made-up fund's monthly purchase (€200
+    /// and, since last month, €50 more) and a transfer of €400 to a made-up savings account of one's own, whose statement
+    /// is imported too, so both sides of each transfer show; three months ago more is taken out of the fund than paid in.
+    private static func notCountedLines(now: Date) -> (current: String, savings: String) {
+        let calendar = ReceiptDay.calendar
+        let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+        let iban = "DE61120300000000202052"                 // a made-up test account
+        func day(_ back: Int, _ day: Int) -> String {
+            let month = calendar.date(byAdding: .month, value: -back, to: thisMonth) ?? thisMonth
+            return ReceiptDay.day(calendar.date(byAdding: .day, value: day - 1, to: month) ?? month)
+        }
+        var current = ["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
+        func add(_ day: String, _ who: String, _ text: String, _ amount: String, _ sign: String) {
+            let date = day.split(separator: "-").reversed().joined(separator: ".")
+            current.append(";\(date);\(date);\(who);Überweisung;\(text);\(amount);EUR;\(sign);")
+        }
+        var entries = ""
+        for back in 1...7 {
+            add(day(back, 16), "Trade Republic Bank GmbH", "Sparplan Weltfonds", "200,00", "S")
+            if back == 1 { add(day(back, 16), "Trade Republic Bank GmbH", "Sparplan Europafonds", "50,00", "S") }
+            if back == 3 { add(day(back, 22), "Trade Republic Bank GmbH", "Auszahlung Weltfonds", "650,00", "H") }
+            add(day(back, 2), "Tagesgeldkonto", "Umbuchung Rücklage", "400,00", "S")
+            entries += """
+                <Ntry><Amt Ccy="EUR">400.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><AcctSvcrRef>FICTIONAL-387-\(back)</AcctSvcrRef>
+                <BookgDt><Dt>\(day(back, 2))</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Girokonto</Nm></Dbtr></RltdPties>
+                <RmtInf><Ustrd>Umbuchung Rücklage</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+
+                """
+        }
+        return (current.joined(separator: "\n") + "\n", """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>
+            <Id>FICTIONAL-387</Id><Acct><Id><IBAN>\(iban)</IBAN></Id><Ccy>EUR</Ccy><Svcr><FinInstnId><Nm>Fiktivbank</Nm></FinInstnId></Svcr></Acct>
+            \(entries)</Stmt></BkToCstmrStmt></Document>
+            """)
     }
 
     /// `-samplePaybackGroup` (brief 206, money paid back for several payments at once): made-up shared costs last month.

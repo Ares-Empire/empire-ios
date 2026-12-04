@@ -178,6 +178,7 @@ private struct PaymentDetailPage: View {
                 store.beginRecategorisation()
                 store.mode = arguments[index + 1] == "add" ? .add : .switchCategory
                 if let pick = LaunchArguments.value("-samplePick") { store.select(pick) }
+                if let text = LaunchArguments.value("-categorySearch") { store.picks.search(text) }
                 // `-otherCategoryPick <name>`: a category of the other side picked from Other category… (brief 70).
                 if let pick = LaunchArguments.value("-otherCategoryPick") { store.pickFromOtherSide(pick) }
                 await debugNewCategory()
@@ -327,8 +328,8 @@ private struct PaymentDetailPage: View {
                     // A tap on the name or on its pen: nothing else on the title takes taps.
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Button { beginRename() } label: {
-                            Text(detail.place).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
-                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            WholeWords(detail.place).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
+                                .multilineTextAlignment(.leading)
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(.isHeader)
@@ -338,7 +339,7 @@ private struct PaymentDetailPage: View {
                             .accessibilityIdentifier("renamePayment")
                     }
                 } else {
-                    Text(detail.place).font(AppFont.text(22, weight: .bold)).accessibilityAddTraits(.isHeader)
+                    WholeWords(detail.place).font(AppFont.text(22, weight: .bold)).accessibilityAddTraits(.isHeader)
                 }
                 // An own name (brief 44): the bank's name stays, small, under it.
                 if let bankName = detail.bankName {
@@ -456,8 +457,9 @@ private struct PaymentDetailPage: View {
         VStack(alignment: .leading, spacing: 7) {
             // The tour's rename step (brief 59) rings the name and its pen, and the field while it is open.
             title(detail).tourAnchor(.paymentName)
-            Text(detail.signedAmount).font(AppFont.number(28, weight: .bold))
-                .foregroundStyle(detail.amount < 0 ? palette.expenseText : palette.balance)
+            WholeWords(detail.signedAmount).font(AppFont.number(28, weight: .bold))
+                .foregroundStyle(store.dashboardStore.countsOnNoSide(category: detail.category) ? palette.ink
+                                 : detail.amount < 0 ? palette.expenseText : palette.balance)
             Text(page.date).font(AppFont.text(13.5)).foregroundStyle(palette.secondary)
         }.padding(.bottom, 20)
         if let openName, let line = store.nameRoute(namePage: namePage) {
@@ -523,11 +525,11 @@ private struct PaymentDetailPage: View {
                 // The chip and its pen open the change window (brief 47: the Change button and the reason sentence went;
                 // the reason is the window's first line). Without categories to change to, the chip alone.
                 if store.choices.isEmpty {
-                    CategoryChip(name: detail.category, color: detail.categoryColor)
+                    CategoryChip(name: detail.category, color: detail.categoryColor, palette: palette)
                 } else {
                     HStack(alignment: .center, spacing: 4) {
                         Button { store.beginRecategorisation() } label: {
-                            CategoryChip(name: detail.category, color: detail.categoryColor).minimumTapArea()
+                            CategoryChip(name: detail.category, color: detail.categoryColor, palette: palette).minimumTapArea()
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint(Text("Change category"))
@@ -538,10 +540,10 @@ private struct PaymentDetailPage: View {
                     .tourAnchor(.change)
                 }
             case .tags:
-                // The extra categories: a tap opens the change window at Add, where they are chosen.
+                // The extra categories: a tap opens Add, or Switch if the payment is a transfer.
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(detail.tags, id: \.self) { name in
-                        let chip = CategoryChip(name: name, color: store.categoryColor(for: name))
+                        let chip = CategoryChip(name: name, color: store.categoryColor(for: name), palette: palette)
                         if store.choices.isEmpty {
                             chip
                         } else {
@@ -637,6 +639,7 @@ struct AllFromLine: View {
     let name: String
     let group: PaymentNameGroup
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -646,7 +649,7 @@ struct AllFromLine: View {
                 .background(palette.card2, in: RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(palette.line))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: NameWording.allFrom(name)).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
+                WholeWords(NameWording.allFrom(name)).font(AppFont.text(14.5, weight: .semibold)).lineLimit(typeSize.lines(1))
                 Text(verbatim: NameWording.summary(group)).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -685,8 +688,10 @@ struct PenButton: View {
 struct CategoryChip: View {
     let name: String
     let color: String
+    let palette: Palette
     var body: some View {
-        Text(CategoryName.shown(name)).font(AppFont.text(12.5, weight: .semibold)).foregroundStyle(Color(hex: color))
+        WholeWords(CategoryName.shown(name)).font(AppFont.text(12.5, weight: .semibold))
+            .foregroundStyle(palette.categoryText(color))
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Color(hex: color).opacity(0.12), in: Capsule())
             .overlay(Capsule().stroke(Color(hex: color).opacity(0.20)))

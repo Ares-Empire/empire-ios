@@ -4,11 +4,12 @@ import Foundation
 /// (`Aresium-<date>.json`, through the share sheet). Restoring reads it back into an empty store, checked first, all or
 /// nothing. Schema version 2 (brief 31) adds the receipts; version 3 (brief 33) the receipts' direction, kind, where
 /// cash was paid from and the shop as read, and the corrected shop names; version 4 adds payment names and name rules.
-/// Version 5 adds category sides and otherSide; version 6 allows personal names on defaults. Version 7 adds payback links; version 8 adds fixed-cost exclusions. Version 9 adds the single category source. A change to
+/// Version 5 adds category sides and otherSide; version 6 allows personal names on defaults. Version 7 adds payback links; version 8 adds fixed-cost exclusions. Version 9 adds the single category source. Version 10: payments, extra
+/// categories and receipts may be in Savings & investing, which is always there, without an entry for it. A change to
 /// these fields (or to `LedgerPayment`, `LedgerAccount`, `ChosenCategory`, `LearnedRule`, `CsvLayout`, `LedgerReceipt`,
 /// `ShopNameCorrection`, `PaymentNameRule`, `FixedCostMark`) is a new version, and `restore` keeps reading the older ones.
 nonisolated struct LedgerExport: Codable, Equatable, Sendable {
-    static let currentSchema = 9
+    static let currentSchema = 10
     /// The versions `decode` reads.
     static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
@@ -73,13 +74,18 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
-    /// Reads an export; anything that is not one (another JSON, a schema it does not know) is `invalidExport`.
+    /// Reads an export; anything that is not one is `invalidExport`, one with a schema above `currentSchema` (whose
+    /// fields this version may not know) `newerExport`.
     static func decode(_ data: Data) throws -> LedgerExport {
         let export: LedgerExport
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         do { export = try decoder.decode(LedgerExport.self, from: data) }
-        catch { throw LedgerError.invalidExport("not an export: \(error)") }
+        catch {
+            if let start = try? decoder.decode(Start.self, from: data), start.isNewer { throw LedgerError.newerExport }
+            throw LedgerError.invalidExport("not an export: \(error)")
+        }
+        if Start(app: export.app, schema: export.schema).isNewer { throw LedgerError.newerExport }
         guard export.app == appName else { throw LedgerError.invalidExport("app \(export.app)") }
         guard readableSchemas.contains(export.schema) else { throw LedgerError.invalidExport("schema \(export.schema)") }
         guard export.schema >= 2 || export.receipts.isEmpty else { throw LedgerError.invalidExport("receipts in schema 1") }
@@ -92,6 +98,13 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         guard export.schema >= 8 || export.fixedCostMarks.isEmpty else { throw LedgerError.invalidExport("fixed costs before schema 8") }
         try export.validateCategorySources()
         return export
+    }
+
+    /// What says which file it is, readable whatever else a newer version writes.
+    private struct Start: Decodable {
+        let app: String
+        let schema: Int
+        var isNewer: Bool { app == LedgerExport.appName && schema > LedgerExport.currentSchema }
     }
 
     private func validateCategorySources() throws {
@@ -143,9 +156,11 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             guard catalog.category(category.id)?.kind != "transfer" || !category.otherSide
             else { throw fail("transfer other side") }
         }
-        // Payments may be in a chosen category or a built-in one (own transfers); learned rules may also point at a
-        // default category that is not ticked now (they wait for it).
-        let paymentCategories = chosenIDs.union([CategoryCatalog.ownTransfers])
+        // Payments may be in a chosen category or one that is always there (Savings & investing needs no entry); learned
+        // rules may also point at a default category that is not ticked now (they wait for it).
+        let paymentCategories = chosenIDs.union(CategoryCatalog.alwaysThere)
+        // Own transfers is never an extra category.
+        let listedIDs = Set(list.listedIDs)
         let ruleCategories = paymentCategories.union(known)
         var ids = Set<String>(), keys = Set<String>()
         for payment in payments {
@@ -157,7 +172,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             if let category = payment.category {
                 guard paymentCategories.contains(category) else { throw fail("payment category \(category)") }
             }
-            guard payment.extraCategories.allSatisfy(chosenIDs.contains) else { throw fail("payment extra category") }
+            guard payment.extraCategories.allSatisfy(listedIDs.contains) else { throw fail("payment extra category") }
             guard (payment.category == nil) == (payment.categorySource == .none) else { throw fail("category source") }
         }
         guard schema >= 4 || (nameRules.isEmpty && !payments.contains { $0.ownName != nil })
@@ -197,7 +212,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             guard receipt.currency.count == 3, receipt.currency.allSatisfy({ $0.isASCII && $0.isUppercase })
             else { throw fail("receipt currency") }
             if let category = receipt.category {
-                guard chosenIDs.contains(category) else { throw fail("receipt category \(category)") }
+                guard paymentCategories.contains(category) else { throw fail("receipt category \(category)") }
             }
             guard (receipt.category == nil) == (receipt.categorySource == .none) else { throw fail("receipt category source") }
             if let payment = receipt.paymentID {

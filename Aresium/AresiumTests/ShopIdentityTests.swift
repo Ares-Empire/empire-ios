@@ -312,6 +312,7 @@ struct ShopIdentityTests {
             counted.transactions[index].ledgerSequence = nil
             counted.transactions[index].fixedCostKey = nil
             counted.transactions[index].purpose = nil           // brief 99's text, added after counting too
+            counted.transactions[index].accountName = nil       // and brief 387's account name
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

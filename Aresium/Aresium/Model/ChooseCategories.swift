@@ -13,6 +13,11 @@ nonisolated enum ChooseCategoriesWording {
         language.string("Use the \(count) categories that fit?")
     }
 
+    /// The button above the list, while a category that fits isn't ticked (brief 387): "Use the 15 that fit".
+    static func useFitting(_ count: Int, language: AppLanguage = .current) -> String {
+        language.string("Use the \(count) that fit")
+    }
+
     /// Under the question: what Use does, and where the categories change later.
     static func questionLine(language: AppLanguage = .current) -> String {
         language.string("Aresium sorts your payments right away. You can change your categories any time in Settings → Categories.")

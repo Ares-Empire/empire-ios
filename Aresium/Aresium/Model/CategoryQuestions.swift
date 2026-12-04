@@ -67,14 +67,15 @@ nonisolated struct CategoryQuestionWording: Sendable {
 
     func message(language: AppLanguage = .current) -> String? {
         guard !changesExtras, count > 0 else { return nil }
-        let learned: String
-        if let shop, !learnsMultipleShops {
-            learned = language.string("With All, new payments from \(shop) go there too.")
-        } else {
-            learned = language.string("With All, new payments from these shops go there too.")
+        let shop = learnsMultipleShops ? nil : shop
+        // Two of the three buttons take the payments not sorted yet along, so each is named as it is written below.
+        if unsortedCount > 0, offersNewPayments {
+            let new = newPaymentsTitle(language: language), only = onlyTitle(language: language)
+            if let shop { return language.string("New payments from \(shop) and those not sorted yet go there with All and “\(new)”, not with “\(only)”.") }
+            return language.string("New payments from these shops and those not sorted yet go there with All and “\(new)”, not with “\(only)”.")
         }
-        guard unsortedCount > 0, offersNewPayments else { return learned }
-        return learned + " " + language.string("Payments not sorted yet go there in both cases.")
+        if let shop { return language.string("With All, new payments from \(shop) go there too.") }
+        return language.string("With All, new payments from these shops go there too.")
     }
 
     func allTitle(language: AppLanguage = .current) -> String {

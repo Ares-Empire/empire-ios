@@ -1,17 +1,33 @@
 import Foundation
 
-/// One name's search hit. `matchedName` is the original spelling that matched when the shown name did not win.
+/// One name's search hit. `matchedName` is the original spelling that matched when the shown name did not win. Its count,
+/// money, day and category are the counted payments'; a name with none (brief 387) has its others' and is `notCounted`.
 nonisolated struct NameSearchResult: Identifiable, Equatable {
     let key: String
     let shownName: String
-    let matchedName: String?
+    var matchedName: String?
     let count: Int
     let moneyOut: Double
     let moneyIn: Double
     let newestDate: String
     /// The newest payment's category, as named by the dashboard.
     let categoryName: String
+    /// Only payments in Own transfers or Savings & investing: the money is neither spent nor received.
+    var notCounted = false
     var id: String { key }
+}
+
+extension NameSearchResult {
+    /// A name as a result without a match yet; nil for a name without any payment.
+    nonisolated init?(key: String, group: PaymentNameGroup) {
+        let notCounted = group.rows.isEmpty
+        let rows = notCounted ? group.notCounted : group.rows
+        guard let newest = rows.first else { return nil }
+        let amounts = notCounted ? group.notCountedAmounts : group.amounts
+        self.init(key: key, shownName: newest.place, matchedName: nil, count: rows.count, moneyOut: amounts.moneyOut,
+                  moneyIn: amounts.moneyIn, newestDate: newest.date, categoryName: newest.categoryName,
+                  notCounted: notCounted)
+    }
 }
 
 nonisolated enum NameSearch {
@@ -43,17 +59,16 @@ nonisolated enum NameSearch {
 
         init(groups: [String: PaymentNameGroup]) {
             entries = groups.compactMap { key, group in
-                guard let newest = group.rows.first else { return nil }
+                guard let result = NameSearchResult(key: key, group: group) else { return nil }
                 var seen = Set<String>()
-                let spellings = [newest.place] + (group.names ?? []) + group.rows.flatMap { [$0.place, $0.bankName].compactMap { $0 } }
+                let spellings = [result.shownName] + (group.names ?? [])
+                    + group.allRows.flatMap { [$0.place, $0.bankName].compactMap { $0 } }
                 let names = spellings.compactMap { spelling -> Name? in
                     let name = Name(spelling)
                     guard !name.folded.isEmpty, seen.insert(name.folded).inserted else { return nil }
                     return name
                 }
-                return Entry(result: NameSearchResult(key: key, shownName: newest.place, matchedName: nil,
-                                                      count: group.count, moneyOut: group.moneyOut, moneyIn: group.moneyIn,
-                                                      newestDate: newest.date, categoryName: newest.categoryName), names: names)
+                return Entry(result: result, names: names)
             }
         }
 
@@ -84,11 +99,9 @@ nonisolated enum NameSearch {
                     if tier == 1 && shown { break }
                 }
                 guard let best else { continue }
-                let value = entry.result
-                hits.append((NameSearchResult(key: value.key, shownName: value.shownName,
-                                              matchedName: best.shown ? nil : best.name, count: value.count,
-                                              moneyOut: value.moneyOut, moneyIn: value.moneyIn,
-                                              newestDate: value.newestDate, categoryName: value.categoryName), best.tier, best.shown))
+                var result = entry.result
+                result.matchedName = best.shown ? nil : best.name
+                hits.append((result, best.tier, best.shown))
             }
             hits.sort {
                 if $0.tier != $1.tier { return $0.tier < $1.tier }
@@ -101,18 +114,23 @@ nonisolated enum NameSearch {
         }
     }
 
-    /// The same spelling and fuzzy matching rules, without the normal name search's 50-group cap.
-    static func matches(_ query: String, names: [String]) -> Bool {
+    /// The same spelling and fuzzy matching rules, without the normal name search's 50-group cap. `wordStarts`: a word
+    /// typed must start a word of the name, not only be somewhere in it.
+    static func matches(_ query: String, names: [String], wordStarts: Bool = false) -> Bool {
         let folded = fold(query)
         guard !folded.isEmpty else { return false }
         let words = folded.split(separator: " ").map(String.init)
         let letters = words.map(Array.init)
         return names.contains { original in
             let name = fold(original)
-            if words.allSatisfy({ name.contains($0) }) { return true }
-            let nameLetters = name.split(separator: " ").map { Array($0) }
+            let nameWords = name.split(separator: " ")
+            func has(_ word: String) -> Bool {
+                wordStarts ? nameWords.contains { $0.hasPrefix(word) } : name.contains(word)
+            }
+            if words.allSatisfy(has) { return true }
+            let nameLetters = nameWords.map { Array($0) }
             return words.indices.allSatisfy { index in
-                name.contains(words[index]) || (letters[index].count >= 4 && nameLetters.contains {
+                has(words[index]) || (letters[index].count >= 4 && nameLetters.contains {
                     oneEdit(letters[index], $0)
                 })
             }

@@ -19,6 +19,9 @@ struct DashboardRoute: Hashable {
     var fixedCosts = false
     /// Phone category pages follow personal names by their stable id.
     var categoryID: String? = nil
+    /// A month's list of Own transfers or Savings & investing (brief 387, `notCountedRoute`): its payments out and in
+    /// together, as they count on neither side; `side` only keeps the wall of the page it was opened from.
+    var notCounted = false
 }
 
 extension DashboardRoute {
@@ -155,7 +158,8 @@ struct DashboardStack<Top: View, Root: View>: View {
                         NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
                                         shortcuts: rows, pick: open, follow: follow, back: back)
                     } else if let name = route.name {
-                        NameScreen(route: name, store: store, palette: palette, band: band, showsGraph: graph, pick: open)
+                        NameScreen(route: name, store: store, palette: palette, band: band, showsGraph: graph,
+                                   shortcuts: rows, pick: open, follow: follow)
                     } else if route.cash, let month = route.month {
                         CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
                                    pick: open)
@@ -441,16 +445,8 @@ struct SideTotal: View {
     var caption: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(side.title).font(AppFont.text(21, weight: .bold))
-                .foregroundStyle(side == .income ? palette.income : palette.expenseText)
-            Spacer(minLength: 4)
-            if let total {
-                Text(verbatim: total)
-                    .font(AppFont.number(21, weight: .bold)).minimumScaleFactor(0.7).lineLimit(1)
-                Text(verbatim: caption ?? side.caption).font(AppFont.text(11)).foregroundStyle(palette.muted)
-            }
-        }
+        HeadingAmount(title: side.title, color: side == .income ? palette.incomeText : palette.expenseText, amount: total,
+                      caption: caption ?? side.caption, palette: palette)
     }
 }
 
@@ -554,23 +550,39 @@ private struct StartPage: View {
         return { index in if let day = store.dayRoute(atChartIndex: index, side: side, scope: scope) { openDay(day) } }
     }
 
+    /// The page's months, and on Current its other month, one tap away (brief 215: the running month while the first days
+    /// show the month before, and back); below each other where a larger text size leaves no room for both.
+    @ViewBuilder private var range: some View {
+        let range = Text(store.rangeLabel(scope).uppercased()).font(AppFont.text(11, weight: .semibold))
+            .tracking(1.3).foregroundStyle(palette.muted)
+        if scope == .current, let other = store.currentOtherMonth, let shown = store.currentMonth {
+            let link = OtherMonthLink(month: other, later: other.key > shown.key, palette: palette) {
+                store.showCurrent(month: other.key)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    range.lineLimit(1)
+                    Spacer(minLength: 8)
+                    link
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    range
+                    link
+                }
+            }
+        } else {
+            range
+        }
+    }
+
     private var list: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(store.rangeLabel(scope).uppercased()).font(AppFont.text(11, weight: .semibold))
-                        .tracking(1.3).foregroundStyle(palette.muted)
-                    Spacer(minLength: 8)
-                    // Brief 215: Current's other month, one tap away (the running month while the first days show the
-                    // month before, and back).
-                    if scope == .current, let other = store.currentOtherMonth, let shown = store.currentMonth {
-                        OtherMonthLink(month: other, later: other.key > shown.key, palette: palette) {
-                            store.showCurrent(month: other.key)
-                        }
-                    }
-                }
+                range
                 let total = store.totals(scope).map { Money.total(side == .income ? $0.income : $0.expense) }
                 SideTotal(side: side, total: total, palette: palette)
+                // Brief 387: a month's result, from both sides' totals.
+                if let result = store.monthResult(scope) { MonthResultLine(result: result, side: side, palette: palette) }
                 if let note = store.paybackNote(side: side, scope: scope) { PaybackNoteLine(note: note, palette: palette) }
                 // Brief 209: Overview's average month and what of it is fixed, which opens the fixed costs.
                 if scope == .overview, let line = AverageLine(average: store.monthlyAverage(side: side),
@@ -609,6 +621,12 @@ private struct StartPage: View {
                     }
                     .buttonStyle(.plain)
                 }
+                // Brief 387: the month's payments between one's own pockets, on both sides.
+                if scope.isMonth, let month = store.monthKey(scope) {
+                    NotCountedSection(rows: store.notCounted(month: month), palette: palette) {
+                        pick(store.notCountedRoute($0, month: month, side: side))
+                    }
+                }
             }.padding(.horizontal, 12).padding(.top, 8)
         }
     }
@@ -630,7 +648,7 @@ private struct OtherMonthLink: View {
             HStack(spacing: 4) {
                 if !later { chevron("chevron.left") }
                 Text(verbatim: words.uppercased()).font(AppFont.text(11, weight: .semibold)).tracking(1.3)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
                 if later { chevron("chevron.right") }
             }
             .foregroundStyle(palette.secondary)
@@ -641,8 +659,12 @@ private struct OtherMonthLink: View {
         .accessibilityIdentifier("otherMonth")
     }
 
+    /// Laid over an empty piece of its size: a symbol has a baseline of its own, which lifted or sank the words beside the
+    /// range line at the larger text sizes (brief 387).
     private func chevron(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
+        Color.clear.frame(width: 7, height: 10)
+            .overlay { Image(systemName: name).font(.system(size: 9, weight: .bold)) }
+            .accessibilityHidden(true)
     }
 }
 
@@ -788,7 +810,7 @@ struct TransactionsScreen: View {
             DashboardStatus(store: store, palette: palette)
             WordmarkScrollView {
                 // Built once per change of the dashboard or the choices (brief 53), not here.
-                let list = store.paymentList(category: route.category, month: route.month ?? "", side: route.side)
+                let list = store.paymentList(route)
                 #if DEBUG
                 let swiped = list.debugSwipe()
                 #else
@@ -861,7 +883,7 @@ struct TransactionsScreen: View {
             if let ticking = listSelection {
                 SelectionBar(state: SelectionBarState(summary: store.selectionSummary(ticking.live(in: store)),
                                                       ownNames: store.ownNames, side: route.side,
-                                                      payback: paybackReady),
+                                                      payback: paybackReady, notCounted: route.notCounted),
                              naming: renaming?.isWorking == true, linking: openingPayback, palette: palette,
                              category: openCategory, name: openName, payback: openPayback)
                     // As the header's: the inset's content took no animation coming in, so it fades in by itself.
@@ -909,14 +931,14 @@ struct TransactionsScreen: View {
             if !store.isSample, let index = arguments.firstIndex(of: "-samplePhoneTransaction"),
                arguments.indices.contains(index + 1) {
                 for _ in 0..<40 where store.dashboard == nil { try? await Task.sleep(for: .milliseconds(100)) }
-                selection = store.transactions(category: route.category, month: route.month ?? "", side: route.side)
+                selection = store.paymentList(route).rows
                     .first { $0.transaction.place.localizedCaseInsensitiveContains(arguments[index + 1]) }?.transaction
             }
             // Phone sample: `-openName <text>` shows the name's page of the first payment here whose name contains it;
             // with `-openNameMonth <YYYY-MM>` that month's page of the name over it (brief 55).
             if !store.isSample, let text = LaunchArguments.value("-openName") {
                 for _ in 0..<40 where store.dashboard == nil { try? await Task.sleep(for: .milliseconds(100)) }
-                if let row = store.transactions(category: route.category, month: route.month ?? "", side: route.side)
+                if let row = store.paymentList(route).rows
                     .first(where: { $0.transaction.place.localizedCaseInsensitiveContains(text) }),
                    let name = store.nameRoute(for: row.transaction) {
                     pick(name)
@@ -932,7 +954,7 @@ struct TransactionsScreen: View {
                 if let delay = LaunchArguments.value("-sumsDelay").flatMap(Double.init) {
                     try? await Task.sleep(for: .seconds(delay))
                 }
-                let list = store.paymentList(category: route.category, month: route.month ?? "", side: route.side)
+                let list = store.paymentList(route)
                 for case let .summed(sum) in list.entries where sum.title.localizedCaseInsensitiveContains(text) {
                     withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) { _ = menu.openSums.insert(sum.key) }
                     break
@@ -957,7 +979,7 @@ struct TransactionsScreen: View {
     private func connectSlide() {
         let store = store, route = route, selecting = $selecting, steps = $slideSteps, scroll = $scroll
         slide.shownRows = {
-            store.paymentList(category: route.category, month: route.month ?? "", side: route.side).entries
+            store.paymentList(route).entries
                 .map { ($0.id, store.selectionIDs(for: $0)) }
         }
         slide.ticked = {
@@ -1057,7 +1079,7 @@ struct TransactionsScreen: View {
         try? await Task.sleep(for: .milliseconds(500))
         withAnimation(SelectionMotion.animation(reduceMotion: reduceMotion)) { selecting = PaymentSelection(route: route) }
         try? await Task.sleep(for: .milliseconds(600))
-        let list = store.paymentList(category: route.category, month: route.month ?? "", side: route.side)
+        let list = store.paymentList(route)
         let selectable = list.entries.filter { !store.selectionIDs(for: $0).isEmpty }
         if count == "all" { selecting?.toggleAll(in: store) }
         else if count.contains(",") || LaunchArguments.value("-selectRows") != nil {

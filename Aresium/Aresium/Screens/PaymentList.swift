@@ -211,6 +211,7 @@ struct PaymentRowLabel: View {
     let palette: Palette
     /// A day's page: the row's category, shown in place of the day.
     var category: Category? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -219,32 +220,50 @@ struct PaymentRowLabel: View {
             } else {
                 DayTile(palette: palette) { Text(verbatim: DayWording.alone(transaction.day)) }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(verbatim: ReceiptRowWording.title(transaction, movement: store.cashMovement(transaction.receiptId)))
-                        .font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
-                    if transaction.isWaitingReceipt {
-                        // A card receipt counted until its bank payment comes: a quiet mark.
-                        Image(systemName: "clock").font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(palette.muted)
-                            .accessibilityLabel(Text("Waiting for the bank statement"))
-                    }
-                    if tagged {
-                        Text("tag").font(AppFont.text(9, weight: .semibold)).foregroundStyle(palette.secondary)
-                            .padding(.horizontal, 4).padding(.vertical, 2)
-                            .background(palette.card2, in: RoundedRectangle(cornerRadius: 4))
-                            .accessibilityLabel("Added here by tag; primary category \(CategoryName.shown(transaction.categoryName))")
-                    }
-                }
-                Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
-                    .lineLimit(paidBack == nil ? 1 : 2).fixedSize(horizontal: false, vertical: paidBack != nil)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            // What counts here (brief 203): with money paid back the counted amount, so a list's rows add up to its
-            // total; a payment that counts nothing any more reads "0.00" in the quiet ink.
-            Text(verbatim: PaybackWording.rowAmount(transaction)).font(AppFont.number(14))
-                .foregroundStyle(PaybackWording.countsNothing(transaction) ? palette.muted
-                                 : transaction.amount < 0 ? palette.expenseText : palette.income).fixedSize()
+            RowColumns {
+                words
+            } amount: {
+                // What counts here (brief 203): with money paid back the counted amount, so a list's rows add up to its
+                // total; a payment that counts nothing any more reads "0.00" in the quiet ink.
+                Text(verbatim: PaybackWording.rowAmount(transaction)).font(AppFont.number(14))
+                    .foregroundStyle(amountColor).fixedSize()
+            }
         }.padding(.horizontal, 12).padding(.vertical, 11).contentShape(Rectangle())
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                WholeWords(ReceiptRowWording.title(transaction, movement: store.cashMovement(transaction.receiptId)))
+                    .font(AppFont.text(14.5, weight: .semibold)).lineLimit(typeSize.lines(1))
+                if transaction.isWaitingReceipt {
+                    // A card receipt counted until its bank payment comes: a quiet mark.
+                    Image(systemName: "clock").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.muted)
+                        .accessibilityLabel(Text("Waiting for the bank statement"))
+                }
+                if tagged {
+                    Text("tag").font(AppFont.text(9, weight: .semibold)).foregroundStyle(palette.secondary)
+                        .padding(.horizontal, 4).padding(.vertical, 2)
+                        .background(palette.card2, in: RoundedRectangle(cornerRadius: 4))
+                        .accessibilityLabel("Added here by tag; primary category \(CategoryName.shown(transaction.categoryName))")
+                }
+            }
+            // An empty line keeps the rows equally high; above the amount, at the accessibility sizes, it would be a gap.
+            if !(line.isEmpty && typeSize.isAccessibilitySize) {
+                Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                    .lineLimit(typeSize.lines(paidBack == nil ? 1 : 2))
+                    .fixedSize(horizontal: false, vertical: paidBack != nil || typeSize > .large)
+            }
+        }
+    }
+
+    /// Red and green for money spent and received; ink for a payment in Own transfers or Savings & investing (brief 387),
+    /// which is neither.
+    private var amountColor: Color {
+        if PaybackWording.countsNothing(transaction) { return palette.muted }
+        if transaction.countsOnNoSide { return palette.ink }
+        return transaction.amount < 0 ? palette.expenseText : palette.incomeText
     }
 
     /// Why a linked payment's number is not the bank's (brief 203): "€128.00 · €64.00 back", "€64.00 · pays back …".
@@ -255,6 +274,8 @@ struct PaymentRowLabel: View {
     /// The second line: the place or the receipt's state (a linked payment: why it counts what it does), after the
     /// category's name on a day's page.
     private var line: String {
+        // Which account a transfer is seen from (its name often says only the other one).
+        if transaction.countsOnNoSide, let account = transaction.accountName { return account }
         let line = paidBack ?? ReceiptRowWording.line(transaction, movement: store.cashMovement(transaction.receiptId))
         guard let category else { return line }
         return DayPageWording.line(category: category.name, listLine: line)

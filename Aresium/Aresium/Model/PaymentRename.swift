@@ -270,8 +270,11 @@ nonisolated struct NamePage {
     let chart: [ChartPoint]
     /// The category most of the payments are in: the bars' and the graph's colour and icon.
     let category: Category
-    /// "Feb 2026 – Oct 2026", or one month.
+    /// "Feb 2026 – Oct 2026", or one month: the counted payments' (a name without any: the others').
     let range: String
+    /// Its payments in Own transfers and Savings & investing (brief 387), newest first, below the months: in none of the
+    /// numbers above.
+    let notCounted: [NotCountedPayment]
 
     init(group: PaymentNameGroup, dashboard: Dashboard, language: AppLanguage = .current) {
         count = group.count
@@ -296,10 +299,15 @@ nonisolated struct NamePage {
         }
         let titles = Dictionary(dashboard.months.map { ($0.key, $0.title(language)) }, uniquingKeysWith: { first, _ in first })
         category = Self.mostCommonCategory(group.rows, spends: spends, dashboard: dashboard)
-        let first = group.rows.last.map(\.month), last = group.rows.first.map(\.month)
+        let dated = group.rows.isEmpty ? group.notCounted : group.rows
+        let first = dated.last.map(\.month), last = dated.first.map(\.month)
         range = [first, last].compactMap { $0 }.map { titles[$0] ?? $0 }.reduce(into: [String]()) {
             if !$0.contains($1) { $0.append($1) }
         }.joined(separator: " – ")
+        let looks = Dictionary(dashboard.categories.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        notCounted = group.notCounted.compactMap { row in
+            looks[row.categoryName].map { NotCountedPayment(transaction: row, category: $0) }
+        }
     }
 
     /// A month of the name (`YYYY-MM`), nil when it has no payment of the name.
@@ -348,9 +356,16 @@ nonisolated enum NameWording {
         return parts.joined(separator: " · ")
     }
 
+    /// A name's payments in Own transfers and Savings & investing (brief 387) are said beside its money: "3 payments ·
+    /// €50.00 spent · 9 not counted", "9 payments · not counted".
     static func summary(_ group: PaymentNameGroup, language: AppLanguage = .current) -> String {
-        summary(count: group.count, moneyOut: group.moneyOut, moneyIn: group.moneyIn, spends: group.spends,
-                language: language)
+        guard group.count > 0 else {
+            return language.string("\(group.notCounted.count) payments") + " · " + language.string("not counted")
+        }
+        let counted = summary(count: group.count, moneyOut: group.moneyOut, moneyIn: group.moneyIn, spends: group.spends,
+                              language: language)
+        return group.notCounted.isEmpty ? counted
+            : counted + " · " + language.string("\(group.notCounted.count) not counted")
     }
 
     /// A name's month with only money the other way (brief 55): what its row writes in place of the total, signed as

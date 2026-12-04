@@ -4,6 +4,9 @@
     "" : {
       "shouldTranslate" : false
     },
+    "%@ %@" : {
+      "shouldTranslate" : false
+    },
     "%@ a month" : {
       "localizations" : {
         "de" : {
@@ -337,6 +340,16 @@
         }
       }
     },
+    "%@, suggestion" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, Vorschlag"
+          }
+        }
+      }
+    },
     "%@: %@ spent, %@ in." : {
       "localizations" : {
         "de" : {
@@ -655,6 +668,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld new · %2$lld already there · %3$lld sorted · %4$lld not sorted"
+          }
+        }
+      }
+    },
+    "%lld not counted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld nicht gezählt"
           }
         }
       }
@@ -1921,6 +1944,16 @@
         }
       }
     },
+    "Always there" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immer dabei"
+          }
+        }
+      }
+    },
     "Amount" : {
       "localizations" : {
         "de" : {
@@ -2357,6 +2390,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bei der Bank: %@"
+          }
+        }
+      }
+    },
+    "Between your accounts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwischen deinen Konten"
           }
         }
       }
@@ -4548,6 +4591,26 @@
         }
       }
     },
+    "New payments from %@ and those not sorted yet go there with All and “%@”, not with “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue und noch nicht sortierte Buchungen von %1$@ landen mit „Alle“ und „%2$@“ dort, mit „%3$@“ nicht."
+          }
+        }
+      }
+    },
+    "New payments from these shops and those not sorted yet go there with All and “%@”, not with “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue und noch nicht sortierte Buchungen von diesen Geschäften landen mit „Alle“ und „%1$@“ dort, mit „%2$@“ nicht."
+          }
+        }
+      }
+    },
     "Next" : {
       "localizations" : {
         "de" : {
@@ -4594,6 +4657,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch kein Bargeld."
+          }
+        }
+      }
+    },
+    "No category found for “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Kategorie für „%@“ gefunden."
           }
         }
       }
@@ -5428,6 +5501,16 @@
         }
       }
     },
+    "Paid in, not spent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingezahlt, nicht ausgegeben"
+          }
+        }
+      }
+    },
     "Part of fast-xml-parser" : {
       "localizations" : {
         "de" : {
@@ -5468,12 +5551,12 @@
         }
       }
     },
-    "Payments not sorted yet go there in both cases." : {
+    "Payments out and in can only be changed separately." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch nicht sortierte Buchungen landen in beiden Fällen dort."
+            "value" : "Abgänge und Eingänge lassen sich nur getrennt ändern."
           }
         }
       }
@@ -5898,6 +5981,26 @@
         }
       }
     },
+    "Result %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis %@"
+          }
+        }
+      }
+    },
+    "Result so far %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis bisher %@"
+          }
+        }
+      }
+    },
     "Retry" : {
       "localizations" : {
         "de" : {
@@ -5994,6 +6097,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Such nach einem Namen, deinem eigenen oder dem der Bank. Antippen zeigt alle seine Buchungen."
+          }
+        }
+      }
+    },
+    "Search categories" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategorien suchen"
           }
         }
       }
@@ -6298,6 +6411,16 @@
         }
       }
     },
+    "Suggestion" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschlag"
+          }
+        }
+      }
+    },
     "Suggestion %lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -6370,6 +6493,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rückzahlungen abziehen"
+          }
+        }
+      }
+    },
+    "Taken out, not earned" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgezahlt, nicht verdient"
           }
         }
       }
@@ -6824,6 +6957,16 @@
         }
       }
     },
+    "This export was made with a newer version of Aresium. Update Aresium, then restore it. Nothing was restored." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Export stammt aus einer neueren Version von Aresium. Aktualisiere Aresium und stelle ihn dann wieder her. Nichts wurde wiederhergestellt."
+          }
+        }
+      }
+    },
     "This file could not be read." : {
       "localizations" : {
         "de" : {
@@ -7233,6 +7376,46 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Use the %lld categories that fit?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Use the %lld that fit" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Die eine passende verwenden"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Die %lld passenden verwenden"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Use the one that fits"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Use the %lld that fit"
                 }
               }
             }
@@ -8000,6 +8183,16 @@
         }
       }
     },
+    "not counted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht gezählt"
+          }
+        }
+      }
+    },
     "pays back %@" : {
       "localizations" : {
         "de" : {
@@ -8146,6 +8339,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "© OpenStreetMap-Mitwirkende"
+          }
+        }
+      }
+    },
+    "“%@” can only be chosen with %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ gibt es nur unter „%2$@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” can only be chosen with %2$@."
           }
         }
       }

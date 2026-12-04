@@ -133,11 +133,57 @@ struct NewCategoryInChangeTests {
         // A new opening shows them where the dashboard puts them (no longer after the others by force).
         store.showsRecategorisation = false
         store.beginRecategorisation(mode: .add)
-        let order = dashboard.dashboard?.recategorisationChoices(amount: -1).filter { $0.name != "Own transfers" }.map(\.name)
+        let order = dashboard.dashboard?.recategorisationChoices(amount: -1).map(\.name)
+            .filter { !["Savings & investing", "Own transfers"].contains($0) }          // never an extra category
         #expect(store.choices.map(\.name) == order)
     }
 
     // MARK: a name problem
+
+    @Test func addExplainsSavingsInBothWindows() async throws {
+        let (_, dashboard) = try await phoneDashboard()
+        let one = try await window(dashboard, place: "REWE")
+        let route = DashboardRoute(category: "Groceries", side: .expenses, month: "2026-10")
+        let rows = try #require(dashboard.dashboard).transactions.filter { $0.categoryName == "Groceries" }
+        try #require(rows.count > 1)
+        let selection = SelectionCategoryChange(ids: Set(rows.map(\.id)), route: route, store: dashboard) { _ in }
+        let name = "Savings & investing"
+        for change: any CategoryWindow in [one, selection] {
+            change.select(name)
+            #expect(change.target == name)
+            change.mode = .add
+            #expect(change.target == nil && change.extras.isEmpty && change.picks.switchOnlyCategory == name)
+            #expect(!change.choices.contains { $0.name == name })
+            change.beginNewCategory()
+            change.newCategory.name = "Sparen & Anlegen"
+            #expect(await change.createCategory() == nil)
+            #expect(change.extras.isEmpty && change.picks.switchOnlyCategory == name)
+            #expect(!change.choices.contains { $0.name == name } && change.newCategory.problem == nil)
+            change.newCategory.name = "Own transfers"
+            #expect(await change.createCategory() == nil && change.picks.switchOnlyCategory == "Own transfers")
+            change.mode = .switchCategory
+            #expect(change.target == nil && change.picks.switchOnlyCategory == nil)
+            change.newCategory.name = name
+            #expect(await change.createCategory() == name && change.target == name)
+        }
+        #expect(CategoryWindowWording.switchOnly(name, language: .english) == "“Savings & investing” can only be chosen with Switch.")
+        #expect(CategoryWindowWording.switchOnly("Sparen & Anlegen", language: .german)
+                == "„Sparen & Anlegen“ gibt es nur unter „Verschieben“.")
+    }
+
+    @Test func aTransfersExtraChipOpensSwitch() async throws {
+        let (phone, dashboard) = try await phoneDashboard()
+        let original = try await window(dashboard, place: "REWE")
+        _ = try await phone.saveTags(id: original.paymentID, categories: ["Eating out"], dropCurrent: false)
+        _ = try await phone.switchCategory(id: original.paymentID, to: "Own transfers")
+        await dashboard.reloadAfterTransactionChange()
+        let row = try #require(dashboard.dashboard?.transactions.first { $0.id == original.paymentID })
+        let transfer = dashboard.transactionDetailStore(for: row)
+        await transfer.load()
+        #expect(transfer.detail?.tags == ["Eating out"])
+        transfer.beginRecategorisation(mode: .add)
+        #expect(transfer.showsRecategorisation && transfer.mode == .switchCategory && !transfer.offersAdd)
+    }
 
     @Test(arguments: ["Bargeld", "Cash", "Not sorted", "Own transfers", "   "])
     func aTakenReservedOrEmptyNameMakesNothingAndKeepsTheName(name: String) async throws {

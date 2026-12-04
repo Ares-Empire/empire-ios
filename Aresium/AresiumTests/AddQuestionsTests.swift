@@ -313,4 +313,27 @@ struct AddQuestionsTests {
                 : "Kleidung auch zu den anderen 23 Buchungen von diesen 6 Geschäften hinzufügen?"))
         }
     }
+    /// Two of the three buttons take the payments not sorted yet along; the question names them as they are written.
+    @Test func questionNamesTheButtonsThatTakePaymentsNotSortedYetAlong() {
+        func wording(selection: Bool, shops: Int = 1, unsorted: Int = 2, count: Int = 5) -> CategoryQuestionWording {
+            CategoryQuestionWording(count: count, selectedCount: selection ? 3 : 1, shopCount: shops, shop: shops == 1 ? "REWE" : nil,
+                                    category: "", selection: selection, learnsMultipleShops: shops > 1, unsortedCount: unsorted)
+        }
+        #expect(wording(selection: false).message(language: .english)
+            == "New payments from REWE and those not sorted yet go there with All and “This and new ones”, not with “Only this one”.")
+        #expect(wording(selection: true).message(language: .english)
+            == "New payments from REWE and those not sorted yet go there with All and “These and new ones”, not with “Only these”.")
+        #expect(wording(selection: true, shops: 2).message(language: .english)
+            == "New payments from these shops and those not sorted yet go there with All and “These and new ones”, not with “Only these”.")
+        for selection in [false, true] {
+            #expect(wording(selection: selection).message(language: .german)
+                == "Neue und noch nicht sortierte Buchungen von REWE landen mit „Alle“ und „Diese und neue“ dort, mit „Nur diese“ nicht.")
+        }
+        #expect(wording(selection: true, shops: 2).message(language: .german)
+            == "Neue und noch nicht sortierte Buchungen von diesen Geschäften landen mit „Alle“ und „Diese und neue“ dort, mit „Nur diese“ nicht.")
+        // Nothing not sorted among the others, or nothing else: the short sentence, as there is no difference to explain.
+        for unsorted in [0, 5] {
+            #expect(wording(selection: false, unsorted: unsorted).message(language: .english) == "With All, new payments from REWE go there too.")
+        }
+    }
 }

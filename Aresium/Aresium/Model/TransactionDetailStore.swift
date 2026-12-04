@@ -5,10 +5,10 @@ enum RecategorisationMode: String, CaseIterable {
     case switchCategory = "Switch", add = "Add"
 
     /// The segment's word in the app's language (the raw value is the website's English word).
-    var title: String {
+    nonisolated func title(language: AppLanguage = .current) -> String {
         switch self {
-        case .switchCategory: String(localized: "Switch")
-        case .add: String(localized: "Add")
+        case .switchCategory: language.string("Switch")
+        case .add: language.string("Add")
         }
     }
 }
@@ -85,11 +85,12 @@ final class TransactionDetailStore: CategoryWindow {
 
     // MARK: the change window (`CategoryWindow`; the picking and the grid's tiles are shared, brief 82)
 
-    /// The categories offered for this payment's direction (Add leaves out Own transfers, which is never an extra).
+    /// The categories offered for this payment's direction (Add leaves out Own transfers and Savings & investing, which
+    /// are no extras; one this payment has from before stays, so it can be taken off).
     var offered: [Category] {
         guard let detail else { return [] }
         return (dashboardStore.dashboard?.recategorisationChoices(amount: detail.amount) ?? []).filter {
-            mode != .add || picks.list?.id(named: $0.name) != CategoryCatalog.ownTransfers
+            mode != .add || picks.list?.isAlwaysThere($0.name) != true || detail.tags.contains($0.name)
         }
     }
     var heading: CategoryWindowHeading? {
@@ -208,7 +209,8 @@ final class TransactionDetailStore: CategoryWindow {
     /// The change window, in Switch (the category's chip or pen) or in Add (an extra category's chip, brief 47).
     func beginRecategorisation(mode: RecategorisationMode = .switchCategory) {
         guard !choices.isEmpty, !isSaving, let detail else { return }
-        picks.begin(mode: mode, extras: detail.tags)
+        picks.begin(mode: dashboardStore.countsOnNoSide(category: detail.category) ? .switchCategory : mode,
+                    extras: detail.tags)
         saveError = nil
         removeCurrentQuestion = nil
         followUp = nil

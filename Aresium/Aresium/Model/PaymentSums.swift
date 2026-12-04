@@ -237,7 +237,8 @@ struct PaymentList {
 struct PaymentListKey: Hashable {
     let category: String
     let month: String
-    let side: DashboardSide
+    /// nil: a category that counts on neither side (`DashboardRoute.notCounted`).
+    let side: DashboardSide?
 }
 
 /// The lists built since the dashboard (`DashboardStore.revision`) or the choices (`PaymentSums.revision`) last changed.
@@ -251,7 +252,7 @@ extension DashboardStore {
     /// A category's payments in one month with the names added up as chosen (brief 53). Built the first time it is asked
     /// for after the dashboard or the choices changed, then kept: the header's icon and the list read the same one.
     /// Reading it makes a view follow both changes.
-    func paymentList(category: String, month: String, side: DashboardSide) -> PaymentList {
+    func paymentList(category: String, month: String, side: DashboardSide?) -> PaymentList {
         let revision = revision, sumsRevision = sums.revision
         if builtLists.revision != revision || builtLists.sums != sumsRevision {
             builtLists = PaymentListCache(revision: revision, sums: sumsRevision)
@@ -265,6 +266,11 @@ extension DashboardStore {
         }
         builtLists.lists[key] = list
         return list
+    }
+
+    /// The list a category's month page shows.
+    func paymentList(_ route: DashboardRoute) -> PaymentList {
+        paymentList(category: route.category, month: route.month ?? "", side: route.notCounted ? nil : route.side)
     }
 
     /// A category's key for the choices: its id (Clothes and Kleidung are one, and one's own category keeps

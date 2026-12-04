@@ -87,8 +87,13 @@ by a row’s `nameKey` (nil for excluded/covered rows). `PaymentNameGroup` has `
 including zeroes for every dashboard month. Built once per dashboard on the ledger worker, after the engine counted
 it: own names fold case and diacritics; otherwise the engine’s shop identities, or exact bank lines for empty merchant keys.
 Receipts/entries keep their Shop on screen but join that shop’s key/rule (waiting card receipts count until joined,
-as on the dashboard). Covered rows and payments counting in neither overall total are excluded; tags cannot add
-them back. The ledger executor also does name saving, merchant-key input and the question’s count off main;
+as on the dashboard). Covered rows are excluded; tags cannot add payments that count in neither total to `rows`.
+**Payments that count nowhere** (brief 387: Own transfers, Savings & investing) are kept beside the counted ones in
+`notCounted`, newest first, never in `rows`, `count`, `amounts` or `months`. The search finds a name by them too, the
+name's page lists them under "Not counted" below the months (each with its day, category and account; the tap and the
+long press as any payment's), and "All from <name>" says "3 payments · €50.00 spent · 9 not counted". A name with nothing
+else opens too, without totals and graph; as a search result it is `NameSearchResult.notCounted`, its amounts
+in the second ink. The ledger executor also does name saving, merchant-key input and the question’s count off main;
 `PaymentNamesTests` checks the worker spans (`names.*`) and opens an actual schema 3 store with all record types.
 
 ## Renaming and the name's page

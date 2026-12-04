@@ -87,6 +87,7 @@ struct PickerScrollTests {
                     worker.transactions[index].ledgerSequence = nil
                     worker.transactions[index].fixedCostKey = nil
                     worker.transactions[index].purpose = nil   // brief 99: the bank's text for the quick sort
+                    worker.transactions[index].accountName = nil   // brief 387: the lists of payments that count nowhere
                 }
                 #expect(try encoder.encode(reference) == encoder.encode(worker))
             }

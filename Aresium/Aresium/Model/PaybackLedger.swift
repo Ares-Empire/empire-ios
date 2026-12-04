@@ -60,8 +60,20 @@ extension PhoneLedger {
         return BatchLedgerUndo(ledger: observer.id, revision: observer.value, before: before, after: try batchSnapshot())
     }
 
-    /// Run inside category mutations, before their save. Incoming links are kept on their owners, so both ends are
-    /// removed together and included in the operation's normal snapshot undo.
+    /// Both ends of every link of money paid back: what pays back, and what it pays for.
+    static func linkedPayments(_ payments: some Sequence<StoredPayment>) -> Set<String> {
+        var ids = Set<String>()
+        for payment in payments {
+            guard let links = payment.paysBack, !links.isEmpty else { continue }
+            ids.insert(payment.id)
+            ids.formUnion(links.map(\.payment))
+        }
+        return ids
+    }
+
+    /// Run inside the person's own category changes, before their save (an automatic sort never moves a linked payment
+    /// to a transfer, `applySort`). Incoming links are kept on their owners, so both ends are removed together and
+    /// included in the operation's normal snapshot undo.
     func removeTransferPaybacks() throws {
         let payments = try fetch(FetchDescriptor<StoredPayment>())
         let transfers = Set(payments.filter { $0.category.map(transferCategoryIDs.contains) ?? false }.map(\.id))

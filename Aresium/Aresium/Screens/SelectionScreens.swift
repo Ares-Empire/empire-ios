@@ -196,7 +196,7 @@ private struct HeaderWordButton: View {
 /// The bar at the bottom while selecting (Mail's toolbar in the app's card look): Category, Name and, last, money paid
 /// back (brief 206: `link`, the symbol of a payment page's action; "Paid back" on an expense list, "Pays back" on an
 /// income list), each its symbol with its word under it, in ink, muted while off. Name and Paid back show the busy sign
-/// while they ask the store.
+/// while they ask the store. `SelectionBarState.note`, when there is one, stands above them.
 struct SelectionBar: View {
     let state: SelectionBarState
     /// Name is at work (it reads the shops' other payments, or saves).
@@ -209,7 +209,7 @@ struct SelectionBar: View {
     let payback: () -> Void
 
     var body: some View {
-        BottomBar(palette: palette) {
+        BottomBar(palette: palette, note: state.note) {
             BarItem(symbol: "square.grid.2x2", title: Text("Category"), enabled: state.category, palette: palette,
                     action: category)
                 .accessibilityIdentifier("selectionCategory")
@@ -218,9 +218,11 @@ struct SelectionBar: View {
                         palette: palette, action: name)
                     .accessibilityIdentifier("selectionName")
             }
-            BarItem(symbol: "link", title: Text(verbatim: state.paybackTitle), enabled: state.payback && !linking,
-                    busy: linking, palette: palette, action: payback)
-                .accessibilityIdentifier("selectionPayback")
+            if state.offersPayback {
+                BarItem(symbol: "link", title: Text(verbatim: state.paybackTitle), enabled: state.payback && !linking,
+                        busy: linking, palette: palette, action: payback)
+                    .accessibilityIdentifier("selectionPayback")
+            }
         }
     }
 }
@@ -230,10 +232,21 @@ struct SelectionBar: View {
 /// wall's (what scrolls under it never shows through), into the home indicator's area, with the line on top.
 struct BottomBar<Content: View>: View {
     let palette: Palette
+    /// One quiet line over the items (why some are off).
+    var note: String? = nil
     @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(spacing: 0) { content }
+        VStack(spacing: 2) {
+            if let note {
+                Text(verbatim: note).font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("barNote")
+            }
+            // The items share the width, so their words grow no further than that (brief 387).
+            HStack(spacing: 0) { content }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }
             .padding(.horizontal, 28).padding(.top, 7).padding(.bottom, 3)
             .frame(maxWidth: .infinity)
             .background {

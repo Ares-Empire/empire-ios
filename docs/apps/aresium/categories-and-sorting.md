@@ -1,6 +1,6 @@
 # Aresium: Categories and sorting
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers counting as it happened, category names/rename/removal, category sides, Save in Add asks, quick sort, New category where a category is chosen.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers counting as it happened, category names/rename/removal, category sides, Save in Add asks, finding a category by name, Savings & investing, quick sort and its suggestion, New category where a category is chosen.
 
 ## Counting as it happened
 
@@ -40,6 +40,46 @@ its confirmation; `-sampleTick <id,id,…>` seeds defaults absent from the sampl
 brings its row into view (`own` brings the add row). `-sampleNoOtherSide <id,id,…>` reproduces existing offers;
 `-sampleCategoryPayments <id|name> -sampleCategoryPaymentCount <n>` puts made-up payments there for confirmations. Context menus are checked with real UI-test long presses.
 Screenshots: `build/80-*.png` (English/German, light/dark).
+
+## Finding a category by name
+
+**The search field** (brief 387; `Model/CategorySearch.swift`): "Search categories" / "Kategorien suchen" above the list
+in Settings → Categories, and above the tiles in the change window (and the receipt's and a selection's, the same window)
+from 12 choices on (`CategorySearch.leastInWindow`). The keyboard never opens by itself.
+- It finds the name shown, the original name of a renamed one and the name in the app's other language, by
+  `NameSearch.matches` (accents, case, ß, spaces). The last two only from the start of a word: they aren't on the screen,
+  and "ren" found Fees, since it is called "Gebühren" in German.
+- In the window a picked category always stays in view. No match: the line "No category found for “x”.", and **New
+  category** shows the typed text and takes it over into its alert, where it can be changed. In Settings the add row takes
+  it over the same way. The search field in the quick sort is left out: its cards offer few categories.
+- DEBUG: `-categorySearch <text>` (both places), `-categorySearchAdd` (Settings: the add row with the text).
+  Tests: `CategorySearchTests`.
+
+## Savings & investing is always there
+
+**Savings & investing is always there** (brief 387), like Own transfers: both move money between the person's own
+pockets, so neither counts as spent or earned, and with Savings unticked a fund purchase stayed Not sorted and
+was counted as spending. `CategoryCatalog.alwaysThere` names the two. `PhoneCategoryList.isListed` / `listedIDs`
+(the ticked ones plus Savings, with or without a chosen entry) decide what can be sorted into, picked, renamed and
+restored; `isChosen` still means an entry in the store, which Savings only gets with a personal name.
+- In the picker its row is ticked and no button, with "Always there" under the name; holding it offers Rename and the
+  original name, never Remove. `ChosenCategory.ticked` / `LedgerSummary.tickedCategories` count what the person ticked,
+  without Savings: Settings, the picker's line, the question on Done and the offer after the first import use them.
+- Neither is ever an extra category (Add asks, receipts, a batch). An extra from before stays and can be taken off.
+- **After the update** `PhoneBackend.load` sorts once (`sortingRevision`, its own key in the defaults, remembered only
+  after the sort). Purchases waiting as Not sorted move to Savings, so past months' expenses can go down. `manual`,
+  `single` and `receipt` stay as the person set them.
+- **Money paid back:** an automatic sort keeps a linked payment out of Savings & investing and non-structural transfers
+  (`PhoneLedger.linkedPayments`). A bank payment also keeps its link when joining a receipt in either transfer category.
+  A manual move into a transfer category ends the link.
+- Tests: `SavingsAlwaysThereTests`.
+
+Known limits:
+
+- One-sided own transfers in opposite directions in the same month can offset each other in the displayed amount.
+- A PayPal withdrawal appears on both sides in the list, and the sum counts it once.
+- A link ends when the PayPal file shows that the bank line for a purchase was an own transfer.
+- Removing a link leaves the payment in its category until the next sort.
 
 ## Category sides
 
@@ -117,6 +157,9 @@ Switch saves the new category first. If other payments can move, **All** moves t
 immediately. The other categories stay as they are.
 **Only this one** (or **Only these**) leaves the other payments and rules in place. All counts the selected changes too.
 If all eligible other payments are Not sorted, the question offers only All and the one-off answer.
+With all three buttons and Not sorted payments among the others, the question names the buttons that take them along and
+the one that doesn't: "New payments from REWE and those not sorted yet go there with All and “This and new ones”, not with
+“Only this one”."
 If nothing can move but a saved rule or another hand-set payment points elsewhere, only the new-payments and
 one-off choices are offered. With no conflict the change teaches immediately, as quick sort and a receipt's page do.
 
@@ -162,6 +205,22 @@ plus updated new-category and other-side tests. Screenshots: `build/83-en-remove
 on day one, most of them personal: "a way to see the top not sorted factors and going through them"; logic
 `Model/QuickSort.swift` and `Model/QuickSortFlow.swift`, look `Screens/QuickSortScreens.swift`).
 
+## The sorting's suggestion
+
+**The card's first tile is what Aresium would choose itself** (brief 387), also when that category isn't ticked: with
+few ticked the cards offered mostly wrong ones. It is marked "Suggestion" / "Vorschlag" like the change window's
+"current". One tap ticks it and sorts the card. Undo takes both back; a category that was ticked before stays.
+- **Where it comes from:** the engine's dry run that also gives the picker its numbers (`waitingFits` in
+  `Model/PhonePickerWork.swift`, `PhoneBackend.sortingSuggestions`), payment by payment. `QuickSort.suggestion` takes the
+  one most of the card's payments get, and only one offered for the card's direction: a shop's money back isn't meant
+  for Groceries. A card with either end of a paid-back link cannot suggest a transfer. None: no tile more.
+- **When:** once as the flow opens (`QuickSortFlow.prepare`), not with every dashboard. The first card's tiles show when it
+  is there, or after 1.5 s without it, so none moves away under a finger. Then it starts with the next card.
+- **One save:** `changeBatch(…, ticking:)` adds the category in the same save as the payments and the learned name, and the
+  batch's undo takes it out again (`BatchLedger.swift`).
+- DEBUG: `-sampleSuggestion` beside `-sampleQuickSort` puts a made-up pet shop's purchases first. Tests:
+  `QuickSortSuggestionTests`.
+
 ## The groups
 
 **The groups** (`QuickSort.groups(in:)`, pure): every Not sorted row (no category; a withdrawal's covered row is none)
@@ -170,7 +229,7 @@ line for an empty merchant key; a person paying or paid by transfer is a name to
 (`CategorySide(amount:)`: a name's money in and money out are two cards), ranked by count, then money in integer cents,
 then the newest payment, then the key (singles last by that). A group has the newest row (its shown name), count,
 cents, first and last day, up to three example texts (`Transaction.purpose`, the bank's text, set on phone rows by
-`PhoneDashboard.addPurposes`; tidied, newest first, none repeated ignoring case and accents, none that only repeats
+`PhoneDashboard.addBankDetails`; tidied, newest first, none repeated ignoring case and accents, none that only repeats
 the name or the bank's line) and its ids. Built off the main thread (`QuickSortCache.build`, a detached task) from each
 phone dashboard in `DashboardStore.reload` before it is published, and published in the same turn with its
 `revision` (`builtQuickSort`), so `quickSortGroups` (and `quickSortTally`: names, payments, `hasRepeats`) never belong

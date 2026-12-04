@@ -11,11 +11,11 @@ Read this page, then only the topic file for your task.
 |---|---|---|
 | Storage and the engine | `docs/apps/aresium/storage-and-engine.md` | the store and its schema versions, moving over, the bundled engine and local places, Settings' and the picker's timings, targets and Info.plist, Fonts & licences, the sample launch arguments |
 | Names, shops and search | `docs/apps/aresium/names-and-search.md` | payment names and own names, shop identities, one bank name per shop, renaming and a name's page, "All from <name>", name search, a day's page |
-| Categories and sorting | `docs/apps/aresium/categories-and-sorting.md` | counting as it happened, category names/rename/removal, category sides, Save in Add asks, quick sort, New category where a category is chosen |
+| Categories and sorting | `docs/apps/aresium/categories-and-sorting.md` | counting as it happened, category names/rename/removal, Savings & investing always there, category sides, Save in Add asks, quick sort, New category where a category is chosen |
 | Selecting several payments | `docs/apps/aresium/selecting-several.md` | the selection data API, selecting on screen, renaming several, selecting by sliding |
 | Money paid back | `docs/apps/aresium/money-paid-back.md` | linking a payment in to the expense it pays back, the amounts, the lists, several at once, whether it comes off the totals |
 | Monthly average and fixed costs | `docs/apps/aresium/average-and-fixed-costs.md` | the average line under Overview's total, fixed and regular payments, Not fixed |
-| Dashboard, lists and the graph | `docs/apps/aresium/dashboard-and-graph.md` | adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away |
+| Dashboard, lists and the graph | `docs/apps/aresium/dashboard-and-graph.md` | adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted |
 | Lock, widget and messages | `docs/apps/aresium/lock-widget-messages.md` | the widget snapshot, the lock, local messages and their settings, notification taps |
 | First run, import, bank guide, tour, files from outside | `docs/apps/aresium/first-run-and-import.md` | the first screen, Start tour, an unknown bank's file, My bank is missing, How do I get my file?, the tour, files from outside and dropped files |
 | Receipts and cash | `docs/apps/aresium/receipts-and-cash.md` | receipts read from a photo, correcting receipts, cash entries, comfort in the windows |
@@ -35,6 +35,7 @@ Read this page, then only the topic file for your task.
   needs a Swift twin, or saving drops it.
 - Counting as it happened: every payment counts once, in the direction it went; no netting, no Refunds row; the only
   exceptions are cash covered by receipts and money paid back (owner, 2026-11-01).
+- Savings & investing and Own transfers are always there and count on neither side (B387).
 - A category's side decides only where it is offered, never where its money counts; menus stay short (owner,
   2026-11-01).
 - Money paid back is linked only by hand, nothing is matched automatically; it stays optional and quiet: no prompts

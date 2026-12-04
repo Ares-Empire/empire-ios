@@ -191,6 +191,8 @@ struct CategoryPickerScreen: View {
     @State private var afterImport: Bool
     var done: (() -> Void)?
     @FocusState private var typing: Bool
+    @FocusState private var searching: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     init(model: CategoryPickerModel, afterImport: Bool = false, done: (() -> Void)? = nil) {
         _model = State(initialValue: model)
@@ -206,26 +208,79 @@ struct CategoryPickerScreen: View {
     }
 
     var body: some View {
+        list
+        // Brief 387: the field stays in reach above the list, under the title's bar and with its soft edge.
+        .safeAreaBar(edge: .top, spacing: 0) {
+            SearchField(text: Binding(get: { model.query }, set: { model.search($0) }), prompt: CategorySearch.prompt(),
+                        palette: Palette(theme: colorScheme == .dark ? .dark : .light), focused: $searching)
+                .padding(.horizontal, 18).padding(.vertical, 8)
+        }
+        .background { Ink.background.ignoresSafeArea() }
+        .navigationTitle(Text("Categories"))
+        .navigationSubtitle(Text("\(model.chosenCount) chosen"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let done {
+                ToolbarItem(placement: .confirmationAction) {
+                    // Brief 215: with nothing ticked it asks first whether to use the categories that fit.
+                    Button("Done") { Task { if await model.closes() { done() } } }
+                }
+            }
+        }
+        // The system Back button and its edge swipe stay: a sort still waiting runs as the picker goes.
+        .onDisappear { Task { await model.flush() } }
+        // In a sheet with nothing ticked and categories that fit, the way out is Done, which asks (brief 215): a swipe
+        // down would leave every payment Not sorted without the question.
+        .interactiveDismissDisabled(done != nil && model.asksOnDone)
+        .tint(Ink.primary)
+        .renameCategoryAlert(model)
+        .useFittingAlert(model) { done?() }
+        .sheet(item: Binding(get: { model.untick }, set: { if $0 == nil { model.cancelUntick() } })) { untick in
+            UntickSheet(untick: untick) { model.resolve(moveTo: $0) }
+        }
+    }
+
+    /// What the list starts with; a search shows what it finds at once.
+    @ViewBuilder private var opening: some View {
+        if model.findsNothing {
+            FormNote(text: CategorySearch.noMatch(model.query)).padding(.top, 8)
+                .accessibilityIdentifier("noCategoryFound")
+        } else if model.searched.isEmpty {
+            if afterImport {
+                Text("Your payments are in. Aresium sorts them as you tick.")
+                    .font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4).padding(.top, 8)
+            }
+            FormNote(text: note).padding(.top, 8)
+            // Brief 387: the quickest start, and the way back to the ones that came to fit since.
+            let fitting = model.fitting.count
+            if fitting > 0 {
+                Button { Task { await model.tickFitting() } } label: {
+                    Text(verbatim: ChooseCategoriesWording.useFitting(fitting))
+                        .lineLimit(nil).minimumScaleFactor(1).multilineTextAlignment(.center).padding(.vertical, 8)
+                }
+                .buttonStyle(QuietButtonStyle())
+                .padding(.top, 14)
+                .accessibilityIdentifier("useFitting")
+            }
+        }
+    }
+
+    private var list: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if afterImport {
-                        Text("Your payments are in. Aresium sorts them as you tick.")
-                            .font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary).lineSpacing(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 4).padding(.top, 16)
-                    }
-                    FormNote(text: note)
-                        .padding(.top, afterImport ? 8 : 16)
-                    ForEach(model.groups) { group in
+                    opening
+                    ForEach(model.shownGroups) { group in
                         CategoryPickerSection(group: group,
                             counts: model.counts.filter { entry in group.items.contains { $0.id == entry.key } }, model: model)
                             .equatable()
                             .id(group.id)
                     }
                     SettingsSection(String(localized: "Your own")) {
-                        ForEach(model.custom) { item in
+                        ForEach(model.shownCustom) { item in
                             row(item)
                             TileRowDivider()
                         }
@@ -246,34 +301,12 @@ struct CategoryPickerScreen: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .background { Ink.background.ignoresSafeArea() }
-        .navigationTitle(Text("Categories"))
-        .navigationSubtitle(Text("\(model.chosenCount) chosen"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let done {
-                ToolbarItem(placement: .confirmationAction) {
-                    // Brief 215: with nothing ticked it asks first whether to use the categories that fit.
-                    Button("Done") { Task { if await model.closes() { done() } } }
-                }
-            }
-        }
-        // The system Back button and its edge swipe stay: a sort still waiting runs as the picker goes.
-        .onDisappear { Task { await model.flush() } }
-        // In a sheet with nothing ticked and categories that fit, the way out is Done, which asks (brief 215): a swipe
-        // down would leave every payment Not sorted without the question.
-        .interactiveDismissDisabled(done != nil && !model.fitting.isEmpty)
-        .tint(Ink.primary)
-        .renameCategoryAlert(model)
-        .useFittingAlert(model) { done?() }
-        .sheet(item: Binding(get: { model.untick }, set: { if $0 == nil { model.cancelUntick() } })) { untick in
-            UntickSheet(untick: untick) { model.resolve(moveTo: $0) }
-        }
     }
 
     #if DEBUG
     /// Screenshots: `-sampleTick <id,id,…>` ticks those at once, `-sampleUntick <category id>` unticks one (the question
-    /// where its payments go), `-scrollToCategory <id>` scrolls to its row, `-samplePickerDone` then taps Done (with
+    /// where its payments go), `-categorySearch <text>` searches for it (`-categorySearchAdd` then taps Add),
+    /// `-scrollToCategory <id>` scrolls to its row, `-samplePickerDone` then taps Done (with
     /// nothing ticked its question shows; `-sampleFitAnswer use|notNow` answers it).
     private func debugLaunch(_ proxy: ScrollViewProxy) async {
         let arguments = LaunchArguments.current
@@ -289,6 +322,8 @@ struct CategoryPickerScreen: View {
             model.newSide = LaunchArguments.value("-categoryAddSide") == "income" ? .income : .spend
             await model.addCustom()
         }
+        if let text = LaunchArguments.value("-categorySearch") { model.search(text) }
+        if LaunchArguments.current.contains("-categorySearchAdd") { await model.addCustom() }
         if let key = LaunchArguments.value("-scrollToCategory") {
             let id = categoryID(key)
             try? await Task.sleep(for: .milliseconds(300))
@@ -457,28 +492,15 @@ private struct CategoryPickerRow: View, Equatable {
     }
 
     var body: some View {
-        let name = Text(verbatim: item.name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
-        Button { Task { await model.toggle(item.id) } } label: {
-            HStack(spacing: 12) {
-                CategoryTile(icon: item.look.icon, color: item.look.color)
-                VStack(alignment: .leading, spacing: 2) {
-                    name
-                    sideLine
-                    // The largest text sizes: the number under the name, so the name keeps the row's width.
-                    if typeSize.isAccessibilitySize, let count { countLabel(count) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !typeSize.isAccessibilitySize, let count { countLabel(count) }
-                Image(systemName: item.chosen ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 21, weight: .regular))
-                    .foregroundStyle(item.chosen ? Ink.primary : Ink.muted)
-                    .contentTransition(.symbolEffect(.replace))
-                    .accessibilityHidden(true)
+        Group {
+            if item.isAlwaysThere {
+                // No button: there is nothing to take off (its long press still renames it).
+                content.accessibilityElement(children: .combine)
+            } else {
+                Button { Task { await model.toggle(item.id) } } label: { content }
+                    .buttonStyle(SettingsRowStyle())
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(SettingsRowStyle())
         .accessibilityAddTraits(item.chosen ? .isSelected : [])
         .accessibilityIdentifier("category-\(item.id)")
         // The side line's menu lies over the row where its hidden copy stands: inside the row's button the button took
@@ -512,6 +534,29 @@ private struct CategoryPickerRow: View, Equatable {
             } message: {
                 if let removal = model.removal, !removal.message().isEmpty { Text(verbatim: removal.message()) }
             }
+    }
+
+    private var content: some View {
+        HStack(spacing: 12) {
+            CategoryTile(icon: item.look.icon, color: item.look.color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: item.name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
+                sideLine
+                // Savings & investing (brief 387): why its tick is quiet and takes no tap, in the side line's place.
+                if item.isAlwaysThere { Text("Always there").font(AppFont.text(12)).foregroundStyle(Ink.muted) }
+                // The largest text sizes: the number under the name, so the name keeps the row's width.
+                if typeSize.isAccessibilitySize, let count { countLabel(count) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !typeSize.isAccessibilitySize, let count { countLabel(count) }
+            Image(systemName: item.chosen ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 21, weight: .regular))
+                .foregroundStyle(item.chosen && !item.isAlwaysThere ? Ink.primary : Ink.muted)
+                .contentTransition(.symbolEffect(.replace))
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .contentShape(Rectangle())
     }
 
     /// One's own category's side, and "Also for money in" (or out) while it is offered there too: quiet, under the name.
@@ -558,10 +603,12 @@ private extension View {
                     }
                 }
                 if item.canOfferOtherSide { SideMenuItems(item: item, model: model) }
-                Divider()
-                Button(role: .destructive) { Task { await model.askToRemove(item.id) } } label: {
-                    if ChosenCategory.isCustom(item.id) { Label("Delete", systemImage: "trash") }
-                    else { Label("Remove", systemImage: "minus.circle") }
+                if !item.isAlwaysThere {
+                    Divider()
+                    Button(role: .destructive) { Task { await model.askToRemove(item.id) } } label: {
+                        if ChosenCategory.isCustom(item.id) { Label("Delete", systemImage: "trash") }
+                        else { Label("Remove", systemImage: "minus.circle") }
+                    }
                 }
             }
         } else {
@@ -658,7 +705,7 @@ struct PhoneSettingsSection: View {
             SettingsSection(String(localized: "Your data on this iPhone")) {
                 if let phone = holder.phone {
                     Button { openCategories() } label: {
-                        SettingsRow(title: String(localized: "Categories"), value: String(phone.summary.chosen.count))
+                        SettingsRow(title: String(localized: "Categories"), value: String(phone.summary.tickedCategories))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()

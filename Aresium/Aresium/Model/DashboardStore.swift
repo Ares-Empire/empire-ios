@@ -99,6 +99,8 @@ final class DashboardStore {
     @ObservationIgnored var builtNamePages = NamePageCache()
     @ObservationIgnored var builtNameSearch = NameSearchCache()
     @ObservationIgnored var builtDays = DayPaymentsCache()
+    /// Each month's "Not counted" since the dashboard last changed (`notCounted(month:)`, brief 387).
+    @ObservationIgnored var builtNotCounted = NotCountedCache()
     /// The names of the expenses payments in pay back (brief 203), for the rows' lines (`paybackName`).
     @ObservationIgnored var builtPaybackNames = PaybackNamesCache()
     /// The euros linked as paid back per month and category (brief 314), for the note beside the totals.
@@ -468,8 +470,10 @@ final class DashboardStore {
         }
     }
 
+    /// A side's category; Own transfers and Savings & investing (on neither side) from either.
     func category(_ name: String, side: DashboardSide) -> Category? {
         (side == .income ? dashboard?.incomeBuckets : dashboard?.categories)?.first { $0.name == name }
+            ?? dashboard?.categories.first { $0.kind == .transfer && $0.name == name }
     }
 
     func series(_ name: String, side: DashboardSide) -> Series? {
@@ -484,8 +488,16 @@ final class DashboardStore {
         }
     }
 
-    func transactions(category: String, month: String, side: DashboardSide) -> [TransactionRow] {
-        (dashboard?.transactions ?? []).filter {
+    /// A category's payments in one month on a side. `side` nil: one that counts on neither (Own transfers, Savings &
+    /// investing, brief 387), its payments out and in together.
+    func transactions(category: String, month: String, side: DashboardSide?) -> [TransactionRow] {
+        guard let side else {
+            let transfers = dashboard?.transferNames ?? []
+            return (dashboard?.transactions ?? []).filter {
+                $0.month == month && $0.categoryName == category && $0.isNotCounted(transfers)
+            }.sorted(by: Transaction.listOrder).map { TransactionRow(transaction: $0, tagged: false) }
+        }
+        return (dashboard?.transactions ?? []).filter {
             $0.month == month && (side == .income ? $0.incomeBuckets : $0.categoriesIn).contains(category)
         }.sorted(by: Transaction.listOrder).map {
             TransactionRow(transaction: $0, tagged: side == .income

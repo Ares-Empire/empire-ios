@@ -34,6 +34,8 @@ protocol CategoryWindow: AnyObject, Observable {
     func retryLoad() async
     /// The categories offered in the grid before the picking adds its own (one made here, one from the other side).
     var offered: [Category] { get }
+    /// The tile marked as what Aresium would choose itself (the quick sort's, brief 387); nil: none.
+    var suggested: String? { get }
     /// The side the payments are on: money in is income's, money out spending's. Nil while one payment loads.
     var paymentSide: CategorySide? { get }
     /// The category the payments are in now: its tile says "current" and is never added to itself; nil: none.
@@ -58,7 +60,16 @@ protocol CategoryWindow: AnyObject, Observable {
 /// before New category, brief 60) and those picked from the other side (brief 70: Save stores them as offered here).
 @MainActor @Observable
 final class CategoryPicks {
-    var mode = RecategorisationMode.switchCategory
+    var mode = RecategorisationMode.switchCategory {
+        didSet {
+            guard mode != oldValue else { return }
+            switchOnlyCategory = nil
+            if mode == .add, let target, list?.isAlwaysThere(target) == true {
+                switchOnlyCategory = target
+                self.target = nil
+            }
+        }
+    }
     private(set) var target: String?
     // Keep insertion order: with dropCurrent, the server promotes categories[0].
     private(set) var extras: [String] = []
@@ -69,6 +80,17 @@ final class CategoryPicks {
     private(set) var pickedOtherSide: Set<String> = []
     /// The person's categories and their sides, once read from the store.
     var list: PhoneCategoryList?
+    /// What is typed in the search field (brief 387).
+    private(set) var query = ""
+    var switchOnlyCategory: String?
+
+    /// The search field's text. A new one leaves the last name problem behind: New category then starts from this text.
+    func search(_ text: String) {
+        guard text != query else { return }
+        query = text
+        switchOnlyCategory = nil
+        newCategory.cancel()
+    }
 
     /// The window opens: nothing picked but the extras the payment has, nothing made, no alert.
     func begin(mode: RecategorisationMode, extras: [String]) {
@@ -77,6 +99,8 @@ final class CategoryPicks {
         self.extras = extras
         madeHere = []
         pickedOtherSide = []
+        query = ""
+        switchOnlyCategory = nil
         newCategory.reset()
     }
 
@@ -127,6 +151,8 @@ final class CategoryPicks {
 }
 
 extension CategoryWindow {
+    var suggested: String? { nil }
+
     var mode: RecategorisationMode {
         get { picks.mode }
         set { picks.mode = newValue }
@@ -141,11 +167,39 @@ extension CategoryWindow {
 
     func isPicked(_ name: String) -> Bool { picks.isPicked(name) }
 
+    /// The window has a search field (brief 387).
+    var offersSearch: Bool { choices.count >= CategorySearch.leastInWindow }
+
+    /// What is searched for; empty while nothing is typed, or the window has no field.
+    var searched: String { offersSearch ? CategorySearch.typed(picks.query) : "" }
+
+    /// The grid's tiles: all of them, or those the search finds. What is picked stays in view either way.
+    var shownChoices: [Category] {
+        let searched = searched
+        guard !searched.isEmpty else { return choices }
+        return choices.filter { isPicked($0.name) || finds($0, searched) }
+    }
+
+    /// Nothing is called what was typed: New category says that it takes the text.
+    var findsNothing: Bool {
+        let searched = searched
+        return !searched.isEmpty && !choices.contains { finds($0, searched) }
+    }
+
+    private func finds(_ category: Category, _ searched: String) -> Bool {
+        CategorySearch.matches(searched, shown: category.shownName, id: picks.list?.id(named: category.name),
+                               catalog: picks.list?.catalog)
+    }
+
     /// A tap on a category tile.
     func select(_ name: String) {
         guard !isSaving, choices.contains(where: { $0.name == name }) else { return }
         picks.toggle(name, current: currentCategory)
     }
+
+    /// Whether the window can also add categories. Not in Own transfers and Savings & investing (brief 387): a payment
+    /// there counts nowhere, so one added beside it would show nothing.
+    var offersAdd: Bool { mode == .add || !dashboardStore.countsOnNoSide(category: currentCategory) }
 
     /// Phone mode offers a new category for either direction, with the payments' side.
     var offersNewCategory: Bool { paymentSide != nil && dashboardStore.phone != nil }
@@ -212,9 +266,11 @@ extension CategoryWindow {
         }
     }
 
-    /// The tile: the alert with the name's field (empty, or the name a problem was found in).
+    /// The tile: the alert with the name's field (empty, what is searched for, or the name a problem was found in).
     func beginNewCategory() {
         guard offersNewCategory, !isSaving else { return }
+        picks.switchOnlyCategory = nil
+        if newCategory.problem == nil { newCategory.name = searched }
         newCategory.begin()
     }
 
@@ -225,9 +281,29 @@ extension CategoryWindow {
     @discardableResult
     func createCategory() async -> String? {
         guard offersNewCategory, let phone = dashboardStore.phone, let side = paymentSide, !isSaving else { return nil }
+        if mode == .add, let list = picks.list {
+            let typed = CategorySearch.typed(newCategory.name)
+            for id in CategoryCatalog.alwaysThere {
+                guard let category = list.catalog.category(id), let name = list.name(of: id),
+                      [name, category.name.en, category.name.de].contains(where: { PhoneCategoryList.sameName($0, typed) })
+                else { continue }
+                picks.switchOnlyCategory = name
+                newCategory.cancel()
+                return nil
+            }
+        }
         var picked: String?
-        await newCategory.create(in: phone, side: side) { _, name in
-            picks.cameHere(name)
+        picks.switchOnlyCategory = nil
+        await newCategory.create(in: phone, side: side) { id, name in
+            // Transfers are already offered in Switch and must stay out of Add's new choices.
+            if CategoryCatalog.alwaysThere.contains(id) {
+                if mode == .add {
+                    picks.switchOnlyCategory = name
+                    return nil
+                }
+            } else {
+                picks.cameHere(name)
+            }
             picks.list = try? await phone.categories()
             await dashboardStore.reloadAfterTransactionChange()
             // Not offered only when the dashboard could not be built again: the category is made (Settings →
@@ -243,6 +319,10 @@ extension CategoryWindow {
 
 /// The change window's words that differ between one payment and several (brief 82), in the app's language.
 nonisolated enum CategoryWindowWording {
+    static func switchOnly(_ category: String, language: AppLanguage = .current) -> String {
+        language.string("“\(category)” can only be chosen with \(RecategorisationMode.switchCategory.title(language: language)).")
+    }
+
     /// The line under Switch and Add: what the mode does.
     static func modeLine(_ mode: RecategorisationMode, current: String?, selection: Bool,
                          language: AppLanguage = .current) -> String {

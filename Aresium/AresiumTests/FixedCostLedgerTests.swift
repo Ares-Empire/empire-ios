@@ -121,7 +121,7 @@ struct FixedCostLedgerTests {
         let entry = try #require(store.fixedCosts(side: .expenses)?.running.first)
         _ = try await store.setNotFixed(entry, true)
         let file = try await phone.export()
-        #expect(file.schema == 9)
+        #expect(file.schema == LedgerExport.currentSchema)
         let decoded = try LedgerExport.decode(file.encoded())
         #expect(decoded.fixedCostMarks == [entry.mark])
         let target = try await PhoneCountingTests.backend()

@@ -110,7 +110,7 @@ struct ReceiptPageView: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(verbatim: ReceiptPageWording.title(receipt)).font(AppFont.text(22, weight: .bold)).foregroundStyle(Ink.primary)
             Text(verbatim: ReceiptPageWording.amount(receipt)).font(AppFont.number(28, weight: .bold))
-                .foregroundStyle(receipt.direction == .in ? palette.income : palette.expenseText)
+                .foregroundStyle(receipt.direction == .in ? palette.incomeText : palette.expenseText)
             Text(verbatim: PaymentWording.date(receipt.date) ?? receipt.date).font(AppFont.text(13.5))
                 .foregroundStyle(Ink.secondary)
         }
@@ -162,7 +162,7 @@ struct ReceiptPageView: View {
             if receipt.state != .joined {
                 line(String(localized: "Category")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        CategoryChip(name: model.categoryName ?? PhoneDashboard.uncategorised.name, color: model.categoryColor)
+                        CategoryChip(name: model.categoryName ?? PhoneDashboard.uncategorised.name, color: model.categoryColor, palette: palette)
                         Menu {
                             Picker(String(localized: "Category"), selection: Binding(
                                 get: { receipt.category },

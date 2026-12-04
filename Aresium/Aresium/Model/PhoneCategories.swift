@@ -21,11 +21,34 @@ nonisolated struct PhoneCategoryList: Equatable, Sendable {
     /// is the Cash page since the withdrawals' category became "Cash withdrawals" / "Abhebungen" (brief 33).
     static let reservedNames = ["Uncategorised", "Refunds", "Other", "Tax", "Cash", "Bargeld"]
 
-    /// The ids payments may be sorted into: the chosen ones in their order, then the built-in own transfers (always
-    /// there, never listed).
-    var sortingIDs: [String] { chosen.map(\.id) + [CategoryCatalog.ownTransfers] }
+    /// The categories in use in Settings → Categories: the chosen ones in their order, then Savings & investing, always
+    /// there (brief 387: a fund purchase left in Not sorted counts as spending). It is never added to the stored list for
+    /// that, since an empty list means that nothing was chosen yet; an entry it has (from before, or made by renaming it)
+    /// keeps its place and its name.
+    var listedIDs: [String] {
+        chosen.map(\.id) + (isChosen(CategoryCatalog.savings) ? [] : [CategoryCatalog.savings])
+    }
 
+    /// The ids payments may be sorted into: the listed ones, then the built-in own transfers (always there, never
+    /// listed).
+    var sortingIDs: [String] { listedIDs + [CategoryCatalog.ownTransfers] }
+
+    /// A category as the dashboard's tiles draw it, also one that isn't ticked.
+    func dashboardCategory(_ id: String) -> Category? {
+        guard let name = name(of: id) else { return nil }
+        let look = look(of: id)
+        return Category(name: name, icon: look.icon, color: look.color,
+                        kind: isTransfer(id) ? .transfer : side(of: id) == .income ? .income : .spend)
+    }
+
+    /// The default categories that aren't ticked, in the engine's order.
+    var unlistedDefaults: [String] { catalog.defaults.map(\.id).filter { !isListed($0) } }
+
+    /// It has an entry in the stored list.
     func isChosen(_ id: String) -> Bool { chosen.contains { $0.id == id } }
+
+    /// It is in use: ticked, or always there.
+    func isListed(_ id: String) -> Bool { id == CategoryCatalog.savings || isChosen(id) }
 
     /// Personal names override the catalog in both languages; unnamed defaults follow the app language.
     func name(of id: String) -> String? {
@@ -33,10 +56,13 @@ nonisolated struct PhoneCategoryList: Equatable, Sendable {
         return catalog.category(id)?.name(in: language)
     }
 
-    /// The id behind a name the dashboard shows (a chosen category or own transfers).
+    /// The id behind a name the dashboard shows (a listed category or own transfers).
     func id(named name: String) -> String? {
         sortingIDs.first { self.name(of: $0) == name }
     }
+
+    /// A name the dashboard shows for Own transfers or Savings & investing (neither is offered as an extra category).
+    func isAlwaysThere(_ name: String) -> Bool { id(named: name).map(CategoryCatalog.alwaysThere.contains) == true }
 
     /// A category's icon and colour: one's own as stored with it (`OwnCategoryLook`), the others the engine's.
     func look(of id: String) -> CategoryLook {
@@ -117,7 +143,7 @@ nonisolated struct PhoneCategoryList: Equatable, Sendable {
         var groups: [CategoryGroup] = []
         for category in catalog.defaults {
             let item = CategoryGroup.Item(id: category.id, name: name(of: category.id) ?? category.name(in: language), look: look(of: category.id),
-                                          chosen: isChosen(category.id), side: side(of: category.id),
+                                          chosen: isListed(category.id), side: side(of: category.id),
                                           otherSide: hasOtherSide(category.id),
                                           originalName: chosen.first { $0.id == category.id }?.name == nil ? nil : category.name(in: language))
             if let index = groups.firstIndex(where: { $0.id == category.group }) { groups[index].items.append(item) }
@@ -149,6 +175,9 @@ nonisolated struct CategoryGroup: Identifiable, Equatable, Sendable {
         var otherSide = false
         /// Present only while a default has a personal name.
         var originalName: String? = nil
+
+        /// Savings & investing: its tick can't be taken off.
+        var isAlwaysThere: Bool { CategoryCatalog.alwaysThere.contains(id) }
 
         /// Settings can offer it for the other direction too, or take that back (brief 70): a ticked category with a
         /// side (`PhoneBackend.setOtherSide`; never a transfer).

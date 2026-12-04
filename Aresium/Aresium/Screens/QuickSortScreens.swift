@@ -65,6 +65,7 @@ struct QuickSortSheet: View {
             }
         }
         .environment(\.font, nil)
+        .task { await flow.prepare() }
         // A light tap as a card is sorted (none for an undo).
         .sensoryFeedback(.impact(weight: .light), trigger: flow.sortedPayments) { old, new in new > old }
         .tourCard()
@@ -104,6 +105,7 @@ private struct QuickSortCardPage: View {
     let card: QuickSortCard
     let flow: QuickSortFlow
     let palette: Palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -114,8 +116,21 @@ private struct QuickSortCardPage: View {
                         .font(AppFont.text(13)).foregroundStyle(palette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     CategoryGrid(window: card, palette: palette, working: card.isSaving,
-                                 pick: { name in Task { await card.sort(name) } },
-                                 pickFromOtherSide: { name in Task { await card.sortFromOtherSide(name) } })
+                                 pick: { name in
+                                     Task {
+                                         guard flow.canUseTiles, flow.card === card else { return }
+                                         await card.sort(name)
+                                     }
+                                 },
+                                 pickFromOtherSide: { name in
+                                     Task {
+                                         guard flow.canUseTiles, flow.card === card else { return }
+                                         await card.sortFromOtherSide(name)
+                                     }
+                                 })
+                        // Brief 387: until it is known what Aresium would choose itself, for a moment as the flow opens.
+                        .opacity(flow.isPrepared ? 1 : 0).disabled(!flow.canUseTiles).accessibilityHidden(!flow.isPrepared)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: flow.isPrepared)
                 }
                 // A name that made no category (brief 60), a sort that failed, or an undo the data no longer allows.
                 ForEach([card.newCategory.problem, card.saveError, flow.problem].compactMap { $0 }, id: \.self) { line in
@@ -138,6 +153,7 @@ private struct QuickSortCardPage: View {
 private struct QuickSortCardView: View {
     let card: QuickSortCard
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let group = card.group
@@ -145,10 +161,9 @@ private struct QuickSortCardView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: QuickSortWording.side(group.side).uppercased())
                 .font(AppFont.text(11, weight: .semibold)).tracking(1.3).foregroundStyle(palette.muted)
-            Text(verbatim: card.title).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            WholeWords(card.title).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
                 .padding(.top, 6)
-            Text(verbatim: Money.transaction(group.signedTotal)).font(AppFont.number(20, weight: .bold))
+            WholeWords(Money.transaction(group.signedTotal)).font(AppFont.number(20, weight: .bold))
                 .foregroundStyle(group.side == .income ? palette.balance : palette.expenseText)
                 .padding(.top, 4)
             Text(verbatim: QuickSortWording.line(group)).font(AppFont.text(13.5)).foregroundStyle(palette.secondary)
@@ -157,7 +172,7 @@ private struct QuickSortCardView: View {
                 Rectangle().fill(palette.line).frame(height: 1).padding(.vertical, 12)
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(group.examples, id: \.self) { line in
-                        Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(1)
+                        Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(typeSize.lines(1))
                     }
                 }
             }
@@ -186,7 +201,7 @@ private struct QuickSortEnd: View {
                 .frame(width: 64, height: 64)
                 .overlay(Circle().stroke(palette.line))
                 .accessibilityHidden(true)
-            Text(verbatim: flow.summaryTitle).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
+            WholeWords(flow.summaryTitle).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
                 .multilineTextAlignment(.center).padding(.top, 18)
                 .accessibilityAddTraits(.isHeader)
             let line = flow.summaryLine

@@ -37,6 +37,11 @@ nonisolated struct CategoryCatalog: Codable, Equatable, Sendable {
 
     /// The built-in category for money between one's own accounts (`OWN_TRANSFERS`).
     static let ownTransfers = "own-transfers"
+    /// The default category for money put aside: a fund purchase is no spending, so it is always there, ticked or not.
+    static let savings = "savings-investing"
+    /// The categories payments can always be in (brief 387). Both count as neither spending nor income, so neither is
+    /// offered as an extra category.
+    static let alwaysThere: Set<String> = [savings, ownTransfers]
     /// The built-in "Not sorted"; the app keeps such payments without a category (see `PhoneCategoryList`).
     static let notSorted = "not-sorted"
 

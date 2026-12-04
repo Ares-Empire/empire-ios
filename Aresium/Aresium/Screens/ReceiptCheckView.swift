@@ -430,7 +430,7 @@ struct ReceiptSummaryRow: View {
 
     private var amount: some View {
         Text(verbatim: ReceiptPageWording.amount(receipt)).font(AppFont.number(14))
-            .foregroundStyle(receipt.direction == .in ? palette.income : palette.expenseText).fixedSize()
+            .foregroundStyle(receipt.direction == .in ? palette.incomeText : palette.expenseText).fixedSize()
     }
 }
 

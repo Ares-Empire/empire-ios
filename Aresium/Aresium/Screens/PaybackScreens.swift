@@ -348,7 +348,7 @@ private struct PaybackChoiceRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: Money.transaction(transaction.amount)).font(AppFont.number(14))
-                .foregroundStyle(transaction.amount < 0 ? palette.expenseText : palette.income).fixedSize()
+                .foregroundStyle(transaction.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
         }
         .foregroundStyle(palette.ink)
         .padding(.horizontal, 12).padding(.vertical, 11)
@@ -596,7 +596,7 @@ private struct PaybackPartyRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: Money.transaction(party.amount)).font(AppFont.number(14))
-                .foregroundStyle(party.amount < 0 ? palette.expenseText : palette.income).fixedSize()
+                .foregroundStyle(party.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
         }
         .foregroundStyle(palette.ink)
         .padding(.horizontal, 12).padding(.vertical, 11)
@@ -611,10 +611,9 @@ struct PaybackNoteLine: View {
     let palette: Palette
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "link").font(.system(size: 10, weight: .medium))
-            Text(verbatim: note.text()).lineLimit(1).minimumScaleFactor(0.85)
-        }
+        // The link in the text's own line, so it stays at its first word where a larger text size wraps it.
+        Text("\(Text(Image(systemName: "link")).font(.system(size: 10, weight: .medium))) \(Text(verbatim: note.text()))")
+        .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
         .font(AppFont.text(12.5)).foregroundStyle(palette.muted)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .accessibilityElement(children: .ignore)

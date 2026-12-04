@@ -16,7 +16,7 @@ struct AverageLineView: View {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 average
                 if line.fixed != nil {
-                    Text(verbatim: " · ").font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                    Text(verbatim: " · ").font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
                         .accessibilityHidden(true)
                     fixed
                 }
@@ -30,8 +30,8 @@ struct AverageLineView: View {
     }
 
     private var average: some View {
-        Text(verbatim: line.average).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
-            .lineLimit(1)
+        Text(verbatim: line.average).font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
+            .multilineTextAlignment(.trailing)
             .accessibilityLabel(Text(verbatim: line.averageSpoken))
     }
 
@@ -40,7 +40,7 @@ struct AverageLineView: View {
             Button(action: open) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(verbatim: words).font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.trailing)
                     Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(palette.muted)
                 }
@@ -214,25 +214,26 @@ private struct FixedCostRow: View {
     let row: FixedCostPage.Row
     let side: DashboardSide
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
             CategoryTile(icon: row.entry.category.icon, color: row.entry.category.color)
                 .opacity(row.quiet ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: row.name).font(AppFont.text(14.5, weight: .semibold))
-                        .foregroundStyle(row.quiet ? palette.secondary : palette.ink).lineLimit(1)
-                    Spacer(minLength: 0)
+                RowColumns(alignment: .firstTextBaseline, spacing: 8) {
+                    WholeWords(row.name).font(AppFont.text(14.5, weight: .semibold))
+                        .foregroundStyle(row.quiet ? palette.secondary : palette.ink).lineLimit(typeSize.lines(1))
+                } amount: {
                     Text(verbatim: row.amount).font(AppFont.number(14))
-                        .foregroundStyle(row.quiet ? palette.muted : side == .income ? palette.income : palette.expenseText)
+                        .foregroundStyle(row.quiet ? palette.muted : side == .income ? palette.incomeText : palette.expenseText)
                         .fixedSize()
                 }
                 ViewThatFits(in: .horizontal) {
                     Text(verbatim: row.oneLine).lineLimit(1)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: row.line).lineLimit(1)
-                        if let share = row.share { Text(verbatim: share).lineLimit(1) }
+                        Text(verbatim: row.line).lineLimit(typeSize.lines(1))
+                        if let share = row.share { Text(verbatim: share).lineLimit(typeSize.lines(1)) }
                     }
                 }
                 .font(AppFont.text(12.5)).foregroundStyle(palette.muted)

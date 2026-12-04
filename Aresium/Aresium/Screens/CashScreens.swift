@@ -535,7 +535,7 @@ struct CashMovementRow: View {
 
     private var amount: some View {
         Text(Money.transaction(movement.amount)).font(AppFont.number(14))
-            .foregroundStyle(movement.amount < 0 ? palette.expenseText : palette.income).fixedSize()
+            .foregroundStyle(movement.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
     }
 }
 

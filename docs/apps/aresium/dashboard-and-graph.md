@@ -1,6 +1,75 @@
 # Aresium: Dashboard, lists and the graph
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted, the month's result, text colours in light mode, larger text.
+
+## Not counted
+
+**Not counted** (brief 387): at the end of a month (Current and a month's page, both sides; never Overview), below the
+categories and Cash, the payments in Savings & investing and Own transfers, each row only with payments in that month,
+no heading without rows. The engine lists them in `transactions` with `categoriesIn` and `incomeBuckets` empty, so no
+total, graph, average or fixed cost has them. `Model/NotCounted.swift` takes a month: `DashboardStore.notCounted(month:)`
+(all months built once per dashboard) gives `NotCountedRow`s; `NotCountedSection` draws them (`NotCountedScreens.swift`).
+- **The numbers** are positive, in integer cents and in the second ink. Savings: paid in minus taken out ("Paid in, not
+  spent"), or the difference with "Taken out, not earned". Own transfers: the larger of the two sums, so a transfer
+  seen from both accounts counts once and one seen from a single account still shows ("Between your accounts").
+- **The list** (`DashboardRoute.notCounted`, `notCountedRoute`): the month's payments of the category out and in together,
+  signed and in ink, the account's name in the second line (`Transaction.accountName`, set with the purpose). Its
+  `PaymentListKey.side` is nil; `paymentList(_ route:)` reads either kind. Pages, the long press, adding up and selecting
+  work as in any month's list. The payment's page and its change window write the amount in ink too.
+- **Correcting:** the window there only switches (`CategoryWindow.offersAdd`): an extra category on a payment that counts
+  nowhere would show nothing. A selection changes one direction at a time, so with payments out and in both ticked
+  Category and Name are off and the bar says why (`SelectionBarState.note`); it has no item for money paid back.
+- Tests: `NotCountedTests`. DEBUG: `-samplePhone -sampleNotCounted` (seven months of a made-up fund and transfers to a
+  second made-up account; last month but two more is taken out), `-sampleCategory "Own transfers" -sampleMonth <YYYY-MM>
+  -sampleNotCountedList` opens a list.
+
+## The month's result
+
+**The result line** (brief 387; `Model/MonthResult.swift`, `Screens/MonthResultLine.swift`): under a month's heading on
+Current and a month's page, never on Overview: "€2,664 received · Result +€897" on Expenses, "€1,767 spent · Result
++€897" on Income. The other side's total, then income minus expenses from the engine's exact totals, so Not counted is in
+neither. A month still running says "Result so far" / "Ergebnis bisher" (`Month.partial`). The second ink, no red or
+green, no arrow and no tap: it is a sum, not a judgement, and it leads nowhere.
+- The result is rounded by itself (`Money.signedTotal`: "+€897", "−€230", "€0"), so it can be a euro off the two
+  rounded totals. Rounding it from them would instead be wrong by up to a euro against the month.
+- No line in a month with neither income nor expenses. The line about money paid back stays below it.
+- On one line while it fits, otherwise two, both at the right edge under the amount.
+- Tests: `MonthResultTests`.
+
+## Colours of text in light mode
+
+**Readable in light mode** (brief 387; `AresiumShared/Theme.swift`): the bright colours are for lines, bars, icons and
+fills. As text on the light wall they were hard to read: the income green 1.4 to 1, a category's name on its own tint 1.2
+to 3.4 to 1.
+- `Palette.incomeText` for the word Income and amounts received: #12784A in light mode (4.6 to 1 at its lowest), the
+  bright green in dark and red. The graph keeps `Palette.income`.
+- `Palette.categoryText(_:)` for a category's name on its tint (the change window's and the sorting's tiles, the chips):
+  ink in light mode, the category's colour in dark and red.
+- Overview's average line takes the second ink in every mode, like the month's result, which stands in its place one swipe
+  away.
+- Quiet grey for side notes and the expenses' red stay. Tests: `ReadableTextTests` (at least 4.5 to 1 for each, computed
+  from the palette with every category's colour; it prints the table).
+
+## Larger text
+
+**Names and amounts stay whole as the text grows** (brief 387; `Screens/LargerText.swift`, `Screens/TileGrid.swift`). At
+the standard size and below these pieces change nothing.
+- **`WholeWords`:** text that wraps between its words and never inside one. Where the longest word doesn't fit, all of it
+  is drawn at the largest size at which it does, never below the standard one. An amount is one word. For headings, the
+  payment's and the sorting's names and amounts, category names and the names in lists.
+- **`HeadingAmount`** (the start screen's heading, a day's, the fixed costs' and a name's page): heading and total below each
+  other where they don't fit side by side, the total still at the right edge, above the result and the notes. The
+  range line and Current's other month do the same.
+- **`RowColumns`:** a row's amount beside its words, at the accessibility sizes below them. Names in lists take two lines
+  above the standard size (`DynamicTypeSize.lines`), as many as they need at the accessibility sizes. Category names
+  wrap at every size, in the header too.
+- **The graph** keeps its height, so its words grow up to the first accessibility size. `ChartAxis.ticks` leaves out labels
+  that would touch: every second one, then every third, the last always there.
+- **Tiles** (`TileGrid`): two a row, every row as high as its higher tile, and one a row once a name's longest word wouldn't
+  fit half the width. A wider symbol is drawn smaller in its column instead of reaching into the name. The header, the
+  bottom bar and the tiles stop growing before their words no longer fit (`.accessibility1`, the tiles `.accessibility3`).
+- Tests: `LargerTextTests`. Screenshots: `xcrun simctl ui <id> content_size extra-extra-extra-large` (the largest normal size)
+  and `accessibility-extra-extra-extra-large`.
 
 ## Adding up names in a category's list
 

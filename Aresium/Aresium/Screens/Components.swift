@@ -110,11 +110,17 @@ struct ScreenHeader: View {
                         Image(systemName: CategorySymbol.name(for: category.icon))
                             .foregroundStyle(Color(hex: category.color)).font(.system(size: 17))
                     }
-                    Text(title).font(AppFont.text(17, weight: .bold)).lineLimit(1)
+                    // Two lines where a name needs them (brief 387); on one line it was cut.
+                    WholeWords(title).font(AppFont.text(17, weight: .bold)).lineLimit(2)
                         .modifier(FileDropPoint(on: dropPoint))
                 }
-                if let subtitle { Text(subtitle).font(AppFont.text(12)).foregroundStyle(palette.muted).lineLimit(1) }
+                if let subtitle {
+                    Text(subtitle).font(AppFont.text(12)).foregroundStyle(palette.muted)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .multilineTextAlignment(.center)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)       // between the buttons, which keep their size
             HStack(spacing: HeaderButtonLook.spacing) {
                 if palette.red {
                     IconButton(symbol: "xmark", label: String(localized: "Exit Aresium mode"), palette: palette,
@@ -200,11 +206,14 @@ struct ValueRow: View {
     /// The amount written in place of the total, where the bar does not count it: a name's month with only money the
     /// other way, such as a refund ("+€80", brief 55).
     var amount: Text? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         HStack(spacing: 12) {
             CategoryTile(icon: category.icon, color: category.color)
             VStack(alignment: .leading, spacing: 7) {
-                Text(title).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
+                WholeWords(title).font(AppFont.text(14.5, weight: .semibold))
+                if typeSize.isAccessibilitySize { number }
                 GeometryReader { geometry in
                     Capsule().fill(palette.grid).overlay(alignment: .leading) {
                         Capsule().fill(Color(hex: category.color))
@@ -212,11 +221,14 @@ struct ValueRow: View {
                     }
                 }.frame(height: 3).accessibilityHidden(true)
             }
-            (amount ?? Text(Money.total(total))).font(AppFont.number(13.5)).fixedSize()
+            if !typeSize.isAccessibilitySize { number }
             Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
         }.foregroundStyle(palette.ink).padding(.horizontal, 12).padding(.vertical, 11)
             .contentShape(Rectangle())
     }
+
+    /// Beside the name and its bar, and at the accessibility sizes between them, so the name has the row's width.
+    private var number: some View { (amount ?? Text(Money.total(total))).font(AppFont.number(13.5)).fixedSize() }
 }
 
 /// A category's mark as the dashboard's rows draw it (the website's `.cat-icon`): its icon in its colour on a faint tile
@@ -294,14 +306,32 @@ struct SeriesChart: View {
     /// The overlay's size and the plot's frame in it, kept as they change (they do not while the graph scrolls with its
     /// list), for the finger's place and the marks.
     @State private var layout = ChartLayout()
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The graph's words grow up to here: its height stays, and beyond this they would take the place of the line.
+    private static let largestText = DynamicTypeSize.accessibility1
+    /// The plot's padding at either end (`chartXScale`).
+    private static let plotPadding: CGFloat = 16
+
+    /// From the first point to the last, as measured; before that, about an iPhone's.
+    private var pointsWidth: CGFloat {
+        (layout.plot.width > 0 ? layout.plot.width : 320) - 2 * Self.plotPadding
+    }
+
+    /// A label under the graph as it is drawn: the numbers' font is as wide for every letter, 0.6 of its size.
+    private func labelWidth(_ text: String) -> CGFloat {
+        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 10, compatibleWith: UITraitCollection(
+            preferredContentSizeCategory: UIContentSizeCategory(min(typeSize, Self.largestText))))
+        return CGFloat(text.count) * 0.6 * size
+    }
 
     var body: some View {
         // One point (only one month of data so far): a line and its area need two, so they would draw nothing and leave
         // an empty plot. That point stands as a stem from zero with a dot, in the middle of the plot.
         if let domain = ChartAxis.singlePointDomain(points) {
-            chart.chartXScale(domain: domain, range: .plotDimension(padding: 16))
+            chart.chartXScale(domain: domain, range: .plotDimension(padding: Self.plotPadding))
         } else {
-            chart.chartXScale(range: .plotDimension(padding: 16))
+            chart.chartXScale(range: .plotDimension(padding: Self.plotPadding))
         }
     }
 
@@ -344,7 +374,7 @@ struct SeriesChart: View {
         }
         .chartYScale(domain: .automatic(includesZero: true))
         .chartXAxis {
-            AxisMarks(preset: .aligned, values: ChartAxis.ticks(points)) { value in
+            AxisMarks(preset: .aligned, values: ChartAxis.ticks(points, width: pointsWidth, label: labelWidth)) { value in
                 AxisValueLabel(centered: false, anchor: .top, offsetsMarks: false) {
                     if let index = value.as(Int.self), let point = points.first(where: { $0.index == index }) {
                         Text(point.label).font(AppFont.number(10)).foregroundStyle(palette.muted)
@@ -390,6 +420,7 @@ struct SeriesChart: View {
                points.contains(where: { $0.index == index }) { reading = index }
         }
         #endif
+        .dynamicTypeSize(...Self.largestText)
         .padding(.horizontal, 18).padding(.vertical, 12)
     }
 

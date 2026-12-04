@@ -41,6 +41,10 @@ for each correction in one JSON crossing. Tests: `BatchChangesTests`, including 
 
 ## Several payments at once on screen
 
+A list of Own transfers or Savings & investing (brief 387) has both directions: with payments out and in ticked, Category
+and Name are off with one line saying why (`dashboard-and-graph.md`, Not counted).
+
+
 **Several payments at once on screen** (brief 82, the owner 2026-11-01: "make expenses / incomes selectable and then
 moveable / changable at the same time … like in Mail when selecting mails"; logic `Model/PaymentSelection.swift`, look
 `Screens/SelectionScreens.swift`). **The icon:** a category's month list (Current and Overview, Not sorted included;

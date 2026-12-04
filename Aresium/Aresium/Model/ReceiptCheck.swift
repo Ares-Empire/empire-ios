@@ -224,7 +224,7 @@ final class ReceiptCheckModel {
             presetCategory = learned
             presetSource = .learned
             category = learned
-        } else if let list, let id = reading.categoryId, list.isChosen(id) {
+        } else if let list, let id = reading.categoryId, list.isListed(id) {
             presetCategory = id
             presetSource = .starter
             category = id

@@ -23,6 +23,12 @@ struct Palette {
     var expenseText: Color { red ? ink : expense }
     var balance: Color { Color(hex: red ? "FFFFFF" : dark ? "2E8BFF" : "1452F0") }
     var income: Color { Color(hex: "34E27A") }
+    /// Text in the income colour (headings, amounts): the bright green can't be read on the light wall (1.4 to 1), so there
+    /// it is Settings' dark one (brief 387). Graph lines and bars keep the bright one.
+    var incomeText: Color { dark ? income : Color(hex: "12784A") }
+    /// A category's name on its own tint (the change window's and the sorting's tiles, the payment page's chip): ink in light
+    /// mode, where the category colours are too light to read (brief 387); its icon, outline and fill keep the colour.
+    func categoryText(_ color: String) -> Color { dark ? Color(hex: color) : ink }
 
     func wordGradient(width: CGFloat, height: CGFloat) -> LinearGradient {
         let stops: [Gradient.Stop] = red ? [

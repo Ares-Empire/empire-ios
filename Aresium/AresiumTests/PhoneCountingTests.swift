@@ -208,6 +208,26 @@ struct PhoneCountingTests {
         try await totals(phone, spending: 107.69, waiting: 1)
     }
 
+    @Test func aLaterPayPalFileCountsALinkedPurchaseOnce() async throws {
+        let phone = try await Self.backend(chosen: ["groceries"])
+        _ = try await phone.importFiles([PhoneTest.vrBank([
+            ("02.10.2026", "PayPal Europe S.a.r.l. et Cie S.C.A", "Ihr Einkauf bei Fictional Pizzeria", -5000),
+            ("03.10.2026", "Fictional Friend", "Half", 2500)
+        ])])
+        let payments = try await phone.ledger.payments()
+        let bank = try #require(payments.first { $0.amountValue == -50 })
+        let payer = try #require(payments.first { $0.amountValue == 25 })
+        _ = try await phone.setPayback(from: payer.id, to: bank.id, amount: 25)
+        #expect(try await phone.dashboard().total.expense == 25)
+
+        _ = try await phone.importFiles([paypal(amount: "50,00")])
+        let moved = try await phone.payment(bank.id)
+        #expect(moved?.category == CategoryCatalog.ownTransfers && moved?.categorySource == .structural)
+        #expect(try await phone.payment(payer.id)?.paysBack == nil)
+        let total = try await phone.dashboard().total
+        #expect(total.expense == 50 && total.income == 25)
+    }
+
     @Test func switchAndFollowUpNeverMoveStructuralTransfers() async throws {
         let phone = try await Self.backend(chosen: ["hobbies", "groceries"])
         _ = try await phone.importFiles([paypal(), paypalBank(), PhoneTest.vrBank([
@@ -313,11 +333,11 @@ struct PhoneCountingTests {
                      category: "groceries", categorySource: .manual, rows: [], from: "text")
     }
 
-    private func paypal(extra: String = "") -> ImportFile {
+    private func paypal(extra: String = "", amount: String = "107,69") -> ImportFile {
         ImportFile(name: "fictional-paypal.csv", data: Data("""
         Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben
-        01.10.2026,Fictional Pizzeria,Allgemeine Zahlung,EUR,"-107,69","-107,69",FICTIONAL-PURCHASE,Debit
-        01.10.2026,Fictional Pizzeria,Bankgutschrift auf PayPal-Konto,EUR,"107,69","107,69",FICTIONAL-FUNDING,Credit
+        01.10.2026,Fictional Pizzeria,Allgemeine Zahlung,EUR,"-\(amount)","-\(amount)",FICTIONAL-PURCHASE,Debit
+        01.10.2026,Fictional Pizzeria,Bankgutschrift auf PayPal-Konto,EUR,"\(amount)","\(amount)",FICTIONAL-FUNDING,Credit
         \(extra)
         """.utf8))
     }
