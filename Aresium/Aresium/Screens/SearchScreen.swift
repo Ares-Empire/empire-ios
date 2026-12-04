@@ -151,8 +151,9 @@ private struct NameResultRow: View {
                     }
                 }
                 RowColumns(alignment: .firstTextBaseline, spacing: 8) {
+                    // Two lines rather than a cut category beside a second amount ("… · Savings & investing").
                     Text(verbatim: lines.line).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
-                        .lineLimit(typeSize.lines(1))
+                        .lineLimit(typeSize.lines(2)).fixedSize(horizontal: false, vertical: true)
                 } amount: {
                     if lines.moneyOut != nil { amount(lines.moneyIn, income: true) }
                 }
