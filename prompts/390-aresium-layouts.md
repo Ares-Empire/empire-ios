@@ -63,10 +63,15 @@ beside each other. A tap on Income or Expenses shows its list below, as does a s
 moves along. Result is only a number. No dots and no second heading or result line, as they would say the same twice. On
 Overview the three are the sums over all months, with the average line of the side shown below them. The same head stands on
 the month's page in Numbers and Categories; there only a tap turns the side, because a swipe right goes back.
+- **The month's name on Current is a menu of all months** ("NOV 2026" with a small arrow down), newest first, the one shown
+  ticked: without a graph there is no other way to an older month's summary. It shows the month in place, as in Numbers.
+- What stands around the categories today stays: the note about money paid back, the Cash row, "Not counted", the empty
+  page's way to the guide, the card while no category is chosen.
 
 **All of it:**
-- Results come from `MonthResult`, totals from `store.totals`. No new sum is written in a view. A month without income and
-  expenses shows €0. Over all months, the result is the same rule on `dashboard.total`.
+- Results come from `MonthResult`, totals from `store.totals`. No new sum is written in a view. Today `MonthResult` is nil for
+  a month without income and expenses and for Overview: the new screens show €0 there and the result over all months by the
+  same calculation, while Graph's result line keeps appearing only where it does today.
 - Widget links, a review message's month, the tap on a notification, search and "Not counted" work from every layout.
   Back from a page returns to the screen it was opened from.
 - **Larger text:** the big number is never cut and has a size limit; the cards go below each other, the three numbers
@@ -89,17 +94,20 @@ the month's page in Numbers and Categories; there only a tap turns the side, bec
 - **The cards are the real views**, scaled, without touches and hidden from VoiceOver, so they can't differ from the screens.
   They follow light, dark and red mode.
 - **Motion:** opening, the screen shrinks into its card; using one, the card grows into the screen. Reduce Motion: a fade.
-- Using a layout shows the start screen on Current with the month it would open on, with all pages closed; from Settings,
-  Settings closes too. Cancel changes nothing.
+- Using a layout shows the start screen on Current, expenses, with all pages closed and without a month chosen before
+  (`currentChoice`: a picked month, a review's, a widget's newest); from Settings, Settings closes too. Cancel keeps it all.
 - VoiceOver: a card is adjustable or a list of three, with name, line and "in use"; the hold is also an action on the header's
   title.
-- The cover in the app switcher and the lock work over it like over every other sheet. A widget link or a notification closes it.
+- The cover in the app switcher and the lock work over it like over every other sheet. A widget link or a notification closes it,
+  and Settings too when it was opened from there: otherwise the page it leads to stays covered.
 
 ### Step 3: the tour, samples and docs
 
 - **The tour runs in the layout in use** when it starts. Its first steps depend on it, the rest stay as they are:
   - Numbers: welcome; a month ("Tap a month: its numbers show above."); Overview (its link); fixed costs; Overview's graph;
     search; the cards ("Tap Expenses: the month by category."); a category on the month's page; on as today.
+    Its steps run over pushed pages (Overview, the month's page), where today's `target`, `prepare` and `update` expect an empty
+    stack and the range switch: give them their own routes and their own "done".
   - Categories: as today without the graph, the income step points at the three numbers.
   - Graph: as today.
   - The Dashboard card says that the layout is chosen there, or by holding an empty spot on the start screen.
