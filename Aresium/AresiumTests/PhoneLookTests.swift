@@ -66,7 +66,8 @@ struct PhoneLookTests {
         let untick = try #require(picker.untick)
         let catalog = try await PhoneTest.engine().catalog()
         #expect(untick.look == catalog.look("groceries") && untick.notSortedLook == catalog.look(CategoryCatalog.notSorted))
-        #expect(untick.targets.map(\.look) == [catalog.look("rent")])
+        // Savings & investing is always there (brief 387), so its payments can go there too.
+        #expect(untick.targets.map(\.look) == [catalog.look("rent"), catalog.look(CategoryCatalog.savings)])
     }
 
     // MARK: About and the share sheet
