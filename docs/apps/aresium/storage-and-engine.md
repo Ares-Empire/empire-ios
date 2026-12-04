@@ -99,10 +99,9 @@ CSV: "Does this look right?"; `-sampleReading 2` the second reading, `-sampleRea
 matches>`) `-bankRequest` (the name and Send open) and `-bankRequestPhase sending|sent|kept|refused|personal`
 (`-bankRequestMessage <the server's sentence>`), `-sampleCategory <name> -sampleMonth <YYYY-MM>
 -samplePhoneTransaction <text>` (a payment's detail; `-samplePhoneSwitch <category>` switches it, then the merchant
-question; `-openOriginal` opens the bank's own row and shows the page's end; an own transfer: `-sampleNotCountedList -sampleCategory "Own
-transfers" -sampleMonth 2026-02 -samplePhoneTransaction PayPal`, the sample's made-up PayPal bank line),
-`-sampleImportResult` (the result
-line); `-sampleOwn <names>` (own categories in the sample), `-openCategories` (Settings → Categories),
+question; `-openOriginal` opens the bank's own row and shows the page's end; an own transfer:
+`-sampleNotCountedList -sampleCategory "Own transfers" -sampleMonth 2026-02 -samplePhoneTransaction PayPal`, the
+sample's made-up PayPal bank line), `-sampleImportResult` (the result line); `-sampleOwn <names>` (own categories in the sample), `-openCategories` (Settings → Categories),
 `-sampleRecategorise` (the change sheet; `-samplePick <category>` picks one); the lock in memory: `-sampleLock faceID|code|both` (the code is 123456), `-sampleUnlocked` (open at launch),
 `-sampleWrongCodes <n>`, `-openCode` (Settings → Lock → Own code), `-openCodeEntry set|change|remove`. Tests:
 `PhoneModeTests`, `PhoneBackendTests`, `PhoneStoreTests` (with the moving over), `PhoneEngineTests`,

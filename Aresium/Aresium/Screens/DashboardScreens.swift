@@ -575,6 +575,8 @@ private struct StartPage: View {
                 }
                 let total = store.totals(scope).map { Money.total(side == .income ? $0.income : $0.expense) }
                 SideTotal(side: side, total: total, palette: palette)
+                // Brief 387: a month's result, from both sides' totals.
+                if let result = store.monthResult(scope) { MonthResultLine(result: result, side: side, palette: palette) }
                 if let note = store.paybackNote(side: side, scope: scope) { PaybackNoteLine(note: note, palette: palette) }
                 // Brief 209: Overview's average month and what of it is fixed, which opens the fixed costs.
                 if scope == .overview, let line = AverageLine(average: store.monthlyAverage(side: side),

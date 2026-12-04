@@ -5938,6 +5938,26 @@
         }
       }
     },
+    "Result %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis %@"
+          }
+        }
+      }
+    },
+    "Result so far %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis bisher %@"
+          }
+        }
+      }
+    },
     "Retry" : {
       "localizations" : {
         "de" : {

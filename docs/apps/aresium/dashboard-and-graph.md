@@ -1,6 +1,6 @@
 # Aresium: Dashboard, lists and the graph
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted, the month's result.
 
 ## Not counted
 
@@ -22,6 +22,19 @@ total, graph, average or fixed cost has them. `Model/NotCounted.swift` takes a m
 - Tests: `NotCountedTests`. DEBUG: `-samplePhone -sampleNotCounted` (seven months of a made-up fund and transfers to a
   second made-up account; last month but two more is taken out), `-sampleCategory "Own transfers" -sampleMonth <YYYY-MM>
   -sampleNotCountedList` opens a list.
+
+## The month's result
+
+**The result line** (brief 387; `Model/MonthResult.swift`, `Screens/MonthResultLine.swift`): under a month's heading on
+Current and a month's page, never on Overview: "€2,664 received · Result +€897" on Expenses, "€1,767 spent · Result
++€897" on Income. The other side's total, then income minus expenses from the engine's exact totals, so Not counted is in
+neither. A month still running says "Result so far" / "Ergebnis bisher" (`Month.partial`). The second ink, no red or
+green, no arrow and no tap: it is a sum, not a judgement, and it leads nowhere.
+- The result is rounded by itself (`Money.signedTotal`: "+€897", "−€230", "€0"), so it can be a euro off the two
+  rounded totals. Rounding it from them would instead be wrong by up to a euro against the month.
+- No line in a month with neither income nor expenses. The line about money paid back stays below it.
+- On one line while it fits, otherwise two, both at the right edge under the amount.
+- Tests: `MonthResultTests`.
 
 ## Adding up names in a category's list
 

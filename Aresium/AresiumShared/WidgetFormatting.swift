@@ -9,6 +9,11 @@ nonisolated enum Money {
     static func precise(_ value: Double, language: AppLanguage = .current) -> String {
         euros(formatted(value, digits: 2, language: language), language)
     }
+    /// A whole amount with its sign before it: "+€897", "−€230", "+897 €"; "€0" has none.
+    static func signedTotal(_ value: Double, language: AppLanguage = .current) -> String {
+        let amount = total(abs(value), language: language)
+        return abs(value) < 0.5 ? amount : (value < 0 ? "−" : "+") + amount
+    }
     static func transaction(_ value: Double, language: AppLanguage = .current) -> String {
         (value < 0 ? "−" : "+") + formatted(abs(value), digits: 2, language: language)
     }
