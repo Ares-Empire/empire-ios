@@ -133,7 +133,8 @@ struct NewCategoryInChangeTests {
         // A new opening shows them where the dashboard puts them (no longer after the others by force).
         store.showsRecategorisation = false
         store.beginRecategorisation(mode: .add)
-        let order = dashboard.dashboard?.recategorisationChoices(amount: -1).filter { $0.name != "Own transfers" }.map(\.name)
+        let order = dashboard.dashboard?.recategorisationChoices(amount: -1).map(\.name)
+            .filter { !["Savings & investing", "Own transfers"].contains($0) }          // never an extra category
         #expect(store.choices.map(\.name) == order)
     }
 

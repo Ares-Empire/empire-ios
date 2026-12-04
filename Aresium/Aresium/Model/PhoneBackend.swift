@@ -135,6 +135,11 @@ final class PhoneBackend {
     var receiptQuestions: [ReceiptQuestion] = []
 
     static let learnedVersionKey = "aresium.phone.learnedEngineVersion"
+    /// The app's own sorting besides the engine's: raised when a change here sorts stored payments differently, so they
+    /// are sorted once after the update, whether or not the engine changed. 1: Savings & investing is always there
+    /// (brief 387); purchases waiting as Not sorted because it was unticked move there.
+    static let sortingRevision = 1
+    static let sortingRevisionKey = "aresium.phone.sortingRevision"
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private(set) var isEnded = false
     @ObservationIgnored private let engineVersion: () throws -> String
@@ -157,8 +162,17 @@ final class PhoneBackend {
         let catalog = try await engine.catalog()
         self.catalog = catalog
         await ledger.configurePaybacks(catalog: catalog)
-        if try await rebuildLearnedKeys() { try await sort() }
+        let rebuilt = try await rebuildLearnedKeys()
+        let due = defaults.integer(forKey: Self.sortingRevisionKey) < Self.sortingRevision
+        if rebuilt || due { try await sort() }
+        // Remembered only once it was sorted: a launch cut short sorts at the next one.
+        if due { try remember(Self.sortingRevision, for: Self.sortingRevisionKey) }
         try await refresh()
+    }
+
+    private func remember(_ value: Any, for key: String) throws {
+        guard !isEnded else { throw LedgerError.ended }
+        defaults.set(value, forKey: key)
     }
 
     /// The bundle revision, rather than the engine API's version (which can stay the same across key changes).
@@ -176,8 +190,7 @@ final class PhoneBackend {
         let version = try engineVersion()
         guard force || defaults.string(forKey: Self.learnedVersionKey) != version else { return false }
         try await ledger.rebuildMerchantRules(engine: engine)
-        guard !isEnded else { throw LedgerError.ended }
-        defaults.set(version, forKey: Self.learnedVersionKey)
+        try remember(version, for: Self.learnedVersionKey)
         return true
     }
 
@@ -195,7 +208,7 @@ final class PhoneBackend {
         return PhoneCategoryList(catalog: catalog, chosen: try await ledger.chosen(), language: language)
     }
 
-    var hasChosenCategories: Bool { !summary.chosen.isEmpty }
+    var hasChosenCategories: Bool { summary.tickedCategories > 0 }
 
     // MARK: AresiumBackend
 
@@ -263,13 +276,20 @@ final class PhoneBackend {
         try await beforeWork?(.change)
         #endif
         let list = try await categories()
+        guard let payment = try await ledger.payment(id) else { throw LedgerError.notFound }
+        // Own transfers and Savings & investing are never added as an extra; one a payment has from before may stay.
         let ids = try names.map { name in
-            guard let id = list.id(named: name), id != CategoryCatalog.ownTransfers else { throw LedgerError.notFound }
+            guard let id = list.id(named: name),
+                  !CategoryCatalog.alwaysThere.contains(id) || payment.extraCategories.contains(id)
+            else { throw LedgerError.notFound }
             return id
         }
-        guard let payment = try await ledger.payment(id) else { throw LedgerError.notFound }
-        if (dropCurrent || payment.category == nil), let first = names.first {
-            return try await changeCategory(id: id, to: first, extras: Array(ids.dropFirst()))
+        // The first one picked becomes its category; an extra that is always there came from before and stays an extra.
+        if dropCurrent || payment.category == nil,
+           let first = ids.firstIndex(where: { !CategoryCatalog.alwaysThere.contains($0) }) {
+            var extras = ids
+            extras.remove(at: first)
+            return try await changeCategory(id: id, to: names[first], extras: extras)
         }
         let added = zip(names, ids).filter { !payment.extraCategories.contains($0.1) && payment.category != $0.1 }.map(\.0)
         let removed = payment.extraCategories.filter { !ids.contains($0) }.compactMap { list.name(of: $0) }
@@ -394,7 +414,7 @@ final class PhoneBackend {
         guard let id = try list.reusableID(named: typed) else {
             return CategoryUse(id: try await addCustom(named: typed, side: side), outcome: .made, alsoOffered: nil)
         }
-        if !list.isChosen(id) {
+        if !list.isListed(id) {
             try await choose(id, sorting: sorting)
             if let home = list.side(of: id), home != side { try await setOtherSide(true, for: id) }
             let updated = try await categories()
@@ -411,9 +431,7 @@ final class PhoneBackend {
     /// Defaults keep an optional personal name in their existing chosen entry; nil restores the catalog's name.
     func rename(_ id: String, to typed: String?) async throws {
         let list = try await categories()
-        guard list.isChosen(id), ![CategoryCatalog.notSorted, CategoryCatalog.ownTransfers].contains(id) else {
-            throw LedgerError.notFound
-        }
+        guard list.isListed(id) else { throw LedgerError.notFound }
         if let typed {
             try await ledger.rename(id, to: list.checkedName(typed, excluding: id))
         } else {
@@ -450,11 +468,11 @@ final class PhoneBackend {
         return try await ledger.categoryCounts(engine: engine, catalog: catalogValue())
     }
 
-    /// Unticks a category; its payments go to `target` (or Not sorted, then sorted again with the rest of the list).
+    /// Unticks a category (never one that is always there); its payments go to `target` (or Not sorted, then sorted again with the rest of the list).
     @discardableResult
     func unchoose(_ id: String, moveTo target: String?, sorting: Bool = true) async throws -> BatchUndo {
-        guard ![CategoryCatalog.ownTransfers, CategoryCatalog.notSorted].contains(id),
-              try await categories().isChosen(id) else { throw LedgerError.notFound }
+        guard !CategoryCatalog.alwaysThere.contains(id), try await categories().isChosen(id)
+        else { throw LedgerError.notFound }
         let token = try await ledger.unchooseWithUndo(id, moveTo: target, sorting: sorting, engine: engine,
                                                        catalog: catalogValue())
         try await refresh()

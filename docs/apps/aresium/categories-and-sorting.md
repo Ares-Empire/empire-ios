@@ -41,6 +41,26 @@ brings its row into view (`own` brings the add row). `-sampleNoOtherSide <id,id,
 `-sampleCategoryPayments <id|name> -sampleCategoryPaymentCount <n>` puts made-up payments there for confirmations. Context menus are checked with real UI-test long presses.
 Screenshots: `build/80-*.png` (English/German, light/dark).
 
+## Savings & investing is always there
+
+**Savings & investing is always there** (brief 387), like Own transfers: both move money between the person's own
+pockets, so neither counts as spent or earned, and with Savings unticked a fund purchase stayed Not sorted and
+was counted as spending. `CategoryCatalog.alwaysThere` names the two. `PhoneCategoryList.isListed` / `listedIDs`
+(the ticked ones plus Savings, with or without a chosen entry) decide what can be sorted into, picked, renamed and
+restored; `isChosen` still means an entry in the store, which Savings only gets with a personal name.
+- In the picker its row is ticked and no button, with "Always there" under the name; holding it offers Rename and the
+  original name, never Remove. `ChosenCategory.ticked` / `LedgerSummary.tickedCategories` count what the person ticked,
+  without Savings: Settings, the picker's line, the question on Done and the offer after the first import use them.
+- Neither is ever an extra category (Add asks, receipts, a batch). An extra from before stays and can be taken off.
+- **After the update** `PhoneBackend.load` sorts once (`sortingRevision`, its own key in the defaults, remembered only
+  after the sort). Purchases waiting as Not sorted move to Savings, so past months' expenses can go down. `manual`,
+  `single` and `receipt` stay as the person set them.
+- **Money paid back:** an automatic sort (an update, an import, a new category, a restore) and a bank payment joining
+  its receipt never put a payment with a link at either end into one of the two, so it keeps its link
+  (`PhoneLedger.linkedPayments`). Its other sorting goes on as before. Only the person's own change into one of them takes
+  the link off.
+- Tests: `SavingsAlwaysThereTests`.
+
 ## Category sides
 
 **Category sides** (brief 69): every category has one home side, which since brief 71 decides only where it is

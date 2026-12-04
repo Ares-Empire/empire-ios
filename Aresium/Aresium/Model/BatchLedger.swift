@@ -114,9 +114,13 @@ extension PhoneLedger {
         case let .editCategories(added, removed, drop): edit = (added, removed, drop)
         default: edit = nil
         }
+        // Own transfers and Savings & investing are never added as an extra; one a payment has from before may stay or go.
         func categoryIDs(_ names: [String]) throws -> [String] {
-            try names.map {
-                guard let id = list.id(named: $0), id != CategoryCatalog.ownTransfers else { throw LedgerError.notFound }
+            try names.map { name in
+                guard let id = list.id(named: name),
+                      !CategoryCatalog.alwaysThere.contains(id)
+                          || selected.payments.contains(where: { $0.extraCategories.contains(id) })
+                else { throw LedgerError.notFound }
                 return id
             }
         }

@@ -187,7 +187,7 @@ enum CashCategories {
         var ids = direction.map { list.offered(for: $0, includingTransfers: false) }
             ?? list.chosen.map(\.id).filter { !list.isTransfer($0) }
         // A transfer explicitly requested by name stays selected when its receipt or entry is edited later.
-        if let selected, list.isChosen(selected), list.isTransfer(selected), !ids.contains(selected) { ids.append(selected) }
+        if let selected, list.isListed(selected), list.isTransfer(selected), !ids.contains(selected) { ids.append(selected) }
         return ids.compactMap { id in
             guard let name = list.name(of: id) else { return nil }
             return ReceiptCheckModel.Choice(id: id, name: name, look: list.look(of: id))

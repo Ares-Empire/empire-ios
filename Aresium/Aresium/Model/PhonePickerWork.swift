@@ -36,7 +36,7 @@ extension PhoneLedger {
     func categoryCounts(engine: AresiumEngine, catalog: CategoryCatalog) async throws -> [String: Int] {
         var counts = try paymentCounts()
         let list = PhoneCategoryList(catalog: catalog, chosen: try chosen())
-        let unticked = list.catalog.defaults.map(\.id).filter { !list.isChosen($0) }
+        let unticked = list.catalog.defaults.map(\.id).filter { !list.isListed($0) }
         let waiting = try sortingSnapshot(waitingOnly: true)
         if !unticked.isEmpty, !waiting.ids.isEmpty {
             let results = try await engine.sortPayments(waiting.payments, categories: list.sortingIDs + unticked,

@@ -85,11 +85,12 @@ final class TransactionDetailStore: CategoryWindow {
 
     // MARK: the change window (`CategoryWindow`; the picking and the grid's tiles are shared, brief 82)
 
-    /// The categories offered for this payment's direction (Add leaves out Own transfers, which is never an extra).
+    /// The categories offered for this payment's direction (Add leaves out Own transfers and Savings & investing, which
+    /// are no extras; one this payment has from before stays, so it can be taken off).
     var offered: [Category] {
         guard let detail else { return [] }
         return (dashboardStore.dashboard?.recategorisationChoices(amount: detail.amount) ?? []).filter {
-            mode != .add || picks.list?.id(named: $0.name) != CategoryCatalog.ownTransfers
+            mode != .add || picks.list?.isAlwaysThere($0.name) != true || detail.tags.contains($0.name)
         }
     }
     var heading: CategoryWindowHeading? {

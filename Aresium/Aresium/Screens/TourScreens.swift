@@ -215,7 +215,7 @@ private struct TourSettingsSheet: View {
             VStack(spacing: 0) {
                 Button { tour.setCategoriesShown(true) } label: {
                     SettingsRow(title: String(localized: "Categories"),
-                                value: String(world.phone.summary.chosen.count))
+                                value: String(world.phone.summary.tickedCategories))
                 }
                 .buttonStyle(SettingsRowStyle())
                 SettingsDivider()

@@ -234,7 +234,7 @@ extension DashboardStore {
         let offered = Set(list.offered(for: side == .income ? .in : .out).compactMap { list.name(of: $0) })
         return (dashboard?.recategorisationChoices(amount: side == .income ? 1 : -1) ?? []).filter {
             offered.contains($0.name) && $0.name != summary.currentCategory
-                && (mode != .add || list.id(named: $0.name) != CategoryCatalog.ownTransfers)
+                && (mode != .add || !list.isAlwaysThere($0.name))
         }
     }
 

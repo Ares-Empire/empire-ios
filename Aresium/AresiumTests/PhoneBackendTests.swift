@@ -249,7 +249,7 @@ struct PhoneBackendTests {
 
         await picker.toggle("groceries")                      // it has a payment: asks first
         let untick = try #require(picker.untick)
-        #expect(untick.count == 1 && untick.targets.map(\.id) == ["rent"] && untick.notSortedName == "Not sorted")
+        #expect(untick.count == 1 && untick.targets.map(\.id) == ["rent", CategoryCatalog.savings] && untick.notSortedName == "Not sorted")
         await picker.resolveUntick(moveTo: nil)
         #expect(await picker.flush())
         #expect(picker.list?.isChosen("groceries") == false)
@@ -279,7 +279,7 @@ struct PhoneBackendTests {
         let german = PhoneCategoryList(catalog: catalog, chosen: chosen, language: .german)
         #expect(german.name(of: "groceries") == "Lebensmittel" && german.id(named: "Lebensmittel") == "groceries")
         #expect(german.name(of: "own-transfers") == "Eigene Umbuchungen" && german.notSortedName == "Nicht sortiert")
-        #expect(german.sourceCategories.map(\.name) == ["Lebensmittel", "Climbing", "Eigene Umbuchungen"])
+        #expect(german.sourceCategories.map(\.name) == ["Lebensmittel", "Climbing", "Sparen & Anlegen", "Eigene Umbuchungen"])
         #expect(german.sourceCategories.last?.excludeFromTotals == true)
         let english = PhoneCategoryList(catalog: catalog, chosen: chosen, language: .english)
         #expect(english.id(named: "Climbing") == "custom-1" && english.id(named: "Lebensmittel") == nil)

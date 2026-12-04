@@ -457,28 +457,15 @@ private struct CategoryPickerRow: View, Equatable {
     }
 
     var body: some View {
-        let name = Text(verbatim: item.name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
-        Button { Task { await model.toggle(item.id) } } label: {
-            HStack(spacing: 12) {
-                CategoryTile(icon: item.look.icon, color: item.look.color)
-                VStack(alignment: .leading, spacing: 2) {
-                    name
-                    sideLine
-                    // The largest text sizes: the number under the name, so the name keeps the row's width.
-                    if typeSize.isAccessibilitySize, let count { countLabel(count) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !typeSize.isAccessibilitySize, let count { countLabel(count) }
-                Image(systemName: item.chosen ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 21, weight: .regular))
-                    .foregroundStyle(item.chosen ? Ink.primary : Ink.muted)
-                    .contentTransition(.symbolEffect(.replace))
-                    .accessibilityHidden(true)
+        Group {
+            if item.isAlwaysThere {
+                // No button: there is nothing to take off (its long press still renames it).
+                content.accessibilityElement(children: .combine)
+            } else {
+                Button { Task { await model.toggle(item.id) } } label: { content }
+                    .buttonStyle(SettingsRowStyle())
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(SettingsRowStyle())
         .accessibilityAddTraits(item.chosen ? .isSelected : [])
         .accessibilityIdentifier("category-\(item.id)")
         // The side line's menu lies over the row where its hidden copy stands: inside the row's button the button took
@@ -512,6 +499,29 @@ private struct CategoryPickerRow: View, Equatable {
             } message: {
                 if let removal = model.removal, !removal.message().isEmpty { Text(verbatim: removal.message()) }
             }
+    }
+
+    private var content: some View {
+        HStack(spacing: 12) {
+            CategoryTile(icon: item.look.icon, color: item.look.color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: item.name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
+                sideLine
+                // Savings & investing (brief 387): why its tick is quiet and takes no tap, in the side line's place.
+                if item.isAlwaysThere { Text("Always there").font(AppFont.text(12)).foregroundStyle(Ink.muted) }
+                // The largest text sizes: the number under the name, so the name keeps the row's width.
+                if typeSize.isAccessibilitySize, let count { countLabel(count) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !typeSize.isAccessibilitySize, let count { countLabel(count) }
+            Image(systemName: item.chosen ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 21, weight: .regular))
+                .foregroundStyle(item.chosen && !item.isAlwaysThere ? Ink.primary : Ink.muted)
+                .contentTransition(.symbolEffect(.replace))
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .contentShape(Rectangle())
     }
 
     /// One's own category's side, and "Also for money in" (or out) while it is offered there too: quiet, under the name.
@@ -558,10 +568,12 @@ private extension View {
                     }
                 }
                 if item.canOfferOtherSide { SideMenuItems(item: item, model: model) }
-                Divider()
-                Button(role: .destructive) { Task { await model.askToRemove(item.id) } } label: {
-                    if ChosenCategory.isCustom(item.id) { Label("Delete", systemImage: "trash") }
-                    else { Label("Remove", systemImage: "minus.circle") }
+                if !item.isAlwaysThere {
+                    Divider()
+                    Button(role: .destructive) { Task { await model.askToRemove(item.id) } } label: {
+                        if ChosenCategory.isCustom(item.id) { Label("Delete", systemImage: "trash") }
+                        else { Label("Remove", systemImage: "minus.circle") }
+                    }
                 }
             }
         } else {
@@ -658,7 +670,7 @@ struct PhoneSettingsSection: View {
             SettingsSection(String(localized: "Your data on this iPhone")) {
                 if let phone = holder.phone {
                     Button { openCategories() } label: {
-                        SettingsRow(title: String(localized: "Categories"), value: String(phone.summary.chosen.count))
+                        SettingsRow(title: String(localized: "Categories"), value: String(phone.summary.tickedCategories))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()

@@ -49,15 +49,18 @@ Signposts: `settings.mainTurn` in category `settings`, plus `PickerTiming`'s wor
 turns, work spans, UI logs and summaries go to `build/57-*`. The driver resolves coordinates and checks state outside
 measured windows, since accessibility snapshots add overhead; whole busy turns still include UIKit/SwiftUI rendering.
 Learned merchants are rebuilt from corrections when the bundled engine changes
-(`PhoneBackend.rebuildLearnedKeys`). **Moving over** (builds before 22 kept one store per account in `Aresium/<account
+(`PhoneBackend.rebuildLearnedKeys`); `PhoneBackend.sortingRevision` sorts the store once after an update that changes the
+app's own sorting (`categories-and-sorting.md`). **Moving over** (builds before 22 kept one store per account in `Aresium/<account
 id>/`): when there is no `local/` store, the most recently changed older store (its newest file) is moved (never
 copied) to `local/` at the first open; with several, the others stay untouched where they are (logged, category
 `storage`). **Lifecycle:** Settings → Delete Aresium data on this iPhone and the lock's "Forgot the code?" delete
 the store. Settings → Your data on this iPhone offers Categories, Receipts, Export (one JSON file,
-schema 9 with the single category source, receipts, cash entries, corrected shop names, payment names, category sides, default personal names,
+schema 10 with the single category source, receipts, cash entries, corrected shop names, payment names, category sides, default personal names,
 links of money paid back (brief 202) and fixed-cost marks (brief 208), `Aresium-<date>.json`, through the share sheet), Restore
 from an export (only into an empty store, all or nothing; chosen categories and corrected shop names are replaced;
-schema 1–8 files still restore).
+schema 1–9 files still restore). Schema 10 (brief 387): payments can be in Savings & investing without it being chosen.
+A file from a newer version says so and asks for the update (`LedgerError.newerExport`, since schema 10; older builds
+call such a file damaged). Nothing is restored either way.
 
 Deletion first takes the phone out of use and invalidates outstanding work. The ledger ends on its own executor,
 rolls back unsaved changes and refuses further reads and saves. The holder also waits for a store still opening and drains

@@ -43,7 +43,7 @@ final class CategoryPickerModel {
     }
 
     func beginRename(_ id: String) {
-        guard let list, list.isChosen(id), let name = list.name(of: id) else { return }
+        guard let list, list.isListed(id), let name = list.name(of: id) else { return }
         if renamingID != id { renameName = name }
         renamingID = id
         renameOriginal = name
@@ -77,7 +77,8 @@ final class CategoryPickerModel {
     func askToRemove(_ id: String) async {
         await work {
             try await self.flushPending()
-            guard let list = self.list, list.isChosen(id), let name = list.name(of: id) else { return }
+            guard let list = self.list, !CategoryCatalog.alwaysThere.contains(id), list.isChosen(id),
+                  let name = list.name(of: id) else { return }
             self.removal = CategoryRemoval(id: id, name: name, count: try await self.phone.paymentCount(in: id))
         }
     }
@@ -128,7 +129,8 @@ final class CategoryPickerModel {
 
     var groups: [CategoryGroup] { PickerTiming.measure("picker.groups") { list?.groups ?? [] } }
     var custom: [CategoryGroup.Item] { list?.custom ?? [] }
-    var chosenCount: Int { list?.chosen.count ?? 0 }
+    /// The ones the person ticked (Savings & investing is always there and counts as none of them).
+    var chosenCount: Int { ChosenCategory.ticked(list?.chosen ?? []) }
 
     /// The number a row shows; nil at 0 (and so while there are no payments).
     func count(of id: String) -> Int? {
@@ -198,8 +200,10 @@ final class CategoryPickerModel {
 
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "categories")
 
-    /// Ticks or unticks a category. Unticking one with payments asks first (`untick`).
+    /// Ticks or unticks a category. Unticking one with payments asks first (`untick`). Savings & investing is always
+    /// there: its tick stays.
     func toggle(_ id: String) async {
+        guard !CategoryCatalog.alwaysThere.contains(id) else { return }
         let interval = PickerTiming.begin("toggle")
         defer { interval.end() }
         await work {
@@ -220,8 +224,8 @@ final class CategoryPickerModel {
                 try await self.phone.unchoose(id, moveTo: nil, sorting: false)
                 try await self.selectionChanged()
             } else {
-                let targets = list.chosen.filter { $0.id != id }.compactMap { chosen in
-                    list.name(of: chosen.id).map { Untick.Target(id: chosen.id, name: $0, look: list.look(of: chosen.id)) }
+                let targets = list.listedIDs.filter { $0 != id }.compactMap { other in
+                    list.name(of: other).map { Untick.Target(id: other, name: $0, look: list.look(of: other)) }
                 }
                 self.untick = Untick(id: id, name: list.name(of: id) ?? id, look: list.look(of: id), count: count,
                                 targets: targets, notSortedName: list.notSortedName,

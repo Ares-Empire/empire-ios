@@ -118,6 +118,10 @@ nonisolated struct ChosenCategory: Codable, Equatable, Sendable {
     }
 
     static func isCustom(_ id: String) -> Bool { id.hasPrefix("custom-") }
+
+    /// How many of the stored entries the person ticked. Savings & investing is always there (`PhoneCategoryList`), so an
+    /// entry of it (from before, or made by renaming it) is no choice: with nothing else, none is chosen yet.
+    static func ticked(_ chosen: [ChosenCategory]) -> Int { chosen.count { $0.id != CategoryCatalog.savings } }
 }
 
 nonisolated struct LearnedRule: Codable, Equatable, Sendable {
@@ -136,6 +140,8 @@ nonisolated struct LedgerSummary: Equatable, Sendable {
     var nameRules = 0
     var fixedCostMarks = 0
     var chosen: [ChosenCategory] = []
+    /// How many categories the person ticked (`ChosenCategory.ticked`).
+    var tickedCategories: Int { ChosenCategory.ticked(chosen) }
 
     /// Nothing imported, kept or learned yet (chosen categories may exist): an export can be restored into it.
     var isEmpty: Bool { payments == 0 && accounts == 0 && learned == 0 && layouts == 0 && receipts == 0 && nameRules == 0 && fixedCostMarks == 0 }
@@ -162,6 +168,8 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
     case notFound
     case notEmpty
     case invalidExport(String)
+    /// An export of a newer version: its schema is above the ones this one reads.
+    case newerExport
     case nameTaken
     case emptyName
     case receiptNotFound
@@ -172,6 +180,7 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
         case .notFound: String(localized: "This payment is no longer on this iPhone.")
         case .notEmpty: String(localized: "An export can only be restored while Aresium has no data on this iPhone.")
         case .invalidExport: String(localized: "This file is not an Aresium export, or it is damaged. Nothing was restored.")
+        case .newerExport: String(localized: "This export was made with a newer version of Aresium. Update Aresium, then restore it. Nothing was restored.")
         case .nameTaken: String(localized: "There is already a category with this name.")
         case .emptyName: String(localized: "Type a name for the category.")
         case .receiptNotFound: String(localized: "This receipt is no longer on this iPhone.")
@@ -193,7 +202,7 @@ actor PhoneLedger: ModelActor {
     /// Created on the ledger executor when batch work first needs a save revision.
     var batchSaveObserver: BatchSaveObserver?
     var cachedDashboard: PhoneDashboardCache?
-    var transferCategoryIDs: Set<String> = [CategoryCatalog.ownTransfers]
+    var transferCategoryIDs = CategoryCatalog.alwaysThere
     nonisolated let modelContainer: ModelContainer
     private nonisolated let executor: PhoneLedgerExecutor
     nonisolated var modelExecutor: any ModelExecutor { executor }
@@ -359,11 +368,16 @@ actor PhoneLedger: ModelActor {
         try saveChanges()
     }
 
-    /// Only the name changes; every reference, look and choice stays on the stable id.
+    /// Only the name changes; every reference, look and choice stays on the stable id. Savings & investing is always
+    /// there, usually without an entry: its name makes one, at the end of the list, where it stood without.
     func rename(_ id: String, to name: String?) throws {
-        guard let category = try fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).first
-        else { throw LedgerError.notFound }
-        category.customName = name
+        let all = try fetch(FetchDescriptor<StoredChosen>())
+        if let category = all.first(where: { $0.id == id }) {
+            category.customName = name
+        } else {
+            guard id == CategoryCatalog.savings, let name else { throw LedgerError.notFound }
+            modelContext.insert(StoredChosen(id: id, customName: name, order: (all.map(\.order).max() ?? -1) + 1))
+        }
         try saveChanges()
     }
 
@@ -574,7 +588,9 @@ actor PhoneLedger: ModelActor {
     /// payment in `fresh` (new from an import); of the others, those without a category, and those whose structural
     /// status changed (a new PayPal export makes the bank's PayPal lines own transfers; a new account's payment pairs
     /// with an older one). A category set by hand never changes, and neither does one sorted before by a shop rule or
-    /// a learned merchant (the "also N others?" answer stays as given).
+    /// a learned merchant (the "also N others?" answer stays as given). A transfer carries no link of money paid back, so
+    /// a payment with one stays where it is when the engine would make it a transfer, whatever the sort is for (an update,
+    /// a restore, an import, an unticked category): only the person's own move ends a link (`removeTransferPaybacks`).
     /// - Returns: the new category of each payment in `fresh` (nil: not sorted).
     @discardableResult
     func applySort(ids: [String], results: [SortResult], fresh: Set<String>) throws -> [String: String?] {
@@ -582,6 +598,7 @@ actor PhoneLedger: ModelActor {
             guard ids.count == results.count else { throw EngineError.invalidAnswer("sort results do not match") }
             let byID = Dictionary(try fetch(FetchDescriptor<StoredPayment>()).map { ($0.id, $0) },
                                   uniquingKeysWith: { first, _ in first })
+            let linked = Self.linkedPayments(byID.values)
             var sortedFresh: [String: String?] = [:]
             for (id, result) in zip(ids, results) {
                 guard let payment = byID[id], !CategorySource.keeps(payment.categorySource) else { continue }
@@ -589,12 +606,15 @@ actor PhoneLedger: ModelActor {
                 let wasStructural = payment.categorySource == CategorySource.structural.rawValue
                 let applies = fresh.contains(id) || payment.category == nil || wasStructural != (source == .structural)
                 guard applies else { continue }
+                if linked.contains(id), let category = result.categoryId, transferCategoryIDs.contains(category) {
+                    if fresh.contains(id) { sortedFresh[id] = payment.category }
+                    continue
+                }
                 if payment.category != result.categoryId { payment.category = result.categoryId }
                 if payment.categorySource != source.rawValue { payment.categorySource = source.rawValue }
                 if let category = result.categoryId { payment.extraCategories.removeAll { $0 == category } }
                 if fresh.contains(id) { sortedFresh[id] = result.categoryId }
             }
-            try removeTransferPaybacks()
             if modelContext.hasChanges { try saveChanges() }
             return sortedFresh
         }
@@ -665,13 +685,15 @@ actor PhoneLedger: ModelActor {
         receipt.paymentID = paymentID
         receipt.declined.removeAll { $0 == paymentID }
         var gave = false
-        if payment.category == nil, let category = receipt.category {
+        // A transfer carries no link of money paid back, and the person moved nothing here: a linked payment stays.
+        if payment.category == nil, let category = receipt.category,
+           try !transferCategoryIDs.contains(category)
+               || !Self.linkedPayments(try fetch(FetchDescriptor<StoredPayment>())).contains(paymentID) {
             payment.category = category
             payment.categorySource = CategorySource.receipt.rawValue
             payment.extraCategories.removeAll { $0 == category }
             gave = true
         }
-        try removeTransferPaybacks()
         try saveChanges()
         return gave
     }
