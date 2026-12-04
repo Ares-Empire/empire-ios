@@ -6,7 +6,7 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 
 **Receipts** (brief 31, the owner 2026-10-27; D8 in `ares-empire/docs/ARESIUM-FOR-OTHERS.md` → part 6). **Capture:** Import (the first screen's Import data, the dashboard's import button) is Apple's
 menu: Choose file, Scan receipt (only where `VNDocumentCameraViewController.isSupported`; the iOS 27 simulator says
-yes but cannot record, so there the scanner stops: "The scanner stopped. Try again."), Choose photo (`PhotosPicker`,
+yes but cannot record, so there the scanner stops: "The scanner stopped. Try again."), Choose receipt photo (`PhotosPicker`,
 no library access needed); in the tour every item only answers the import step
 (`ImportChoices.tour`). `NSCameraUsageDescription` (German in `InfoPlist.xcstrings`). Reading on the phone
 (`Model/ReceiptCapture.swift`): `RecognizeTextRequest` (accurate, the language detected, minimum text height 0.005:

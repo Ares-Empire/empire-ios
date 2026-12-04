@@ -4,13 +4,13 @@ import Foundation
 /// (`Aresium-<date>.json`, through the share sheet). Restoring reads it back into an empty store, checked first, all or
 /// nothing. Schema version 2 (brief 31) adds the receipts; version 3 (brief 33) the receipts' direction, kind, where
 /// cash was paid from and the shop as read, and the corrected shop names; version 4 adds payment names and name rules.
-/// Version 5 adds category sides and otherSide; version 6 allows personal names on defaults. Version 7 adds payback links; version 8 adds fixed-cost exclusions. Versions 1–7 still restore. A change to
+/// Version 5 adds category sides and otherSide; version 6 allows personal names on defaults. Version 7 adds payback links; version 8 adds fixed-cost exclusions. Version 9 adds the single category source. A change to
 /// these fields (or to `LedgerPayment`, `LedgerAccount`, `ChosenCategory`, `LearnedRule`, `CsvLayout`, `LedgerReceipt`,
 /// `ShopNameCorrection`, `PaymentNameRule`, `FixedCostMark`) is a new version, and `restore` keeps reading the older ones.
 nonisolated struct LedgerExport: Codable, Equatable, Sendable {
-    static let currentSchema = 8
+    static let currentSchema = 9
     /// The versions `decode` reads.
-    static let readableSchemas = 1...8
+    static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
 
     var app = Self.appName
@@ -90,7 +90,14 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         guard export.schema >= 7 || !export.payments.contains(where: { !($0.paysBack ?? []).isEmpty })
         else { throw LedgerError.invalidExport("paybacks before schema 7") }
         guard export.schema >= 8 || export.fixedCostMarks.isEmpty else { throw LedgerError.invalidExport("fixed costs before schema 8") }
+        try export.validateCategorySources()
         return export
+    }
+
+    private func validateCategorySources() throws {
+        guard schema >= 9 || (!payments.contains { $0.categorySource == .single }
+            && !receipts.contains { $0.categorySource == .single })
+        else { throw LedgerError.invalidExport("single category source before schema 9") }
     }
 
     static func day(_ date: Date, calendar: Calendar = .current) -> String {
@@ -102,6 +109,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     /// one of its accounts, dates and amounts readable, categories known (a default or built-in one, or one's own on
     /// its list), sources known.
     func validate(catalog: CategoryCatalog) throws {
+        try validateCategorySources()
         func fail(_ reason: String) -> LedgerError { .invalidExport(reason) }
         let accountIDs = Set(accounts.map(\.id))
         guard accountIDs.count == accounts.count else { throw fail("duplicate account") }

@@ -83,7 +83,7 @@ struct NewCategoryInChangeTests {
         let question = try #require(store.followUp, "Also the other payments from REWE?")
         #expect(question.count == 2 && question.category == "Kletterhalle")
         #expect(try await phone.ledger.payment(payment)?.category == made.id)
-        await store.answerFollowUp(moveOthers: true)
+        await store.answerFollowUp(.all)
         #expect(!store.showsRecategorisation)
         #expect(recategorised == 1, "the tour's switch step listens here")
         let rewe = try await phone.ledger.payments().filter { $0.counterparty == "REWE Markt GmbH" }
@@ -114,7 +114,7 @@ struct NewCategoryInChangeTests {
         #expect(store.removeCurrentQuestion != nil)
         await store.answerRemoveCurrent(remove: false)
         #expect(store.followUp?.count == 2)
-        await store.answerFollowUp(moveOthers: false)
+        await store.answerFollowUp(.onlySelected)
         #expect(!store.showsRecategorisation)
         let saved = try #require(try await phone.ledger.payment(store.paymentID))
         #expect(saved.category == "groceries", "Add keeps it where it is")
@@ -282,7 +282,7 @@ struct NewCategoryInChangeTests {
         #expect(store.target == "Tour-Kategorie")
         #expect(tour.step == .switchCategory, "making it is no move yet")
         await store.save()
-        if store.followUp != nil { await store.answerFollowUp(moveOthers: false) }
+        if store.followUp != nil { await store.answerFollowUp(.onlySelected) }
         #expect(tour.step != .switchCategory, "the step goes on when the payment is moved")
         #expect(try await world.phone.categories().custom.contains { $0.name == "Tour-Kategorie" })
 

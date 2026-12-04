@@ -363,7 +363,7 @@ nonisolated enum ReceiptWording {
     /// The line after saving, in the import's result banner.
     static func saved(_ saved: ReceiptSaved, language: AppLanguage = .current) -> String {
         switch saved {
-        case .joined: language.string("Receipt saved. It counts as its bank payment.")
+        case .joined: language.string("Receipt saved. It belongs to a bank payment and counts once.")
         case .waiting, .question: language.string("Receipt saved. It waits for the bank statement.")
         case .cash, .updated: language.string("Receipt saved.")
         }
@@ -371,7 +371,7 @@ nonisolated enum ReceiptWording {
 
     /// After "Is this the same payment?".
     static func answered(joined: Bool, language: AppLanguage = .current) -> String {
-        joined ? language.string("Receipt saved. It counts as its bank payment.")
+        joined ? language.string("Receipt saved. It belongs to a bank payment and counts once.")
                : language.string("Receipt saved. It waits for the bank statement.")
     }
 }

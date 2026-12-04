@@ -78,10 +78,10 @@ nonisolated enum MessagePlan {
                 let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: anchor),
                                                     to: calendar.startOfDay(for: date)).day ?? 0
                 let body = context.locked || history.lastImport == nil
-                    ? language.string("Import your statements to keep your dashboard up to date.")
+                    ? language.string("Import your bank's file to keep your dashboard up to date.")
                     : language.string("Your last import was \(days) days ago.")
                 requests.append(PlannedMessage(identifier: "aresium.reminder.\(index)", date: date,
-                                              title: language.string("Time for new statements"), body: body,
+                                              title: language.string("Time for your bank's new file"), body: body,
                                               url: AresiumURL.importData.url))
             }
         }
@@ -127,7 +127,7 @@ nonisolated enum MessagePlan {
         if context.locked {
             body = language.string("Your \(month) review is ready.")
         } else if !complete {
-            body = language.string("Import your statements to complete \(month).")
+            body = language.string("Import your bank's file to complete \(month).")
         } else {
             let spent = money(totals.expense, language: language)
             let received = money(totals.income, language: language)

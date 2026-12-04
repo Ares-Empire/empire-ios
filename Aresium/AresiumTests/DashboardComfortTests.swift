@@ -116,7 +116,7 @@ struct PaymentRowMenuTests {
         #expect(question.count == 2)
         #expect(store.showsRecategorisation, "asked in the open sheet")
         #expect(recategorised == 0)
-        await store.answerFollowUp(moveOthers: true)
+        await store.answerFollowUp(.all)
         #expect(!store.showsRecategorisation, "the sheet closes with the answer")
         #expect(recategorised == 1)
         let moved = try await phone.ledger.payments().filter { $0.counterparty == "REWE Markt GmbH" }

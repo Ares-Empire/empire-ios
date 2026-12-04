@@ -184,4 +184,40 @@ struct FileDropTests {
         #expect(imports.banner?.message == "4 new · 0 already there · 0 sorted · 4 not sorted")
         #expect(FileManager.default.fileExists(atPath: original.path))
     }
+
+    @Test func aPickedPDFGetsGuidanceWithoutReadingItsContents() async throws {
+        let phone = try await PhoneTest.backend()
+        let store = ImportStore(dashboard: DashboardStore(phone: phone), background: PhoneActivity(),
+                                bannerScheduler: ImportTestTimer().schedule)
+        #expect(PhoneImportTypes.all.contains(.pdf) && !ImportFileReader.extensions.contains("pdf"))
+        // A provider can give us a URL before downloading the file. The result only needs its name.
+        let pdf = try Self.folder().appending(path: "Example.PDF")
+        await store.receive([pdf])
+        let banner = try #require(store.banner)
+        #expect(banner.isPDFOnly && banner.pdfNames == ["Example.PDF"])
+        #expect(banner.message == "Aresium can't read a PDF. Your bank also offers a file it can read.")
+        #expect(!store.canRetry && phone.summary.payments == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func aSharedPDFIsRemovedAndShownAfterBankFiles(withCSV: Bool) async throws {
+        let phone = try await PhoneTest.backend(chosen: ["groceries"])
+        let store = ImportStore(dashboard: DashboardStore(phone: phone), background: PhoneActivity(),
+                                bannerScheduler: ImportTestTimer().schedule)
+        let inbox = try #require(ImportFileReader.inboxes(container: URL(fileURLWithPath: NSHomeDirectory())).first)
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let pdf = inbox.appending(path: "Example-\(UUID().uuidString).pdf")
+        let csv = inbox.appending(path: "Bank-\(UUID().uuidString).csv")
+        try Data("Fictional PDF".utf8).write(to: pdf)
+        defer { try? FileManager.default.removeItem(at: pdf); try? FileManager.default.removeItem(at: csv) }
+        if withCSV { try ImportThenCategoriesTests.bankFile.data.write(to: csv) }
+        await store.receive(withCSV ? [pdf, csv] : [pdf], source: .shared)
+        await store.importAndWait()
+        #expect(!FileManager.default.fileExists(atPath: pdf.path))
+        #expect(!FileManager.default.fileExists(atPath: csv.path))
+        #expect(store.banner?.pdfNames == [pdf.lastPathComponent])
+        #expect(store.banner?.isPDFOnly == !withCSV)
+        #expect(store.banner?.results.count == (withCSV ? 1 : 0))
+        #expect(!store.canRetry && phone.summary.payments == (withCSV ? 4 : 0))
+    }
 }

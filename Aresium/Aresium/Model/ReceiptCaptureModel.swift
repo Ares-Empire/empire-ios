@@ -46,7 +46,7 @@ final class ReceiptCaptureModel {
     /// Import → Scan receipt.
     func scan() { scanning = true }
 
-    /// Import → Choose photo.
+    /// Import → Choose receipt photo.
     func choosePhoto() { pickingPhoto = true }
 
     /// The scanner finished (nil: the person cancelled it). It closes now; the pages are read once it has closed.
@@ -145,6 +145,9 @@ final class ReceiptCaptureModel {
 
     func storeDeletionStarted() {
         scanned = nil
+        scanning = false
+        pickingPhoto = false
+        problem = nil
         close()
     }
 

@@ -122,7 +122,7 @@ struct MessageTests {
         #expect(requests[0].body == "Your last import was 14 days ago.")
         #expect(requests[1].body == "Your last import was 28 days ago.")
         #expect(requests[2].body == "Your last import was 42 days ago.")
-        #expect(requests.allSatisfy { $0.title == "Time for new statements" && $0.url == AresiumURL.importData.url })
+        #expect(requests.allSatisfy { $0.title == "Time for your bank's new file" && $0.url == AresiumURL.importData.url })
         #expect(!requests[0].body.contains("Sample bank"))
     }
 
@@ -161,7 +161,7 @@ struct MessageTests {
         await model.idle()
         let requests = await center.requests()
         #expect(requests.first?.date == date("2026-11-03 18:00"))
-        #expect(requests.first?.body == "Import your statements to keep your dashboard up to date.")
+        #expect(requests.first?.body == "Import your bank's file to keep your dashboard up to date.")
     }
 
     @Test func anImportMovesReminderAndNoNewPaymentsDoNotMoveIt() async {
@@ -189,13 +189,13 @@ struct MessageTests {
         let membership: [String: Set<String>] = ["2026-10": ["account-a", "account-b"]]
         var history = MessageHistory(accountImports: ["account-a": date("2026-11-01 00:00"), "account-b": date("2026-10-31 23:59")])
         let now = date("2026-11-02")
-        #expect(plan(now: now, history: history, dashboard: dashboard(), accounts: membership).first?.body == "Import your statements to complete October.")
+        #expect(plan(now: now, history: history, dashboard: dashboard(), accounts: membership).first?.body == "Import your bank's file to complete October.")
         history.accountImports["account-b"] = date("2026-11-02")
         // An account that has no October payment need not be imported again.
         history.accountImports["account-unused"] = date("2026-09-01")
         #expect(plan(now: now, history: history, dashboard: dashboard(), accounts: membership).first?.body.contains("1,234 €") == true)
         history.accountImports["account-b"] = nil
-        #expect(plan(now: now, history: history, dashboard: dashboard(), accounts: membership).first?.body == "Import your statements to complete October.")
+        #expect(plan(now: now, history: history, dashboard: dashboard(), accounts: membership).first?.body == "Import your bank's file to complete October.")
     }
 
     @Test func noPaymentsMeansNoReviewAndNoStaleMonthReviewAfterThird() {

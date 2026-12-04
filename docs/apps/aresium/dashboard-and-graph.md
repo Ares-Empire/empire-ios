@@ -126,7 +126,8 @@ Expenses/Income dots are 44 × 44 pt each. Tests: `DashboardComfortTests` (`Paym
 `docs/reviews/2026-10-30-aresium-phone-test.md`). **The running month** (brief 215, the first-run review's finding
 12: Overview's line fell at the unfinished month and read as "spent less"): every month graph (Overview's, a
 category's months, a name's months) draws the stretch to a month still running (`ChartPoint.running`, the engine's
-`Month.partial`) dashed, over a fainter area (`ChartStretches`: two series, no legend); the day graphs are unchanged.
+`Month.partial`) dashed, over a fainter area (`ChartStretches`: two series, no legend).
+On day and month graphs the horizontal labels align with their points. Plot padding keeps the end labels inside the chart.
 
 ## Reading a graph
 

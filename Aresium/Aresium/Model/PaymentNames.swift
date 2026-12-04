@@ -209,14 +209,27 @@ extension PhoneLedger {
     /// their longest current whole-word prefix. An existing current rule wins; lexical old-key order breaks ties.
     func rebuildMerchantRules(engine: AresiumEngine) async throws {
         assert(!Thread.isMainThread)
+        let observer = batchObserver(), revision = observer.value
         let all = try payments()
+        let saved = try learned()
         let keys = try await engine.merchantKeys(all.map { $0.sorting(raw: false) })
-        var learned: [String: String] = [:]
-        for (payment, key) in zip(all, keys)
-            where !key.isEmpty && payment.categorySource == .manual && payment.category != nil {
-            learned[key] = payment.category
+        let corrections = zip(all, keys).filter { payment, key in
+            !key.isEmpty && saved[key] == nil && payment.categorySource == .manual
         }
-        try remember(learned)
+        let covered: [String: String]
+        if corrections.isEmpty || saved.isEmpty {
+            covered = saved
+        } else {
+            let distinct = Array(Set(keys).union(saved.keys)).sorted()
+            let identities = try await engine.shopIdentities(distinct)
+            covered = ShopIdentities(byKey: Dictionary(uniqueKeysWithValues: zip(distinct, identities))).rules(saved)
+        }
+        guard observer.value == revision else { throw BatchChangeError.changed }
+        var replayed: [String: String] = [:]
+        for (payment, key) in corrections where covered[key] == nil {
+            replayed[key] = payment.category
+        }
+        try updateRules(replayed)
         let current = Set(keys.filter { !$0.isEmpty })
         let candidates = current.sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
         let stored = try fetch(FetchDescriptor<StoredPaymentName>(sortBy: [SortDescriptor(\.merchant)]))

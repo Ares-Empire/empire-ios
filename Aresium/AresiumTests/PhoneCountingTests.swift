@@ -229,7 +229,8 @@ struct PhoneCountingTests {
         try await totals(phone, spending: 117.69)
         // Explicit Switch on one transfer remains available.
         let direct = try await phone.switchCategory(id: transfers[0].id, to: "Groceries")
-        #expect(direct.detail.categorySource == "manual")
+        #expect(direct.detail.category == "Groceries" && direct.detail.categorySource == "single")
+        #expect(direct.followUp != nil, "Ask before changing the shop rule taught by the earlier switch")
     }
 
     @Test func paypalTripleAloneStillCountsOnceAfterSwitch() async throws {

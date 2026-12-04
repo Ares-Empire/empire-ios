@@ -38,6 +38,18 @@
 				<string>com.microsoft.excel.xls</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>PDF</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+			</array>
+		</dict>
 	</array>
 	<!-- MT940 has no system type: imported (Aresium does not own the format) for the extensions banks use. -->
 	<key>UTImportedTypeDeclarations</key>

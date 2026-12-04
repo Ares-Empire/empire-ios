@@ -110,6 +110,19 @@ categories), `-sampleOtherSide <id or own name,…>` (offered on the other side 
 ticked: the longest list). The menus and context menus need real taps: a temporary UI test in `Aresus/AresusUITests`
 driving Aresium (deleted). Tests: `CategorySideScreensTests`. Screenshots: `build/70-*.png`.
 
+## Whether a category change teaches the shop
+
+Switch saves the new category first. If other payments can move, **All** moves those and teaches the shop,
+**This and new ones** (or **These and new ones** for a selection) teaches it and leaves the others in place,
+and **Only this one** (or **Only these**) leaves the previous rules in place. All counts the selected changes too.
+If nothing can move but a saved rule or another hand-set payment points elsewhere, only the new-payments and
+one-off choices are offered. With no conflict the change teaches immediately, as quick sort and a receipt's page do.
+
+A payment saved while the question is open has source `single`. It keeps its category during sorting and stays
+`single` after closing without teaching. A confirmed learning answer changes the selected source to `manual`.
+Undo restores the sources and rules along with the categories. Moving a `single` payment when deleting a category
+preserves the source when it still has a category.
+
 ## Save in Add asks
 
 **Save in Add asks** (brief 83; `CategoryQuestions.swift`): after adding a category, Save asks

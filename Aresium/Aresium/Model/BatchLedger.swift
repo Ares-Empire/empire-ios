@@ -57,6 +57,7 @@ nonisolated struct BatchLedgerUndo: Sendable {
 nonisolated struct BatchFollowUpPlan: Sendable {
     let ids: Set<String>
     let keys: [String]
+    var switching: Set<String> = []
     let target: String
     let categoryName: String
     let shopCount: Int
@@ -66,6 +67,7 @@ nonisolated struct BatchFollowUpPlan: Sendable {
     var addedNames: [String] = []
     var removedNames: [String] = []
     var selectedCount = 1
+    var learnsMultipleShops = false
     var changesExtras: Bool { !added.isEmpty || !removed.isEmpty }
 }
 
@@ -89,7 +91,8 @@ extension PhoneLedger {
     /// One actor operation for all rows. Awaited engine work precedes every mutation; a save revision check catches
     /// reentrant changes during those awaits. All fetching, planning, applying and snapshot lifetimes stay off main.
     func changeBatch(ids: Set<String>, action: BatchLedgerAction, engine: AresiumEngine, catalog: CategoryCatalog,
-                     language: AppLanguage = .current, span: BatchSpan = .oneMonth) async throws -> BatchLedgerResult {
+                     language: AppLanguage = .current, span: BatchSpan = .oneMonth,
+                     learnImmediately: Bool = false) async throws -> BatchLedgerResult {
         assert(!Thread.isMainThread)
         let timing = PickerTiming.begin("batch.change")
         defer { timing.end() }
@@ -139,14 +142,14 @@ extension PhoneLedger {
         let switching = Set(switchingPayments.map(\.id) + switchingReceipts.map(\.id))
         var learned: [String: String] = [:]
         var snapshot: ShopSnapshot?
-        if !switching.isEmpty {
+        if !switching.isEmpty, let target {
             var corrections = switchingPayments.map { $0.sorting(raw: false) }
             corrections += switchingReceipts.filter { $0.kind == .receipt && $0.category != target }.compactMap { receipt in
                 guard let shop = receipt.shop, !shop.isEmpty else { return nil }
                 return SortingPayment(counterparty: shop, description: shop, source: "bank", account: "receipt",
                                       amount: -receipt.totalValue, currency: receipt.currency, date: receipt.date)
             }
-            learned = try await engine.learn(corrections, categoryID: target!)
+            learned = try await engine.learn(corrections, categoryID: target)
             snapshot = try await shopSnapshot(engine: engine)
         } else {
             switch action {
@@ -161,17 +164,23 @@ extension PhoneLedger {
         let byID = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
         var changed = BatchCounts(), skipped = BatchCounts()
         var followUp: BatchFollowUpPlan?
+        if let snapshot, let target {
+            followUp = batchFollowUp(snapshot, learnedKeys: Set(learned.keys), excluding: ids,
+                                     switching: switching, target: target, name: action.category ?? "",
+                                     learnImmediately: learnImmediately)
+        }
+        let source: CategorySource = followUp != nil && !learnImmediately ? .single : .manual
         do {
             // Both Switch and Add/Remove use this same mutation, learning and shop-follow-up path.
             for payment in payments where switching.contains(payment.id) {
                 payment.category = target
-                payment.categorySource = CategorySource.manual.rawValue
+                payment.categorySource = source.rawValue
                 payment.extraCategories.removeAll { $0 == target }
                 changed.bankPayments += 1
             }
             for receipt in receipts where switching.contains(receipt.id) {
                 receipt.category = target
-                receipt.categorySource = CategorySource.manual.rawValue
+                receipt.categorySource = source.rawValue
                 if receipt.kind == ReceiptKind.manual.rawValue { changed.cashEntries += 1 }
                 else { changed.receipts += 1 }
                 if let paymentID = receipt.paymentID, let payment = byID[paymentID],
@@ -180,11 +189,7 @@ extension PhoneLedger {
                     payment.extraCategories.removeAll { $0 == target }
                 }
             }
-            try batchRemember(learned)
-            if !switching.isEmpty, let snapshot, let target {
-                followUp = batchFollowUp(snapshot, learnedKeys: Set(learned.keys), excluding: ids,
-                                         target: target, name: action.category ?? "")
-            }
+            if source == .manual { try updateRules(learned) }
             switch action {
             case .switchCategory: break
             case .addCategory, .editCategories:
@@ -238,6 +243,7 @@ extension PhoneLedger {
                     changed.bankPayments += 1
                 }
             }
+            followUp?.selectedCount = changed.total
             try removeTransferPaybacks()
             try saveChanges()
         } catch {
@@ -263,32 +269,40 @@ extension PhoneLedger {
         return (payments, receipts)
     }
 
-    private func batchRemember(_ learned: [String: String]) throws {
-        let rules = Dictionary(uniqueKeysWithValues: try fetch(FetchDescriptor<StoredRule>()).map { ($0.merchant, $0) })
-        for (key, category) in learned where !key.isEmpty {
-            if let rule = rules[key] { rule.category = category }
-            else { modelContext.insert(StoredRule(merchant: key, category: category)) }
-        }
-    }
-
     private func batchFollowUp(_ snapshot: ShopSnapshot, learnedKeys: Set<String>, excluding selected: Set<String>,
-                               target: String, name: String) -> BatchFollowUpPlan? {
+                               switching: Set<String>, target: String, name: String,
+                               learnImmediately: Bool) -> BatchFollowUpPlan? {
         let identities = Set(learnedKeys.map(snapshot.shops.identity).filter { !$0.isEmpty })
-        var ids = Set<String>(), shops = Set<String>(), titles: [String: String] = [:]
+        guard !identities.isEmpty else { return nil }
+        var ids = Set<String>(), movingShops = Set<String>(), titles: [String: String] = [:]
+        let keys = snapshot.shops.byKey.keys.filter { !$0.isEmpty && identities.contains(snapshot.shops.identity($0)) }
+        var conflicting = keys.contains { key in snapshot.learned[key].map { $0 != target } ?? false }
         for (payment, key) in zip(snapshot.payments, snapshot.paymentKeys) {
             let identity = snapshot.shops.identity(key)
             guard !key.isEmpty, identities.contains(identity) else { continue }
             titles[identity] = payment.place
-            guard !selected.contains(payment.id), !CategorySource.keeps(payment.categorySource.rawValue),
+            guard !selected.contains(payment.id) else { continue }
+            if (payment.categorySource == .manual || payment.categorySource == .single),
+               payment.category != target { conflicting = true }
+            guard !CategorySource.keeps(payment.categorySource.rawValue),
                   payment.categorySource != .structural, payment.category != CategoryCatalog.ownTransfers,
                   payment.category != target else { continue }
             ids.insert(payment.id)
-            shops.insert(identity)
+            movingShops.insert(identity)
         }
-        guard !ids.isEmpty else { return nil }
-        let keys = snapshot.shops.byKey.keys.filter { !$0.isEmpty && shops.contains(snapshot.shops.identity($0)) }.sorted()
-        return BatchFollowUpPlan(ids: ids, keys: keys, target: target, categoryName: name, shopCount: shops.count,
-                                 shop: shops.count == 1 ? shops.first.flatMap { titles[$0] } : nil)
+        for (receipt, key) in zip(snapshot.receipts, snapshot.receiptKeys)
+            where identities.contains(snapshot.shops.identity(key)) {
+            let identity = snapshot.shops.identity(key)
+            if titles[identity] == nil { titles[identity] = receipt.shop }
+            if !selected.contains(receipt.id), (receipt.categorySource == .manual || receipt.categorySource == .single),
+               receipt.category != target { conflicting = true }
+        }
+        guard !ids.isEmpty || (!learnImmediately && conflicting) else { return nil }
+        let askedShops = ids.isEmpty ? identities : movingShops
+        return BatchFollowUpPlan(ids: ids, keys: keys.sorted(), switching: switching, target: target,
+                                 categoryName: name, shopCount: askedShops.count,
+                                 shop: askedShops.count == 1 ? askedShops.first.flatMap { titles[$0] } : nil,
+                                 learnsMultipleShops: identities.count > 1)
     }
 
     /// Extras may change manual and receipt-set bank rows too; they never change the primary or learn rules.
@@ -313,8 +327,7 @@ extension PhoneLedger {
         guard !ids.isEmpty else { return nil }
         return BatchFollowUpPlan(ids: ids, keys: [], target: "", categoryName: addedNames.first ?? removedNames.first ?? "",
                                  shopCount: shops.count, shop: shops.count == 1 ? shops.first.flatMap { titles[$0] } : nil,
-                                 added: added, removed: removed, addedNames: addedNames, removedNames: removedNames,
-                                 selectedCount: snapshot.payments.filter { selected.contains($0.id) }.count)
+                                 added: added, removed: removed, addedNames: addedNames, removedNames: removedNames)
     }
 
     func batchRenameInfo(ids: Set<String>, engine: AresiumEngine) async throws -> BatchRenameInfo {
@@ -340,11 +353,13 @@ extension PhoneLedger {
         return try batchSnapshot() == token.after
     }
 
-    func applyBatchFollowUp(_ plan: BatchFollowUpPlan, undo token: BatchLedgerUndo) throws -> BatchLedgerResult {
+    func applyBatchFollowUp(_ plan: BatchFollowUpPlan, answer: CategoryFollowUpAnswer, undo token: BatchLedgerUndo) throws -> BatchLedgerResult {
         assert(!Thread.isMainThread)
         guard try canUndoBatch(token) else { throw BatchChangeError.changed }
+        let moving = answer == .all ? plan.ids : []
         do {
-            for payment in try fetch(FetchDescriptor<StoredPayment>()) where plan.ids.contains(payment.id) {
+            let payments = try fetch(FetchDescriptor<StoredPayment>())
+            for payment in payments where moving.contains(payment.id) {
                 if plan.changesExtras {
                     payment.extraCategories.removeAll { plan.removed.contains($0) }
                     for category in plan.added where category != payment.category && !payment.extraCategories.contains(category) {
@@ -357,13 +372,19 @@ extension PhoneLedger {
                 }
             }
             if !plan.changesExtras {
-                try batchRemember(Dictionary(uniqueKeysWithValues: plan.keys.map { ($0, plan.target) }))
+                for payment in payments where plan.switching.contains(payment.id) {
+                    payment.categorySource = CategorySource.manual.rawValue
+                }
+                for receipt in try fetch(FetchDescriptor<StoredReceipt>()) where plan.switching.contains(receipt.id) {
+                    receipt.categorySource = CategorySource.manual.rawValue
+                }
+                try updateRules(Dictionary(uniqueKeysWithValues: plan.keys.map { ($0, plan.target) }))
             }
             try removeTransferPaybacks()
             try saveChanges()
         } catch { modelContext.rollback(); throw error }
         let observer = batchObserver()
-        return BatchLedgerResult(changed: BatchCounts(bankPayments: plan.ids.count), skipped: BatchCounts(),
+        return BatchLedgerResult(changed: BatchCounts(bankPayments: moving.count), skipped: BatchCounts(),
                                  undo: BatchLedgerUndo(ledger: observer.id, revision: observer.value,
                                                        before: token.before, after: try batchSnapshot()))
     }

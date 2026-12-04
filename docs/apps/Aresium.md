@@ -75,5 +75,8 @@ Read this page, then only the topic file for your task.
 ## Open
 
 - Money paid back in currencies other than the euro.
-- The local places file at `aresium.de/osm/local-places-de.places.bin.gz`: hosting it was left as a deployment step on
-  2026-11-01; check whether it was done.
+
+## Bundled local places
+
+The [local places file](https://aresium.de/osm/local-places-de.places.bin.gz) is hosted and returned HTTP 200
+with `application/gzip` on 2026-12-04.

@@ -231,7 +231,7 @@ private struct PaymentDetailPage: View {
         await store.save()
         guard let answer = LaunchArguments.value("-newCategoryAnswer"), store.followUp != nil else { return }
         try? await Task.sleep(for: .milliseconds(900))
-        store.answer(moveOthers: answer == "all")
+        store.answer(answer == "all" ? .all : .onlySelected)
     }
     #endif
 

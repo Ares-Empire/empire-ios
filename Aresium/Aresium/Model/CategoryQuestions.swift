@@ -1,5 +1,7 @@
 import Foundation
 
+nonisolated enum CategoryFollowUpAnswer: Sendable { case all, newPayments, onlySelected }
+
 /// The first Add question, shared by a payment and a selection. Names are the dashboard's localized names.
 nonisolated struct RemoveCurrentQuestion: Identifiable, Equatable, Sendable {
     let id = UUID()
@@ -33,6 +35,7 @@ nonisolated struct CategoryQuestionWording: Sendable {
     var added: [String] = []
     var removed: [String] = []
     var selection = false
+    var learnsMultipleShops = false
     var changesExtras: Bool { !added.isEmpty || !removed.isEmpty }
 
     static func list(_ names: [String], language: AppLanguage) -> String {
@@ -42,6 +45,10 @@ nonisolated struct CategoryQuestionWording: Sendable {
 
     func question(language: AppLanguage = .current) -> String {
         guard changesExtras else {
+            if count == 0 {
+                if let shop { return language.string("Also new payments from \(shop)?") }
+                return language.string("Also new payments from these shops?")
+            }
             if selection { return BatchWording.question(count: count, shops: shopCount, shop: shop, language: language) }
             return language.string("Also the other payments from \(shop ?? "")?")
         }
@@ -57,13 +64,18 @@ nonisolated struct CategoryQuestionWording: Sendable {
     }
 
     func message(language: AppLanguage = .current) -> String? {
-        guard !changesExtras, let shop else { return nil }
-        return language.string("From now on, payments from \(shop) go to \(category).")
+        guard !changesExtras, count > 0 else { return nil }
+        if let shop, !learnsMultipleShops { return language.string("With All, new payments from \(shop) go there too.") }
+        return language.string("With All, new payments from these shops go there too.")
     }
 
     func allTitle(language: AppLanguage = .current) -> String {
-        if changesExtras { return language.string("All \(count + selectedCount)") }
-        return language.string("Move \(count) more")
+        language.string("All \(count + selectedCount)")
+    }
+
+    func newPaymentsTitle(language: AppLanguage = .current) -> String {
+        if count == 0 { return language.string("Also new ones") }
+        return selection ? language.string("These and new ones") : language.string("This and new ones")
     }
 
     func onlyTitle(language: AppLanguage = .current) -> String {

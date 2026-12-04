@@ -1094,11 +1094,11 @@ struct TransactionsScreen: View {
             try? await Task.sleep(for: .milliseconds(1200))
             switch answer {
             case "remove", "keep": await window.answerRemoveCurrent(remove: answer == "remove")
-            default: window.answer(moveOthers: answer == "all")
+            default: window.answer(answer == "all" ? .all : .onlySelected)
             }
             if case .merchant = window.question, let next = LaunchArguments.value("-selectionAnswerNext") {
                 try? await Task.sleep(for: .milliseconds(1200))
-                window.answer(moveOthers: next == "all")
+                window.answer(next == "all" ? .all : .onlySelected)
             }
         }
         if arguments.contains("-selectionName") {

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Aresium
 
 /// The optional lock (`AppLock`, brief 22): the code's salted hash and its check, the wrong-code waits (kept over a
@@ -246,6 +247,94 @@ struct LockTests {
         storage.fails = false                                           // the iPhone was unlocked: no lock after all
         lock.becameActive()
         #expect(!lock.isLocked && !lock.unreadable)
+    }
+
+    @Test func lockWindowHidesTheAppAndItsPresentedContentUntilUnlock() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousWindows = Set(scene.windows.map(ObjectIdentifier.init))
+        let previousKey = scene.keyWindow
+        let (lock, _, clock) = makeLock(withCode())
+        let lockWindow = LockWindow(lock: lock)
+        let appWindow = UIWindow(windowScene: scene)
+        let dashboard = controller("Dashboard amount €42")
+        appWindow.rootViewController = dashboard
+        appWindow.makeKeyAndVisible()
+        defer {
+            lock.reset()
+            appWindow.isHidden = true
+            previousKey?.makeKey()
+        }
+
+        func visibleWindows() -> [UIWindow] {
+            scene.windows.filter {
+                !previousWindows.contains(ObjectIdentifier($0)) && !$0.isHidden && !$0.accessibilityElementsHidden
+            }
+        }
+
+        lockWindow.attach(to: appWindow)
+        let overlay = try #require(visibleWindows().first)
+        #expect(visibleWindows() == [overlay] && overlay !== appWindow)
+        #expect(overlay.accessibilityViewIsModal)
+        #expect(accessibleLabels(in: appWindow).isEmpty)
+        #expect(await lock.enterCode("123456") == .right)
+        #expect(visibleWindows() == [appWindow])
+        #expect(accessibleLabels(in: appWindow).contains("Dashboard amount €42"))
+
+        let payment = controller("Payment amount €18")
+        payment.modalPresentationStyle = .overFullScreen
+        await withCheckedContinuation { continuation in
+            dashboard.present(payment, animated: false) { continuation.resume() }
+        }
+        #expect(accessibleLabels(in: appWindow).contains("Payment amount €18"))
+
+        lock.enteredBackground()
+        clock.advance(11)
+        lock.willEnterForeground()
+        #expect(visibleWindows() == [overlay])
+        #expect(accessibleLabels(in: appWindow).isEmpty)
+        #expect(await lock.enterCode("123456") == .right)
+        #expect(visibleWindows() == [appWindow])
+        #expect(accessibleLabels(in: appWindow).contains("Payment amount €18"))
+
+        lock.enteredBackground()
+        clock.advance(11)
+        lock.willEnterForeground()
+        #expect(visibleWindows() == [overlay])
+        // Forgot removes data before resetting the lock.
+        lockWindow.forgot = {
+            await withCheckedContinuation { continuation in
+                dashboard.dismiss(animated: false) { continuation.resume() }
+            }
+            dashboard.view.subviews.forEach { $0.removeFromSuperview() }
+            dashboard.view.accessibilityElements = []
+            lock.reset()
+        }
+        try await lockWindow.forgot()
+        #expect(visibleWindows() == [appWindow])
+        #expect(accessibleLabels(in: appWindow).isEmpty)
+    }
+
+    private func controller(_ accessibilityLabel: String) -> UIViewController {
+        let controller = UIViewController()
+        let label = UILabel(frame: CGRect(x: 0, y: 80, width: 250, height: 44))
+        label.text = accessibilityLabel
+        label.accessibilityLabel = accessibilityLabel
+        label.isAccessibilityElement = true
+        controller.view.addSubview(label)
+        controller.view.accessibilityElements = [label]
+        return controller
+    }
+
+    private func accessibleLabels(in window: UIWindow) -> [String] {
+        guard !window.isHidden, !window.accessibilityElementsHidden else { return [] }
+        var labels: [String] = []
+        var controller = window.rootViewController
+        while let current = controller {
+            let elements = current.view.accessibilityElements ?? []
+            labels.append(contentsOf: elements.compactMap { ($0 as? UIView)?.accessibilityLabel })
+            controller = current.presentedViewController
+        }
+        return labels
     }
 
     @Test func theKeychainItemIsAresiumsOwnOnTheSimulator() throws {

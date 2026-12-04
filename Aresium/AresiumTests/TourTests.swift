@@ -163,7 +163,7 @@ struct TourTests {
         let question = try #require(detail.followUp)
         #expect(question.count > 3)
         #expect(tour.step == .switchCategory, "still waiting for the answer")
-        detail.answer(moveOthers: true)
+        detail.answer(.all)
         await waitForState { tour.step == .payback }
 
         // Brief 203: the made-up trip's page, half paid back, its link ringed; only Next goes on (optional).

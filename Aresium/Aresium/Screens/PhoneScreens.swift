@@ -12,7 +12,8 @@ import UniformTypeIdentifiers
 /// packed together, as Sparkassen send CAMT) and Excel (`.xlsx`; an old `.xls` is taken so the engine can say to save it
 /// as `.xlsx` or CSV, rather than the picker greying it out).
 enum PhoneImportTypes {
-    static var all: [UTType] { [.commaSeparatedText, .xml, .mt940, .plainText, .zip, .xlsx, .xls] }
+    // The pickers accept PDFs so the result can explain where to get a readable file.
+    static var all: [UTType] { [.commaSeparatedText, .xml, .mt940, .plainText, .zip, .xlsx, .xls, .pdf] }
 }
 
 extension UTType {
@@ -101,7 +102,7 @@ struct PhoneFirstScreen: View {
     let band: AresiumBand
     /// Why the last restore did not go through.
     var restoreProblem: String?
-    /// Import data: Choose file, Scan receipt, Choose photo.
+    /// Import data: Choose file, Scan receipt, Choose receipt photo.
     let importChoices: ImportChoices
     let startTour: () -> Void
     /// The bank guide (`BankGuideSheet`).
@@ -762,7 +763,7 @@ struct OwnNamesRow: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Own names").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
-                Text("Off shows the banks' names and keeps yours.").font(AppFont.text(12)).foregroundStyle(Ink.muted)
+                Text("Off: the banks' names show. Yours are kept.").font(AppFont.text(12)).foregroundStyle(Ink.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

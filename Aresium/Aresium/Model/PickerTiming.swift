@@ -9,11 +9,15 @@ nonisolated enum PickerTiming {
     struct Interval {
         let name: StaticString
         let id: OSSignpostID
-        let start = ProcessInfo.processInfo.systemUptime
+        #if DEBUG
+        let start = ContinuousClock.now
+        #endif
 
-        func end() {
+        func end(kind: String = "elapsed") {
             os_signpost(.end, log: PickerTiming.log, name: name, signpostID: id)
-            PickerTiming.record(name, start: start, kind: "elapsed")
+            #if DEBUG
+            PickerTiming.record(name, elapsed: start.duration(to: .now), kind: kind)
+            #endif
         }
     }
 
@@ -25,26 +29,22 @@ nonisolated enum PickerTiming {
 
     static func measure<T>(_ name: StaticString, _ action: () throws -> T) rethrows -> T {
         let interval = begin(name)
-        defer {
-            os_signpost(.end, log: log, name: name, signpostID: interval.id)
-            record(name, start: interval.start, kind: Thread.isMainThread ? "main" : "worker")
-        }
+        defer { interval.end(kind: Thread.isMainThread ? "main" : "worker") }
         return try action()
     }
 
-    private static func record(_ name: StaticString, start: Double, kind: String) {
-        #if DEBUG
+    #if DEBUG
+    private static func record(_ name: StaticString, elapsed: Duration, kind: String) {
+        let (seconds, attoseconds) = elapsed.components
         let sample = Sample(name: String(describing: name), kind: kind,
-                            ms: (ProcessInfo.processInfo.systemUptime - start) * 1000)
+                            ms: Double(seconds) * 1000 + Double(attoseconds) / 1e15)
         SettingsTiming.record(sample)
         recording?.append(sample)
         samples.withLock { values in
             if values != nil { values?.append(sample) }
         }
-        #endif
     }
 
-    #if DEBUG
     struct Sample: Sendable {
         let name: String
         let kind: String

@@ -17,8 +17,8 @@ payments of one direction span every month: the quick sort's card). The tour's l
 uses the same API.
 `switchCategory(ids:to:)`, `addCategory(ids:name:)`, `rename(ids:to:scope:)` are async/throwing and return
 `BatchChangeResult`: `action`, `category`, `changed` and `skipped` counts, localized `message`, `undo`, optional
-`followUp`. Switch sets bank rows manual and learns each payment, changes receipts as Edit (learns their shops)
-and entries as Edit (no learning); one save, no sort. Add preserves primary/source and extras, skips bank rows
+`followUp`. Switch saves the selected rows without sorting. While the shop question is open the changed rows have
+source `single`. A learning answer sets their source to `manual` and updates the shops’ rules. Cash entries never teach. Add preserves primary/source and extras, skips bank rows
 already carrying the category and receipts/entries. `renameInfo(ids:)` returns `BatchRenameInfo` with
 `bankPaymentCount`, `otherPaymentCount` (distinct shops, excluding selected ids), `shopCount`, `allPaymentCount`
 and skipped receipt/entry counts. `BatchRenameScope.payments` sets each selected bank row's own name;
@@ -26,9 +26,9 @@ and skipped receipt/entry counts. `BatchRenameScope.payments` sets each selected
 Names use the single rename's trim/60-character rule; empty removes names in that scope. Receipts and entries
 keep their typed Shop. These APIs also exist on `PhoneBackend` (save/summary only; no dashboard rebuild).
 `BatchMerchantFollowUp` supplies `count`, `shopCount`, `shop` (one shop only), `category`, localized `question`;
-`apply()` returns a new result with the same undo handle. It moves each eligible other bank payment once,
-excluding manual, receipt-set, structural, own-transfer, selected and already-target rows, and replaces every
-relevant alias's learned rule. `BatchUndo.perform()` returns `.undone` or `.unavailable` with a localized
+`apply(.all)` and `apply(.newPayments)` return a new result with the same undo handle and update the rules.
+All also moves each eligible other bank payment once, excluding manual, single, receipt-set, structural, own-transfer,
+selected and already-target rows. Only these leaves the rules and other rows as they were. `BatchUndo.perform()` returns `.undone` or `.unavailable` with a localized
 `message`; the original handle also undoes an applied follow-up. Each store action, applied question and
 successful undo rebuilds dashboard/widgets once. An observer of **every save on the ledger context** increments
 a revision; tokens also check ledger identity and complete before/after value snapshots. An intervening import

@@ -53,7 +53,7 @@ struct MessagesSettingsScreen: View {
                     which.padding(.top, 16).transition(.opacity)
                     time.padding(.top, 16).transition(.opacity)
                 } else {
-                    FormNote(text: String(localized: "Aresium can remind you to import new statements and sum up each month."))
+                    FormNote(text: String(localized: "Aresium can remind you to import your bank's file and sum up each month."))
                         .padding(.top, 10)
                         .transition(.opacity)
                 }
@@ -95,7 +95,7 @@ struct MessagesSettingsScreen: View {
     private var which: some View {
         VStack(spacing: 0) {
             SwitchRow(title: Text("Import reminder"),
-                      line: Text("A reminder to import new statements, counted from your last import."),
+                      line: Text("A reminder to import your bank's new file, counted from your last import."),
                       isOn: binding(\.importReminder))
             if preferences.importReminder {
                 SettingsDivider()

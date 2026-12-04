@@ -34,3 +34,5 @@ __pycache__/
 !Aresium/AresiumTests/Engine/unknown-fiktivbank.csv
 !Aresium/AresiumTests/Engine/dkb.csv
 !Aresium/Aresium/Preview Content/PhoneSample/*.csv
+# The tour's fictional bank export for App Review.
+!docs/app-review/aresium-tour-bank.csv

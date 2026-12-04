@@ -26,7 +26,7 @@ struct ImportChoices {
     }
 }
 
-/// Import as Apple's usual menu: Choose file, Scan receipt, Choose photo, Add cash, opened from `label` (the first
+/// Import as Apple's usual menu: Choose file, Scan receipt, Choose receipt photo, Add cash, opened from `label` (the first
 /// screen's main button, the dashboard's import button).
 struct ImportMenu<Label: View>: View {
     let choices: ImportChoices
@@ -38,7 +38,7 @@ struct ImportMenu<Label: View>: View {
             if let scan = choices.scanReceipt {
                 Button("Scan receipt", systemImage: "doc.viewfinder", action: scan)
             }
-            Button("Choose photo", systemImage: "photo", action: choices.choosePhoto)
+            Button("Choose receipt photo", systemImage: "photo", action: choices.choosePhoto)
             Button("Add cash", systemImage: "banknote", action: choices.addCash)
         } label: {
             label()
@@ -58,11 +58,11 @@ struct ImportButton: View {
             if let choices {
                 ImportMenu(choices: choices) { icon }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(store.isBusy ? Text("Importing statements") : Text("Import"))
+                    .accessibilityLabel(store.isBusy ? Text("Importing bank files") : Text("Import"))
             } else {
                 Button { store.showSampleUnavailable() } label: { icon }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Import statements")
+                    .accessibilityLabel("Import bank files")
             }
         }
         .disabled(store.isBusy)
@@ -89,13 +89,14 @@ struct ImportFeedback: View {
     /// The quick sort's offer after an import (brief 99), first in that place; nil while it does not show
     /// (`QuickSortOffer.shows`).
     var quickSort: QuickSortOfferChoice? = nil
+    let openGuide: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
             // One toast per result: a new result starts unmoved (`BottomToast`'s swipe).
             if let banner = store.banner {
-                ImportToast(banner: banner, store: store, palette: palette).id(banner.id)
+                ImportToast(banner: banner, store: store, palette: palette, openGuide: openGuide).id(banner.id)
             } else if let quickSort {
                 // Later, also as a swipe down.
                 BottomToast(palette: palette, closesBySwipe: { true }, close: quickSort.later) {
@@ -124,6 +125,7 @@ private struct ImportToast: View {
     let banner: ImportBanner
     let store: ImportStore
     let palette: Palette
+    let openGuide: () -> Void
     @Environment(\.locale) private var locale
 
     private var asking: Bool {
@@ -152,6 +154,19 @@ private struct ImportToast: View {
             }
             ForEach(Array(banner.files(language: language).enumerated()), id: \.offset) { _, result in
                 Text(result).font(AppFont.text(12)).foregroundStyle(palette.secondary)
+            }
+            if !banner.pdfNames.isEmpty {
+                if !banner.isPDFOnly {
+                    Text(ImportBanner.pdfNotice(language: language)).font(AppFont.text(12))
+                        .foregroundStyle(palette.secondary)
+                }
+                ForEach(Array(banner.pdfNames.enumerated()), id: \.offset) { _, name in
+                    Text(verbatim: name).font(AppFont.text(12)).foregroundStyle(palette.secondary)
+                }
+                Button(action: openGuide) {
+                    Text("How do I get my file?").minimumTapArea()
+                }
+                .font(AppFont.text(13, weight: .bold)).tint(palette.ink)
             }
             if let share = banner.share {
                 // An unknown bank's file just read with the confirmed layout: the offer to send its format.
@@ -277,7 +292,7 @@ struct ReminderOfferCard: View {
     let palette: Palette
 
     var body: some View {
-        OfferCard(symbol: "bell", title: String(localized: "Remind you to import new statements?"),
+        OfferCard(symbol: "bell", title: String(localized: "Remind you to import your bank's new file?"),
                   line: MessageWording.offerLine(offer.interval), main: Text("Turn on"), quiet: Text("Not now"),
                   palette: palette, act: offer.turnOn, decline: offer.notNow)
     }

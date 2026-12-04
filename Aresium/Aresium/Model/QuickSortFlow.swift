@@ -179,7 +179,7 @@ final class QuickSortCard: CategoryWindow, Identifiable {
     var canSave: Bool { !isSaving && !newCategory.isMaking && target != nil && !ids.isEmpty }
     var question: RecategorisationQuestion? { nil }
     func answerRemoveCurrent(remove: Bool) async {}
-    func answer(moveOthers: Bool) {}
+    func answer(_ answer: CategoryFollowUpAnswer) {}
 
     func working(_ work: () async throws -> Void) async {
         isSaving = true
@@ -215,7 +215,8 @@ final class QuickSortCard: CategoryWindow, Identifiable {
         guard canSave, let phone = dashboardStore.phone, let target else { return }
         await working {
             try await picks.storeOtherSides(in: phone)
-            let result = try await dashboardStore.switchCategory(ids: ids, to: target, span: .allMonths)
+            let result = try await dashboardStore.switchCategory(ids: ids, to: target, span: .allMonths,
+                                                                 learnImmediately: true)
             var applied: BatchChangeResult?
             if let followUp = result.followUp,
                QuickSort.takesFollowUp(followUp.ids, of: group, in: dashboardStore.dashboard) {

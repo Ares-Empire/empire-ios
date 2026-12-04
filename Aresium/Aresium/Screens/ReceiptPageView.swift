@@ -406,7 +406,7 @@ struct ReceiptListView: View {
                     .padding(.top, 16)
                 if let receipts {
                     if receipts.isEmpty {
-                        Text("No receipts yet. Import → Scan receipt or Choose photo adds one.")
+                        Text("No receipts yet. Import → Scan receipt or Choose receipt photo adds one.")
                             .font(AppFont.text(14)).foregroundStyle(Ink.secondary).padding(.top, 22).padding(.horizontal, 4)
                     } else {
                         SettingsSection(String(localized: "Receipts")) {

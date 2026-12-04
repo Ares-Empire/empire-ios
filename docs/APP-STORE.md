@@ -26,9 +26,17 @@ filled the placeholders.
   | Arestia | Email Address, Name, Customer Support (only from Contact & support; Arestia has no account, `docs/ARESTIA-APP.md`) | UserDefaults `CA92.1` (language, appearance, local network asked), `1C8F.1` (its own App Group: device names, language) |
   | Arestia controls | none (Control Center; they talk only to flatd on the home network) | UserDefaults `1C8F.1` |
 
-  To check again after a change (no boot time, disk space or keyboards are used today; file timestamps only in Aresium):
-  `nm -u <App>.app/<App> | grep -E "NSUserDefaults|stat|getattrlist|mach_absolute_time|systemUptime|Volume.*Capacity|activeInputModes"`
-  on a Release build, or Xcode → Organizer → an archive → *Generate Privacy Report*.
+  To check again after a change, run both commands on each Release executable, including the widget's
+  executable under `PlugIns` when the app has one. The second command reads Objective-C method names,
+  which do not show as undefined imports.
+
+  ```sh
+  nm -u "$binary" | grep -E "NSUserDefaults|stat|getattrlist|mach_absolute_time|Volume.*Capacity|activeInputModes"
+  otool -v -s __TEXT __objc_methname "$binary" | grep -E "NSUserDefaults|systemUptime|Volume.*Capacity|activeInputModes"
+  ```
+
+  Picker timings use `ContinuousClock` for Debug recording. The Aresium app and widget Release executables
+  have no `systemUptime` selector. Xcode's Organizer can also generate a privacy report from an archive.
 - **Encryption:** `ITSAppUsesNonExemptEncryption = NO` in each app's `Info.plist` (only HTTPS through Apple's
   frameworks), so uploads skip the export-compliance question.
 - "Customer Support" is the *Contact & support* form (brief E5). If an app ships without it, drop that entry from its
@@ -131,6 +139,23 @@ Contact & support; after confirming an unknown bank file, the person can choose 
   die Wohnung in 3D, über den eigenen Dienst im WLAN; Siri, Kurzbefehle und Kontrollzentrum.*) It works only with the
   owner's flatd on his home network, so no reviewer could use it: internal TestFlight only (owner, 2026-11-19: "just
   me").
+
+### App Store → App Review Information (Aresium)
+
+Leave Sign-in required off and the Marketing URL empty. Both Aresium web roots open the login page.
+Use [Aresium support](https://aresium.de/kontakt) as the Support URL. Attach the
+[made-up bank file](app-review/aresium-tour-bank.csv), generated once from `TourData.vrBankCSV` for 30 November 2026.
+
+**Review notes**
+
+> Aresium is a personal finance dashboard that runs on the iPhone. Aresium has no bank connection, moves no
+> money and gives no financial advice. It reads only bank or PayPal files you choose to import. It processes
+> those files on the iPhone and keeps the financial data there. No account or sign-in is required.
+>
+> Tap **Start tour** on the first screen to try the dashboard with made-up data. To try the import, save the
+> attached sample to Files, tap **Import data**, then choose the file. Aresium reads CSV, CAMT XML, MT940,
+> Excel (.xlsx) and supported bank exports in ZIP archives. After import, choose categories to see the payments
+> grouped and totalled. The optional receipt scanner reads on the iPhone and keeps no photo.
 
 ### The demo login (the lead makes it)
 

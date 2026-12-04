@@ -54,10 +54,10 @@ id>/`): when there is no `local/` store, the most recently changed older store (
 copied) to `local/` at the first open; with several, the others stay untouched where they are (logged, category
 `storage`). **Lifecycle:** Settings → Delete Aresium data on this iPhone and the lock's "Forgot the code?" delete
 the store. Settings → Your data on this iPhone offers Categories, Receipts, Export (one JSON file,
-schema 8 with the receipts, cash entries, corrected shop names, payment names, category sides, default personal names,
+schema 9 with the single category source, receipts, cash entries, corrected shop names, payment names, category sides, default personal names,
 links of money paid back (brief 202) and fixed-cost marks (brief 208), `Aresium-<date>.json`, through the share sheet), Restore
 from an export (only into an empty store, all or nothing; chosen categories and corrected shop names are replaced;
-schema 1–7 files still restore).
+schema 1–8 files still restore).
 
 Deletion first takes the phone out of use and invalidates outstanding work. The ledger ends on its own executor,
 rolls back unsaved changes and refuses further reads and saves. The holder also waits for a store still opening and drains

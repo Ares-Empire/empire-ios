@@ -1201,12 +1201,12 @@
         }
       }
     },
-    "A reminder to import new statements, counted from your last import." : {
+    "A reminder to import your bank's new file, counted from your last import." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eine Erinnerung an neue Kontoauszüge, gezählt ab deinem letzten Import."
+            "value" : "Erinnert dich an die neue Datei deiner Bank, gerechnet ab deinem letzten Import."
           }
         }
       }
@@ -1659,6 +1659,36 @@
         }
       }
     },
+    "Also new ones" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch neue"
+          }
+        }
+      }
+    },
+    "Also new payments from %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch neue Buchungen von %@?"
+          }
+        }
+      }
+    },
+    "Also new payments from these shops?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch neue Buchungen von diesen Läden?"
+          }
+        }
+      }
+    },
     "Also paid back by…" : {
       "localizations" : {
         "de" : {
@@ -1991,12 +2021,22 @@
         }
       }
     },
-    "Aresium can remind you to import new statements and sum up each month." : {
+    "Aresium can remind you to import your bank's file and sum up each month." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aresium kann dich an neue Kontoauszüge erinnern und jeden Monat kurz zusammenfassen."
+            "value" : "Aresium kann dich an die Datei deiner Bank erinnern und jeden Monat zusammenfassen."
+          }
+        }
+      }
+    },
+    "Aresium can't read a PDF. Your bank also offers a file it can read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein PDF kann Aresium nicht lesen. Deine Bank bietet auch eine Datei an, die es lesen kann."
           }
         }
       }
@@ -2611,12 +2651,12 @@
         }
       }
     },
-    "Choose photo" : {
+    "Choose receipt photo" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Foto auswählen"
+            "value" : "Belegfoto auswählen"
           }
         }
       }
@@ -3518,22 +3558,6 @@
         }
       }
     },
-    "From now on, payments from %@ go to %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ab jetzt landen Buchungen von %@ unter „%@“."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "From now on, payments from %1$@ go to %2$@."
-          }
-        }
-      }
-    },
     "From spending" : {
       "localizations" : {
         "de" : {
@@ -3784,6 +3808,16 @@
         }
       }
     },
+    "Import bank files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bankdateien importieren"
+          }
+        }
+      }
+    },
     "Import data" : {
       "localizations" : {
         "de" : {
@@ -3824,42 +3858,32 @@
         }
       }
     },
-    "Import statements" : {
+    "Import your bank's file to complete %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kontoauszüge importieren"
+            "value" : "Importiere die Datei deiner Bank, um %@ zu vervollständigen."
           }
         }
       }
     },
-    "Import your statements to complete %@." : {
+    "Import your bank's file to keep your dashboard up to date." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importiere deine Kontoauszüge, um den %@ zu vervollständigen."
+            "value" : "Importiere die Datei deiner Bank, damit deine Übersicht aktuell bleibt."
           }
         }
       }
     },
-    "Import your statements to keep your dashboard up to date." : {
+    "Importing bank files" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importiere deine Kontoauszüge, damit dein Dashboard aktuell bleibt."
-          }
-        }
-      }
-    },
-    "Importing statements" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kontoauszüge werden importiert"
+            "value" : "Bankdateien werden importiert"
           }
         }
       }
@@ -4364,16 +4388,6 @@
         }
       }
     },
-    "Move %lld more" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld weitere verschieben"
-          }
-        }
-      }
-    },
     "Move its payments to" : {
       "localizations" : {
         "de" : {
@@ -4694,12 +4708,12 @@
         }
       }
     },
-    "No receipts yet. Import → Scan receipt or Choose photo adds one." : {
+    "No receipts yet. Import → Scan receipt or Choose receipt photo adds one." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch keine Belege. Importieren → Beleg scannen oder Foto auswählen fügt einen hinzu."
+            "value" : "Noch keine Belege. Mit Importieren → Beleg scannen oder Belegfoto auswählen fügst du einen hinzu."
           }
         }
       }
@@ -5004,12 +5018,12 @@
         }
       }
     },
-    "Off shows the banks' names and keeps yours." : {
+    "Off: the banks' names show. Yours are kept." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus zeigt die Namen der Banken und behält deine."
+            "value" : "Aus: Die Namen der Banken stehen da. Deine bleiben gespeichert."
           }
         }
       }
@@ -5614,12 +5628,12 @@
         }
       }
     },
-    "Receipt saved. It counts as its bank payment." : {
+    "Receipt saved. It belongs to a bank payment and counts once." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beleg gespeichert. Er zählt als seine Buchung."
+            "value" : "Beleg gespeichert. Er gehört zu einer Buchung und zählt nur einmal."
           }
         }
       }
@@ -5714,12 +5728,12 @@
         }
       }
     },
-    "Remind you to import new statements?" : {
+    "Remind you to import your bank's new file?" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Soll Aresium dich an neue Kontoauszüge erinnern?"
+            "value" : "Dich an die neue Datei deiner Bank erinnern?"
           }
         }
       }
@@ -6184,12 +6198,12 @@
         }
       }
     },
-    "Sorted wrong? Tap the category. Aresium remembers the shop." : {
+    "Sorted wrong? Tap the category. If asked, choose whether Aresium remembers the shop." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Falsch einsortiert? Tippe auf die Kategorie. Aresium merkt sich den Laden."
+            "value" : "Falsch einsortiert? Tippe auf die Kategorie. Wenn Aresium fragt, entscheidest du, ob es sich den Laden merkt."
           }
         }
       }
@@ -6650,6 +6664,16 @@
         }
       }
     },
+    "These and new ones" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese und neue"
+          }
+        }
+      }
+    },
     "These messages are made on this iPhone. Nothing is sent anywhere." : {
       "localizations" : {
         "de" : {
@@ -6726,6 +6750,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese ZIP-Datei ist zu groß: über 50 MB entpackt oder 2.000 Dateien."
+          }
+        }
+      }
+    },
+    "This and new ones" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese und neue"
           }
         }
       }
@@ -6900,12 +6934,12 @@
         }
       }
     },
-    "Time for new statements" : {
+    "Time for your bank's new file" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zeit für neue Kontoauszüge"
+            "value" : "Zeit für die neue Datei deiner Bank"
           }
         }
       }
@@ -7506,12 +7540,32 @@
         }
       }
     },
+    "With All, new payments from %@ go there too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit „Alle“ landen auch neue Buchungen von %@ dort."
+          }
+        }
+      }
+    },
     "With All, new payments from these shops get the name too." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit „Alle“ bekommen auch neue Buchungen von diesen Geschäften den Namen."
+          }
+        }
+      }
+    },
+    "With All, new payments from these shops go there too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit „Alle“ landen auch neue Buchungen von diesen Läden dort."
           }
         }
       }

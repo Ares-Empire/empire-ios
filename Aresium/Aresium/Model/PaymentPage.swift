@@ -57,7 +57,7 @@ nonisolated enum PaymentWording {
         case "learned": language.string("Aresium learned this from a change you made.")
         case "starter": language.string("Sorted by Aresium's built-in list.")
         case "receipt": language.string("Sorted by its receipt.")
-        case "manual": language.string("You chose this category.")
+        case "manual", "single": language.string("You chose this category.")
         default: nil
         }
     }

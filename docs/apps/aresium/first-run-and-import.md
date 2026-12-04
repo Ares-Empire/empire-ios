@@ -206,6 +206,11 @@ names both); (2) files that launch Aresium used to be read too early. Files rece
 wait unread until it opens (`ImportStore.unread`, read in `storeOpened`), including after a retry. AirDrop's
 "open in Aresium" hands the file over the same way; the simulator has no AirDrop, so that is untested.
 
+The import and bank guide pickers also accept PDF, and Aresium appears in its share sheet. A PDF is named in
+the import result with an explanation and **How do I get my file?** Bank files selected with it are imported
+as usual. The PDF stays out of the reader and the drop types. Shared PDF copies are removed when processed,
+including those that waited behind the lock.
+
 ## Dropping files
 
 **Dropping files** (`Model/FileDrop.swift`, `Screens/FileDropScreens.swift`): the main screen (the first

@@ -250,9 +250,9 @@ struct SelectionScreensTests {
         #expect(window.saveError == nil)
         guard case let .merchant(_, wording)? = window.question else { Issue.record("no shop question"); return }
         #expect(wording.question() == "Also move 1 other payment from Fictional Shop?")
-        #expect(wording.allTitle() == "Move 1 more" && wording.onlyTitle() == "Only these")
+        #expect(wording.allTitle() == "All 3" && wording.onlyTitle() == "Only these")
         #expect(outcomes.isEmpty, "the window waits for the answer")
-        window.answer(moveOthers: true)
+        window.answer(.all)
         await completed.wait()
         guard case let .done(message, undo)? = outcomes.first else { Issue.record("not done"); return }
         #expect(message == "3 payments moved to Household", "the selection and the shop's other payment")
@@ -272,7 +272,7 @@ struct SelectionScreensTests {
         window.select("Hobbies")
         await window.save()
         #expect(window.question != nil)
-        window.answer(moveOthers: false)
+        window.answer(.onlySelected)
         guard case let .done(message, undo)? = outcomes.first else { Issue.record("not done"); return }
         #expect(message == "1 payment moved to Hobbies")
         #expect(try await phone.ledger.payment("p5")?.category == "groceries")
@@ -295,7 +295,7 @@ struct SelectionScreensTests {
         #expect(question.message() == "Then they count only under Hobbies.")
         #expect(try await phone.ledger.payment("p1")?.extraCategories.isEmpty == true, "nothing saved before the answer")
         await window.answerRemoveCurrent(remove: false)
-        if case .merchant = window.question { window.answer(moveOthers: false) }
+        if case .merchant = window.question { window.answer(.onlySelected) }
         guard case let .done(message, _)? = outcomes.first else { Issue.record("not done"); return }
         #expect(message == "Hobbies added to 2 payments")
         let saved = try #require(try await phone.ledger.payment("p1"))

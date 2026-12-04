@@ -38,7 +38,7 @@ nonisolated enum TourStep: Int, CaseIterable, Sendable {
         case .category: language.string("Tap a category: its payments this month.")
         case .payment: language.string("Every payment in detail.")
         case .rename: language.string("Tap the name to rename it, for this payment or all from this shop.")
-        case .switchCategory: language.string("Sorted wrong? Tap the category. Aresium remembers the shop.")
+        case .switchCategory: language.string("Sorted wrong? Tap the category. If asked, choose whether Aresium remembers the shop.")
         // Brief 203: optional, said once here and nowhere else.
         case .payback:
             language.string("Paid back by someone? If you like, link the payment here: then only your share counts.")

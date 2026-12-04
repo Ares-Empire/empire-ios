@@ -1,0 +1,285 @@
+IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
+;01.03.2026;01.03.2026;Fiktiv Werke GmbH;Gehalt/Rente;Gehalt März;2.450,00;EUR;H;3.650,00
+;01.03.2026;01.03.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;40,66;EUR;S;3.609,34
+;02.03.2026;02.03.2026;Fiktiv Hausverwaltung;Dauerauftrag;Miete März;780,00;EUR;S;2.829,34
+;03.03.2026;03.03.2026;Erika Mustermann;Gutschrift;Taschengeld März;150,00;EUR;H;2.979,34
+;03.03.2026;03.03.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;19,36;EUR;S;2.959,98
+;03.03.2026;03.03.2026;Restaurant Fiktiva;Kartenzahlung;Restaurant Fiktiva;45,86;EUR;S;2.914,12
+;05.03.2026;05.03.2026;Stadtwerke Fiktivstadt;Lastschrift;Abschlag Strom März;45,00;EUR;S;2.869,12
+;05.03.2026;05.03.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;6,92;EUR;S;2.862,20
+;06.03.2026;06.03.2026;Vodafone GmbH;Lastschrift;Mobilfunk März;29,99;EUR;S;2.832,21
+;06.03.2026;06.03.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;29,11;EUR;S;2.803,10
+;07.03.2026;07.03.2026;MVG;Lastschrift;Deutschlandticket März;58,00;EUR;S;2.745,10
+;07.03.2026;07.03.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;32,31;EUR;S;2.712,79
+;08.03.2026;08.03.2026;Spotify;Lastschrift;Spotify Premium;10,99;EUR;S;2.701,80
+;09.03.2026;09.03.2026;Netflix;Lastschrift;Netflix Abo;13,99;EUR;S;2.687,81
+;09.03.2026;09.03.2026;Fiktiv Boulderhalle;Kartenzahlung;Eintritt;13,11;EUR;S;2.674,70
+;11.03.2026;11.03.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;5,69;EUR;S;2.669,01
+;12.03.2026;12.03.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;31,22;EUR;S;2.637,79
+;13.03.2026;13.03.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;53,62;EUR;S;2.584,17
+;14.03.2026;14.03.2026;Fiktiv Versicherung AG;Lastschrift;Haftpflichtversicherung Monatsbeitrag;8,49;EUR;S;2.575,68
+;15.03.2026;15.03.2026;dm-drogerie markt;Kartenzahlung;dm Fiktivstadt;19,99;EUR;S;2.555,69
+;17.03.2026;17.03.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,24;EUR;S;2.548,45
+;18.03.2026;18.03.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;12,91;EUR;S;2.535,54
+;18.03.2026;18.03.2026;Geldautomat Fiktivbank;Auszahlung;Bargeldauszahlung;100,00;EUR;S;2.435,54
+;19.03.2026;19.03.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;60,99;EUR;S;2.374,55
+;23.03.2026;23.03.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;4,09;EUR;S;2.370,46
+;23.03.2026;23.03.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;19,96;EUR;S;2.350,50
+;24.03.2026;24.03.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;14,42;EUR;S;2.336,08
+;24.03.2026;24.03.2026;Fiktiv Laden;Kartenzahlung;Einkauf;21,82;EUR;S;2.314,26
+;25.03.2026;25.03.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;48,50;EUR;S;2.265,76
+;29.03.2026;29.03.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;3,32;EUR;S;2.262,44
+;30.03.2026;30.03.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;17,51;EUR;S;2.244,93
+;01.04.2026;01.04.2026;Fiktiv Werke GmbH;Gehalt/Rente;Gehalt April;2.450,00;EUR;H;4.694,93
+;02.04.2026;02.04.2026;Fiktiv Hausverwaltung;Dauerauftrag;Miete April;780,00;EUR;S;3.914,93
+;02.04.2026;02.04.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;40,83;EUR;S;3.874,10
+;03.04.2026;03.04.2026;Erika Mustermann;Gutschrift;Taschengeld April;150,00;EUR;H;4.024,10
+;05.04.2026;05.04.2026;Stadtwerke Fiktivstadt;Lastschrift;Abschlag Strom April;45,00;EUR;S;3.979,10
+;05.04.2026;05.04.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;3,29;EUR;S;3.975,81
+;06.04.2026;06.04.2026;Vodafone GmbH;Lastschrift;Mobilfunk April;29,99;EUR;S;3.945,82
+;06.04.2026;06.04.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;29,18;EUR;S;3.916,64
+;07.04.2026;07.04.2026;MVG;Lastschrift;Deutschlandticket April;58,00;EUR;S;3.858,64
+;08.04.2026;08.04.2026;Spotify;Lastschrift;Spotify Premium;10,99;EUR;S;3.847,65
+;08.04.2026;08.04.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;47,62;EUR;S;3.800,03
+;09.04.2026;09.04.2026;Netflix;Lastschrift;Netflix Abo;13,99;EUR;S;3.786,04
+;11.04.2026;11.04.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;6,60;EUR;S;3.779,44
+;12.04.2026;12.04.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;33,31;EUR;S;3.746,13
+;14.04.2026;14.04.2026;Fiktiv Versicherung AG;Lastschrift;Haftpflichtversicherung Monatsbeitrag;8,49;EUR;S;3.737,64
+;14.04.2026;14.04.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;25,87;EUR;S;3.711,77
+;16.04.2026;16.04.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;20,19;EUR;S;3.691,58
+;17.04.2026;17.04.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;2,73;EUR;S;3.688,85
+;18.04.2026;18.04.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;28,34;EUR;S;3.660,51
+;18.04.2026;18.04.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;18,99;EUR;S;3.641,52
+;18.04.2026;18.04.2026;Geldautomat Fiktivbank;Auszahlung;Bargeldauszahlung;100,00;EUR;S;3.541,52
+;20.04.2026;20.04.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;53,11;EUR;S;3.488,41
+;21.04.2026;21.04.2026;dm-drogerie markt;Kartenzahlung;dm Fiktivstadt;28,90;EUR;S;3.459,51
+;23.04.2026;23.04.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,64;EUR;S;3.451,87
+;24.04.2026;24.04.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;21,95;EUR;S;3.429,92
+;24.04.2026;24.04.2026;Fiktiv Laden;Kartenzahlung;Einkauf;41,71;EUR;S;3.388,21
+;25.04.2026;25.04.2026;Restaurant Fiktiva;Kartenzahlung;Restaurant Fiktiva;39,59;EUR;S;3.348,62
+;26.04.2026;26.04.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;56,78;EUR;S;3.291,84
+;26.04.2026;26.04.2026;Zalando SE;Lastschrift;Bestellung;67,62;EUR;S;3.224,22
+;28.04.2026;28.04.2026;Fiktiv Boulderhalle;Kartenzahlung;Eintritt;12,82;EUR;S;3.211,40
+;29.04.2026;29.04.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;6,65;EUR;S;3.204,75
+;30.04.2026;30.04.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;16,74;EUR;S;3.188,01
+;01.05.2026;01.05.2026;Fiktiv Werke GmbH;Gehalt/Rente;Gehalt Mai;2.450,00;EUR;H;5.638,01
+;01.05.2026;01.05.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;42,75;EUR;S;5.595,26
+;02.05.2026;02.05.2026;Fiktiv Hausverwaltung;Dauerauftrag;Miete Mai;780,00;EUR;S;4.815,26
+;03.05.2026;03.05.2026;Erika Mustermann;Gutschrift;Taschengeld Mai;150,00;EUR;H;4.965,26
+;05.05.2026;05.05.2026;Stadtwerke Fiktivstadt;Lastschrift;Abschlag Strom Mai;45,00;EUR;S;4.920,26
+;05.05.2026;05.05.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;3,85;EUR;S;4.916,41
+;06.05.2026;06.05.2026;Vodafone GmbH;Lastschrift;Mobilfunk Mai;29,99;EUR;S;4.886,42
+;06.05.2026;06.05.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;10,14;EUR;S;4.876,28
+;06.05.2026;06.05.2026;dm-drogerie markt;Kartenzahlung;dm Fiktivstadt;29,78;EUR;S;4.846,50
+;07.05.2026;07.05.2026;MVG;Lastschrift;Deutschlandticket Mai;58,00;EUR;S;4.788,50
+;08.05.2026;08.05.2026;Spotify;Lastschrift;Spotify Premium;10,99;EUR;S;4.777,51
+;08.05.2026;08.05.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;57,03;EUR;S;4.720,48
+;09.05.2026;09.05.2026;Netflix;Lastschrift;Netflix Abo;13,99;EUR;S;4.706,49
+;09.05.2026;09.05.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;18,62;EUR;S;4.687,87
+;11.05.2026;11.05.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;2,92;EUR;S;4.684,95
+;12.05.2026;12.05.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;31,55;EUR;S;4.653,40
+;13.05.2026;13.05.2026;Fiktiv Boulderhalle;Kartenzahlung;Eintritt;16,86;EUR;S;4.636,54
+;14.05.2026;14.05.2026;Fiktiv Versicherung AG;Lastschrift;Haftpflichtversicherung Monatsbeitrag;8,49;EUR;S;4.628,05
+;14.05.2026;14.05.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;45,58;EUR;S;4.582,47
+;17.05.2026;17.05.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,93;EUR;S;4.574,54
+;18.05.2026;18.05.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;30,14;EUR;S;4.544,40
+;18.05.2026;18.05.2026;Restaurant Fiktiva;Kartenzahlung;Restaurant Fiktiva;35,43;EUR;S;4.508,97
+;18.05.2026;18.05.2026;Geldautomat Fiktivbank;Auszahlung;Bargeldauszahlung;100,00;EUR;S;4.408,97
+;20.05.2026;20.05.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;35,07;EUR;S;4.373,90
+;23.05.2026;23.05.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,16;EUR;S;4.366,74
+;24.05.2026;24.05.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;10,51;EUR;S;4.356,23
+;24.05.2026;24.05.2026;Fiktiv Laden;Kartenzahlung;Einkauf;13,55;EUR;S;4.342,68
+;26.05.2026;26.05.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;29,94;EUR;S;4.312,74
+;28.05.2026;28.05.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;20,42;EUR;S;4.292,32
+;29.05.2026;29.05.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;8,17;EUR;S;4.284,15
+;30.05.2026;30.05.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;22,42;EUR;S;4.261,73
+;01.06.2026;01.06.2026;Fiktiv Werke GmbH;Gehalt/Rente;Gehalt Juni;2.450,00;EUR;H;6.711,73
+;02.06.2026;02.06.2026;Fiktiv Hausverwaltung;Dauerauftrag;Miete Juni;780,00;EUR;S;5.931,73
+;02.06.2026;02.06.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;31,23;EUR;S;5.900,50
+;03.06.2026;03.06.2026;Erika Mustermann;Gutschrift;Taschengeld Juni;150,00;EUR;H;6.050,50
+;05.06.2026;05.06.2026;Stadtwerke Fiktivstadt;Lastschrift;Abschlag Strom Juni;45,00;EUR;S;6.005,50
+;05.06.2026;05.06.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;8,04;EUR;S;5.997,46
+;06.06.2026;06.06.2026;Vodafone GmbH;Lastschrift;Mobilfunk Juni;29,99;EUR;S;5.967,47
+;06.06.2026;06.06.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;31,19;EUR;S;5.936,28
+;07.06.2026;07.06.2026;MVG;Lastschrift;Deutschlandticket Juni;58,00;EUR;S;5.878,28
+;08.06.2026;08.06.2026;Spotify;Lastschrift;Spotify Premium;10,99;EUR;S;5.867,29
+;08.06.2026;08.06.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;21,26;EUR;S;5.846,03
+;08.06.2026;08.06.2026;Restaurant Fiktiva;Kartenzahlung;Restaurant Fiktiva;18,74;EUR;S;5.827,29
+;09.06.2026;09.06.2026;Netflix;Lastschrift;Netflix Abo;13,99;EUR;S;5.813,30
+;11.06.2026;11.06.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;8,17;EUR;S;5.805,13
+;12.06.2026;12.06.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;14,82;EUR;S;5.790,31
+;13.06.2026;13.06.2026;dm-drogerie markt;Kartenzahlung;dm Fiktivstadt;24,07;EUR;S;5.766,24
+;14.06.2026;14.06.2026;Fiktiv Versicherung AG;Lastschrift;Haftpflichtversicherung Monatsbeitrag;8,49;EUR;S;5.757,75
+;14.06.2026;14.06.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;24,50;EUR;S;5.733,25
+;14.06.2026;14.06.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;18,25;EUR;S;5.715,00
+;17.06.2026;17.06.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;5,24;EUR;S;5.709,76
+;18.06.2026;18.06.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;19,19;EUR;S;5.690,57
+;18.06.2026;18.06.2026;Geldautomat Fiktivbank;Auszahlung;Bargeldauszahlung;100,00;EUR;S;5.590,57
+;19.06.2026;19.06.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;20,65;EUR;S;5.569,92
+;20.06.2026;20.06.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;64,51;EUR;S;5.505,41
+;23.06.2026;23.06.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;8,09;EUR;S;5.497,32
+;24.06.2026;24.06.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;23,06;EUR;S;5.474,26
+;24.06.2026;24.06.2026;Fiktiv Boulderhalle;Kartenzahlung;Eintritt;16,51;EUR;S;5.457,75
+;24.06.2026;24.06.2026;Fiktiv Laden;Kartenzahlung;Einkauf;29,98;EUR;S;5.427,77
+;26.06.2026;26.06.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;49,82;EUR;S;5.377,95
+;29.06.2026;29.06.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,40;EUR;S;5.370,55
+;30.06.2026;30.06.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;14,15;EUR;S;5.356,40
+;01.07.2026;01.07.2026;Fiktiv Werke GmbH;Gehalt/Rente;Gehalt Juli;2.450,00;EUR;H;7.806,40
+;02.07.2026;02.07.2026;Fiktiv Hausverwaltung;Dauerauftrag;Miete Juli;780,00;EUR;S;7.026,40
+;03.07.2026;03.07.2026;Erika Mustermann;Gutschrift;Taschengeld Juli;150,00;EUR;H;7.176,40
+;04.07.2026;04.07.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;52,03;EUR;S;7.124,37
+;04.07.2026;04.07.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;17,88;EUR;S;7.106,49
+;05.07.2026;05.07.2026;Stadtwerke Fiktivstadt;Lastschrift;Abschlag Strom Juli;45,00;EUR;S;7.061,49
+;05.07.2026;05.07.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;4,73;EUR;S;7.056,76
+;06.07.2026;06.07.2026;Vodafone GmbH;Lastschrift;Mobilfunk Juli;29,99;EUR;S;7.026,77
+;06.07.2026;06.07.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;21,82;EUR;S;7.004,95
+;06.07.2026;06.07.2026;Fiktiv Boulderhalle;Kartenzahlung;Eintritt;14,14;EUR;S;6.990,81
+;07.07.2026;07.07.2026;MVG;Lastschrift;Deutschlandticket Juli;58,00;EUR;S;6.932,81
+;08.07.2026;08.07.2026;Spotify;Lastschrift;Spotify Premium;10,99;EUR;S;6.921,82
+;09.07.2026;09.07.2026;Netflix;Lastschrift;Netflix Abo;13,99;EUR;S;6.907,83
+;10.07.2026;10.07.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;49,78;EUR;S;6.858,05
+;11.07.2026;11.07.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,00;EUR;S;6.851,05
+;12.07.2026;12.07.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;30,55;EUR;S;6.820,50
+;14.07.2026;14.07.2026;Fiktiv Versicherung AG;Lastschrift;Haftpflichtversicherung Monatsbeitrag;8,49;EUR;S;6.812,01
+;16.07.2026;16.07.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;36,27;EUR;S;6.775,74
+;17.07.2026;17.07.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,05;EUR;S;6.768,69
+;18.07.2026;18.07.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;21,02;EUR;S;6.747,67
+;18.07.2026;18.07.2026;Geldautomat Fiktivbank;Auszahlung;Bargeldauszahlung;100,00;EUR;S;6.647,67
+;23.07.2026;23.07.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;36,27;EUR;S;6.611,40
+;23.07.2026;23.07.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;6,76;EUR;S;6.604,64
+;24.07.2026;24.07.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;9,55;EUR;S;6.595,09
+;24.07.2026;24.07.2026;Fiktiv Laden;Kartenzahlung;Einkauf;27,47;EUR;S;6.567,62
+;25.07.2026;25.07.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;20,88;EUR;S;6.546,74
+;26.07.2026;26.07.2026;dm-drogerie markt;Kartenzahlung;dm Fiktivstadt;25,46;EUR;S;6.521,28
+;26.07.2026;26.07.2026;Zalando SE;Lastschrift;Bestellung;56,90;EUR;S;6.464,38
+;27.07.2026;27.07.2026;Restaurant Fiktiva;Kartenzahlung;Restaurant Fiktiva;18,71;EUR;S;6.445,67
+;29.07.2026;29.07.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;37,38;EUR;S;6.408,29
+;29.07.2026;29.07.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;4,65;EUR;S;6.403,64
+;30.07.2026;30.07.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;28,66;EUR;S;6.374,98
+;01.08.2026;01.08.2026;Fiktiv Werke GmbH;Gehalt/Rente;Gehalt August;2.450,00;EUR;H;8.824,98
+;02.08.2026;02.08.2026;Fiktiv Hausverwaltung;Dauerauftrag;Miete August;780,00;EUR;S;8.044,98
+;03.08.2026;03.08.2026;Erika Mustermann;Gutschrift;Taschengeld August;150,00;EUR;H;8.194,98
+;05.08.2026;05.08.2026;Stadtwerke Fiktivstadt;Lastschrift;Abschlag Strom August;45,00;EUR;S;8.149,98
+;05.08.2026;05.08.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;8,01;EUR;S;8.141,97
+;06.08.2026;06.08.2026;Vodafone GmbH;Lastschrift;Mobilfunk August;29,99;EUR;S;8.111,98
+;06.08.2026;06.08.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;30,23;EUR;S;8.081,75
+;06.08.2026;06.08.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;26,58;EUR;S;8.055,17
+;07.08.2026;07.08.2026;MVG;Lastschrift;Deutschlandticket August;58,00;EUR;S;7.997,17
+;08.08.2026;08.08.2026;Spotify;Lastschrift;Spotify Premium;10,99;EUR;S;7.986,18
+;09.08.2026;09.08.2026;Netflix;Lastschrift;Netflix Abo;13,99;EUR;S;7.972,19
+;09.08.2026;09.08.2026;dm-drogerie markt;Kartenzahlung;dm Fiktivstadt;21,46;EUR;S;7.950,73
+;11.08.2026;11.08.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;4,76;EUR;S;7.945,97
+;11.08.2026;11.08.2026;Restaurant Fiktiva;Kartenzahlung;Restaurant Fiktiva;19,59;EUR;S;7.926,38
+;12.08.2026;12.08.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;52,30;EUR;S;7.874,08
+;12.08.2026;12.08.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;13,47;EUR;S;7.860,61
+;14.08.2026;14.08.2026;Fiktiv Versicherung AG;Lastschrift;Haftpflichtversicherung Monatsbeitrag;8,49;EUR;S;7.852,12
+;15.08.2026;15.08.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;21,11;EUR;S;7.831,01
+;16.08.2026;16.08.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;17,51;EUR;S;7.813,50
+;16.08.2026;16.08.2026;Fiktiv Boulderhalle;Kartenzahlung;Eintritt;16,98;EUR;S;7.796,52
+;17.08.2026;17.08.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;5,29;EUR;S;7.791,23
+;18.08.2026;18.08.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;23,63;EUR;S;7.767,60
+;18.08.2026;18.08.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;24,30;EUR;S;7.743,30
+;18.08.2026;18.08.2026;Geldautomat Fiktivbank;Auszahlung;Bargeldauszahlung;100,00;EUR;S;7.643,30
+;23.08.2026;23.08.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;5,40;EUR;S;7.637,90
+;24.08.2026;24.08.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;25,90;EUR;S;7.612,00
+;24.08.2026;24.08.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;10,47;EUR;S;7.601,53
+;24.08.2026;24.08.2026;Fiktiv Laden;Kartenzahlung;Einkauf;6,67;EUR;S;7.594,86
+;29.08.2026;29.08.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,53;EUR;S;7.587,33
+;30.08.2026;30.08.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;62,83;EUR;S;7.524,50
+;30.08.2026;30.08.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;33,14;EUR;S;7.491,36
+;01.09.2026;01.09.2026;Fiktiv Werke GmbH;Gehalt/Rente;Gehalt September;2.450,00;EUR;H;9.941,36
+;02.09.2026;02.09.2026;Fiktiv Hausverwaltung;Dauerauftrag;Miete September;780,00;EUR;S;9.161,36
+;03.09.2026;03.09.2026;Erika Mustermann;Gutschrift;Taschengeld September;150,00;EUR;H;9.311,36
+;05.09.2026;05.09.2026;Stadtwerke Fiktivstadt;Lastschrift;Abschlag Strom September;45,00;EUR;S;9.266,36
+;05.09.2026;05.09.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;6,28;EUR;S;9.260,08
+;06.09.2026;06.09.2026;Vodafone GmbH;Lastschrift;Mobilfunk September;29,99;EUR;S;9.230,09
+;06.09.2026;06.09.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;29,07;EUR;S;9.201,02
+;06.09.2026;06.09.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;47,27;EUR;S;9.153,75
+;07.09.2026;07.09.2026;MVG;Lastschrift;Deutschlandticket September;58,00;EUR;S;9.095,75
+;07.09.2026;07.09.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;17,14;EUR;S;9.078,61
+;08.09.2026;08.09.2026;Spotify;Lastschrift;Spotify Premium;10,99;EUR;S;9.067,62
+;09.09.2026;09.09.2026;Netflix;Lastschrift;Netflix Abo;13,99;EUR;S;9.053,63
+;11.09.2026;11.09.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;3,13;EUR;S;9.050,50
+;12.09.2026;12.09.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;18,02;EUR;S;9.032,48
+;12.09.2026;12.09.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;58,98;EUR;S;8.973,50
+;14.09.2026;14.09.2026;Fiktiv Versicherung AG;Lastschrift;Haftpflichtversicherung Monatsbeitrag;8,49;EUR;S;8.965,01
+;17.09.2026;17.09.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;4,52;EUR;S;8.960,49
+;17.09.2026;17.09.2026;dm-drogerie markt;Kartenzahlung;dm Fiktivstadt;8,15;EUR;S;8.952,34
+;18.09.2026;18.09.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;35,26;EUR;S;8.917,08
+;18.09.2026;18.09.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;10,11;EUR;S;8.906,97
+;18.09.2026;18.09.2026;Geldautomat Fiktivbank;Auszahlung;Bargeldauszahlung;100,00;EUR;S;8.806,97
+;21.09.2026;21.09.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;21,34;EUR;S;8.785,63
+;22.09.2026;22.09.2026;Restaurant Fiktiva;Kartenzahlung;Restaurant Fiktiva;33,54;EUR;S;8.752,09
+;23.09.2026;23.09.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,77;EUR;S;8.744,32
+;24.09.2026;24.09.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;49,03;EUR;S;8.695,29
+;24.09.2026;24.09.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;17,82;EUR;S;8.677,47
+;24.09.2026;24.09.2026;Fiktiv Laden;Kartenzahlung;Einkauf;19,26;EUR;S;8.658,21
+;26.09.2026;26.09.2026;Fiktiv Boulderhalle;Kartenzahlung;Eintritt;15,35;EUR;S;8.642,86
+;29.09.2026;29.09.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;3,56;EUR;S;8.639,30
+;30.09.2026;30.09.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;49,82;EUR;S;8.589,48
+;30.09.2026;30.09.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;9,27;EUR;S;8.580,21
+;01.10.2026;01.10.2026;Fiktiv Werke GmbH;Gehalt/Rente;Gehalt Oktober;2.450,00;EUR;H;11.030,21
+;02.10.2026;02.10.2026;Fiktiv Hausverwaltung;Dauerauftrag;Miete Oktober;780,00;EUR;S;10.250,21
+;03.10.2026;03.10.2026;Erika Mustermann;Gutschrift;Taschengeld Oktober;150,00;EUR;H;10.400,21
+;03.10.2026;03.10.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;61,75;EUR;S;10.338,46
+;04.10.2026;04.10.2026;dm-drogerie markt;Kartenzahlung;dm Fiktivstadt;28,42;EUR;S;10.310,04
+;05.10.2026;05.10.2026;Stadtwerke Fiktivstadt;Lastschrift;Abschlag Strom Oktober;45,00;EUR;S;10.265,04
+;05.10.2026;05.10.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;4,65;EUR;S;10.260,39
+;05.10.2026;05.10.2026;Restaurant Fiktiva;Kartenzahlung;Restaurant Fiktiva;40,15;EUR;S;10.220,24
+;06.10.2026;06.10.2026;Vodafone GmbH;Lastschrift;Mobilfunk Oktober;29,99;EUR;S;10.190,25
+;06.10.2026;06.10.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;9,06;EUR;S;10.181,19
+;07.10.2026;07.10.2026;MVG;Lastschrift;Deutschlandticket Oktober;58,00;EUR;S;10.123,19
+;08.10.2026;08.10.2026;Spotify;Lastschrift;Spotify Premium;10,99;EUR;S;10.112,20
+;09.10.2026;09.10.2026;Netflix;Lastschrift;Netflix Abo;13,99;EUR;S;10.098,21
+;09.10.2026;09.10.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;61,06;EUR;S;10.037,15
+;11.10.2026;11.10.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;7,32;EUR;S;10.029,83
+;11.10.2026;11.10.2026;Fiktiv Boulderhalle;Kartenzahlung;Eintritt;15,42;EUR;S;10.014,41
+;12.10.2026;12.10.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;12,43;EUR;S;10.001,98
+;12.10.2026;12.10.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;16,77;EUR;S;9.985,21
+;14.10.2026;14.10.2026;Fiktiv Versicherung AG;Lastschrift;Haftpflichtversicherung Monatsbeitrag;8,49;EUR;S;9.976,72
+;15.10.2026;15.10.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;64,03;EUR;S;9.912,69
+;17.10.2026;17.10.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;4,33;EUR;S;9.908,36
+;18.10.2026;18.10.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;24,82;EUR;S;9.883,54
+;18.10.2026;18.10.2026;Geldautomat Fiktivbank;Auszahlung;Bargeldauszahlung;100,00;EUR;S;9.783,54
+;21.10.2026;21.10.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;46,54;EUR;S;9.737,00
+;23.10.2026;23.10.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;5,32;EUR;S;9.731,68
+;24.10.2026;24.10.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;20,63;EUR;S;9.711,05
+;24.10.2026;24.10.2026;Fiktiv Laden;Kartenzahlung;Einkauf;26,35;EUR;S;9.684,70
+;26.10.2026;26.10.2026;Zalando SE;Lastschrift;Bestellung;34,98;EUR;S;9.649,72
+;27.10.2026;27.10.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;50,95;EUR;S;9.598,77
+;27.10.2026;27.10.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;21,57;EUR;S;9.577,20
+;28.10.2026;28.10.2026;Ferienwohnung Fiktivsee;Kartenzahlung;Wochenende am See;128,00;EUR;S;9.449,20
+;29.10.2026;29.10.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;3,45;EUR;S;9.445,75
+;29.10.2026;29.10.2026;Max Mustermann;Gutschrift;Hälfte Ferienwohnung;64,00;EUR;H;9.509,75
+;30.10.2026;30.10.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;32,50;EUR;S;9.477,25
+;01.11.2026;01.11.2026;Fiktiv Werke GmbH;Gehalt/Rente;Gehalt November;2.450,00;EUR;H;11.927,25
+;02.11.2026;02.11.2026;Fiktiv Hausverwaltung;Dauerauftrag;Miete November;780,00;EUR;S;11.147,25
+;02.11.2026;02.11.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;16,40;EUR;S;11.130,85
+;03.11.2026;03.11.2026;Erika Mustermann;Gutschrift;Taschengeld November;150,00;EUR;H;11.280,85
+;05.11.2026;05.11.2026;Stadtwerke Fiktivstadt;Lastschrift;Abschlag Strom November;45,00;EUR;S;11.235,85
+;05.11.2026;05.11.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;6,97;EUR;S;11.228,88
+;05.11.2026;05.11.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;54,87;EUR;S;11.174,01
+;06.11.2026;06.11.2026;Vodafone GmbH;Lastschrift;Mobilfunk November;29,99;EUR;S;11.144,02
+;06.11.2026;06.11.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;9,94;EUR;S;11.134,08
+;07.11.2026;07.11.2026;MVG;Lastschrift;Deutschlandticket November;58,00;EUR;S;11.076,08
+;08.11.2026;08.11.2026;Spotify;Lastschrift;Spotify Premium;10,99;EUR;S;11.065,09
+;09.11.2026;09.11.2026;Netflix;Lastschrift;Netflix Abo;13,99;EUR;S;11.051,10
+;11.11.2026;11.11.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;33,07;EUR;S;11.018,03
+;11.11.2026;11.11.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;5,56;EUR;S;11.012,47
+;12.11.2026;12.11.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;32,71;EUR;S;10.979,76
+;14.11.2026;14.11.2026;Fiktiv Versicherung AG;Lastschrift;Haftpflichtversicherung Monatsbeitrag;8,49;EUR;S;10.971,27
+;15.11.2026;15.11.2026;Restaurant Fiktiva;Kartenzahlung;Restaurant Fiktiva;18,39;EUR;S;10.952,88
+;17.11.2026;17.11.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;50,14;EUR;S;10.902,74
+;17.11.2026;17.11.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;3,93;EUR;S;10.898,81
+;17.11.2026;17.11.2026;ALDI SUED;Kartenzahlung;ALDI SUED Fiktivstadt;21,80;EUR;S;10.877,01
+;18.11.2026;18.11.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;26,90;EUR;S;10.850,11
+;18.11.2026;18.11.2026;Geldautomat Fiktivbank;Auszahlung;Bargeldauszahlung;100,00;EUR;S;10.750,11
+;21.11.2026;21.11.2026;Fiktiv Boulderhalle;Kartenzahlung;Eintritt;14,74;EUR;S;10.735,37
+;23.11.2026;23.11.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;45,31;EUR;S;10.690,06
+;23.11.2026;23.11.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;6,76;EUR;S;10.683,30
+;23.11.2026;23.11.2026;dm-drogerie markt;Kartenzahlung;dm Fiktivstadt;17,22;EUR;S;10.666,08
+;24.11.2026;24.11.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;31,23;EUR;S;10.634,85
+;24.11.2026;24.11.2026;Fiktiv Laden;Kartenzahlung;Einkauf;5,23;EUR;S;10.629,62
+;29.11.2026;29.11.2026;REWE Markt GmbH;Kartenzahlung;REWE SAGT DANKE;29,14;EUR;S;10.600,48
+;29.11.2026;29.11.2026;Baeckerei Fiktivmeister;Kartenzahlung;Bäckerei;5,37;EUR;S;10.595,11
+;30.11.2026;30.11.2026;LIDL DIENSTLEISTUNG;Kartenzahlung;Lidl sagt Danke;13,46;EUR;S;10.581,65

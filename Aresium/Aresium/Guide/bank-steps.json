@@ -1343,14 +1343,14 @@
           "Öffne „Mein Konto & Depot“ und klicke auf dein Girokonto.",
           "Wähle den Monat oder Zeitraum der Umsätze.",
           "Scrolle ganz nach unten zum Export.",
-          "Wähle CSV (nicht Excel oder PDF) und speichere die Datei."
+          "Wähle CSV und speichere die Datei."
         ],
         "en": [
           "Log in to online banking on consorsbank.de.",
           "Open “Mein Konto & Depot” (my account & portfolio), click your current account.",
           "Choose the month or period.",
           "Scroll to the very bottom to the export.",
-          "Choose CSV (not Excel or PDF) and save the file."
+          "Choose CSV and save the file."
         ]
       },
       "app": {
@@ -1365,8 +1365,8 @@
         "pick": [
           "CSV"
         ],
-        "de": "Excel und PDF kann Aresium nicht lesen.",
-        "en": "Aresium cannot read Excel or PDF.",
+        "de": "PDF kann Aresium nicht lesen.",
+        "en": "Aresium cannot read PDF.",
         "offered": [
           "PDF",
           "CSV",
