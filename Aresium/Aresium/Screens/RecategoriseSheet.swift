@@ -20,6 +20,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
     let palette: Palette
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var searching: Bool
     /// The window's visible height: with few tiles found, the field still stays where it is while one types.
     @State private var visibleHeight: CGFloat = 0
@@ -76,6 +77,13 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
             // New category (brief 60): the shared alert (`newCategoryAlert`), the name kept after a name problem.
             .newCategoryAlert(window.newCategory, tint: palette.ink) { await window.createCategory() }
             .toolbar {
+                // The bar's own title was cut between German's longer buttons at the larger text sizes (brief 387): there
+                // the buttons grow and the title gives way.
+                ToolbarItem(placement: .principal) {
+                    Text("Recategorise").font(.headline).lineLimit(1)
+                        .dynamicTypeSize(typeSize > .xLarge ? .xSmall : typeSize)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     // Muted while it cannot save (nothing chosen yet, or saving), as the app's own buttons: the bar's
@@ -158,10 +166,10 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
     private func header(_ heading: CategoryWindowHeading) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: heading.title).font(AppFont.text(22, weight: .bold))
+                WholeWords(heading.title).font(AppFont.text(22, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                 if let amount = heading.amount {
-                    Text(verbatim: Money.transaction(amount)).font(AppFont.number(20, weight: .bold))
+                    WholeWords(Money.transaction(amount)).font(AppFont.number(20, weight: .bold))
                         .foregroundStyle(window.dashboardStore.countsOnNoSide(category: heading.current) ? palette.ink
                                          : amount < 0 ? palette.expenseText : palette.balance)
                         .accessibilityIdentifier("selectionTotal")
@@ -170,9 +178,17 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
             if heading.current != nil || heading.reason != nil {
                 VStack(alignment: .leading, spacing: 8) {
                     if let current = heading.current {
-                        HStack(spacing: 8) {
-                            Text("Currently in").foregroundStyle(palette.muted)
-                            CategoryChip(name: current, color: heading.currentColor, palette: palette)
+                        let chip = CategoryChip(name: current, color: heading.currentColor, palette: palette)
+                        let words = Text("Currently in").foregroundStyle(palette.muted)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) {
+                                words.lineLimit(1)
+                                chip
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                words
+                                chip
+                            }
                         }
                     }
                     // Why it is there (brief 47: moved here from the payment's page), one quiet line.
@@ -199,13 +215,23 @@ struct CategoryGrid<Window: CategoryWindow>: View {
     var working = false
     var pick: ((String) -> Void)? = nil
     var pickFromOtherSide: ((String) -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
+        TileGrid(minimum: tileMinimum) {
             ForEach(window.shownChoices) { category in choice(category, current: window.currentCategory) }
             if window.offersOtherCategory { otherCategoryTile }
             if window.offersNewCategory { newCategoryTile }
         }
+    }
+
+    /// Above the standard text size: the width that keeps every name's words whole, with the icon and, where a tap picks,
+    /// the checkmark beside them. Over every choice, not only the ones a search shows, so a search never changes the
+    /// columns.
+    private var tileMinimum: CGFloat? {
+        guard typeSize > .large else { return nil }
+        let word = LongestWord.width(in: window.choices.map(\.shownName), size: TileLook.name, at: min(typeSize, TileLook.largest))
+        return word + TileLook.beside(typeSize) + (pick == nil ? TileLook.spacing + TileLook.check(typeSize) : 0)
     }
 
     /// A category being made, or a tile's tap at work: the other tiles grey and still.
@@ -255,16 +281,18 @@ struct CategoryGrid<Window: CategoryWindow>: View {
         let selected = window.isPicked(category.name)
         let color = Color(hex: category.color)
         return Button { (pick ?? window.select)(category.name) } label: {
-            HStack(spacing: 7) {
-                Image(systemName: CategorySymbol.name(for: category.icon)).frame(width: 20)
+            HStack(spacing: TileLook.spacing) {
+                TileSymbol(name: CategorySymbol.name(for: category.icon))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(category.shownName).font(AppFont.text(13, weight: .semibold))
+                    Text(category.shownName).font(AppFont.text(TileLook.name, weight: .semibold))
                     if category.name == current { Text("current").font(AppFont.text(9, weight: .semibold)) }
                     else if category.name == window.suggested { Text("Suggestion").font(AppFont.text(9, weight: .semibold)) }
                 }
                 .foregroundStyle(palette.categoryText(category.color)).frame(maxWidth: .infinity, alignment: .leading)
                 if selected { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
-            }.foregroundStyle(color).padding(10).frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .dynamicTypeSize(...TileLook.largest)
+            .foregroundStyle(color).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
                 .background(color.opacity(selected ? 0.17 : 0.08), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(color.opacity(selected ? 1 : 0.33), lineWidth: selected ? 2 : 1))
         }.buttonStyle(.plain)
@@ -281,6 +309,43 @@ struct CategoryGrid<Window: CategoryWindow>: View {
     }
 }
 
+/// A tile's measures, shared by its look and `CategoryGrid.tileMinimum`.
+enum TileLook {
+    static let name: CGFloat = 13
+    static let padding: CGFloat = 10
+    static let spacing: CGFloat = 7
+    /// The largest text size a tile follows: beyond it German's longest words would break even on a row of their own.
+    static let largest = DynamicTypeSize.accessibility3
+
+    static func scaled(_ value: CGFloat, _ typeSize: DynamicTypeSize) -> CGFloat {
+        UIFontMetrics(forTextStyle: .body).scaledValue(for: value, compatibleWith: UITraitCollection(
+            preferredContentSizeCategory: UIContentSizeCategory(min(typeSize, largest))))
+    }
+
+    /// The symbols' column, as wide for each, so the names start at one line.
+    static func symbol(_ typeSize: DynamicTypeSize) -> CGFloat { scaled(22, typeSize).rounded(.up) }
+    static func check(_ typeSize: DynamicTypeSize) -> CGFloat { scaled(13, typeSize).rounded(.up) }
+    /// All of a tile's width that isn't its name's.
+    static func beside(_ typeSize: DynamicTypeSize) -> CGFloat { 2 * padding + symbol(typeSize) + spacing }
+}
+
+/// A tile's symbol in its column: the few that are wider (a family, mountains) are drawn smaller instead of reaching into
+/// the name.
+private struct TileSymbol: View {
+    let name: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach([17, 16, 15, 14, 13, 12], id: \.self) { size in
+                Image(systemName: name).font(.system(size: TileLook.scaled(size, typeSize)))
+            }
+        }
+        // As high for each too, so the tiles are.
+        .frame(width: TileLook.symbol(typeSize), height: TileLook.scaled(20, typeSize)).accessibilityHidden(true)
+    }
+}
+
 /// The grid's quiet action tile (New category, Other category…): the category tiles' size, the second ink and the line's
 /// thin outline, no category colour, so it reads as an action. While it works it shows the busy sign in its symbol's
 /// place.
@@ -294,17 +359,18 @@ private struct ActionTile: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10)
-        HStack(spacing: 7) {
-            if !busy { Image(systemName: symbol).frame(width: 20) }
+        HStack(spacing: TileLook.spacing) {
+            if !busy { TileSymbol(name: symbol) }
             VStack(alignment: .leading, spacing: 2) {
-                BusyLabel(text: title.font(AppFont.text(13, weight: .semibold)), busy: busy, tint: palette.secondary)
+                BusyLabel(text: title.font(AppFont.text(TileLook.name, weight: .semibold)), busy: busy, tint: palette.secondary)
                 if let detail, !busy {
                     Text(verbatim: "“\(detail)”").font(AppFont.text(11, weight: .medium)).lineLimit(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .foregroundStyle(palette.secondary).padding(10).frame(maxWidth: .infinity, minHeight: 48)
+        .dynamicTypeSize(...TileLook.largest)
+        .foregroundStyle(palette.secondary).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
         .overlay(shape.stroke(palette.line, lineWidth: 1))
         .contentShape(shape)
     }

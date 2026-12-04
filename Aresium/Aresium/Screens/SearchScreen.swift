@@ -134,6 +134,7 @@ private struct NameResultRow: View {
     let result: NameSearchResult
     let store: DashboardStore
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let lines = SearchPage.Row(result, group: store.dashboard?.nameGroups?[result.key])
@@ -141,17 +142,18 @@ private struct NameResultRow: View {
         HStack(spacing: 12) {
             CategoryTile(icon: category?.icon ?? "Tag", color: category?.color ?? SearchPage.noCategoryColor)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: lines.title).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
-                    Spacer(minLength: 0)
+                RowColumns(alignment: .firstTextBaseline, spacing: 8) {
+                    WholeWords(lines.title).font(AppFont.text(14.5, weight: .semibold)).lineLimit(typeSize.lines(1))
+                } amount: {
                     amount(lines.moneyOut ?? lines.moneyIn, income: lines.moneyOut == nil)
                     if let nothing = lines.nothing {
                         Text(verbatim: nothing).font(AppFont.number(14)).foregroundStyle(palette.muted).fixedSize()
                     }
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: lines.line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(1)
-                    Spacer(minLength: 0)
+                RowColumns(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: lines.line).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                        .lineLimit(typeSize.lines(1))
+                } amount: {
                     if lines.moneyOut != nil { amount(lines.moneyIn, income: true) }
                 }
                 // The name it was found by, whole: two lines rather than cut off where the match may be.

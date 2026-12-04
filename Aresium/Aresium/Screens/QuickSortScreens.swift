@@ -143,6 +143,7 @@ private struct QuickSortCardPage: View {
 private struct QuickSortCardView: View {
     let card: QuickSortCard
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let group = card.group
@@ -150,10 +151,9 @@ private struct QuickSortCardView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: QuickSortWording.side(group.side).uppercased())
                 .font(AppFont.text(11, weight: .semibold)).tracking(1.3).foregroundStyle(palette.muted)
-            Text(verbatim: card.title).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            WholeWords(card.title).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
                 .padding(.top, 6)
-            Text(verbatim: Money.transaction(group.signedTotal)).font(AppFont.number(20, weight: .bold))
+            WholeWords(Money.transaction(group.signedTotal)).font(AppFont.number(20, weight: .bold))
                 .foregroundStyle(group.side == .income ? palette.balance : palette.expenseText)
                 .padding(.top, 4)
             Text(verbatim: QuickSortWording.line(group)).font(AppFont.text(13.5)).foregroundStyle(palette.secondary)
@@ -162,7 +162,7 @@ private struct QuickSortCardView: View {
                 Rectangle().fill(palette.line).frame(height: 1).padding(.vertical, 12)
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(group.examples, id: \.self) { line in
-                        Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(1)
+                        Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(typeSize.lines(1))
                     }
                 }
             }
@@ -191,7 +191,7 @@ private struct QuickSortEnd: View {
                 .frame(width: 64, height: 64)
                 .overlay(Circle().stroke(palette.line))
                 .accessibilityHidden(true)
-            Text(verbatim: flow.summaryTitle).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
+            WholeWords(flow.summaryTitle).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
                 .multilineTextAlignment(.center).padding(.top, 18)
                 .accessibilityAddTraits(.isHeader)
             let line = flow.summaryLine

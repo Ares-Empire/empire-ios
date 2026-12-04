@@ -149,6 +149,7 @@ struct SummedPaymentRow: View {
 struct SummedRowLabel: View {
     let sum: SummedPayments
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var line: String {
         let days = SumWording.days(from: sum.firstDay, to: sum.lastDay)
@@ -162,14 +163,16 @@ struct SummedRowLabel: View {
             StackTile(palette: palette) {
                 Text(verbatim: SumWording.count(sum.count)).lineLimit(1).minimumScaleFactor(0.5)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: sum.title).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
-                Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(1)
+            RowColumns {
+                VStack(alignment: .leading, spacing: 2) {
+                    WholeWords(sum.title).font(AppFont.text(14.5, weight: .semibold)).lineLimit(typeSize.lines(1))
+                    Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(typeSize.lines(1))
+                }
+            } amount: {
+                Text(verbatim: Money.transaction(sum.total)).font(AppFont.number(14))
+                    .foregroundStyle(sum.newest.countsOnNoSide ? palette.ink
+                                     : sum.cents < 0 ? palette.expenseText : palette.incomeText).fixedSize()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: Money.transaction(sum.total)).font(AppFont.number(14))
-                .foregroundStyle(sum.newest.countsOnNoSide ? palette.ink
-                                 : sum.cents < 0 ? palette.expenseText : palette.incomeText).fixedSize()
         }
         .padding(.horizontal, 12).padding(.vertical, 11).contentShape(Rectangle())
     }

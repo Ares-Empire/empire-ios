@@ -244,7 +244,8 @@ struct BottomBar<Content: View>: View {
                     .padding(.top, 4)
                     .accessibilityIdentifier("barNote")
             }
-            HStack(spacing: 0) { content }
+            // The items share the width, so their words grow no further than that (brief 387).
+            HStack(spacing: 0) { content }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
             .padding(.horizontal, 28).padding(.top, 7).padding(.bottom, 3)
             .frame(maxWidth: .infinity)

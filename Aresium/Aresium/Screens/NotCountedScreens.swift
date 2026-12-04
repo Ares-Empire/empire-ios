@@ -46,13 +46,15 @@ private struct NotCountedRowLabel: View {
     var body: some View {
         HStack(spacing: 12) {
             CategoryTile(icon: row.category.icon, color: row.category.color).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: row.category.shownName).font(AppFont.text(14.5, weight: .semibold))
-                Text(verbatim: row.caption()).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+            RowColumns {
+                VStack(alignment: .leading, spacing: 3) {
+                    WholeWords(row.category.shownName).font(AppFont.text(14.5, weight: .semibold))
+                    Text(verbatim: row.caption()).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } amount: {
+                Text(Money.total(row.amount)).font(AppFont.number(13.5)).foregroundStyle(palette.secondary).fixedSize()
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Money.total(row.amount)).font(AppFont.number(13.5)).foregroundStyle(palette.secondary).fixedSize()
             Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
                 .accessibilityHidden(true)
         }
@@ -71,13 +73,15 @@ struct NotCountedPaymentLabel: View {
     var body: some View {
         HStack(spacing: 12) {
             CategoryTile(icon: payment.category.icon, color: payment.category.color).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: payment.day()).font(AppFont.text(14.5, weight: .semibold))
-                Text(verbatim: payment.line()).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+            RowColumns {
+                VStack(alignment: .leading, spacing: 2) {
+                    WholeWords(payment.day()).font(AppFont.text(14.5, weight: .semibold))
+                    Text(verbatim: payment.line()).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } amount: {
+                Text(verbatim: Money.transaction(payment.transaction.amount)).font(AppFont.number(14)).fixedSize()
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: Money.transaction(payment.transaction.amount)).font(AppFont.number(14)).fixedSize()
         }
         .foregroundStyle(palette.ink).padding(.horizontal, 12).padding(.vertical, 11)
         .contentShape(Rectangle())

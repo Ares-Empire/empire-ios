@@ -104,21 +104,17 @@ struct NameScreen: View {
             if page.count == 0 {
                 EmptyView()
             } else if page.moneyOut > 0 || (page.moneyIn == 0 && page.spends) {
-                amount(Text("Spent"), page.moneyOut, color: palette.expenseText, size: 21)
+                amount(String(localized: "Spent"), page.moneyOut, color: palette.expenseText, size: 21)
             }
             if page.count > 0, page.moneyIn > 0 || (page.moneyOut == 0 && !page.spends) {
-                amount(Text("Received"), page.moneyIn, color: palette.incomeText, size: both ? 17 : 21)
+                amount(String(localized: "Received"), page.moneyIn, color: palette.incomeText, size: both ? 17 : 21)
             }
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func amount(_ title: Text, _ value: Double, color: Color, size: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            title.font(AppFont.text(size, weight: .bold)).foregroundStyle(color)
-            Spacer(minLength: 4)
-            Text(Money.precise(value)).font(AppFont.number(size, weight: .bold)).minimumScaleFactor(0.7).lineLimit(1)
-        }
+    private func amount(_ title: String, _ value: Double, color: Color, size: CGFloat) -> some View {
+        HeadingAmount(title: title, color: color, amount: Money.precise(value), size: size, palette: palette)
     }
 
     /// A month with only money the other way (a refund of a name that spends): its row writes that money, signed and

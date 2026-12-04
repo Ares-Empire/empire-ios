@@ -1,6 +1,6 @@
 # Aresium: Dashboard, lists and the graph
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted, the month's result, text colours in light mode.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted, the month's result, text colours in light mode, larger text.
 
 ## Not counted
 
@@ -49,6 +49,27 @@ to 3.4 to 1.
   away.
 - Quiet grey for side notes and the expenses' red stay. Tests: `ReadableTextTests` (at least 4.5 to 1 for each, computed
   from the palette with every category's colour; it prints the table).
+
+## Larger text
+
+**Names and amounts stay whole as the text grows** (brief 387; `Screens/LargerText.swift`, `Screens/TileGrid.swift`). At
+the standard size and below these pieces change nothing.
+- **`WholeWords`:** text that wraps between its words and never inside one. Where the longest word doesn't fit, all of it
+  is drawn at the largest size at which it does, never below the standard one. An amount is one word. For headings, the
+  payment's and the sorting's names and amounts, category names and the names in lists.
+- **`HeadingAmount`** (the start screen's heading, a day's, the fixed costs' and a name's page): heading and total below each
+  other where they don't fit side by side, the total still at the right edge, above the result and the notes. The
+  range line and Current's other month do the same.
+- **`RowColumns`:** a row's amount beside its words, at the accessibility sizes below them. Names in lists take two lines
+  above the standard size (`DynamicTypeSize.lines`), as many as they need at the accessibility sizes. Category names
+  wrap at every size, in the header too.
+- **The graph** keeps its height, so its words grow up to the first accessibility size. `ChartAxis.ticks` leaves out labels
+  that would touch: every second one, then every third, the last always there.
+- **Tiles** (`TileGrid`): two a row, every row as high as its higher tile, and one a row once a name's longest word wouldn't
+  fit half the width. A wider symbol is drawn smaller in its column instead of reaching into the name. The header, the
+  bottom bar and the tiles stop growing before their words no longer fit (`.accessibility1`, the tiles `.accessibility3`).
+- Tests: `LargerTextTests`. Screenshots: `xcrun simctl ui <id> content_size extra-extra-extra-large` (the largest normal size)
+  and `accessibility-extra-extra-extra-large`.
 
 ## Adding up names in a category's list
 

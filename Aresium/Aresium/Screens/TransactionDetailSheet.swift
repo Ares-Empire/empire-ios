@@ -328,8 +328,8 @@ private struct PaymentDetailPage: View {
                     // A tap on the name or on its pen: nothing else on the title takes taps.
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Button { beginRename() } label: {
-                            Text(detail.place).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
-                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            WholeWords(detail.place).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
+                                .multilineTextAlignment(.leading)
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(.isHeader)
@@ -339,7 +339,7 @@ private struct PaymentDetailPage: View {
                             .accessibilityIdentifier("renamePayment")
                     }
                 } else {
-                    Text(detail.place).font(AppFont.text(22, weight: .bold)).accessibilityAddTraits(.isHeader)
+                    WholeWords(detail.place).font(AppFont.text(22, weight: .bold)).accessibilityAddTraits(.isHeader)
                 }
                 // An own name (brief 44): the bank's name stays, small, under it.
                 if let bankName = detail.bankName {
@@ -457,7 +457,7 @@ private struct PaymentDetailPage: View {
         VStack(alignment: .leading, spacing: 7) {
             // The tour's rename step (brief 59) rings the name and its pen, and the field while it is open.
             title(detail).tourAnchor(.paymentName)
-            Text(detail.signedAmount).font(AppFont.number(28, weight: .bold))
+            WholeWords(detail.signedAmount).font(AppFont.number(28, weight: .bold))
                 .foregroundStyle(store.dashboardStore.countsOnNoSide(category: detail.category) ? palette.ink
                                  : detail.amount < 0 ? palette.expenseText : palette.balance)
             Text(page.date).font(AppFont.text(13.5)).foregroundStyle(palette.secondary)
@@ -639,6 +639,7 @@ struct AllFromLine: View {
     let name: String
     let group: PaymentNameGroup
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -648,7 +649,7 @@ struct AllFromLine: View {
                 .background(palette.card2, in: RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(palette.line))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: NameWording.allFrom(name)).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
+                WholeWords(NameWording.allFrom(name)).font(AppFont.text(14.5, weight: .semibold)).lineLimit(typeSize.lines(1))
                 Text(verbatim: NameWording.summary(group)).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -689,7 +690,7 @@ struct CategoryChip: View {
     let color: String
     let palette: Palette
     var body: some View {
-        Text(CategoryName.shown(name)).font(AppFont.text(12.5, weight: .semibold))
+        WholeWords(CategoryName.shown(name)).font(AppFont.text(12.5, weight: .semibold))
             .foregroundStyle(palette.categoryText(color))
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Color(hex: color).opacity(0.12), in: Capsule())

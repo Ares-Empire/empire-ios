@@ -445,16 +445,8 @@ struct SideTotal: View {
     var caption: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(side.title).font(AppFont.text(21, weight: .bold))
-                .foregroundStyle(side == .income ? palette.incomeText : palette.expenseText)
-            Spacer(minLength: 4)
-            if let total {
-                Text(verbatim: total)
-                    .font(AppFont.number(21, weight: .bold)).minimumScaleFactor(0.7).lineLimit(1)
-                Text(verbatim: caption ?? side.caption).font(AppFont.text(11)).foregroundStyle(palette.muted)
-            }
-        }
+        HeadingAmount(title: side.title, color: side == .income ? palette.incomeText : palette.expenseText, amount: total,
+                      caption: caption ?? side.caption, palette: palette)
     }
 }
 
@@ -558,21 +550,35 @@ private struct StartPage: View {
         return { index in if let day = store.dayRoute(atChartIndex: index, side: side, scope: scope) { openDay(day) } }
     }
 
+    /// The page's months, and on Current its other month, one tap away (brief 215: the running month while the first days
+    /// show the month before, and back); below each other where a larger text size leaves no room for both.
+    @ViewBuilder private var range: some View {
+        let range = Text(store.rangeLabel(scope).uppercased()).font(AppFont.text(11, weight: .semibold))
+            .tracking(1.3).foregroundStyle(palette.muted)
+        if scope == .current, let other = store.currentOtherMonth, let shown = store.currentMonth {
+            let link = OtherMonthLink(month: other, later: other.key > shown.key, palette: palette) {
+                store.showCurrent(month: other.key)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    range.lineLimit(1)
+                    Spacer(minLength: 8)
+                    link
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    range
+                    link
+                }
+            }
+        } else {
+            range
+        }
+    }
+
     private var list: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(store.rangeLabel(scope).uppercased()).font(AppFont.text(11, weight: .semibold))
-                        .tracking(1.3).foregroundStyle(palette.muted)
-                    Spacer(minLength: 8)
-                    // Brief 215: Current's other month, one tap away (the running month while the first days show the
-                    // month before, and back).
-                    if scope == .current, let other = store.currentOtherMonth, let shown = store.currentMonth {
-                        OtherMonthLink(month: other, later: other.key > shown.key, palette: palette) {
-                            store.showCurrent(month: other.key)
-                        }
-                    }
-                }
+                range
                 let total = store.totals(scope).map { Money.total(side == .income ? $0.income : $0.expense) }
                 SideTotal(side: side, total: total, palette: palette)
                 // Brief 387: a month's result, from both sides' totals.
@@ -642,7 +648,7 @@ private struct OtherMonthLink: View {
             HStack(spacing: 4) {
                 if !later { chevron("chevron.left") }
                 Text(verbatim: words.uppercased()).font(AppFont.text(11, weight: .semibold)).tracking(1.3)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
                 if later { chevron("chevron.right") }
             }
             .foregroundStyle(palette.secondary)

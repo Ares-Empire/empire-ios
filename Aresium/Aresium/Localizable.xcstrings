@@ -4,6 +4,9 @@
     "" : {
       "shouldTranslate" : false
     },
+    "%@ %@" : {
+      "shouldTranslate" : false
+    },
     "%@ a month" : {
       "localizations" : {
         "de" : {
