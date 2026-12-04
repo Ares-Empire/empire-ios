@@ -99,7 +99,7 @@ CSV: "Does this look right?"; `-sampleReading 2` the second reading, `-sampleRea
 matches>`) `-bankRequest` (the name and Send open) and `-bankRequestPhase sending|sent|kept|refused|personal`
 (`-bankRequestMessage <the server's sentence>`), `-sampleCategory <name> -sampleMonth <YYYY-MM>
 -samplePhoneTransaction <text>` (a payment's detail; `-samplePhoneSwitch <category>` switches it, then the merchant
-question; `-openOriginal` opens the bank's own row and shows the page's end; an own transfer: `-sampleCategory "Own
+question; `-openOriginal` opens the bank's own row and shows the page's end; an own transfer: `-sampleNotCountedList -sampleCategory "Own
 transfers" -sampleMonth 2026-02 -samplePhoneTransaction PayPal`, the sample's made-up PayPal bank line),
 `-sampleImportResult` (the result
 line); `-sampleOwn <names>` (own categories in the sample), `-openCategories` (Settings → Categories),

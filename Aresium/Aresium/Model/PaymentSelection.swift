@@ -35,9 +35,8 @@ struct PaymentSelection: Equatable {
 
     /// The list's payments that can be ticked now.
     func selectable(in store: DashboardStore) -> Set<String> {
-        guard let month = route.month else { return [] }
-        let list = store.paymentList(category: route.category, month: month, side: route.side)
-        return Set(store.selectableRows(in: list).map(\.id))
+        guard route.month != nil else { return [] }
+        return Set(store.selectableRows(in: store.paymentList(route)).map(\.id))
     }
 
     /// What is ticked of the list as it is now (a payment that left it meanwhile is not).
@@ -59,7 +58,8 @@ extension DashboardRoute {
     /// The same category's month list: the same month and side, and the same category (by its stable id where both
     /// know it, since a rename gives the route another name, not another list).
     func isSameList(as other: DashboardRoute) -> Bool {
-        guard isCategoryList, other.isCategoryList, month == other.month, side == other.side else { return false }
+        guard isCategoryList, other.isCategoryList, month == other.month, side == other.side,
+              notCounted == other.notCounted else { return false }
         if let id = categoryID, let otherID = other.categoryID { return id == otherID }
         return category == other.category
     }
@@ -69,8 +69,8 @@ extension DashboardStore {
     /// The header's select icon (brief 82): a category's month list (Current and Overview, Not sorted included) in phone
     /// mode with a row to select. Not a name's page, the Cash page, a month's page or a day's.
     func offersSelection(on route: DashboardRoute) -> Bool {
-        guard route.isCategoryList, let month = route.month else { return false }
-        return offersSelection(category: route.category, month: month, side: route.side)
+        guard route.isCategoryList else { return false }
+        return offersSelection(in: paymentList(route))
     }
 }
 
@@ -100,6 +100,11 @@ nonisolated enum SelectionWording {
         PaybackWording.heading(direction: side == .income ? .moneyIn : .moneyOut, language: language)
     }
 
+    /// Why Category and Name are off while payments out and payments in are both ticked (brief 387).
+    static func bothDirections(language: AppLanguage = .current) -> String {
+        language.string("Payments out and in can only be changed separately.")
+    }
+
     /// The name's alert: "Name for 10 payments" (the bank payments that take it).
     static func nameTitle(_ count: Int, language: AppLanguage = .current) -> String {
         language.string("Name for \(count) payments")
@@ -120,6 +125,8 @@ nonisolated enum SelectionWording {
 }
 
 /// The bar at the bottom while selecting: Category, Name and money paid back (brief 206), each off while it cannot act.
+/// A list of Own transfers or Savings & investing (brief 387) has payments out and in: with both ticked Category and Name
+/// are off and `note` says why. Nothing in such a list can be paid back, so its bar has no item for it.
 /// Name is off while no bank payment is ticked (receipts and cash entries keep their typed Shop) and is not offered while
 /// Own names is off (as a payment's page then has no pen). Paid back is off while the ticked payments have no group that
 /// can be linked (`DashboardStore.paybackGroup(ids:)` nil: nothing ticked, only receipts, transfers or payments linked in
@@ -130,13 +137,18 @@ struct SelectionBarState: Equatable {
     let offersName: Bool
     let payback: Bool
     let paybackTitle: String
+    let offersPayback: Bool
+    let note: String?
 
-    init(summary: PaymentSelectionSummary, ownNames: Bool, side: DashboardSide = .expenses, payback: Bool = false) {
+    init(summary: PaymentSelectionSummary, ownNames: Bool, side: DashboardSide = .expenses, payback: Bool = false,
+         notCounted: Bool = false) {
         category = summary.canSwitch
         name = summary.canRename
         offersName = ownNames
         self.payback = payback
         paybackTitle = SelectionWording.paybackItem(side: side)
+        offersPayback = !notCounted
+        note = summary.count > 0 && summary.side == nil ? SelectionWording.bothDirections() : nil
     }
 }
 
@@ -218,9 +230,10 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
          finished: @escaping (SelectionOutcome) -> Void) {
         self.ids = ids
         listCategory = route.category
-        side = route.side
         dashboardStore = store
         summary = store.selectionSummary(ids)
+        // A list that counts on neither side (brief 387): the ticked payments' own.
+        side = route.notCounted ? summary.side ?? route.side : route.side
         self.finished = finished
         if let phone = store.phone, let catalog = phone.catalog {
             picks.list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)

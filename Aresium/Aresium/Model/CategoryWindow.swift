@@ -147,6 +147,11 @@ extension CategoryWindow {
         picks.toggle(name, current: currentCategory)
     }
 
+    /// Whether the window can also add categories. Not in Own transfers and Savings & investing (brief 387): a payment
+    /// there counts nowhere, so one added beside it would show nothing. (Opened from an extra category it already has,
+    /// Add stays, to take that off.)
+    var offersAdd: Bool { mode == .add || !dashboardStore.countsOnNoSide(category: currentCategory) }
+
     /// Phone mode offers a new category for either direction, with the payments' side.
     var offersNewCategory: Bool { paymentSide != nil && dashboardStore.phone != nil }
 

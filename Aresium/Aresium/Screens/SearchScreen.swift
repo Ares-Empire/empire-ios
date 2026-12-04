@@ -171,7 +171,8 @@ private struct NameResultRow: View {
 
     @ViewBuilder private func amount(_ text: String?, income: Bool) -> some View {
         if let text {
-            Text(verbatim: text).font(AppFont.number(14)).foregroundStyle(income ? palette.income : palette.expenseText)
+            Text(verbatim: text).font(AppFont.number(14))
+                .foregroundStyle(result.notCounted ? palette.secondary : income ? palette.income : palette.expenseText)
                 .fixedSize()
         }
     }

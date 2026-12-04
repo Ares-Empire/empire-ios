@@ -19,6 +19,9 @@ struct DashboardRoute: Hashable {
     var fixedCosts = false
     /// Phone category pages follow personal names by their stable id.
     var categoryID: String? = nil
+    /// A month's list of Own transfers or Savings & investing (brief 387, `notCountedRoute`): its payments out and in
+    /// together, as they count on neither side; `side` only keeps the wall of the page it was opened from.
+    var notCounted = false
 }
 
 extension DashboardRoute {
@@ -155,7 +158,8 @@ struct DashboardStack<Top: View, Root: View>: View {
                         NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
                                         shortcuts: rows, pick: open, follow: follow, back: back)
                     } else if let name = route.name {
-                        NameScreen(route: name, store: store, palette: palette, band: band, showsGraph: graph, pick: open)
+                        NameScreen(route: name, store: store, palette: palette, band: band, showsGraph: graph,
+                                   shortcuts: rows, pick: open, follow: follow)
                     } else if route.cash, let month = route.month {
                         CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
                                    pick: open)
@@ -609,6 +613,12 @@ private struct StartPage: View {
                     }
                     .buttonStyle(.plain)
                 }
+                // Brief 387: the month's payments between one's own pockets, on both sides.
+                if scope.isMonth, let month = store.monthKey(scope) {
+                    NotCountedSection(rows: store.notCounted(month: month), palette: palette) {
+                        pick(store.notCountedRoute($0, month: month, side: side))
+                    }
+                }
             }.padding(.horizontal, 12).padding(.top, 8)
         }
     }
@@ -788,7 +798,7 @@ struct TransactionsScreen: View {
             DashboardStatus(store: store, palette: palette)
             WordmarkScrollView {
                 // Built once per change of the dashboard or the choices (brief 53), not here.
-                let list = store.paymentList(category: route.category, month: route.month ?? "", side: route.side)
+                let list = store.paymentList(route)
                 #if DEBUG
                 let swiped = list.debugSwipe()
                 #else
@@ -861,7 +871,7 @@ struct TransactionsScreen: View {
             if let ticking = listSelection {
                 SelectionBar(state: SelectionBarState(summary: store.selectionSummary(ticking.live(in: store)),
                                                       ownNames: store.ownNames, side: route.side,
-                                                      payback: paybackReady),
+                                                      payback: paybackReady, notCounted: route.notCounted),
                              naming: renaming?.isWorking == true, linking: openingPayback, palette: palette,
                              category: openCategory, name: openName, payback: openPayback)
                     // As the header's: the inset's content took no animation coming in, so it fades in by itself.
@@ -909,14 +919,14 @@ struct TransactionsScreen: View {
             if !store.isSample, let index = arguments.firstIndex(of: "-samplePhoneTransaction"),
                arguments.indices.contains(index + 1) {
                 for _ in 0..<40 where store.dashboard == nil { try? await Task.sleep(for: .milliseconds(100)) }
-                selection = store.transactions(category: route.category, month: route.month ?? "", side: route.side)
+                selection = store.paymentList(route).rows
                     .first { $0.transaction.place.localizedCaseInsensitiveContains(arguments[index + 1]) }?.transaction
             }
             // Phone sample: `-openName <text>` shows the name's page of the first payment here whose name contains it;
             // with `-openNameMonth <YYYY-MM>` that month's page of the name over it (brief 55).
             if !store.isSample, let text = LaunchArguments.value("-openName") {
                 for _ in 0..<40 where store.dashboard == nil { try? await Task.sleep(for: .milliseconds(100)) }
-                if let row = store.transactions(category: route.category, month: route.month ?? "", side: route.side)
+                if let row = store.paymentList(route).rows
                     .first(where: { $0.transaction.place.localizedCaseInsensitiveContains(text) }),
                    let name = store.nameRoute(for: row.transaction) {
                     pick(name)
@@ -932,7 +942,7 @@ struct TransactionsScreen: View {
                 if let delay = LaunchArguments.value("-sumsDelay").flatMap(Double.init) {
                     try? await Task.sleep(for: .seconds(delay))
                 }
-                let list = store.paymentList(category: route.category, month: route.month ?? "", side: route.side)
+                let list = store.paymentList(route)
                 for case let .summed(sum) in list.entries where sum.title.localizedCaseInsensitiveContains(text) {
                     withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) { _ = menu.openSums.insert(sum.key) }
                     break
@@ -957,7 +967,7 @@ struct TransactionsScreen: View {
     private func connectSlide() {
         let store = store, route = route, selecting = $selecting, steps = $slideSteps, scroll = $scroll
         slide.shownRows = {
-            store.paymentList(category: route.category, month: route.month ?? "", side: route.side).entries
+            store.paymentList(route).entries
                 .map { ($0.id, store.selectionIDs(for: $0)) }
         }
         slide.ticked = {
@@ -1057,7 +1067,7 @@ struct TransactionsScreen: View {
         try? await Task.sleep(for: .milliseconds(500))
         withAnimation(SelectionMotion.animation(reduceMotion: reduceMotion)) { selecting = PaymentSelection(route: route) }
         try? await Task.sleep(for: .milliseconds(600))
-        let list = store.paymentList(category: route.category, month: route.month ?? "", side: route.side)
+        let list = store.paymentList(route)
         let selectable = list.entries.filter { !store.selectionIDs(for: $0).isEmpty }
         if count == "all" { selecting?.toggleAll(in: store) }
         else if count.contains(",") || LaunchArguments.value("-selectRows") != nil {

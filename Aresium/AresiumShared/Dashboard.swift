@@ -139,6 +139,8 @@ nonisolated struct Transaction: Codable, Identifiable {
     var ledgerSequence: Int? = nil
     /// The original merchant key (or exact bank line), independent of display names and shop grouping.
     var fixedCostKey: String? = nil
+    /// Phone mode only (brief 387): the name of the account a bank payment is from, for the rows of "Not counted".
+    var accountName: String? = nil
 
     /// A card receipt counted on its own until its bank payment comes.
     var isWaitingReceipt: Bool { provisional == true }
@@ -260,17 +262,33 @@ nonisolated struct PaymentNameAmounts: Codable, Equatable, Sendable {
     var moneyIn: Double = 0
 }
 
-/// All counted payments of one name, over every dashboard month; rows newest first.
+/// All payments of one name, over every dashboard month; rows newest first.
 nonisolated struct PaymentNameGroup: Codable {
+    /// The counted ones: the only payments in `amounts` and `months`.
     let rows: [Transaction]
     let amounts: PaymentNameAmounts
     /// Every dashboard month, including months without a payment of this name.
     let months: [String: PaymentNameAmounts]
     /// Search spellings: shown names, every bank line and own name, including hidden own names. Phone mode only.
     var names: [String]? = nil
+    /// Its payments in Own transfers and Savings & investing (brief 387), newest first: found and listed with the name, in
+    /// none of its totals. A name can have only these.
+    var notCounted: [Transaction] = []
+    /// The counted payments.
     var count: Int { rows.count }
+    /// Every payment of the name, the counted ones first.
+    var allRows: [Transaction] { rows + notCounted }
     var moneyOut: Double { amounts.moneyOut }
     var moneyIn: Double { amounts.moneyIn }
+    /// What its payments that count nowhere came to, out and in; only shown as such, never added to `amounts`.
+    var notCountedAmounts: PaymentNameAmounts {
+        var out = 0, incoming = 0
+        for row in notCounted {
+            let cents = Int((abs(row.amount) * 100).rounded())
+            if row.amount < 0 { out += cents } else { incoming += cents }
+        }
+        return PaymentNameAmounts(moneyOut: Double(out) / 100, moneyIn: Double(incoming) / 100)
+    }
 }
 
 /// The engine's applied links (euros), distinct from the ledger's decimal-string storage.

@@ -329,9 +329,8 @@ final class TourModel {
 
     /// The category's month list on top of the tour's dashboard, as its rows show (names added up as chosen), if one is.
     private var shownList: (route: DashboardRoute, list: PaymentList)? {
-        guard let dashboard = world?.dashboard, let route = place.path.last, route.isCategoryList,
-              let month = route.month else { return nil }
-        return (route, dashboard.paymentList(category: route.category, month: month, side: route.side))
+        guard let dashboard = world?.dashboard, let route = place.path.last, route.isCategoryList else { return nil }
+        return (route, dashboard.paymentList(route))
     }
 
     /// Not sorted's month list is on top and shows its quick sort card (brief 99).
@@ -349,9 +348,8 @@ final class TourModel {
     /// The first payment of the month list on screen, if one is (a single row: nothing is added up before the Add up
     /// step).
     private var firstPayment: Transaction? {
-        guard let dashboard = world?.dashboard, let route = place.path.last, route.isCategoryList,
-              let month = route.month else { return nil }
-        return dashboard.transactions(category: route.category, month: month, side: route.side).first?.transaction
+        guard let dashboard = world?.dashboard, let route = place.path.last, route.isCategoryList else { return nil }
+        return dashboard.paymentList(route).rows.first?.transaction
     }
 
     /// The Add up step's row: the list's first single row whose name has more payments there (its swipe offers Add up).

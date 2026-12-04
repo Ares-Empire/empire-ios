@@ -659,6 +659,16 @@
         }
       }
     },
+    "%lld not counted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld nicht gezählt"
+          }
+        }
+      }
+    },
     "%lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -2367,6 +2377,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bei der Bank: %@"
+          }
+        }
+      }
+    },
+    "Between your accounts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwischen deinen Konten"
           }
         }
       }
@@ -5438,6 +5458,16 @@
         }
       }
     },
+    "Paid in, not spent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingezahlt, nicht ausgegeben"
+          }
+        }
+      }
+    },
     "Part of fast-xml-parser" : {
       "localizations" : {
         "de" : {
@@ -5474,6 +5504,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buchungen vom Tag des Belegs bis eine Woche später. Tipp auf die, zu der dieser Beleg gehört."
+          }
+        }
+      }
+    },
+    "Payments out and in can only be changed separately." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgänge und Eingänge lassen sich nur getrennt ändern."
           }
         }
       }
@@ -6370,6 +6410,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rückzahlungen abziehen"
+          }
+        }
+      }
+    },
+    "Taken out, not earned" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgezahlt, nicht verdient"
           }
         }
       }
@@ -8006,6 +8056,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nächste am %@"
+          }
+        }
+      }
+    },
+    "not counted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht gezählt"
           }
         }
       }

@@ -1,6 +1,27 @@
 # Aresium: Dashboard, lists and the graph
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted.
+
+## Not counted
+
+**Not counted** (brief 387): at the end of a month (Current and a month's page, both sides; never Overview), below the
+categories and Cash, the payments in Savings & investing and Own transfers, each row only with payments in that month,
+no heading without rows. The engine lists them in `transactions` with `categoriesIn` and `incomeBuckets` empty, so no
+total, graph, average or fixed cost has them. `Model/NotCounted.swift` takes a month: `DashboardStore.notCounted(month:)`
+(all months built once per dashboard) gives `NotCountedRow`s; `NotCountedSection` draws them (`NotCountedScreens.swift`).
+- **The numbers** are positive, in integer cents and in the second ink. Savings: paid in minus taken out ("Paid in, not
+  spent"), or the difference with "Taken out, not earned". Own transfers: the larger of the two sums, so a transfer
+  seen from both accounts counts once and one seen from a single account still shows ("Between your accounts").
+- **The list** (`DashboardRoute.notCounted`, `notCountedRoute`): the month's payments of the category out and in together,
+  signed and in ink, the account's name in the second line (`Transaction.accountName`, set with the purpose). Its
+  `PaymentListKey.side` is nil; `paymentList(_ route:)` reads either kind. Pages, the long press, adding up and selecting
+  work as in any month's list. The payment's page and its change window write the amount in ink too.
+- **Correcting:** the window there only switches (`CategoryWindow.offersAdd`): an extra category on a payment that counts
+  nowhere would show nothing. A selection changes one direction at a time, so with payments out and in both ticked
+  Category and Name are off and the bar says why (`SelectionBarState.note`); it has no item for money paid back.
+- Tests: `NotCountedTests`. DEBUG: `-samplePhone -sampleNotCounted` (seven months of a made-up fund and transfers to a
+  second made-up account; last month but two more is taken out), `-sampleCategory "Own transfers" -sampleMonth <YYYY-MM>
+  -sampleNotCountedList` opens a list.
 
 ## Adding up names in a category's list
 

@@ -168,7 +168,8 @@ struct SummedRowLabel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: Money.transaction(sum.total)).font(AppFont.number(14))
-                .foregroundStyle(sum.cents < 0 ? palette.expenseText : palette.income).fixedSize()
+                .foregroundStyle(sum.newest.countsOnNoSide ? palette.ink
+                                 : sum.cents < 0 ? palette.expenseText : palette.income).fixedSize()
         }
         .padding(.horizontal, 12).padding(.vertical, 11).contentShape(Rectangle())
     }

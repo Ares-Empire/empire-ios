@@ -66,11 +66,12 @@ extension DashboardStore {
         phone != nil && ownNames && page(for: transaction) == .payment
     }
 
-    /// The payments of a row's name, when it has more than this one and counts among them (a payment that counts in
-    /// no total, such as an own transfer, carries a key but is in no group).
+    /// The payments of a row's name, when it has more than this one (its counted ones and, brief 387, those in Own
+    /// transfers and Savings & investing).
     func shownNameGroup(id: String, key: String?) -> PaymentNameGroup? {
-        guard let key, let group = dashboard?.nameGroups?[key], group.count > 1,
-              group.rows.contains(where: { $0.id == id }) else { return nil }
+        guard let key, let group = dashboard?.nameGroups?[key], group.rows.count + group.notCounted.count > 1,
+              group.rows.contains(where: { $0.id == id }) || group.notCounted.contains(where: { $0.id == id })
+        else { return nil }
         return group
     }
 

@@ -25,10 +25,12 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 if let heading = window.heading {
                     VStack(alignment: .leading, spacing: 18) {
                         header(heading)
-                        Picker("Mode", selection: Binding(get: { window.mode }, set: { window.mode = $0 })) {
-                            ForEach(RecategorisationMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
-                        }.pickerStyle(.segmented)
-                            .disabled(window.newCategory.isMaking)   // the new category is picked in the mode it was asked in
+                        if window.offersAdd {
+                            Picker("Mode", selection: Binding(get: { window.mode }, set: { window.mode = $0 })) {
+                                ForEach(RecategorisationMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+                            }.pickerStyle(.segmented)
+                                .disabled(window.newCategory.isMaking)   // the new category is picked in the mode it was asked in
+                        }
                         Text(verbatim: CategoryWindowWording.modeLine(window.mode, current: heading.current,
                                                                       selection: heading.selection))
                             .font(AppFont.text(13)).foregroundStyle(palette.secondary)
@@ -121,7 +123,8 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                     .accessibilityAddTraits(.isHeader)
                 if let amount = heading.amount {
                     Text(verbatim: Money.transaction(amount)).font(AppFont.number(20, weight: .bold))
-                        .foregroundStyle(amount < 0 ? palette.expenseText : palette.balance)
+                        .foregroundStyle(window.dashboardStore.countsOnNoSide(category: heading.current) ? palette.ink
+                                         : amount < 0 ? palette.expenseText : palette.balance)
                         .accessibilityIdentifier("selectionTotal")
                 }
             }

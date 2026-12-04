@@ -457,7 +457,8 @@ private struct PaymentDetailPage: View {
             // The tour's rename step (brief 59) rings the name and its pen, and the field while it is open.
             title(detail).tourAnchor(.paymentName)
             Text(detail.signedAmount).font(AppFont.number(28, weight: .bold))
-                .foregroundStyle(detail.amount < 0 ? palette.expenseText : palette.balance)
+                .foregroundStyle(store.dashboardStore.countsOnNoSide(category: detail.category) ? palette.ink
+                                 : detail.amount < 0 ? palette.expenseText : palette.balance)
             Text(page.date).font(AppFont.text(13.5)).foregroundStyle(palette.secondary)
         }.padding(.bottom, 20)
         if let openName, let line = store.nameRoute(namePage: namePage) {

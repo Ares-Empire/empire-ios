@@ -15,7 +15,7 @@ Read this page, then only the topic file for your task.
 | Selecting several payments | `docs/apps/aresium/selecting-several.md` | the selection data API, selecting on screen, renaming several, selecting by sliding |
 | Money paid back | `docs/apps/aresium/money-paid-back.md` | linking a payment in to the expense it pays back, the amounts, the lists, several at once, whether it comes off the totals |
 | Monthly average and fixed costs | `docs/apps/aresium/average-and-fixed-costs.md` | the average line under Overview's total, fixed and regular payments, Not fixed |
-| Dashboard, lists and the graph | `docs/apps/aresium/dashboard-and-graph.md` | adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away |
+| Dashboard, lists and the graph | `docs/apps/aresium/dashboard-and-graph.md` | adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted |
 | Lock, widget and messages | `docs/apps/aresium/lock-widget-messages.md` | the widget snapshot, the lock, local messages and their settings, notification taps |
 | First run, import, bank guide, tour, files from outside | `docs/apps/aresium/first-run-and-import.md` | the first screen, Start tour, an unknown bank's file, My bank is missing, How do I get my file?, the tour, files from outside and dropped files |
 | Receipts and cash | `docs/apps/aresium/receipts-and-cash.md` | receipts read from a photo, correcting receipts, cash entries, comfort in the windows |

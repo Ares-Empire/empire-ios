@@ -64,6 +64,7 @@ extension PhoneLedger {
             PhoneDashboard.input(payments: payments, list: list, today: today, receipts: receipts,
                                  subtractPaybacks: preferences.subtractPaybacks)
         }
+        let accounts = try accounts()
         var dashboard = try await engine.dashboard(input)
         #if DEBUG
         for ignored in dashboard.paybacksIgnored ?? [] {
@@ -72,11 +73,12 @@ extension PhoneLedger {
         }
         #endif
         PickerTiming.measure("names.groups") {
+            // First: the names' groups keep copies of the rows.
+            PhoneDashboard.addBankDetails(to: &dashboard, payments: payments, accounts: accounts)
             PaymentNames.apply(to: &dashboard, payments: payments, paymentKeys: snapshot.paymentKeys,
                                bankLineIdentities: snapshot.bankLineIdentities, receipts: receipts,
                                receiptKeys: snapshot.receiptKeys, rules: snapshot.shops.rules(snapshot.names),
                                identities: snapshot.shops, enabled: preferences.ownNames)
-            PhoneDashboard.addPurposes(to: &dashboard, payments: payments)
         }
         if observer.value == revision {
             cachedDashboard = PhoneDashboardCache(revision: revision, today: today, language: language,

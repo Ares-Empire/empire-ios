@@ -14,7 +14,13 @@ struct NameScreen: View {
     let band: AresiumBand
     /// The graph above the months, drawn as a category's page draws it (Settings → Dashboard → Graph, `GraphSetting`).
     var showsGraph = true
+    /// The rows' long press (`DashboardStack.shortcuts`): the payments under "Not counted".
+    var shortcuts = true
     let pick: (DashboardRoute) -> Void
+    /// The name's pages on the stack show another name in place (`DashboardStack.follow`).
+    let follow: (_ from: PaymentNameRoute, _ to: PaymentNameRoute) -> Void
+    @State private var opened: Transaction?
+    @State private var menu = PaymentRowMenu()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,6 +34,16 @@ struct NameScreen: View {
             } band: { _ in band }
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
         }
+        .paymentListSheets(menu, store: store, palette: palette, selection: $opened, namePage: route.key, pick: pick,
+                           closed: settle)
+    }
+
+    /// A window of a payment under "Not counted" closed: the page follows a rename that took the name along.
+    private func settle(_ id: String) {
+        let payment = store.dashboard?.transactions.first { $0.id == id }
+        if let next = NamePageStep(after: payment, route: route, month: nil, groups: store.dashboard?.nameGroups).follow {
+            follow(route, next)
+        }
     }
 
     private func content(_ page: NamePage) -> some View {
@@ -38,7 +54,8 @@ struct NameScreen: View {
                 NameSumSwitch(key: route.key, sums: store.sums, palette: palette)
                     .padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
             }
-            if showsGraph {
+            // A name with nothing counted (brief 387) has no line to draw.
+            if showsGraph && page.count > 0 {
                 SeriesChart(points: page.chart, color: Color(hex: page.category.color), palette: palette,
                             xTitle: String(localized: "Month")) { index in
                     guard let months = store.dashboard?.months, months.indices.contains(index) else { return }
@@ -55,6 +72,21 @@ struct NameScreen: View {
                     }
                     .buttonStyle(.plain)
                 }
+                // Brief 387: its payments in Own transfers and Savings & investing, in none of the numbers above.
+                if !page.notCounted.isEmpty {
+                    if page.count > 0 {
+                        Rectangle().fill(palette.grid).frame(height: 1).padding(.horizontal, 12).padding(.vertical, 6)
+                    }
+                    NotCountedHeading(palette: palette).padding(.top, 10).padding(.bottom, 2)
+                    ForEach(page.notCounted) { payment in
+                        PaymentRow(transaction: payment.transaction, store: store, menu: menu, shortcuts: shortcuts,
+                                   namePage: route.key) {
+                            opened = $0
+                        } label: {
+                            NotCountedPaymentLabel(payment: payment, palette: palette)
+                        }
+                    }
+                }
             }
             .padding(.horizontal, 12).padding(.top, 8)
         }
@@ -64,13 +96,17 @@ struct NameScreen: View {
     private func totals(_ page: NamePage) -> some View {
         let both = page.moneyOut > 0 && page.moneyIn > 0
         return VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: NameWording.pageLine(count: page.count, range: page.range).uppercased())
+            Text(verbatim: NameWording.pageLine(count: page.count > 0 ? page.count : page.notCounted.count,
+                                                range: page.range).uppercased())
                 .font(AppFont.text(11, weight: .semibold)).tracking(1.3).foregroundStyle(palette.muted)
-            // A name that counts nothing (brief 203: all of it paid back) shows its own side at 0.
-            if page.moneyOut > 0 || (page.moneyIn == 0 && page.spends) {
+            // A name that counts nothing (brief 203: all of it paid back) shows its own side at 0; one with only
+            // payments that count nowhere (brief 387) shows no total.
+            if page.count == 0 {
+                EmptyView()
+            } else if page.moneyOut > 0 || (page.moneyIn == 0 && page.spends) {
                 amount(Text("Spent"), page.moneyOut, color: palette.expenseText, size: 21)
             }
-            if page.moneyIn > 0 || (page.moneyOut == 0 && !page.spends) {
+            if page.count > 0, page.moneyIn > 0 || (page.moneyOut == 0 && !page.spends) {
                 amount(Text("Received"), page.moneyIn, color: palette.income, size: both ? 17 : 21)
             }
         }

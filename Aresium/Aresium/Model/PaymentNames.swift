@@ -112,16 +112,26 @@ nonisolated enum PaymentNames {
             }
             dashboard.cash = cash
         }
-        var grouped: [String: [Transaction]] = [:]
+        var grouped: [String: [Transaction]] = [:], notCounted: [String: [Transaction]] = [:]
+        let transfers = dashboard.transferNames
         for row in dashboard.transactions {
             // Mirror the engine's overall totals (brief 71): a payment counts as spending when it is in a spending list
-            // and as income when it has an income row; a transfer has neither, whatever its extra categories.
-            guard row.coveredBy == nil, let key = row.nameKey,
-                  !row.categoriesIn.isEmpty || !row.incomeBuckets.isEmpty else { continue }
-            grouped[key, default: []].append(row)
+            // and as income when it has an income row; a transfer has neither, whatever its extra categories. Those are
+            // kept beside the counted ones (brief 387), so the search finds them and no total has them.
+            guard row.coveredBy == nil, let key = row.nameKey else { continue }
+            if !row.categoriesIn.isEmpty || !row.incomeBuckets.isEmpty { grouped[key, default: []].append(row) }
+            else if row.isNotCounted(transfers) { notCounted[key, default: []].append(row) }
         }
         let emptyMonths = Dictionary(uniqueKeysWithValues: dashboard.months.map { ($0.key, PaymentNameAmounts()) })
-        dashboard.nameGroups = grouped.mapValues { rows in
+        // Stable ties preserve the engine's import order on the same day.
+        func newestFirst(_ rows: [Transaction]) -> [Transaction] {
+            rows.enumerated().sorted {
+                $0.element.date == $1.element.date ? $0.offset < $1.offset : $0.element.date > $1.element.date
+            }.map(\.element)
+        }
+        let keys = Set(grouped.keys).union(notCounted.keys)
+        dashboard.nameGroups = Dictionary(uniqueKeysWithValues: keys.map { key in
+            let rows = grouped[key] ?? []
             var total = PaymentNameAmounts()
             var months = emptyMonths
             // Integer cents match the dashboard's euro precision without accumulating floating point errors.
@@ -138,17 +148,14 @@ nonisolated enum PaymentNames {
                 months[month] = PaymentNameAmounts(moneyOut: Double(monthOut[month, default: 0]) / 100,
                                                   moneyIn: Double(monthIn[month, default: 0]) / 100)
             }
-            // Stable ties preserve the engine's import order on the same day.
-            let sorted = rows.enumerated().sorted {
-                $0.element.date == $1.element.date ? $0.offset < $1.offset : $0.element.date > $1.element.date
-            }.map(\.element)
+            let sorted = newestFirst(rows), besides = newestFirst(notCounted[key] ?? [])
             // Keep every searchable spelling, including own names hidden by the display setting or an override.
             var names: [String] = []
             var seen = Set<String>()
             func add(_ name: String?) {
                 if let name, !name.isEmpty, seen.insert(name).inserted { names.append(name) }
             }
-            for row in sorted {
+            for row in sorted + besides {
                 add(row.place)
                 if let (payment, merchant) = bank[row.id] {
                     add(payment.place)
@@ -158,8 +165,8 @@ nonisolated enum PaymentNames {
                     add(rules[merchant])
                 }
             }
-            return PaymentNameGroup(rows: sorted, amounts: total, months: months, names: names)
-        }
+            return (key, PaymentNameGroup(rows: sorted, amounts: total, months: months, names: names, notCounted: besides))
+        })
     }
 }
 

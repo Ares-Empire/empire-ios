@@ -242,9 +242,16 @@ struct PaymentRowLabel: View {
             // What counts here (brief 203): with money paid back the counted amount, so a list's rows add up to its
             // total; a payment that counts nothing any more reads "0.00" in the quiet ink.
             Text(verbatim: PaybackWording.rowAmount(transaction)).font(AppFont.number(14))
-                .foregroundStyle(PaybackWording.countsNothing(transaction) ? palette.muted
-                                 : transaction.amount < 0 ? palette.expenseText : palette.income).fixedSize()
+                .foregroundStyle(amountColor).fixedSize()
         }.padding(.horizontal, 12).padding(.vertical, 11).contentShape(Rectangle())
+    }
+
+    /// Red and green for money spent and received; ink for a payment in Own transfers or Savings & investing (brief 387),
+    /// which is neither.
+    private var amountColor: Color {
+        if PaybackWording.countsNothing(transaction) { return palette.muted }
+        if transaction.countsOnNoSide { return palette.ink }
+        return transaction.amount < 0 ? palette.expenseText : palette.income
     }
 
     /// Why a linked payment's number is not the bank's (brief 203): "€128.00 · €64.00 back", "€64.00 · pays back …".
@@ -255,6 +262,8 @@ struct PaymentRowLabel: View {
     /// The second line: the place or the receipt's state (a linked payment: why it counts what it does), after the
     /// category's name on a day's page.
     private var line: String {
+        // Which account a transfer is seen from (its name often says only the other one).
+        if transaction.countsOnNoSide, let account = transaction.accountName { return account }
         let line = paidBack ?? ReceiptRowWording.line(transaction, movement: store.cashMovement(transaction.receiptId))
         guard let category else { return line }
         return DayPageWording.line(category: category.name, listLine: line)
