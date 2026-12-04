@@ -36,6 +36,8 @@ nonisolated struct CategoryQuestionWording: Sendable {
     var removed: [String] = []
     var selection = false
     var learnsMultipleShops = false
+    var unsortedCount = 0
+    var offersNewPayments: Bool { !changesExtras && (count == 0 || count > unsortedCount) }
     var changesExtras: Bool { !added.isEmpty || !removed.isEmpty }
 
     static func list(_ names: [String], language: AppLanguage) -> String {
@@ -65,8 +67,14 @@ nonisolated struct CategoryQuestionWording: Sendable {
 
     func message(language: AppLanguage = .current) -> String? {
         guard !changesExtras, count > 0 else { return nil }
-        if let shop, !learnsMultipleShops { return language.string("With All, new payments from \(shop) go there too.") }
-        return language.string("With All, new payments from these shops go there too.")
+        let learned: String
+        if let shop, !learnsMultipleShops {
+            learned = language.string("With All, new payments from \(shop) go there too.")
+        } else {
+            learned = language.string("With All, new payments from these shops go there too.")
+        }
+        guard unsortedCount > 0, offersNewPayments else { return learned }
+        return learned + " " + language.string("Payments not sorted yet go there in both cases.")
     }
 
     func allTitle(language: AppLanguage = .current) -> String {

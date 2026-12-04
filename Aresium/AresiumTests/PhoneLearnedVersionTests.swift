@@ -80,12 +80,16 @@ struct PhoneLearnedVersionTests {
         let shops = selection ? ["Fictional Kiosk", "Fictional Workshop"] : ["Fictional Kiosk"]
         let original = shops.flatMap { shop in
             [("01.10.2026", shop, "Selected payment", -1000),
-             ("02.10.2026", shop, "Other payment", -2000)]
+             ("02.10.2026", shop, "Unsorted payment", -2000),
+             ("03.10.2026", shop, "Sorted payment", -2500)]
         }
         _ = try await phone.importFiles([PhoneTest.vrBank(original)])
         let paid = try await phone.ledger.payments()
         let selected = Set(paid.filter { $0.amountValue == -10 }.map(\.id))
         let keys = try await phone.engine.merchantKeys(paid.filter { selected.contains($0.id) }.map { $0.sorting(raw: false) })
+        for payment in paid where payment.amountValue == -25 || (existingRule && payment.amountValue == -20) {
+            try await phone.ledger.setCategory(payment.id, category: "groceries", source: .starter)
+        }
         if existingRule {
             // A newer booking was set by hand before this decision and disagrees with the rule.
             _ = try await phone.importFiles([PhoneTest.vrBank([("03.10.2026", shops[0], "Older correction", -3000)])])
@@ -96,7 +100,13 @@ struct PhoneLearnedVersionTests {
         let before = try await phone.ledger.export(on: .distantPast)
         let result = try await phone.switchCategory(ids: selected, to: "Hobbies")
         let followUp = try #require(result.followUp)
-        #expect(followUp.count == shops.count)
+        #expect(followUp.count == shops.count * 2)
+        #expect(followUp.unsortedCount == (existingRule ? 0 : shops.count))
+        #expect(followUp.wording.offersNewPayments)
+        if !existingRule {
+            #expect(followUp.wording.message()?.hasSuffix("Payments not sorted yet go there in both cases.") == true)
+            #expect(followUp.wording.message(language: .german)?.hasSuffix("Noch nicht sortierte Buchungen landen in beiden Fällen dort.") == true)
+        }
         let pending = try await phone.ledger.export(on: .distantPast)
         #expect(pending.learned == before.learned)
         #expect(pending.payments.filter { selected.contains($0.id) }.allSatisfy { $0.categorySource == .single })
@@ -108,16 +118,26 @@ struct PhoneLearnedVersionTests {
             $0.category == "hobbies" && $0.categorySource == (taught ? .manual : .single)
         })
         #expect(after.payments.filter { $0.amountValue == -20 }.allSatisfy {
-            $0.category == (answer == .all ? "hobbies" : nil)
+            $0.category == (answer == .all || (!existingRule && taught) ? "hobbies" : existingRule ? "groceries" : nil)
+        })
+        #expect(after.payments.filter { $0.amountValue == -25 }.allSatisfy {
+            $0.category == (answer == .all ? "hobbies" : "groceries")
         })
         let future: String? = taught ? "hobbies" : existingRule ? "groceries" : nil
         let restored = try await PhoneCountingTests.backend()
         try await restored.restore(after.encoded())
+        #expect(try await restored.ledger.payments() == after.payments)
         let restoredRules = try await restored.ledger.learned()
         #expect(keys.allSatisfy { restoredRules[$0] == future })
         _ = try await restored.importFiles([PhoneTest.vrBank(shops.map { ("04.10.2026", $0, "Later purchase", -4000) })])
         let later = try await restored.ledger.payments().filter { $0.amountValue == -40 }
         #expect(later.count == shops.count && later.allSatisfy { $0.category == future })
+        let afterImport = try await restored.ledger.payments()
+        #expect(afterImport.filter { $0.amountValue != -40 } == after.payments)
+        let updated = PhoneBackend(ledger: restored.ledger, engine: restored.engine, defaults: PhoneTest.defaults(),
+                                   engineVersion: { "updated" })
+        try await updated.load()
+        #expect(try await updated.ledger.payments() == afterImport)
 
         #expect(try await result.undo.perform() == .undone)
         #expect(try await phone.ledger.export(on: .distantPast) == before)
@@ -167,6 +187,73 @@ struct PhoneLearnedVersionTests {
         #expect(try await phone.ledger.learned()[key] == "hobbies")
         #expect(try await phone.ledger.payment(paid[0].id)?.categorySource == .manual)
         #expect(try await phone.ledger.payment(paid[1].id)?.category == (conflictingRule ? "hobbies" : "household"))
+    }
+
+    @Test func allIsTheOnlyLearningChoiceWhenEveryOtherPaymentIsUnsorted() async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["hobbies"])
+        _ = try await phone.importFiles([PhoneTest.vrBank([
+            ("01.10.2026", "Fictional Kiosk", "Selected payment", -1000),
+            ("02.10.2026", "Fictional Kiosk", "Unsorted payment", -2000),
+        ])])
+        let first = try #require(try await phone.ledger.payments().first)
+        let result = try await phone.switchCategory(id: first.id, to: "Hobbies")
+        let followUp = try #require(result.followUp)
+        #expect(followUp.wording.allTitle() == "All 2")
+        #expect(!followUp.wording.offersNewPayments)
+        #expect(followUp.wording.message()?.contains("not sorted") == false)
+        try await followUp.apply()
+        #expect(try await phone.ledger.payments().allSatisfy { $0.category == "hobbies" })
+    }
+
+    @Test(arguments: [false, true])
+    func aKeyWithoutAShopIdentityStillAsksAndTeaches(selection: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["groceries", "hobbies"])
+        let shops = selection ? ["?", "SAS", "Fictional Kiosk"] : ["?"]
+        _ = try await phone.importFiles([PhoneTest.vrBank(shops.map { ("01.10.2026", $0, "Fictional purchase", -1000) })])
+        let rows = try await phone.ledger.payments()
+        try await phone.ledger.remember(["?": "groceries"])
+        let result = try await phone.switchCategory(ids: Set(rows.map(\.id)), to: "Hobbies")
+        let followUp = try #require(result.followUp)
+        #expect(followUp.count == 0 && followUp.shopCount == shops.count)
+        #expect(try await phone.ledger.learned() == ["?": "groceries"])
+        _ = try await followUp.apply(.newPayments)
+        let rules = try await phone.ledger.learned()
+        #expect(rules.count == shops.count && rules.values.allSatisfy { $0 == "hobbies" })
+        #expect(rules["?"] == "hobbies")
+    }
+
+    @Test func aFailedForcedRebuildRemovesTheVersionAndRunsAgainAtLaunch() async throws {
+        let defaults = PhoneTest.defaults()
+        let url = try #require(AresiumEngine.bundledScriptURL())
+        let source = try String(contentsOf: url, encoding: .utf8) + """
+        ;(() => {
+            const original = globalThis.AresiumEngine;
+            let fail = true;
+            globalThis.AresiumEngine = {
+                ...original,
+                merchantKey(payment) {
+                    if (fail) { fail = false; throw new Error("Fictional rebuild failure"); }
+                    return original.merchantKey(payment);
+                }
+            };
+        })();
+        """
+        let engine = try AresiumEngine(script: source)
+        let target = try await PhoneCountingTests.backend(engine: engine, defaults: defaults)
+        let original = try await PhoneCountingTests.backend(chosen: ["hobbies"])
+        _ = try await original.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Shop", "Purchase", -1000)])])
+        let id = try #require(try await original.ledger.payments().first?.id)
+        try await original.ledger.setCategory(id, category: "hobbies", source: .manual)
+        let data = try await original.export().encoded()
+        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "counting-test")
+        await #expect(throws: EngineError.self) { try await target.restore(data) }
+        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == nil)
+        #expect(try await target.ledger.learned().isEmpty)
+        let reopened = PhoneBackend(ledger: target.ledger, engine: engine, defaults: defaults,
+                                    engineVersion: { "counting-test" })
+        try await reopened.load()
+        #expect(try await reopened.ledger.learned() == ["fictional shop": "hobbies"])
+        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "counting-test")
     }
 
     @Test(arguments: Array(1...8))

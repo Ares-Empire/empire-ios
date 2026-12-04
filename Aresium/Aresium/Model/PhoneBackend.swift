@@ -16,6 +16,7 @@ struct MerchantFollowUp: Identifiable {
     let shop: String
     let category: String
     let count: Int
+    var unsortedCount = 0
     var added: [String] = []
     var removed: [String] = []
     let applyAnswer: (CategoryFollowUpAnswer) async throws -> Void
@@ -24,7 +25,7 @@ struct MerchantFollowUp: Identifiable {
 
     var wording: CategoryQuestionWording {
         CategoryQuestionWording(count: count, selectedCount: 1, shopCount: 1, shop: shop, category: category,
-                                added: added, removed: removed)
+                                added: added, removed: removed, unsortedCount: unsortedCount)
     }
 }
 
@@ -173,8 +174,9 @@ final class PhoneBackend {
     /// The newest manual payment supplies a rule only for a shop without a saved rule.
     @discardableResult
     private func rebuildLearnedKeys(force: Bool = false) async throws -> Bool {
+        if force { defaults.removeObject(forKey: Self.learnedVersionKey) }
         let version = try engineVersion()
-        guard force || defaults.string(forKey: Self.learnedVersionKey) != version else { return false }
+        guard defaults.string(forKey: Self.learnedVersionKey) != version else { return false }
         try await ledger.rebuildMerchantRules(engine: engine)
         guard !isEnded else { throw LedgerError.ended }
         defaults.set(version, forKey: Self.learnedVersionKey)
@@ -250,7 +252,8 @@ final class PhoneBackend {
         }
         let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
-            MerchantFollowUp(shop: question.shop ?? detail.place, category: question.category, count: question.count) {
+            MerchantFollowUp(shop: question.shop ?? detail.place, category: question.category, count: question.count,
+                             unsortedCount: question.unsortedCount) {
                 _ = try await question.apply($0)
             }
         }

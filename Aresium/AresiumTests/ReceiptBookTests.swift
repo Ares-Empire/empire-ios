@@ -260,6 +260,33 @@ struct ReceiptBookTests {
         #expect(try await phone.ledger.learned().values.contains("eating-out"))
     }
 
+    enum TeachingAction: CaseIterable, Sendable { case save, edit, category }
+
+    @Test(arguments: TeachingAction.allCases)
+    func teachingAReceiptUpdatesTheBankSpelling(action: TeachingAction) async throws {
+        let bank = "REWE Markt GmbH"
+        let phone = try await phone([("24.10.2026", bank, "Fictional purchase", -1000)])
+        try await phone.ledger.remember(["rewe markt": "groceries"])
+        var checked = draft("REWE", method: .cash, category: "eating-out")
+        checked.categorySource = .manual
+        if action == .save {
+            _ = try await phone.saveReceipt(checked)
+        } else {
+            _ = try await phone.saveReceipt(draft("REWE", method: .cash))
+            let id = try #require(try await phone.receipts().first?.id)
+            if action == .edit {
+                _ = try await phone.updateReceipt(id, with: checked)
+            } else {
+                try await phone.setReceiptCategory(id, to: "eating-out")
+            }
+        }
+        #expect(try await phone.receipts().first?.category == "eating-out")
+        #expect(try await phone.ledger.learned() == ["rewe": "eating-out", "rewe markt": "eating-out"])
+        _ = try await phone.importFiles([PhoneTest.vrBank([("27.10.2026", bank, "Later purchase", -3000)])])
+        let later = try #require(try await phone.ledger.payments().last)
+        #expect(later.category == "eating-out" && later.categorySource == .learned)
+    }
+
     // MARK: the check window
 
     private func reading(shop: String? = "MUSTERMARKT LINDE", date: String? = "2026-10-26", total: Double? = 27.65,

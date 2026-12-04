@@ -209,6 +209,13 @@ extension PhoneLedger {
     /// their longest current whole-word prefix. An existing current rule wins; lexical old-key order breaks ties.
     func rebuildMerchantRules(engine: AresiumEngine) async throws {
         assert(!Thread.isMainThread)
+        for _ in 0..<3 {
+            if try await rebuildMerchantRulesIfCurrent(engine: engine) { return }
+        }
+        throw BatchChangeError.changed
+    }
+
+    private func rebuildMerchantRulesIfCurrent(engine: AresiumEngine) async throws -> Bool {
         let observer = batchObserver(), revision = observer.value
         let all = try payments()
         let saved = try learned()
@@ -224,26 +231,32 @@ extension PhoneLedger {
             let identities = try await engine.shopIdentities(distinct)
             covered = ShopIdentities(byKey: Dictionary(uniqueKeysWithValues: zip(distinct, identities))).rules(saved)
         }
-        guard observer.value == revision else { throw BatchChangeError.changed }
-        var replayed: [String: String] = [:]
-        for (payment, key) in corrections where covered[key] == nil {
-            replayed[key] = payment.category
-        }
-        try updateRules(replayed)
-        let current = Set(keys.filter { !$0.isEmpty })
-        let candidates = current.sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
-        let stored = try fetch(FetchDescriptor<StoredPaymentName>(sortBy: [SortDescriptor(\.merchant)]))
-        var occupied = Set(stored.map(\.merchant))
-        for rule in stored where !current.contains(rule.merchant) {
-            guard let key = candidates.first(where: { rule.merchant.hasPrefix($0 + " ") }) else { continue }
-            if !occupied.contains(key) {
-                modelContext.insert(StoredPaymentName(merchant: key, name: rule.name))
-                occupied.insert(key)
+        guard observer.value == revision else { return false }
+        do {
+            var replayed: [String: String] = [:]
+            for (payment, key) in corrections where covered[key] == nil {
+                replayed[key] = payment.category
             }
-            modelContext.delete(rule)
+            try updateRules(replayed)
+            let current = Set(keys.filter { !$0.isEmpty })
+            let candidates = current.sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
+            let stored = try fetch(FetchDescriptor<StoredPaymentName>(sortBy: [SortDescriptor(\.merchant)]))
+            var occupied = Set(stored.map(\.merchant))
+            for rule in stored where !current.contains(rule.merchant) {
+                guard let key = candidates.first(where: { rule.merchant.hasPrefix($0 + " ") }) else { continue }
+                if !occupied.contains(key) {
+                    modelContext.insert(StoredPaymentName(merchant: key, name: rule.name))
+                    occupied.insert(key)
+                }
+                modelContext.delete(rule)
+            }
+            try moveFixedCostMarks(current: current)
+            try saveChanges()
+        } catch {
+            modelContext.rollback()
+            throw error
         }
-        try moveFixedCostMarks(current: current)
-        try saveChanges()
+        return true
     }
 
     func rename(id: String, name: String, scope: PaymentNameScope, engine: AresiumEngine) async throws {
