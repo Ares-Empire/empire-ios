@@ -239,12 +239,13 @@ extension DashboardStore {
     }
 
     /// `span`: one month's list (brief 81), or one name's payments over every month (the quick sort, brief 99).
+    /// `ticking`: the category's id when the switch may tick it too (the quick sort's suggestion, brief 387).
     func switchCategory(ids: Set<String>, to category: String, span: BatchSpan = .oneMonth,
-                        learnImmediately: Bool = false) async throws -> BatchChangeResult {
+                        learnImmediately: Bool = false, ticking: String? = nil) async throws -> BatchChangeResult {
         guard let phone else { throw BatchChangeError.unavailable }
         try validateSelection(ids, span: span)
         return await publishBatch(try await phone.switchCategory(ids: ids, to: category, span: span,
-                                                                learnImmediately: learnImmediately))
+                                                                learnImmediately: learnImmediately, ticking: ticking))
     }
 
     func addCategory(ids: Set<String>, name: String, removingCurrent: String? = nil) async throws -> BatchChangeResult {
@@ -302,8 +303,9 @@ extension DashboardStore {
 
 extension PhoneBackend {
     func switchCategory(ids: Set<String>, to category: String, span: BatchSpan = .oneMonth,
-                        learnImmediately: Bool = false) async throws -> BatchChangeResult {
-        try await batch(ids: ids, action: .switchCategory(category), span: span, learnImmediately: learnImmediately)
+                        learnImmediately: Bool = false, ticking: String? = nil) async throws -> BatchChangeResult {
+        try await batch(ids: ids, action: .switchCategory(category), span: span, learnImmediately: learnImmediately,
+                        ticking: ticking)
     }
 
     func addCategory(ids: Set<String>, name: String, removingCurrent: String? = nil) async throws -> BatchChangeResult {
@@ -324,11 +326,11 @@ extension PhoneBackend {
     }
 
     func batch(ids: Set<String>, action: BatchLedgerAction, span: BatchSpan = .oneMonth,
-               learnImmediately: Bool = false) async throws -> BatchChangeResult {
+               learnImmediately: Bool = false, ticking: String? = nil) async throws -> BatchChangeResult {
         // `load` normally fills this; querying the engine here also supports the tour's in-memory ledger.
         let catalog = try await engine.catalog()
         let saved = try await ledger.changeBatch(ids: ids, action: action, engine: engine, catalog: catalog, span: span,
-                                                 learnImmediately: learnImmediately)
+                                                 learnImmediately: learnImmediately, ticking: ticking)
         try await refresh()
         let undo = BatchUndo(token: saved.undo, phone: self)
         let followUp = saved.followUp.map { BatchMerchantFollowUp(plan: $0, phone: self, undo: undo) }

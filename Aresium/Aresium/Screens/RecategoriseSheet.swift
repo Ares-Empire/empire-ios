@@ -260,6 +260,7 @@ struct CategoryGrid<Window: CategoryWindow>: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(category.shownName).font(AppFont.text(13, weight: .semibold))
                     if category.name == current { Text("current").font(AppFont.text(9, weight: .semibold)) }
+                    else if category.name == window.suggested { Text("Suggestion").font(AppFont.text(9, weight: .semibold)) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if selected { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
             }.foregroundStyle(color).padding(10).frame(maxWidth: .infinity, minHeight: 48)
@@ -271,7 +272,9 @@ struct CategoryGrid<Window: CategoryWindow>: View {
             // app's other busy buttons; the tapped one keeps its look.
             .opacity(busy && !(working && selected) ? 0.4 : 1)
             .whileWorking(busy, tapped: working && selected)
-            .accessibilityLabel(category.name == current ? String(localized: "\(category.shownName), current") : category.shownName)
+            .accessibilityLabel(category.name == current ? String(localized: "\(category.shownName), current")
+                                : category.name == window.suggested ? String(localized: "\(category.shownName), suggestion")
+                                : category.shownName)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .takesBack(window.stopOfferingEntry(for: category.name)) { Task { await window.stopOffering(category.name) } }
     }

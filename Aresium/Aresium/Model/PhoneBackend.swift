@@ -468,6 +468,12 @@ final class PhoneBackend {
         return try await ledger.categoryCounts(engine: engine, catalog: catalogValue())
     }
 
+    /// What the engine would sort each payment waiting as Not sorted into, ticked or not (brief 387: the quick sort's
+    /// suggestions): the dry run behind the picker's numbers, payment by payment.
+    func sortingSuggestions() async throws -> [String: String] {
+        try await ledger.sortingSuggestions(engine: engine, catalog: catalogValue())
+    }
+
     /// Unticks a category (never one that is always there); its payments go to `target` (or Not sorted, then sorted again with the rest of the list).
     @discardableResult
     func unchoose(_ id: String, moveTo target: String?, sorting: Bool = true) async throws -> BatchUndo {

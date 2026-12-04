@@ -6,7 +6,8 @@ import Observation
 // name's payments (`QuickSortCard`, a `CategoryWindow`, so its tiles, Other category… and New category are the change
 // window's own); a tap on a tile sorts all of them at once with brief 81's switch and the next card comes. Skip leaves a
 // card Not sorted; Undo puts back the last card sorted (brief 81's undo) and shows it again. The person can stop any
-// time: what was sorted stays sorted.
+// time: what was sorted stays sorted. Each card's first tile is what Aresium would choose itself (brief 387), from one
+// dry run of the sorting as the flow opens (`prepare`).
 
 @MainActor @Observable
 final class QuickSortFlow: Identifiable {
@@ -35,11 +36,31 @@ final class QuickSortFlow: Identifiable {
     private(set) var problem: String?
     /// The card came back with Undo: it slides in from the left, not the right.
     private(set) var cameBack = false
+    /// Payment id → the category Aresium would choose (`PhoneBackend.sortingSuggestions`).
+    @ObservationIgnored private var fits: [String: String] = [:]
+    /// The first card's tiles wait for the suggestions, so none moves away under a finger.
+    private(set) var isPrepared = false
 
     init(store: DashboardStore, groups: [QuickSortGroup]? = nil) {
         self.store = store
         self.groups = groups ?? store.quickSortGroups
         showCard()
+    }
+
+    /// The dry run behind the suggestions, as the flow opens: once, not with every dashboard. Without an answer after
+    /// `patience` the first card shows its tiles as they are, and the suggestions start with the next card.
+    func prepare(patience: Duration = .milliseconds(1500)) async {
+        guard !isPrepared else { return }
+        guard let phone = store.phone else { isPrepared = true; return }
+        let limit = Task {
+            try? await Task.sleep(for: patience)
+            if !Task.isCancelled { isPrepared = true }
+        }
+        fits = (try? await phone.sortingSuggestions()) ?? [:]
+        limit.cancel()
+        guard !isPrepared else { return }
+        if card?.isSaving == false, card?.newCategory.isMaking == false { showCard() }
+        isPrepared = true
     }
 
     var position: Int { outcomes.count }
@@ -111,7 +132,7 @@ final class QuickSortFlow: Identifiable {
             let group = groups[position]
             let ids = QuickSort.live(group, in: store.dashboard)
             guard ids.isEmpty else {
-                card = QuickSortCard(group: group, ids: ids, store: store) { [weak self] result, applied in
+                card = QuickSortCard(group: group, ids: ids, store: store, fits: fits) { [weak self] result, applied in
                     self?.sorted(result, applied: applied)
                 }
                 return
@@ -143,19 +164,34 @@ final class QuickSortCard: CategoryWindow, Identifiable {
     /// Their side's categories, read once when the card shows: the grid keeps its tiles while the dashboard is built
     /// again under it (a category made here or picked from the other side comes in through `picks`).
     let offered: [Category]
+    /// What Aresium would choose itself, its first tile (brief 387): the name shown, and the category's id, which a tap
+    /// also ticks if it isn't.
+    let suggested: String?
+    private let suggestedID: String?
     private(set) var isSaving = false
     private(set) var saveError: String?
     @ObservationIgnored private let done: (BatchChangeResult, BatchChangeResult?) -> Void
 
-    init(group: QuickSortGroup, ids: Set<String>, store: DashboardStore,
+    init(group: QuickSortGroup, ids: Set<String>, store: DashboardStore, fits: [String: String] = [:],
          done: @escaping (BatchChangeResult, BatchChangeResult?) -> Void) {
         self.group = group
         self.ids = ids
         dashboardStore = store
         self.done = done
-        offered = store.offeredCategories(for: ids)
-        if let phone = store.phone, let catalog = phone.catalog {
-            picks.list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)
+        let choices = store.offeredCategories(for: ids)
+        let list = store.phone.flatMap { phone in
+            phone.catalog.map { PhoneCategoryList(catalog: $0, chosen: phone.summary.chosen) }
+        }
+        picks.list = list
+        if let list, let id = QuickSort.suggestion(for: ids, side: group.side, fits: fits, list: list),
+           let category = list.dashboardCategory(id), (list.id(named: category.name) ?? id) == id {
+            suggestedID = id
+            suggested = category.name
+            offered = [category] + choices.filter { $0.name != category.name }
+        } else {
+            suggestedID = nil
+            suggested = nil
+            offered = choices
         }
         picks.begin(mode: .switchCategory, extras: [])
     }
@@ -210,13 +246,14 @@ final class QuickSortCard: CategoryWindow, Identifiable {
     }
 
     /// Brief 81's switch over every month (`BatchSpan.allMonths`): manual, learned, one save and one rebuild, with its
-    /// undo. Then the flow's next card.
+    /// undo; the suggestion is ticked with it, and its undo takes both back. Then the flow's next card.
     func save() async {
         guard canSave, let phone = dashboardStore.phone, let target else { return }
         await working {
             try await picks.storeOtherSides(in: phone)
             let result = try await dashboardStore.switchCategory(ids: ids, to: target, span: .allMonths,
-                                                                 learnImmediately: true)
+                                                                 learnImmediately: true,
+                                                                 ticking: target == suggested ? suggestedID : nil)
             var applied: BatchChangeResult?
             if let followUp = result.followUp,
                QuickSort.takesFollowUp(followUp.ids, of: group, in: dashboardStore.dashboard) {

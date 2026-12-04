@@ -74,6 +74,10 @@ enum PhoneSample {
         if LaunchArguments.current.contains("-sampleQuickSort") {
             files.append(ImportFile(name: "Umsaetze-Privat.csv", data: Data(quickSortLines(now: .now).utf8)))
         }
+        // Brief 387: a pet shop eleven times, whose category the sample hasn't ticked: the quick sort's first suggestion.
+        if LaunchArguments.current.contains("-sampleSuggestion") {
+            files.append(ImportFile(name: "Umsaetze-Tier.csv", data: Data(petShopLines(now: .now).utf8)))
+        }
         let paybackGroup = LaunchArguments.current.contains("-samplePaybackGroup")
         if paybackGroup {
             files.append(ImportFile(name: "Umsaetze-Geteilt.csv", data: Data(paybackGroupLines(now: .now).utf8)))
@@ -218,6 +222,21 @@ enum PhoneSample {
         let lines = rows.map { ";\($0.0);\($0.0);\($0.1);\($0.4 == "H" ? "Gutschrift" : "Lastschrift");\($0.2);\($0.3);EUR;\($0.4);" }
         return (["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
                 + lines).joined(separator: "\n") + "\n"
+    }
+
+    /// `-sampleSuggestion` (brief 387): made-up purchases at a pet shop chain the shop list knows.
+    private static func petShopLines(now: Date) -> String {
+        let calendar = ReceiptDay.calendar
+        let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+        let rows = [(1, 9, "31,97"), (2, 12, "24,48"), (3, 8, "42,15"), (4, 15, "18,99"), (5, 11, "36,40"), (6, 13, "27,80"),
+                    (7, 10, "22,35"), (8, 14, "29,90"), (1, 23, "12,49"), (2, 25, "16,80"), (3, 22, "9,95")].map { back, day, amount in
+            let month = calendar.date(byAdding: .month, value: -back, to: thisMonth) ?? thisMonth
+            let date = ReceiptDay.day(calendar.date(byAdding: .day, value: day - 1, to: month) ?? month)
+            let shown = date.split(separator: "-").reversed().joined(separator: ".")
+            return ";\(shown);\(shown);FRESSNAPF FIKTIVSTADT;Kartenzahlung;Fressnapf Einkauf;\(amount);EUR;S;"
+        }
+        return (["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
+                + rows).joined(separator: "\n") + "\n"
     }
 
     /// `-sampleQuickSort` (brief 99, the quick sort's cards): made-up personal payments no rule can sort, as a new

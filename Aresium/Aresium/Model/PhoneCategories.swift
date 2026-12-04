@@ -33,6 +33,17 @@ nonisolated struct PhoneCategoryList: Equatable, Sendable {
     /// listed).
     var sortingIDs: [String] { listedIDs + [CategoryCatalog.ownTransfers] }
 
+    /// A category as the dashboard's tiles draw it, also one that isn't ticked.
+    func dashboardCategory(_ id: String) -> Category? {
+        guard let name = name(of: id) else { return nil }
+        let look = look(of: id)
+        return Category(name: name, icon: look.icon, color: look.color,
+                        kind: isTransfer(id) ? .transfer : side(of: id) == .income ? .income : .spend)
+    }
+
+    /// The default categories that aren't ticked, in the engine's order.
+    var unlistedDefaults: [String] { catalog.defaults.map(\.id).filter { !isListed($0) } }
+
     /// It has an entry in the stored list.
     func isChosen(_ id: String) -> Bool { chosen.contains { $0.id == id } }
 

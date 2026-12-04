@@ -28,7 +28,10 @@ in Settings → Categories." (`ChooseCategoriesWording`), **Use** / **Verwenden*
 default category the rows count payments for, `CategoryPickerModel.fitting`, sorts and closes, `useFitting`) and
 **Not now** / **Nicht jetzt** (closes as it is: the payments stay Not sorted and the next import asks again). Nothing
 that fits (or something ticked): Done closes at once (`closes()`). While it would ask, the sheet's swipe down is held,
-so the way out is Done. **While no category is chosen** and payments exist (`DashboardStore.waitsForCategories`), the
+so the way out is Done (`CategoryPickerModel.asksOnDone`). **The button above the list** (brief 387): "Use the 15 that
+fit" / "Die 15 passenden verwenden" ticks them without closing, also when others are ticked already; the number is what
+the tap ticks (`fitting`), and the button goes when none is left or while something is searched. **While no category is
+chosen** and payments exist (`DashboardStore.waitsForCategories`), the
 start screen's pages start with one card in the quick sort card's look (`ListCard`, shared; `CategoriesCard`: the
 categories' grid symbol, "Choose your categories" / "Wähl deine Kategorien", "Then Aresium sorts your payments." /
 "Dann sortiert Aresium deine Buchungen.", one line each), and Not sorted's list has it in the quick sort card's place; it opens

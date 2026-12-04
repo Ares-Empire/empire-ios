@@ -95,6 +95,9 @@ nonisolated struct ChosenCategory: Codable, Equatable, Sendable {
     /// Also offered for the opposite payment direction; totals still follow the home side.
     var otherSide: Bool = false
 
+    /// Friends is offered for money in too as it is ticked: friends are paid and pay back.
+    static func startsWithOtherSide(_ id: String) -> Bool { id == "friends" }
+
     private enum CodingKeys: String, CodingKey { case id, name, order, look, side, otherSide }
 
     init(id: String, name: String? = nil, order: Int, look: CategoryLook? = nil,
@@ -272,16 +275,21 @@ actor PhoneLedger: ModelActor {
         try PickerTiming.measure("ledger.choose") {
             let all = try fetch(FetchDescriptor<StoredChosen>())
             guard !all.contains(where: { $0.id == id }) else { return }
-            var look: CategoryLook?
-            if ChosenCategory.isCustom(id) {
-                let others = all.filter { ChosenCategory.isCustom($0.id) }.compactMap(Self.look)
-                look = OwnCategoryLook.look(for: name ?? "", besides: others)
-            }
-            modelContext.insert(StoredChosen(id: id, customName: name, order: (all.map(\.order).max() ?? -1) + 1, look: look,
-                                             side: ChosenCategory.isCustom(id) ? (side ?? "spend") : nil,
-                                             otherSide: id == "friends"))
+            insertChosen(id, name: name, side: side, after: all)
             try saveChanges()
         }
+    }
+
+    /// The new entry at the list's end, for an action that saves by itself.
+    func insertChosen(_ id: String, name: String? = nil, side: String? = nil, after all: [StoredChosen]) {
+        var look: CategoryLook?
+        if ChosenCategory.isCustom(id) {
+            let others = all.filter { ChosenCategory.isCustom($0.id) }.compactMap(Self.look)
+            look = OwnCategoryLook.look(for: name ?? "", besides: others)
+        }
+        modelContext.insert(StoredChosen(id: id, customName: name, order: (all.map(\.order).max() ?? -1) + 1, look: look,
+                                         side: ChosenCategory.isCustom(id) ? (side ?? "spend") : nil,
+                                         otherSide: ChosenCategory.startsWithOtherSide(id)))
     }
 
     /// One's own categories without a look (made before brief 36, or restored from an older export) get theirs, in the

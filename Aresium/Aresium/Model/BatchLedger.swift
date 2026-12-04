@@ -46,7 +46,7 @@ nonisolated enum BatchLedgerAction: Sendable {
 }
 
 /// Private value token never leaves memory. Snapshot equality supplements the ledger context's save revision.
-/// Undo restores category/source/extras, own names, links and rules that this action changed.
+/// Undo restores category/source/extras, own names, links, rules and the list's ticks that this action changed.
 nonisolated struct BatchLedgerUndo: Sendable {
     let ledger: UUID
     let revision: UInt64
@@ -90,9 +90,11 @@ extension PhoneLedger {
 
     /// One actor operation for all rows. Awaited engine work precedes every mutation; a save revision check catches
     /// reentrant changes during those awaits. All fetching, planning, applying and snapshot lifetimes stay off main.
+    /// `ticking`: a default category the action also adds to the list if it isn't ticked (the quick sort's suggestion,
+    /// brief 387), in the same save and the same undo.
     func changeBatch(ids: Set<String>, action: BatchLedgerAction, engine: AresiumEngine, catalog: CategoryCatalog,
                      language: AppLanguage = .current, span: BatchSpan = .oneMonth,
-                     learnImmediately: Bool = false) async throws -> BatchLedgerResult {
+                     learnImmediately: Bool = false, ticking: String? = nil) async throws -> BatchLedgerResult {
         assert(!Thread.isMainThread)
         let timing = PickerTiming.begin("batch.change")
         defer { timing.end() }
@@ -100,7 +102,12 @@ extension PhoneLedger {
         let observer = batchObserver(), revision = observer.value
         let before = try batchSnapshot()
         let selected = try batchSelected(ids, from: before, span: span)
-        let list = PhoneCategoryList(catalog: catalog, chosen: before.categories, language: language)
+        var list = PhoneCategoryList(catalog: catalog, chosen: before.categories, language: language)
+        let ticking = ticking.flatMap { list.unlistedDefaults.contains($0) ? $0 : nil }
+        if let ticking {
+            list = PhoneCategoryList(catalog: catalog, chosen: before.categories + [ChosenCategory(id: ticking, order: .max)],
+                                     language: language)
+        }
         let target: String?
         if let name = action.category {
             guard let id = list.id(named: name) else { throw LedgerError.notFound }
@@ -175,6 +182,7 @@ extension PhoneLedger {
         }
         let source: CategorySource = followUp != nil && !learnImmediately ? .single : .manual
         do {
+            if let ticking { insertChosen(ticking, after: try fetch(FetchDescriptor<StoredChosen>())) }
             // Both Switch and Add/Remove use this same mutation, learning and shop-follow-up path.
             for payment in payments where switching.contains(payment.id) {
                 payment.category = target
@@ -417,8 +425,13 @@ extension PhoneLedger {
                 receipt.category = old.category
                 receipt.categorySource = old.categorySource.rawValue
             }
-            // Category removal's undo restores its list entry as well as its payments and learned rules.
+            // Category removal's undo restores its list entry as well as its payments and learned rules; the undo of an
+            // action that ticked a category takes that entry back.
             let currentCategories = Set(try chosen().map(\.id))
+            let ticked = Set(after.categories.map(\.id)).subtracting(before.categories.map(\.id))
+            for entry in try fetch(FetchDescriptor<StoredChosen>()) where ticked.contains(entry.id) {
+                modelContext.delete(entry)
+            }
             for category in before.categories where !currentCategories.contains(category.id) {
                 modelContext.insert(StoredChosen(id: category.id, customName: category.name, order: category.order,
                                                  look: category.look, side: category.side, otherSide: category.otherSide))

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import os
 
 /// The person's choices in Settings that change what the dashboard says.
@@ -36,17 +37,38 @@ extension PhoneLedger {
     func categoryCounts(engine: AresiumEngine, catalog: CategoryCatalog) async throws -> [String: Int] {
         var counts = try paymentCounts()
         let list = PhoneCategoryList(catalog: catalog, chosen: try chosen())
-        let unticked = list.catalog.defaults.map(\.id).filter { !list.isListed($0) }
-        let waiting = try sortingSnapshot(waitingOnly: true)
-        if !unticked.isEmpty, !waiting.ids.isEmpty {
-            let results = try await engine.sortPayments(waiting.payments, categories: list.sortingIDs + unticked,
-                                                        learned: waiting.learned, localPlaces: true)
-            let estimated = Set(unticked)
+        let unticked = Set(list.unlistedDefaults)
+        if !unticked.isEmpty {
+            let fits = try await waitingFits(engine: engine, list: list)
             PickerTiming.measure("counts.reduce") {
-                for case let id? in results.map(\.categoryId) where estimated.contains(id) { counts[id, default: 0] += 1 }
+                for id in fits.values where unticked.contains(id) { counts[id, default: 0] += 1 }
             }
         }
         return counts.filter { $0.value > 0 }
+    }
+
+    /// Payment id → the category the engine would sort it into if every default category were ticked, for the payments
+    /// waiting as Not sorted: one dry run of the sorting, nothing is stored. The picker's numbers and the quick sort's
+    /// suggestions are made from it.
+    private func waitingFits(engine: AresiumEngine, list: PhoneCategoryList) async throws -> [String: String] {
+        let waiting = try sortingSnapshot(waitingOnly: true)
+        guard !waiting.ids.isEmpty else { return [:] }
+        let results = try await engine.sortPayments(waiting.payments, categories: list.sortingIDs + list.unlistedDefaults,
+                                                    learned: waiting.learned, localPlaces: true)
+        guard results.count == waiting.ids.count else { throw EngineError.invalidAnswer("sort results do not match") }
+        var fits: [String: String] = [:]
+        for (id, result) in zip(waiting.ids, results) { fits[id] = result.categoryId }
+        return fits
+    }
+
+    /// The quick sort's suggestions (brief 387), payment by payment. As in every automatic sort, a payment with money paid
+    /// back linked to it is never meant for a transfer category.
+    func sortingSuggestions(engine: AresiumEngine, catalog: CategoryCatalog) async throws -> [String: String] {
+        configurePaybacks(catalog: catalog)
+        let list = PhoneCategoryList(catalog: catalog, chosen: try chosen())
+        let fits = try await waitingFits(engine: engine, list: list)
+        let linked = Self.linkedPayments(try fetch(FetchDescriptor<StoredPayment>()))
+        return fits.filter { !(linked.contains($0.key) && transferCategoryIDs.contains($0.value)) }
     }
 
     func dashboard(engine: AresiumEngine, catalog: CategoryCatalog, language: AppLanguage, today: String,

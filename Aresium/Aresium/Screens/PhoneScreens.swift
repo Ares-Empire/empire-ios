@@ -208,12 +208,12 @@ struct CategoryPickerScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Brief 387: the field stays in reach above the list, as the search's own page has it.
+        list
+        // Brief 387: the field stays in reach above the list, under the title's bar and with its soft edge.
+        .safeAreaBar(edge: .top, spacing: 0) {
             SearchField(text: Binding(get: { model.query }, set: { model.search($0) }), prompt: CategorySearch.prompt(),
                         palette: Palette(theme: colorScheme == .dark ? .dark : .light), focused: $searching)
                 .padding(.horizontal, 18).padding(.vertical, 8)
-            list
         }
         .background { Ink.background.ignoresSafeArea() }
         .navigationTitle(Text("Categories"))
@@ -231,7 +231,7 @@ struct CategoryPickerScreen: View {
         .onDisappear { Task { await model.flush() } }
         // In a sheet with nothing ticked and categories that fit, the way out is Done, which asks (brief 215): a swipe
         // down would leave every payment Not sorted without the question.
-        .interactiveDismissDisabled(done != nil && !model.fitting.isEmpty)
+        .interactiveDismissDisabled(done != nil && model.asksOnDone)
         .tint(Ink.primary)
         .renameCategoryAlert(model)
         .useFittingAlert(model) { done?() }
@@ -254,6 +254,17 @@ struct CategoryPickerScreen: View {
                     .padding(.horizontal, 4).padding(.top, 8)
             }
             FormNote(text: note).padding(.top, 8)
+            // Brief 387: the quickest start, and the way back to the ones that came to fit since.
+            let fitting = model.fitting.count
+            if fitting > 0 {
+                Button { Task { await model.tickFitting() } } label: {
+                    Text(verbatim: ChooseCategoriesWording.useFitting(fitting))
+                        .lineLimit(nil).minimumScaleFactor(1).multilineTextAlignment(.center).padding(.vertical, 8)
+                }
+                .buttonStyle(QuietButtonStyle())
+                .padding(.top, 14)
+                .accessibilityIdentifier("useFitting")
+            }
         }
     }
 

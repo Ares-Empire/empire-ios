@@ -107,6 +107,26 @@ nonisolated enum QuickSort {
         return ids.isSubset(of: same)
     }
 
+    /// What Aresium would choose itself for a card (brief 387): the category the engine's dry run (`fits`, payment id →
+    /// category id) gives most of its payments, ticked or not; with as many each, the first in the engine's order. Only one
+    /// the card's direction is offered, or would be once ticked: a shop's money back isn't meant for Groceries. nil: the
+    /// engine knows none.
+    static func suggestion(for ids: Set<String>, side: CategorySide, fits: [String: String], list: PhoneCategoryList) -> String? {
+        var counts: [String: Int] = [:]
+        for id in ids {
+            guard let category = fits[id], offers(category, side: side, list: list) else { continue }
+            counts[category, default: 0] += 1
+        }
+        guard let most = counts.values.max() else { return nil }
+        let order = list.catalog.defaults.map(\.id) + list.sortingIDs
+        return order.first { counts[$0] == most }
+    }
+
+    private static func offers(_ id: String, side: CategorySide, list: PhoneCategoryList) -> Bool {
+        if list.isTransfer(id) || list.side(of: id) == side { return true }
+        return list.isListed(id) ? list.hasOtherSide(id) : ChosenCategory.startsWithOtherSide(id)
+    }
+
     /// What is still Not sorted of a group in this dashboard (a payment sorted meanwhile is left out).
     static func live(_ group: QuickSortGroup, in dashboard: Dashboard?) -> Set<String> {
         guard let dashboard else { return [] }

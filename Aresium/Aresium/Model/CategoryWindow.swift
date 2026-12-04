@@ -34,6 +34,8 @@ protocol CategoryWindow: AnyObject, Observable {
     func retryLoad() async
     /// The categories offered in the grid before the picking adds its own (one made here, one from the other side).
     var offered: [Category] { get }
+    /// The tile marked as what Aresium would choose itself (the quick sort's, brief 387); nil: none.
+    var suggested: String? { get }
     /// The side the payments are on: money in is income's, money out spending's. Nil while one payment loads.
     var paymentSide: CategorySide? { get }
     /// The category the payments are in now: its tile says "current" and is never added to itself; nil: none.
@@ -137,6 +139,8 @@ final class CategoryPicks {
 }
 
 extension CategoryWindow {
+    var suggested: String? { nil }
+
     var mode: RecategorisationMode {
         get { picks.mode }
         set { picks.mode = newValue }

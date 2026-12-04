@@ -1,6 +1,6 @@
 # Aresium: Categories and sorting
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers counting as it happened, category names/rename/removal, category sides, Save in Add asks, finding a category by name, Savings & investing, quick sort, New category where a category is chosen.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers counting as it happened, category names/rename/removal, category sides, Save in Add asks, finding a category by name, Savings & investing, quick sort and its suggestion, New category where a category is chosen.
 
 ## Counting as it happened
 
@@ -191,6 +191,22 @@ plus updated new-category and other-side tests. Screenshots: `build/83-en-remove
 **Quick sort** (brief 99, the owner 2026-11-01, after three sorting rounds still left about 240 of his payments Not sorted
 on day one, most of them personal: "a way to see the top not sorted factors and going through them"; logic
 `Model/QuickSort.swift` and `Model/QuickSortFlow.swift`, look `Screens/QuickSortScreens.swift`).
+
+## The sorting's suggestion
+
+**The card's first tile is what Aresium would choose itself** (brief 387), also when that category isn't ticked: with
+few ticked the cards offered mostly wrong ones. It is marked "Suggestion" / "Vorschlag" like the change window's
+"current". One tap ticks it and sorts the card. Undo takes both back; a category that was ticked before stays.
+- **Where it comes from:** the engine's dry run that also gives the picker its numbers (`waitingFits` in
+  `Model/PhonePickerWork.swift`, `PhoneBackend.sortingSuggestions`), payment by payment. `QuickSort.suggestion` takes the
+  one most of the card's payments get, and only one offered for the card's direction: a shop's money back isn't meant
+  for Groceries. None: no tile more.
+- **When:** once as the flow opens (`QuickSortFlow.prepare`), not with every dashboard. The first card's tiles show when it
+  is there, or after 1.5 s without it, so none moves away under a finger. Then it starts with the next card.
+- **One save:** `changeBatch(…, ticking:)` adds the category in the same save as the payments and the learned name, and the
+  batch's undo takes it out again (`BatchLedger.swift`).
+- DEBUG: `-sampleSuggestion` beside `-sampleQuickSort` puts a made-up pet shop's purchases first. Tests:
+  `QuickSortSuggestionTests`.
 
 ## The groups
 

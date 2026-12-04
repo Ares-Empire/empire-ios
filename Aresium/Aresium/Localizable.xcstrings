@@ -337,6 +337,16 @@
         }
       }
     },
+    "%@, suggestion" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, Vorschlag"
+          }
+        }
+      }
+    },
     "%@: %@ spent, %@ in." : {
       "localizations" : {
         "de" : {
@@ -6378,6 +6388,16 @@
         }
       }
     },
+    "Suggestion" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschlag"
+          }
+        }
+      }
+    },
     "Suggestion %lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -7333,6 +7353,46 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Use the %lld categories that fit?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Use the %lld that fit" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Die eine passende verwenden"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Die %lld passenden verwenden"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Use the one that fits"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Use the %lld that fit"
                 }
               }
             }

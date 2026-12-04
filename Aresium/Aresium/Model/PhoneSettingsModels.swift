@@ -177,11 +177,11 @@ final class CategoryPickerModel {
         counts[id].flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// Done with nothing ticked (brief 215): the default categories the payments waiting as Not sorted fit into, as the
-    /// rows count them (`counts`), in the list's order; empty while any category is ticked, or none fits.
+    /// The default categories not ticked that payments waiting as Not sorted fit into, as the rows count them (`counts`),
+    /// in the list's order. The button above the list ticks them (brief 387), also when others are ticked; with nothing
+    /// ticked Done asks about them too (brief 215).
     var fitting: [String] {
-        guard chosenCount == 0 else { return [] }
-        return groups.flatMap(\.items).filter { !$0.chosen && (counts[$0.id] ?? 0) > 0 }.map(\.id)
+        groups.flatMap(\.items).filter { !$0.chosen && (counts[$0.id] ?? 0) > 0 }.map(\.id)
     }
 
     /// The question on Done with nothing ticked (brief 215): showing now, and how many categories it names (kept as
@@ -189,13 +189,16 @@ final class CategoryPickerModel {
     var asksToUseFitting = false
     private(set) var fittingAsked = 0
 
+    /// Nothing is ticked and some categories fit: the way out is Done, which asks.
+    var asksOnDone: Bool { chosenCount == 0 && !fitting.isEmpty }
+
     /// Done in a picker that closes (after an import, or from the dashboard's card): with nothing ticked and categories
     /// the payments fit into, it asks first (`asksToUseFitting`); true when it may close now.
     func closes() async -> Bool {
         guard await flush() else { return false }
         // Done tapped before the numbers were first counted: count them now rather than close without asking.
         if chosenCount == 0 && counts.isEmpty { await loadCounts() }
-        guard !fitting.isEmpty else { return true }
+        guard asksOnDone else { return true }
         fittingAsked = fitting.count
         asksToUseFitting = true
         return false
@@ -204,13 +207,20 @@ final class CategoryPickerModel {
     /// The question's Use: every category in `fitting` ticked, the waiting payments sorted into them, and the
     /// dashboard built again; true once done (the picker then closes).
     func useFitting() async -> Bool {
+        let ticked = await tickFitting()
+        return await flush() && ticked
+    }
+
+    /// The button's tap: every category in `fitting` ticked, and the payments sorted a moment later as after any tick.
+    @discardableResult
+    func tickFitting() async -> Bool {
         let ids = fitting
-        guard !ids.isEmpty else { return await flush() }
-        let ticked = await work {
+        guard !ids.isEmpty else { return true }
+        return await work {
+            self.problem = nil
             for id in ids { try await self.phone.choose(id, sorting: false) }
             try await self.selectionChanged()
         }
-        return await flush() && ticked
     }
 
     /// Some row shows a number: the picker says what the numbers mean.
