@@ -56,7 +56,7 @@ For every app: **"Do you or your third-party partners collect data from this app
 | Arestemis | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · Search History · User Content → Other User Content, Customer Support |
 | Aresus | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · User Content → Customer Support |
 | Arestoteles | Contact Info → Email Address, Name · Identifiers → User ID · User Content → Other User Content, Customer Support |
-| Arestia | Contact Info → Email Address, Name · User Content → Customer Support (only who writes to support; the flat's devices and commands go only to the owner's own service on the home network, never to the Empire) |
+| Arestia | Contact Info → Email Address, Name · User Content → Customer Support (only who writes to support; the flat's devices, motion schedules and commands are exchanged only with the owner's flatd) |
 
 Why these and not others:
 

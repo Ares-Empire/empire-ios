@@ -1,6 +1,6 @@
 import Foundation
 
-// The flat service's data, as flatd sends it (contract: flatd's API.md, v1.6). Everything here is read leniently: a
+// The flat service's data, as flatd sends it (contract: flatd's API.md, v1.8). Everything here is read leniently: a
 // field the app does not know is kept and ignored, a missing optional field is nil, and an unknown device kind or event
 // type is carried along instead of failing the whole answer ("Unknown fields are ignored by clients, so new fields can
 // be added without breaking anything"). No device, room or flat name is ever written into the app: they all come from
@@ -68,6 +68,10 @@ nonisolated enum RolloMotion: String, Equatable, Sendable {
     case up, down
 }
 
+nonisolated enum SensorLightLevel: String, Sendable {
+    case dark, twilight, bright
+}
+
 /// One device's state: the fields flatd sends, merged as they arrive, read through typed accessors.
 /// Switches (fans, plugs, lights): `on`, `online`, `power_w`, `energy_wh`, `updated_at`, and `off_at` while a timer runs.
 /// Rollos: `position` (percent closed: 0 fully up and open, 100 fully down), `moving`, `target`, `favourite`, `online`.
@@ -92,9 +96,39 @@ nonisolated struct DeviceState: Equatable, Sendable, Codable {
     /// Offline only when flatd says so; a device without the field counts as online.
     var online: Bool { if case let .bool(value)? = fields["online"] { value } else { true } }
     var powerW: Double? { number("power_w") }
-    /// When a running fan switches itself off (its `for_s` timer, done by the plug); nil without a timer.
+    var brightness: Int? { number("brightness").flatMap(Int.init(exactly:)) }
+
+    struct Fade: Equatable, Sendable {
+        let on: Bool
+        let brightness: Int
+        let endsAt: Date
+    }
+
+    var fade: Fade? {
+        guard case let .object(fields)? = fields["fade"],
+              case let .bool(on)? = fields["on"],
+              case let .number(value)? = fields["brightness"], let brightness = Int(exactly: value),
+              case let .string(time)? = fields["ends_at"], let endsAt = FlatdDate.parse(time) else { return nil }
+        return Fade(on: on, brightness: brightness, endsAt: endsAt)
+    }
+
+    /// When a running switch switches itself off (its `for_s` timer, done by the plug); nil without a timer.
     var offAt: Date? { date("off_at") }
     var updatedAt: Date? { date("updated_at") }
+
+    var sensorLightLevel: SensorLightLevel? {
+        if case let .string(value)? = fields["light_level"] { SensorLightLevel(rawValue: value) } else { nil }
+    }
+
+    var battery: Double? {
+        guard let value = number("battery"), (0...100).contains(value) else { return nil }
+        return value
+    }
+
+    var hasLowBattery: Bool { battery.map { $0 < 20 } ?? false }
+    var rssi: Double? { number("rssi") }
+    var sensorLastSeen: Date? { date("last_seen") }
+
     /// Percent closed, 0…100.
     var position: Int? { percent("position") }
     var target: Int? { percent("target") }
@@ -195,6 +229,8 @@ nonisolated struct Device: Identifiable, Equatable, Sendable, Codable {
     /// A Rollo that can go to its stored favourite spot.
     var hasFavourite: Bool { kind == .rollo && state.favourite != nil }
 
+    var isDimmable: Bool { controls.contains("brightness") }
+
     var hasLevels: Bool { (levels?.count ?? 0) >= 2 && controls.contains("level") }
 
     /// The level that can be selected in the picker, while the light is on and flatd knows the level.
@@ -292,9 +328,10 @@ nonisolated struct FlatScene: Identifiable, Equatable, Sendable, Decodable {
 /// One message of flatd's event stream (`/api/events`): a snapshot on connect, then one message per change, whoever
 /// made it (the app, Claude, a wall button, a timer).
 nonisolated enum FlatEvent: Equatable, Sendable {
-    case snapshot(devices: [Device], modes: [FlatMode]?)
+    case snapshot(devices: [Device], modes: [FlatMode]?, motionLights: [MotionLight]? = nil)
     case state(id: String, state: DeviceState, source: String?)
     case mode(FlatMode)
+    case motionLight(MotionLight, source: String?)
     /// A device's own details changed (v1.3: it was renamed), whoever did it (`source`, "api" or "mcp"): its new
     /// `label` and `default_label`.
     case device(Device, source: String?)
@@ -305,7 +342,7 @@ nonisolated enum FlatEvent: Equatable, Sendable {
     var json: Data? {
         let encoder = JSONEncoder()
         switch self {
-        case let .snapshot(devices, modes):
+        case let .snapshot(devices, modes, _):
             return try? encoder.encode(SnapshotOut(devices: devices, modes: modes ?? []))
         case let .state(id, state, source):
             return try? encoder.encode(StateOut(id: id, state: state, source: source))
@@ -313,7 +350,7 @@ nonisolated enum FlatEvent: Equatable, Sendable {
             return try? encoder.encode(ModeOut(mode: mode))
         case let .device(device, source):
             return try? encoder.encode(DeviceOut(device: device, source: source))
-        case .other:
+        case .motionLight, .other:
             return nil
         }
     }
@@ -328,12 +365,14 @@ nonisolated enum FlatEvent: Equatable, Sendable {
         switch envelope.type {
         case "snapshot":
             guard let devices = envelope.devices else { return nil }
-            return .snapshot(devices: devices, modes: envelope.modes)
+            return .snapshot(devices: devices, modes: envelope.modes, motionLights: envelope.motionLights)
         case "state":
             guard let id = envelope.id, let state = envelope.state else { return nil }
             return .state(id: id, state: state, source: envelope.source)
         case "mode":
             return envelope.mode.map(FlatEvent.mode)
+        case "motion_light":
+            return envelope.motionLight.map { .motionLight($0, source: envelope.source) }
         case "device":
             return envelope.device.map { .device($0, source: envelope.source) }
         default:
@@ -351,7 +390,14 @@ nonisolated enum FlatEvent: Equatable, Sendable {
         let mode: FlatMode?
         let device: Device?
 
-        private enum CodingKeys: String, CodingKey { case type, devices, modes, id, state, source, mode, device }
+        let motionLights: [MotionLight]?
+        let motionLight: MotionLight?
+
+        private enum CodingKeys: String, CodingKey {
+            case type, devices, modes, id, state, source, mode, device
+            case motionLights = "motion_lights"
+            case motionLight = "motion_light"
+        }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -363,6 +409,8 @@ nonisolated enum FlatEvent: Equatable, Sendable {
             source = try? container.decodeIfPresent(String.self, forKey: .source)
             mode = try? container.decodeIfPresent(FlatMode.self, forKey: .mode)
             device = try? container.decodeIfPresent(Device.self, forKey: .device)
+            motionLights = try? container.decodeIfPresent([MotionLight].self, forKey: .motionLights)
+            motionLight = try? container.decodeIfPresent(MotionLight.self, forKey: .motionLight)
         }
     }
 }
@@ -395,6 +443,7 @@ nonisolated struct CommandFailures: Decodable, Equatable, Sendable {
 nonisolated enum DeviceCommand: Equatable, Sendable {
     /// A switch: on (optionally for a while: the plug switches itself back after `seconds`) or off.
     case power(on: Bool, seconds: Int? = nil)
+    case light(on: Bool, brightness: Int? = nil, fade: Double, seconds: Int? = nil)
     case rollo(RolloCommand)
     /// A Rollo to a position, percent closed.
     case position(Int)
@@ -403,6 +452,11 @@ nonisolated enum DeviceCommand: Equatable, Sendable {
         switch self {
         case let .power(on, seconds):
             var body: [String: JSONValue] = ["on": .bool(on)]
+            if on, let seconds { body["for_s"] = .number(Double(seconds)) }
+            return body
+        case let .light(on, brightness, fade, seconds):
+            var body: [String: JSONValue] = ["on": .bool(on), "fade_s": .number(fade)]
+            if on, let brightness { body["brightness"] = .number(Double(brightness)) }
             if on, let seconds { body["for_s"] = .number(Double(seconds)) }
             return body
         case let .rollo(command):

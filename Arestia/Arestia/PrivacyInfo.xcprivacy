@@ -5,8 +5,8 @@
      (https://developer.apple.com/documentation/bundleresources/privacy-manifest-files). -->
 <plist version="1.0">
 <dict>
-	<!-- No tracking: no analytics, ads or third-party SDKs. The flat's devices, modes and the 3D page come from flatd,
-	     the owner's own service on the home network; nothing about them leaves it for anyone else. -->
+	<!-- No tracking: no analytics, ads or third-party SDKs. The flat's devices, modes, motion schedules and 3D page come
+	     from the owner's flatd. Light commands and motion settings go only to that service. -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>

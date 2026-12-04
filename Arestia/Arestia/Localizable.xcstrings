@@ -27,6 +27,26 @@
         }
       }
     },
+    "%@ dBm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dBm"
+          }
+        }
+      }
+    },
+    "%@ ends at %@ the next day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ endet am nächsten Tag um %@"
+          }
+        }
+      }
+    },
     "%@ going down" : {
       "localizations" : {
         "de" : {
@@ -103,6 +123,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ offen"
+          }
+        }
+      }
+    },
+    "%@ · %@ · %@ · stays on for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@ · %@ · leuchtet %@ nach"
+          }
+        }
+      }
+    },
+    "%@: A field is missing or invalid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Ein Feld fehlt oder ist ungültig."
+          }
+        }
+      }
+    },
+    "%@: Brightness must be 1 to 100 percent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Die Helligkeit muss zwischen 1 und 100 Prozent liegen."
+          }
+        }
+      }
+    },
+    "%@: Overlaps %@ (%@)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Überschneidet sich mit %@ (%@)."
+          }
+        }
+      }
+    },
+    "%@: Start and end are the same." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Anfang und Ende sind gleich."
+          }
+        }
+      }
+    },
+    "%@: Stay-on time must be 0 to 3600 seconds." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Die Nachlaufzeit muss zwischen 0 und 3600 Sekunden liegen."
+          }
+        }
+      }
+    },
+    "%@: The times overlap." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Die Zeiten überschneiden sich."
+          }
+        }
+      }
+    },
+    "%@: Use a name with 1 to 40 characters." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Gib einen Namen mit 1 bis 40 Zeichen ein."
+          }
+        }
+      }
+    },
+    "%@: Use a time from 00:00 to 23:59." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Wähle eine Uhrzeit von 00:00 bis 23:59."
+          }
+        }
+      }
+    },
+    "%@: Use at most 8 phases." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Wähle höchstens 8 Phasen."
           }
         }
       }
@@ -213,6 +333,16 @@
         }
       }
     },
+    "%lld s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld s"
+          }
+        }
+      }
+    },
     "1 h" : {
       "localizations" : {
         "de" : {
@@ -229,6 +359,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein neuer Code vom selben flatd"
+          }
+        }
+      }
+    },
+    "A schedule field is missing or invalid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Zeitplan fehlt ein Feld oder es ist ungültig."
+          }
+        }
+      }
+    },
+    "Add phase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phase hinzufügen"
           }
         }
       }
@@ -353,6 +503,36 @@
         }
       }
     },
+    "Battery" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batterie"
+          }
+        }
+      }
+    },
+    "Between phases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwischen Phasen"
+          }
+        }
+      }
+    },
+    "Between phases: motion does nothing until %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwischen Phasen: Bewegung schaltet erst ab %@"
+          }
+        }
+      }
+    },
     "Blinds" : {
       "localizations" : {
         "de" : {
@@ -373,12 +553,62 @@
         }
       }
     },
+    "Bright" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hell"
+          }
+        }
+      }
+    },
+    "Brightness" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Helligkeit"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abbrechen"
+          }
+        }
+      }
+    },
+    "Change schedule mode?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitplanmodus ändern?"
+          }
+        }
+      }
+    },
+    "Changed elsewhere" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderswo geändert"
+          }
+        }
+      }
+    },
+    "Choose a schedule mode." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle einen Zeitplanmodus."
           }
         }
       }
@@ -503,6 +733,16 @@
         }
       }
     },
+    "Current phase unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuelle Phase unbekannt"
+          }
+        }
+      }
+    },
     "Current route" : {
       "localizations" : {
         "de" : {
@@ -513,12 +753,72 @@
         }
       }
     },
+    "Dark" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkel"
+          }
+        }
+      }
+    },
+    "Day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tag"
+          }
+        }
+      }
+    },
+    "Decrease brightness" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkler"
+          }
+        }
+      }
+    },
+    "Delete" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Löschen"
+          }
+        }
+      }
+    },
+    "Delete this phase?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Phase löschen?"
+          }
+        }
+      }
+    },
     "Didn't answer: %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Antwort von: %@."
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fertig"
           }
         }
       }
@@ -539,6 +839,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Runter"
+          }
+        }
+      }
+    },
+    "Each day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Wochentag"
+          }
+        }
+      }
+    },
+    "Edit phase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phase bearbeiten"
+          }
+        }
+      }
+    },
+    "Every day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeden Tag"
           }
         }
       }
@@ -623,6 +953,16 @@
         }
       }
     },
+    "From" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von"
+          }
+        }
+      }
+    },
     "Going down" : {
       "localizations" : {
         "de" : {
@@ -703,12 +1043,32 @@
         }
       }
     },
+    "Increase brightness" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heller"
+          }
+        }
+      }
+    },
     "Key refused" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schlüssel abgelehnt"
+          }
+        }
+      }
+    },
+    "Last seen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt gesehen"
           }
         }
       }
@@ -739,6 +1099,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stufe unbekannt"
+          }
+        }
+      }
+    },
+    "Light level" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umgebungslicht"
           }
         }
       }
@@ -803,6 +1173,36 @@
         }
       }
     },
+    "Motion" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewegung"
+          }
+        }
+      }
+    },
+    "Motion light unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewegungslicht nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Motion turns the light on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewegung schaltet das Licht ein"
+          }
+        }
+      }
+    },
     "Move ${rollo} ${move}" : {
       "localizations" : {
         "de" : {
@@ -829,6 +1229,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Kamera"
+          }
+        }
+      }
+    },
+    "No one is holding the light on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Auslöser aktiv"
           }
         }
       }
@@ -863,12 +1273,52 @@
         }
       }
     },
+    "Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt"
+          }
+        }
+      }
+    },
     "Off" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus"
+          }
+        }
+      }
+    },
+    "Off · motion from %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus · Bewegung ab %@"
+          }
+        }
+      }
+    },
+    "Off · motion off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus · Bewegung aus"
+          }
+        }
+      }
+    },
+    "Off · motion until %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus · Bewegung bis %@"
           }
         }
       }
@@ -943,6 +1393,46 @@
         }
       }
     },
+    "On · motion" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An · Bewegung"
+          }
+        }
+      }
+    },
+    "On · off at %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An · aus um %@"
+          }
+        }
+      }
+    },
+    "On · until you switch it off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An · bis du es ausschaltest"
+          }
+        }
+      }
+    },
+    "Only when dark" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur bei Dunkelheit"
+          }
+        }
+      }
+    },
     "Open" : {
       "localizations" : {
         "de" : {
@@ -1003,6 +1493,16 @@
         }
       }
     },
+    "Phase %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phase %lld"
+          }
+        }
+      }
+    },
     "Position unknown" : {
       "localizations" : {
         "de" : {
@@ -1019,6 +1519,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verbindet neu …"
+          }
+        }
+      }
+    },
+    "Read-only schedule" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitplan nur lesbar"
           }
         }
       }
@@ -1063,12 +1573,42 @@
         }
       }
     },
+    "Save" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speichern"
+          }
+        }
+      }
+    },
+    "Save this schedule?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Zeitplan speichern?"
+          }
+        }
+      }
+    },
     "Scan flatd's QR code" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "QR-Code von flatd scannen"
+          }
+        }
+      }
+    },
+    "Schedule" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitplan"
           }
         }
       }
@@ -1103,6 +1643,26 @@
         }
       }
     },
+    "Sensor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sensor"
+          }
+        }
+      }
+    },
+    "Sensor battery is low" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sensorbatterie fast leer"
+          }
+        }
+      }
+    },
     "Setting to %@…" : {
       "localizations" : {
         "de" : {
@@ -1123,12 +1683,62 @@
         }
       }
     },
+    "Show on the wall" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An der Wand zeigen"
+          }
+        }
+      }
+    },
+    "Signal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal"
+          }
+        }
+      }
+    },
+    "Stays on after motion ends" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachlaufzeit"
+          }
+        }
+      }
+    },
     "Stop" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopp"
+          }
+        }
+      }
+    },
+    "Switched on by motion" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durch Bewegung eingeschaltet"
+          }
+        }
+      }
+    },
+    "Switched on manually" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von Hand eingeschaltet"
           }
         }
       }
@@ -1193,6 +1803,66 @@
         }
       }
     },
+    "The schedule could not be saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zeitplan konnte nicht gespeichert werden."
+          }
+        }
+      }
+    },
+    "The sensor already waits 1 minute" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Sensor wartet bereits 1 Minute"
+          }
+        }
+      }
+    },
+    "These days lose their own phases: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Tage verlieren ihre eigenen Phasen: %@."
+          }
+        }
+      }
+    },
+    "This phase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Phase"
+          }
+        }
+      }
+    },
+    "This plan" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Plan"
+          }
+        }
+      }
+    },
+    "To" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis"
+          }
+        }
+      }
+    },
     "Try again" : {
       "localizations" : {
         "de" : {
@@ -1223,6 +1893,16 @@
         }
       }
     },
+    "Twilight" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dämmerung"
+          }
+        }
+      }
+    },
     "Unknown" : {
       "localizations" : {
         "de" : {
@@ -1239,6 +1919,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoch"
+          }
+        }
+      }
+    },
+    "Weekdays" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mo–Fr"
+          }
+        }
+      }
+    },
+    "Weekdays & weekend" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mo–Fr & Wochenende"
+          }
+        }
+      }
+    },
+    "Weekend" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wochenende"
           }
         }
       }
