@@ -57,6 +57,8 @@ nonisolated struct BatchLedgerUndo: Sendable {
 nonisolated struct BatchFollowUpPlan: Sendable {
     let ids: Set<String>
     let keys: [String]
+    var unsortedIDs: Set<String> = []
+    var offersNewPayments: Bool { !changesExtras && (ids.isEmpty || ids != unsortedIDs) }
     var switching: Set<String> = []
     let target: String
     let categoryName: String
@@ -284,13 +286,14 @@ extension PhoneLedger {
     private func batchFollowUp(_ snapshot: ShopSnapshot, learnedKeys: Set<String>, excluding selected: Set<String>,
                                switching: Set<String>, target: String, name: String,
                                learnImmediately: Bool) -> BatchFollowUpPlan? {
-        let identities = Set(learnedKeys.map(snapshot.shops.identity).filter { !$0.isEmpty })
+        let identities = Set(learnedKeys.filter { !$0.isEmpty }.map(snapshot.shops.ruleIdentity))
         guard !identities.isEmpty else { return nil }
-        var ids = Set<String>(), movingShops = Set<String>(), titles: [String: String] = [:]
-        let keys = snapshot.shops.byKey.keys.filter { !$0.isEmpty && identities.contains(snapshot.shops.identity($0)) }
+        var ids = Set<String>(), unsorted = Set<String>()
+        var movingShops = Set<ShopIdentities.RuleIdentity>(), titles: [ShopIdentities.RuleIdentity: String] = [:]
+        let keys = snapshot.shops.ruleKeys(for: identities)
         var conflicting = keys.contains { key in snapshot.learned[key].map { $0 != target } ?? false }
         for (payment, key) in zip(snapshot.payments, snapshot.paymentKeys) {
-            let identity = snapshot.shops.identity(key)
+            let identity = snapshot.shops.ruleIdentity(key)
             guard !key.isEmpty, identities.contains(identity) else { continue }
             titles[identity] = payment.place
             guard !selected.contains(payment.id) else { continue }
@@ -300,18 +303,19 @@ extension PhoneLedger {
                   payment.categorySource != .structural, payment.category != CategoryCatalog.ownTransfers,
                   payment.category != target else { continue }
             ids.insert(payment.id)
+            if payment.category == nil { unsorted.insert(payment.id) }
             movingShops.insert(identity)
         }
         for (receipt, key) in zip(snapshot.receipts, snapshot.receiptKeys)
-            where identities.contains(snapshot.shops.identity(key)) {
-            let identity = snapshot.shops.identity(key)
+            where identities.contains(snapshot.shops.ruleIdentity(key)) {
+            let identity = snapshot.shops.ruleIdentity(key)
             if titles[identity] == nil { titles[identity] = receipt.shop }
             if !selected.contains(receipt.id), (receipt.categorySource == .manual || receipt.categorySource == .single),
                receipt.category != target { conflicting = true }
         }
         guard !ids.isEmpty || (!learnImmediately && conflicting) else { return nil }
         let askedShops = ids.isEmpty ? identities : movingShops
-        return BatchFollowUpPlan(ids: ids, keys: keys.sorted(), switching: switching, target: target,
+        return BatchFollowUpPlan(ids: ids, keys: keys, unsortedIDs: unsorted, switching: switching, target: target,
                                  categoryName: name, shopCount: askedShops.count,
                                  shop: askedShops.count == 1 ? askedShops.first.flatMap { titles[$0] } : nil,
                                  learnsMultipleShops: identities.count > 1)
@@ -368,7 +372,10 @@ extension PhoneLedger {
     func applyBatchFollowUp(_ plan: BatchFollowUpPlan, answer: CategoryFollowUpAnswer, undo token: BatchLedgerUndo) throws -> BatchLedgerResult {
         assert(!Thread.isMainThread)
         guard try canUndoBatch(token) else { throw BatchChangeError.changed }
-        let moving = answer == .all ? plan.ids : []
+        guard answer == .all || (answer == .newPayments && plan.offersNewPayments) else {
+            throw BatchChangeError.unavailable
+        }
+        let moving = answer == .all ? plan.ids : plan.unsortedIDs
         do {
             let payments = try fetch(FetchDescriptor<StoredPayment>())
             for payment in payments where moving.contains(payment.id) {

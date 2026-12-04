@@ -214,6 +214,8 @@ the import result with an explanation and **How do I get my file?** Bank files s
 as usual. The PDF stays out of the reader and the drop types. Shared PDF copies are removed when processed,
 including those that waited behind the lock.
 
+Aresium recognises a PDF by the file name's `.pdf` ending, regardless of case.
+
 ## Dropping files
 
 **Dropping files** (`Model/FileDrop.swift`, `Screens/FileDropScreens.swift`): the main screen (the first

@@ -106,6 +106,7 @@ final class BatchMerchantFollowUp {
         category = plan.categoryName
     }
 
+    var unsortedCount: Int { plan.unsortedIDs.count }
     var added: [String] { plan.addedNames }
     var removed: [String] { plan.removedNames }
     /// The other payments the question would move (brief 99 applies it only when they are the same name's Not sorted
@@ -114,13 +115,13 @@ final class BatchMerchantFollowUp {
     var wording: CategoryQuestionWording {
         CategoryQuestionWording(count: count, selectedCount: plan.selectedCount, shopCount: shopCount, shop: shop,
                                 category: category, added: added, removed: removed, selection: true,
-                                learnsMultipleShops: plan.learnsMultipleShops)
+                                learnsMultipleShops: plan.learnsMultipleShops, unsortedCount: unsortedCount)
     }
     var question: String { wording.question() }
 
     func apply(_ answer: CategoryFollowUpAnswer = .all) async throws -> BatchChangeResult {
         guard !applied, !phone.isEnded, let token = undo.token,
-              answer == .all && count > 0 || answer == .newPayments && !plan.changesExtras else { throw BatchChangeError.unavailable }
+              answer == .all && count > 0 || answer == .newPayments && plan.offersNewPayments else { throw BatchChangeError.unavailable }
         applied = true
         let saved = try await phone.ledger.applyBatchFollowUp(plan, answer: answer, undo: token)
         undo.token = saved.undo

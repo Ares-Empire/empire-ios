@@ -116,7 +116,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 if wording.count > 0 {
                     Button(wording.allTitle()) { window.answer(.all) }
                 }
-                if !wording.changesExtras {
+                if wording.offersNewPayments {
                     Button(wording.newPaymentsTitle()) { window.answer(.newPayments) }
                 }
                 Button(wording.onlyTitle(), role: .cancel) { window.answer(.onlySelected) }

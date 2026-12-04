@@ -278,6 +278,19 @@ class Runner:
                  '--end-x', end[0], '--end-y', end[1], '--duration', '.4', '--udid', self.udid])
         self.pending = (self.current, before)
 
+    def background_and_return(self, seconds):
+        if self.pending:
+            raise SmokeFailure('Verify the action before leaving the app')
+        self.step(f'background for {seconds}s and return')
+        before = self.describe()
+        command(['axe', 'button', 'home', '--udid', self.udid])
+        time.sleep(seconds)
+        command(['xcrun', 'simctl', 'launch', self.udid, self.bundle])
+        self.pending = (self.current, before)
+
+    def accessibility_elements(self):
+        return list(elements(self.tree))
+
     def screenshot(self, name):
         self.step(f'screenshot {name}')
         path = self.folder / f'{name}.png'

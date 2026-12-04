@@ -1707,7 +1707,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auch neue Buchungen von diesen Läden?"
+            "value" : "Auch neue Buchungen von diesen Geschäften?"
           }
         }
       }
@@ -5531,6 +5531,16 @@
         }
       }
     },
+    "Payments not sorted yet go there in both cases." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht sortierte Buchungen landen in beiden Fällen dort."
+          }
+        }
+      }
+    },
     "Payments out and in can only be changed separately." : {
       "localizations" : {
         "de" : {
@@ -7738,7 +7748,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mit „Alle“ landen auch neue Buchungen von diesen Läden dort."
+            "value" : "Mit „Alle“ landen auch neue Buchungen von diesen Geschäften dort."
           }
         }
       }

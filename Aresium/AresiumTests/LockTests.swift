@@ -249,6 +249,9 @@ struct LockTests {
         #expect(!lock.isLocked && !lock.unreadable)
     }
 
+    // Synthetic controllers can verify UIKit flags. They cannot prove what VoiceOver
+    // can read or which Aresium sheets close. The smoke scenario covers the real
+    // accessibility tree and the app's Forgot the code? flow.
     @Test func lockWindowHidesTheAppAndItsPresentedContentUntilUnlock() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previousWindows = Set(scene.windows.map(ObjectIdentifier.init))

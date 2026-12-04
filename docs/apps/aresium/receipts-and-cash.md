@@ -77,8 +77,8 @@ follows the new one). **Learning** (`Model/ReceiptCorrections.swift`): a shop na
 later) is remembered for the shop as read (`ShopNames.key`: lower case, letters and digits only; kept as
 `StoredShopName`, the receipt keeps `shopAsRead`), so the next receipt read the same way shows it, in the read
 section with "Corrected by you before." (`Mark.corrected`); saving the name exactly as read drops it. A category
-picked by hand is learned for the shop as a Switch (`learnShop`, as in brief 31) and is now preset for the shop's
-next receipt (`learnedCategory(forShop:)`, before the shop list's). The total and card or cash are never learned
+picked by hand is learned for every current and stored spelling of the shop, in the same save as the receipt.
+It is then preset for the shop's next receipt (`learnedCategory(forShop:)`, before the shop list's). The total and card or cash are never learned
 (misreads are one print's; one shop takes both). Launch arguments (DEBUG): `-sampleShopCorrection <name>` (the
 made-up receipt's shop corrected before, with `-sampleReceipt`), `-editReceipt` (Edit open on the page that
 `-samplePhoneTransaction` opens, the receipt's or a joined payment's; `-editReceiptTotal <text>` types a total).
@@ -158,3 +158,5 @@ place), the others are greyed (`whileWorking`): a receipt's page (Edit, both Cha
 (Cancel tapped once there is something to discard; `-cashAmount <text>` types Add cash's amount), `-holdWork` (a
 tapped button's work waits a minute) with `-tapWork category|unjoin|delete` on a receipt's page or `-tapAnswer
 first|none` on the question. Tests: `WindowComfortTests`. Screenshots: `build/40-*.png`.
+
+A bank payment that inherited its category from a one-off receipt can teach its shop after that category is deleted.

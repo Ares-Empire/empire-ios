@@ -147,8 +147,10 @@ driving Aresium (deleted). Tests: `CategorySideScreensTests`. Screenshots: `buil
 ## Whether a category change teaches the shop
 
 Switch saves the new category first. If other payments can move, **All** moves those and teaches the shop,
-**This and new ones** (or **These and new ones** for a selection) teaches it and leaves the others in place,
-and **Only this one** (or **Only these**) leaves the previous rules in place. All counts the selected changes too.
+**This and new ones** (or **These and new ones** for a selection) teaches it and moves other Not sorted payments
+immediately. The other categories stay as they are.
+**Only this one** (or **Only these**) leaves the other payments and rules in place. All counts the selected changes too.
+If all eligible other payments are Not sorted, the question offers only All and the one-off answer.
 If nothing can move but a saved rule or another hand-set payment points elsewhere, only the new-payments and
 one-off choices are offered. With no conflict the change teaches immediately, as quick sort and a receipt's page do.
 
@@ -156,6 +158,8 @@ A payment saved while the question is open has source `single`. It keeps its cat
 `single` after closing without teaching. A confirmed learning answer changes the selected source to `manual`.
 Undo restores the sources and rules along with the categories. Moving a `single` payment when deleting a category
 preserves the source when it still has a category.
+
+A save while the shop question is open can invalidate a teaching answer, leaving the change as a one-off.
 
 ## Save in Add asks
 

@@ -436,7 +436,7 @@
 				CODE_SIGN_ENTITLEMENTS = Aresium.entitlements;
 				INFOPLIST_FILE = Aresium/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Aresium;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -459,7 +459,7 @@
 				CODE_SIGN_ENTITLEMENTS = Aresium.entitlements;
 				INFOPLIST_FILE = Aresium/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Aresium;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

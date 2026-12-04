@@ -27,7 +27,7 @@ Names use the single rename's trim/60-character rule; empty removes names in tha
 keep their typed Shop. These APIs also exist on `PhoneBackend` (save/summary only; no dashboard rebuild).
 `BatchMerchantFollowUp` supplies `count`, `shopCount`, `shop` (one shop only), `category`, localized `question`;
 `apply(.all)` and `apply(.newPayments)` return a new result with the same undo handle and update the rules.
-All also moves each eligible other bank payment once, excluding manual, single, receipt-set, structural, own-transfer,
+The new-payments answer also moves any eligible Not sorted payments. All moves each eligible other bank payment once, excluding manual, single, receipt-set, structural, own-transfer,
 selected and already-target rows. Only these leaves the rules and other rows as they were. `BatchUndo.perform()` returns `.undone` or `.unavailable` with a localized
 `message`; the original handle also undoes an applied follow-up. Each store action, applied question and
 successful undo rebuilds dashboard/widgets once. An observer of **every save on the ledger context** increments

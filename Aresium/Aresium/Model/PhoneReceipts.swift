@@ -104,8 +104,8 @@ extension PhoneBackend {
         try await beforeWork?(.saveReceipt)
         #endif
         let receipt = draft.receipt()
-        try await ledger.addReceipt(receipt)
-        if draft.categorySource == .manual, let category = receipt.category { try await learnShop(of: receipt, category: category) }
+        let learning = try await learnShop(of: receipt, category: draft.categorySource == .manual ? receipt.category : nil)
+        try await ledger.addReceipt(receipt, learning: learning)
         if let change = ShopNames.change(read: receipt.shopAsRead, saved: receipt.shop) { try await ledger.apply(change) }
         let saved = try await matchSaved(receipt)
         try await refresh()
@@ -130,10 +130,9 @@ extension PhoneBackend {
         after.declined = again ? [] : before.declined
         // Card money comes from the bank, so it is paid from nothing in the wallet.
         after.paidFrom = after.method == .cash ? before.paidFrom : nil
-        try await ledger.updateReceipt(after)
-        if draft.categorySource == .manual, let category = after.category, category != before.category {
-            try await learnShop(of: after, category: category)
-        }
+        let teaching = draft.categorySource == .manual && after.category != before.category ? after.category : nil
+        let learning = try await learnShop(of: after, category: teaching)
+        try await ledger.updateReceipt(after, learning: learning)
         if after.shop != before.shop, let change = ShopNames.change(read: after.shopAsRead, saved: after.shop) {
             try await ledger.apply(change)
         }
@@ -216,10 +215,9 @@ extension PhoneBackend {
     /// The receipt's category, changed by the person: Aresium learns its shop, as a Switch does (not for a hand entry,
     /// `addCashEntry`).
     func setReceiptCategory(_ receiptID: String, to category: String?) async throws {
-        try await ledger.setReceiptCategory(receiptID, category: category, source: .manual)
-        if let category, let receipt = try await ledger.receipt(receiptID), receipt.kind == .receipt {
-            try await learnShop(of: receipt, category: category)
-        }
+        guard let receipt = try await ledger.receipt(receiptID) else { throw LedgerError.receiptNotFound }
+        let learning = try await learnShop(of: receipt, category: category)
+        try await ledger.setReceiptCategory(receiptID, category: category, source: .manual, learning: learning)
         try await refresh()
     }
 
@@ -300,10 +298,10 @@ extension PhoneBackend {
     }
 
     /// Teaches Aresium the receipt's shop (`learn`, as a Switch does with a payment's merchant).
-    private func learnShop(of receipt: LedgerReceipt, category: String) async throws {
-        guard let shop = receipt.shop, !shop.isEmpty else { return }
+    private func learnShop(of receipt: LedgerReceipt, category: String?) async throws -> ReceiptLearning? {
+        guard let category, receipt.kind == .receipt, let shop = receipt.shop, !shop.isEmpty else { return nil }
         let payment = Self.shopPayment(shop, total: receipt.totalValue, currency: receipt.currency, date: receipt.date)
-        try await ledger.remember(try await engine.learn(payment, categoryID: category))
+        return try await ledger.receiptLearning(payment, category: category, engine: engine)
     }
 
     /// A shop as the sorting rules see a payment of it: the merchant a receipt teaches and looks up.
