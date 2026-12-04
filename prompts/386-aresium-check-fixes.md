@@ -1,6 +1,6 @@
 # 386: Aresium, fixes from the check before the App Store
 
-Status: building (2026-12-03)
+Status: merged as PR16 (2026-12-04)
 Branch: `codex/386-aresium-check-fixes` · Worktree: `../empire-ios-386-aresium-check-fixes`, from `main` after 382 is merged · Model: `gpt-6.2-sol`, effort `high` (many small places; one of them changes what the app remembers)
 Review: full for 1 and 3 (stored data and export, the lock); the rest is read along. Save each part's diff as `build/386-part-<n>.patch`
 
