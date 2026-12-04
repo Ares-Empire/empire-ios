@@ -71,7 +71,7 @@ struct QuickSortSheet: View {
         .tourCard()
         .tint(palette.ink)
         .interactiveDismissDisabled(isSaving)
-        .makesWay(!isSaving)
+        .makesWay(!isSaving && flow.card?.newCategory.holdsName != true)
     }
 
     private var isSaving: Bool {

@@ -14,7 +14,7 @@ struct CoverSheetTests {
     /// Somewhere no link leads.
     private func somewhere(in app: ShownApp) {
         app.store.showCurrent(month: "2026-09")
-        app.cover.place.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2026-09")]
+        app.cover.place.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2026-09", categoryID: "groceries")]
     }
 
     private struct Dashboard: Equatable {
@@ -48,7 +48,7 @@ struct CoverSheetTests {
 
     // MARK: windows that hold something
 
-    enum Held: CaseIterable { case nameOverMonth, nameOverDay, category, bank }
+    enum Held: CaseIterable { case nameOverMonth, nameOverDay, category, bank, newCategory }
 
     /// The bank guide, a page over Settings' first one.
     private func openGuide(in app: ShownApp) async throws {
@@ -83,6 +83,15 @@ struct CoverSheetTests {
             try await openGuide(in: app)
             try await app.type("Fiktivbank Nord")
             return { app.field?.text == "Fiktivbank Nord" }
+        case .newCategory:                                                              // a name that makes none waits to be corrected
+            app.cover.place.quickSort = QuickSortFlow(store: app.store)
+            try await app.tap("New category")
+            try await app.type("Cash")
+            try await app.tap("Create")
+            return {
+                app.cover.place.quickSort?.card?.newCategory.name == "Cash"
+                    && app.control("There is already a category with this name.") != nil
+            }
         }
     }
 
@@ -115,6 +124,11 @@ struct CoverSheetTests {
             }
         case .category: try await app.tap("Cancel")
         case .bank: app.window.rootViewController?.dismiss(animated: true)              // a swipe down
+        case .newCategory:
+            try await app.tap("New category")
+            try await app.wait("the name to correct") { app.rests && app.field?.text == "Cash" }
+            try await app.tap("Cancel")
+            try await app.tap("Done")
         }
         try await expectFollowed(link, in: app)
     }

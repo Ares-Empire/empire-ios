@@ -6,8 +6,9 @@ import SwiftUI
 //
 // A link waits in one slot, where a newer one takes its place, and until it is followed nothing on the dashboard changes. The
 // chooser of the layouts goes for it, and so does a window that says it holds nothing (`makesWay`), if it is the only one:
-// Settings on their first page, a day's page, a payment's page that isn't being changed, the quick sort while nothing is named
-// or saved. Every other one stays until the person closes it. `ContentView.takeTurn` follows the link once no window is left.
+// Settings on their first page, a day's page, a payment's page that isn't being changed, the quick sort while no name waits and
+// nothing is saved. Every other one stays until the person closes it. `ContentView.takeTurn` follows the link once no window is
+// left.
 
 @MainActor @Observable
 final class DashboardCover {

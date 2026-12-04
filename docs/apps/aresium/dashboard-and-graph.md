@@ -44,8 +44,8 @@ screen shows Current and expenses, without a page or a chosen month. Cancel keep
 the newest wins, and nothing on the dashboard changes before it is followed.
 - The chooser always goes, after the layout just taken in it was put in use. An open window closes by itself only if it is the
   only one and marked `makesWay`, "I hold nothing": Settings' first page, a day's page, a payment's page that isn't being
-  changed, a receipt's page, the quick sort while nothing is being named or saved. Every other window is the person's to close,
-  so a new window stays unless it gets the mark.
+  changed, a receipt's page, the quick sort while no name waits and nothing is being saved. Every other window is the person's
+  to close, so a new window stays unless it gets the mark.
 - The link is followed once the way is clear (`ContentView.takeTurn`): no window open or closing, the app unlocked, the store
   open, the dashboard built, no tour. UIKit is asked each time whether a window is open (`AppWindows`); nothing is remembered.
   What a window opens as it closes ("All from") gives way to a link that waits.
