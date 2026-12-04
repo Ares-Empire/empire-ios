@@ -659,8 +659,12 @@ private struct OtherMonthLink: View {
         .accessibilityIdentifier("otherMonth")
     }
 
+    /// Laid over an empty piece of its size: a symbol has a baseline of its own, which lifted or sank the words beside the
+    /// range line at the larger text sizes (brief 387).
     private func chevron(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
+        Color.clear.frame(width: 7, height: 10)
+            .overlay { Image(systemName: name).font(.system(size: 9, weight: .bold)) }
+            .accessibilityHidden(true)
     }
 }
 
