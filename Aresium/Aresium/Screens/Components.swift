@@ -344,8 +344,8 @@ struct SeriesChart: View {
         }
         .chartYScale(domain: .automatic(includesZero: true))
         .chartXAxis {
-            AxisMarks(values: ChartAxis.ticks(points)) { value in
-                AxisValueLabel(anchor: .top) {
+            AxisMarks(preset: .aligned, values: ChartAxis.ticks(points)) { value in
+                AxisValueLabel(centered: false, anchor: .top, offsetsMarks: false) {
                     if let index = value.as(Int.self), let point = points.first(where: { $0.index == index }) {
                         Text(point.label).font(AppFont.number(10)).foregroundStyle(palette.muted)
                     }

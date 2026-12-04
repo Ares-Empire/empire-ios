@@ -11,14 +11,21 @@ nonisolated enum CategorySource: String, Codable, Sendable, CaseIterable {
     case starter
     /// The person, by hand (Switch, Add, or answering where an unticked category's payments go).
     case manual
+    /// A hand-set category that does not teach a merchant rule.
+    case single
     /// The receipt joined to it (brief 31): a payment not sorted takes its receipt's category.
     case receipt
     /// Nothing yet: not sorted.
     case none
 
+    static func movedSource(_ previous: String, target: String?) -> Self {
+        guard target != nil else { return .none }
+        return previous == single.rawValue ? .single : .manual
+    }
+
     /// A category the person gave (by hand, or through the receipt they checked): sorting and the "also the others"
     /// answer never change it.
-    static func keeps(_ source: String) -> Bool { source == manual.rawValue || source == receipt.rawValue }
+    static func keeps(_ source: String) -> Bool { source == manual.rawValue || source == single.rawValue || source == receipt.rawValue }
 }
 
 nonisolated struct LedgerAccount: Codable, Equatable, Sendable {
@@ -389,7 +396,7 @@ actor PhoneLedger: ModelActor {
         try PickerTiming.measure("ledger.unchoose") {
             for payment in try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == id })) {
                 payment.category = target
-                payment.categorySource = (target == nil ? CategorySource.none : .manual).rawValue
+                payment.categorySource = CategorySource.movedSource(payment.categorySource, target: target).rawValue
                 payment.extraCategories.removeAll { $0 == id || $0 == target }
             }
             for payment in try fetch(FetchDescriptor<StoredPayment>()) where payment.extraCategories.contains(id) {
@@ -397,7 +404,7 @@ actor PhoneLedger: ModelActor {
             }
             for receipt in try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.category == id })) {
                 receipt.category = target
-                receipt.categorySource = (target == nil ? CategorySource.none : .manual).rawValue
+                receipt.categorySource = CategorySource.movedSource(receipt.categorySource, target: target).rawValue
             }
             if ChosenCategory.isCustom(id) {
                 try fetch(FetchDescriptor<StoredRule>(predicate: #Predicate { $0.category == id }))
@@ -417,13 +424,18 @@ actor PhoneLedger: ModelActor {
     }
 
     func remember(_ rules: [String: String]) throws {
+        try updateRules(rules)
+        try saveChanges()
+    }
+
+    func updateRules(_ rules: [String: String]) throws {
+        guard !rules.isEmpty else { return }
         let existing = Dictionary(try fetch(FetchDescriptor<StoredRule>()).map { ($0.merchant, $0) },
                                   uniquingKeysWith: { first, _ in first })
         for (merchant, category) in rules where !merchant.isEmpty {
             if let rule = existing[merchant] { rule.category = category }
             else { modelContext.insert(StoredRule(merchant: merchant, category: category)) }
         }
-        try saveChanges()
     }
 
     func layouts() throws -> [CsvLayout] {
@@ -634,9 +646,10 @@ actor PhoneLedger: ModelActor {
             .first.map(Self.value)
     }
 
-    func addReceipt(_ receipt: LedgerReceipt) throws {
-        modelContext.insert(StoredReceipt(receipt))
-        try saveChanges()
+    func addReceipt(_ receipt: LedgerReceipt, learning: ReceiptLearning? = nil) throws {
+        try saveReceiptChanges(learning: learning) {
+            modelContext.insert(StoredReceipt(receipt))
+        }
     }
 
     /// The payments other receipts are joined to (a payment takes one receipt).
@@ -701,40 +714,55 @@ actor PhoneLedger: ModelActor {
     }
 
     /// The receipt's category, set by the person (or nil: not sorted).
-    func setReceiptCategory(_ receiptID: String, category: String?, source: CategorySource) throws {
-        guard let receipt = try storedReceipt(receiptID) else { throw LedgerError.receiptNotFound }
-        receipt.category = category
-        receipt.categorySource = (category == nil ? CategorySource.none : source).rawValue
-        followCategory(of: receipt)
-        try removeTransferPaybacks()
-        try saveChanges()
+    func setReceiptCategory(_ receiptID: String, category: String?, source: CategorySource,
+                            learning: ReceiptLearning? = nil) throws {
+        try saveReceiptChanges(learning: learning) {
+            guard let receipt = try storedReceipt(receiptID) else { throw LedgerError.receiptNotFound }
+            receipt.category = category
+            receipt.categorySource = (category == nil ? CategorySource.none : source).rawValue
+            followCategory(of: receipt)
+            try removeTransferPaybacks()
+        }
     }
 
     /// A receipt corrected after saving (brief 33): its values as the person confirmed them now. When it leaves the
     /// payment it was joined to (`value.paymentID` differs), that payment loses a category it took from the receipt
     /// (sorted again with the others not sorted); while it stays joined, such a payment follows the receipt's new
     /// category.
-    func updateReceipt(_ value: LedgerReceipt) throws {
-        guard let receipt = try storedReceipt(value.id) else { throw LedgerError.receiptNotFound }
-        if let joined = receipt.paymentID, joined != value.paymentID { takeBackCategory(of: joined) }
-        receipt.date = value.date
-        receipt.time = value.time
-        receipt.shop = value.shop
-        receipt.total = value.total
-        receipt.currency = value.currency
-        receipt.euroAmount = value.euroAmount
-        receipt.method = value.method.rawValue
-        receipt.category = value.category
-        receipt.categorySource = (value.category == nil ? CategorySource.none : value.categorySource).rawValue
-        receipt.paymentID = value.paymentID
-        receipt.declined = value.declined
-        receipt.direction = value.direction.rawValue
-        receipt.kind = value.kind.rawValue
-        receipt.paidFrom = value.paidFrom
-        receipt.shopAsRead = value.shopAsRead
-        followCategory(of: receipt)
-        try removeTransferPaybacks()
-        try saveChanges()
+    func updateReceipt(_ value: LedgerReceipt, learning: ReceiptLearning? = nil) throws {
+        try saveReceiptChanges(learning: learning) {
+            guard let receipt = try storedReceipt(value.id) else { throw LedgerError.receiptNotFound }
+            if let joined = receipt.paymentID, joined != value.paymentID { takeBackCategory(of: joined) }
+            receipt.date = value.date
+            receipt.time = value.time
+            receipt.shop = value.shop
+            receipt.total = value.total
+            receipt.currency = value.currency
+            receipt.euroAmount = value.euroAmount
+            receipt.method = value.method.rawValue
+            receipt.category = value.category
+            receipt.categorySource = (value.category == nil ? CategorySource.none : value.categorySource).rawValue
+            receipt.paymentID = value.paymentID
+            receipt.declined = value.declined
+            receipt.direction = value.direction.rawValue
+            receipt.kind = value.kind.rawValue
+            receipt.paidFrom = value.paidFrom
+            receipt.shopAsRead = value.shopAsRead
+            followCategory(of: receipt)
+            try removeTransferPaybacks()
+        }
+    }
+
+    private func saveReceiptChanges(learning: ReceiptLearning?, change: () throws -> Void) throws {
+        if let learning, batchObserver().value != learning.revision { throw BatchChangeError.changed }
+        do {
+            try change()
+            if let learning { try updateRules(learning.rules) }
+            try saveChanges()
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
     }
 
     /// A joined payment that took its category from this receipt keeps taking it: the receipt's category now, or Not

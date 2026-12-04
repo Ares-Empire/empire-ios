@@ -316,8 +316,7 @@ struct ContentView: View {
             .task { store.setWidgetRedMode(theme.red) }
             .onChange(of: holder.state) { old, new in
                 if old == .open, new != .open {
-                    place.path = []
-                    place.day = nil
+                    closeStoreScreens()
                 }
                 if new == .open { Task { await imports.storeOpened() } }
             }
@@ -332,7 +331,9 @@ struct ContentView: View {
             }
             .onOpenURL(perform: route)
             .overlay(alignment: .bottom) {
-                ImportFeedback(store: imports, palette: palette, offer: reminderOffer, quickSort: quickSortOffer)
+                ImportFeedback(store: imports, palette: palette, offer: reminderOffer, quickSort: quickSortOffer) {
+                    showsGuide = true
+                }
             }
             // Brief 204: files dropped on the main screen go the way a shared file goes; while they hover, the screen
             // says that letting go imports them (over the import's result too).
@@ -421,7 +422,6 @@ struct ContentView: View {
                 }
             }
         }
-        // While locked, the lock window is all there is: the app below is not read out either.
         .onChange(of: MessageTapRouter.shared.openedURL, initial: true) { _, _ in
             if let url = MessageTapRouter.shared.take() { route(url) }
         }
@@ -433,7 +433,6 @@ struct ContentView: View {
         .onChange(of: holder.state) { _, _ in routeHeldLink() }
         .onChange(of: store.dashboard != nil) { _, _ in routeHeldLink() }
         .onChange(of: lock.isLocked) { _, _ in routeHeldLink() }
-        .accessibilityHidden(lock.isLocked)
         .background { LockWindowReader(lockWindow: lockWindow) }
         .task { store.installMessages(lock: lock, active: messagesActive) }
         .task { handOverForgotCode() }
@@ -582,7 +581,7 @@ struct ContentView: View {
     }
 
     /// The Import (the first screen's Import data, the dashboard's import button): Choose file, Scan receipt,
-    /// Choose photo or Add cash.
+    /// Choose receipt photo or Add cash.
     private var phoneImportChoices: ImportChoices {
         ImportChoices(chooseFile: importData, scanReceipt: receipts.scan, choosePhoto: receipts.choosePhoto,
                       addCash: addCash)
@@ -686,6 +685,19 @@ struct ContentView: View {
 
     private var showsDashboard: Bool { store.isSample || holder.state == .open }
 
+    private func closeStoreScreens() {
+        place = DashboardPlace()
+        cashEntry = nil
+        askedReceipt = nil
+        pickedInGuide = []
+        showsGuide = false
+        showsSettings = false
+        picksFiles = false
+        restoringExport = false
+        heldLink = nil
+        tour?.end()
+    }
+
     private func handOverForgotCode() {
         let holder = holder, lock = lock
         lockWindow.forgot = { try await holder.deleteLocalDataAndReset(lock) }
@@ -709,7 +721,7 @@ struct ContentView: View {
             SettingsTiming.startIfRequested()
             // `-importData`: the first screen's Import data at launch (the file picker).
             if arguments.contains("-importData") { importData() }
-            // `-choosePhoto`: Import → Choose photo at launch (the photo picker). Receipts (the simulator has no camera):
+            // `-choosePhoto`: Import → Choose receipt photo at launch (the photo picker). Receipts (the simulator has no camera):
             // the made-up receipt read through the real Vision path and the engine, as a scanned one.
             if arguments.contains("-choosePhoto") { receipts.choosePhoto() }
             // `-addCash spent|received` without `-openCash`: Import → Add cash at launch (`-openPaidFrom`: its Paid from).

@@ -320,6 +320,7 @@ final class LockWindow {
         guard let appWindow, appWindow !== self.appWindow, let scene = appWindow.windowScene else { return }
         observers.forEach(NotificationCenter.default.removeObserver)
         window?.isHidden = true
+        self.appWindow?.accessibilityElementsHidden = false
         self.appWindow = appWindow
 
         let window = UIWindow(windowScene: scene)
@@ -327,6 +328,9 @@ final class LockWindow {
         let host = UIHostingController(rootView: content())
         host.view.backgroundColor = UIColor(named: "LaunchBackground")
         window.rootViewController = host
+        window.accessibilityViewIsModal = true
+        host.view.accessibilityViewIsModal = true
+        window.accessibilityElementsHidden = true
         window.isHidden = true
         self.window = window
         self.host = host
@@ -354,6 +358,8 @@ final class LockWindow {
 
     private func show() {
         guard let window, let host else { return }
+        appWindow?.accessibilityElementsHidden = true
+        window.accessibilityElementsHidden = false
         host.rootView = content()                       // in the language and the mode the app shows now
         window.overrideUserInterfaceStyle = appWindow?.overrideUserInterfaceStyle ?? .unspecified
         appWindow?.endEditing(true)                     // no keyboard over the lock, no typing into the hidden app
@@ -361,11 +367,16 @@ final class LockWindow {
         window.alpha = 1
         window.isHidden = false
         window.makeKey()
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
     private func hide() {
-        guard let window, !window.isHidden else { return }
+        guard let window else { return }
+        window.accessibilityElementsHidden = true
+        appWindow?.accessibilityElementsHidden = false
+        guard !window.isHidden else { return }
         appWindow?.makeKey()
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
             window.alpha = 0
         } completion: { [weak self] finished in

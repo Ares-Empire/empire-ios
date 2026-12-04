@@ -16,13 +16,16 @@ struct MerchantFollowUp: Identifiable {
     let shop: String
     let category: String
     let count: Int
+    var unsortedCount = 0
     var added: [String] = []
     var removed: [String] = []
-    let apply: () async throws -> Void
+    let applyAnswer: (CategoryFollowUpAnswer) async throws -> Void
+
+    func apply(_ answer: CategoryFollowUpAnswer = .all) async throws { try await applyAnswer(answer) }
 
     var wording: CategoryQuestionWording {
         CategoryQuestionWording(count: count, selectedCount: 1, shopCount: 1, shop: shop, category: category,
-                                added: added, removed: removed)
+                                added: added, removed: removed, unsortedCount: unsortedCount)
     }
 }
 
@@ -168,11 +171,12 @@ final class PhoneBackend {
     }
 
     /// Keep old rules (including shops absent from this store), and add current keys from manual corrections.
-    /// Booking order, then import sequence, makes the newest payment win when several now share a key.
+    /// The newest manual payment supplies a rule only for a shop without a saved rule.
     @discardableResult
     private func rebuildLearnedKeys(force: Bool = false) async throws -> Bool {
+        if force { defaults.removeObject(forKey: Self.learnedVersionKey) }
         let version = try engineVersion()
-        guard force || defaults.string(forKey: Self.learnedVersionKey) != version else { return false }
+        guard defaults.string(forKey: Self.learnedVersionKey) != version else { return false }
         try await ledger.rebuildMerchantRules(engine: engine)
         guard !isEnded else { throw LedgerError.ended }
         defaults.set(version, forKey: Self.learnedVersionKey)
@@ -226,7 +230,7 @@ final class PhoneBackend {
         return detail
     }
 
-    /// Moves the payment by hand, learns its merchant, and finds the merchant's other payments not set by hand.
+    /// Moves the payment by hand and asks before changing what its shop teaches when there is a conflict.
     func switchCategory(id: String, to category: String) async throws -> SwitchResult {
         #if DEBUG
         try await beforeWork?(.change)
@@ -248,8 +252,9 @@ final class PhoneBackend {
         }
         let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
-            MerchantFollowUp(shop: detail.place, category: question.category, count: question.count) {
-                _ = try await question.apply()
+            MerchantFollowUp(shop: question.shop ?? detail.place, category: question.category, count: question.count,
+                             unsortedCount: question.unsortedCount) {
+                _ = try await question.apply($0)
             }
         }
         return SwitchResult(detail: detail, followUp: followUp, undo: result.undo)
@@ -275,7 +280,7 @@ final class PhoneBackend {
         let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
             MerchantFollowUp(shop: payment.place, category: question.category, count: question.count,
-                             added: added, removed: removed) { _ = try await question.apply() }
+                             added: added, removed: removed) { _ = try await question.apply($0) }
         }
         return SwitchResult(detail: detail, followUp: followUp)
     }

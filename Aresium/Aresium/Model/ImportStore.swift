@@ -7,11 +7,18 @@ struct ImportBanner: Identifiable {
     var notice: String = ""
     let success: Bool
     var noticeFiles: [String] = []
+    var pdfNames: [String] = []
+    var isPDFOnly: Bool { !pdfNames.isEmpty && results.isEmpty && notice.isEmpty }
+
+    static func pdfNotice(language: AppLanguage) -> String {
+        language.string("Aresium can't read a PDF. Your bank also offers a file it can read.")
+    }
     var message: String { message(language: .current) }
     var files: [String] { files(language: .current) }
 
     func message(language: AppLanguage) -> String {
-        results.isEmpty ? notice : ImportWording.summary(results, language: language)
+        if isPDFOnly { return Self.pdfNotice(language: language) }
+        return results.isEmpty ? notice : ImportWording.summary(results, language: language)
     }
 
     func files(language: AppLanguage) -> [String] {
@@ -46,7 +53,7 @@ protocol ImportBackgroundActivity {
 final class ApplicationImportActivity: ImportBackgroundActivity {
     private var identifier: UIBackgroundTaskIdentifier = .invalid
     func begin(expiration: @escaping @MainActor () -> Void) {
-        identifier = UIApplication.shared.beginBackgroundTask(withName: "Import statements") { [weak self] in
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "Import bank files") { [weak self] in
             MainActor.assumeIsolated { expiration(); self?.end() }
         }
     }
@@ -74,6 +81,7 @@ final class ImportStore {
     private var readingCount = 0
     private var readingGeneration = 0
     private var pending: [ImportFile] = []
+    private var pendingPDFs: [String] = []
     /// Files received before the store opens wait unread, including shared copies in the Inbox.
     private var unread: [(urls: [URL], source: ImportFileSource)] = []
     private var attempted: [ImportFile] = []
@@ -128,19 +136,21 @@ final class ImportStore {
     func showSampleUnavailable() { show("Not available with sample data", success: false) }
 
     func show(_ message: String, success: Bool, files: [String] = [], share: BankFormatCard? = nil,
-              results: [PhoneImportResult] = []) {
+              results: [PhoneImportResult] = [], pdfNames: [String] = []) {
         bannerTask?.cancel()
-        let banner = ImportBanner(notice: message, success: success, noticeFiles: files, share: share, results: results)
+        let banner = ImportBanner(notice: message, success: success, noticeFiles: files, pdfNames: pdfNames,
+                                  share: share, results: results)
         self.banner = banner
         // With the send card the result waits for an answer; once answered it goes after the same pause. (Only the id
         // is captured: the banner holds the card, so capturing it would keep both alive.)
         let id = banner.id
         share?.onAnswered = { [weak self] in self?.dismissLater(id) }
-        guard success, share == nil else { return }
+        guard success, share == nil, pdfNames.isEmpty else { return }
         dismissLater(id)
     }
 
     private func dismissLater(_ id: UUID) {
+        guard banner?.pdfNames.isEmpty == true else { return }
         bannerTask?.cancel()
         bannerTask = bannerScheduler(.milliseconds(4500)) { [weak self] in
             if self?.banner?.id == id { self?.banner = nil }
@@ -161,6 +171,7 @@ final class ImportStore {
         readingGeneration += 1
         readingCount = 0
         pending.removeAll()
+        pendingPDFs.removeAll()
         attempted.removeAll()
         unread.removeAll()
         layoutQueue.removeAll()
@@ -197,12 +208,17 @@ final class ImportStore {
     }
 
     func receive(_ urls: [URL], source: ImportFileSource = .picker) async {
+        guard !urls.isEmpty else { return }
         guard !dashboard.isSample else { showSampleUnavailable(); return }
         guard phone != nil else {
             unread.append((urls, source))
             return
         }
         let generation = readingGeneration
+        // Classify PDFs by URL before reading, even if a provider has not downloaded the document.
+        let pdfs = urls.filter(\.isPDFImport)
+        let bankURLs = urls.filter { !$0.isPDFImport }
+        pendingPDFs.append(contentsOf: pdfs.map(\.lastPathComponent))
         readingCount += 1
         defer {
             if generation == readingGeneration {
@@ -214,12 +230,13 @@ final class ImportStore {
         }
         do {
             // Capture the bytes off main. Shared copies are removed only while this reading is current.
-            let files = try await Task.detached { try ImportFileReader.read(urls) }.value
+            guard !bankURLs.isEmpty else { return }
+            let files = try await Task.detached { try ImportFileReader.read(bankURLs) }.value
             guard generation == readingGeneration else { return }
             pending.append(contentsOf: files)
         } catch {
             guard generation == readingGeneration, phone != nil else { return }
-            show(error.localizedDescription, success: false)
+            show(error.localizedDescription, success: false, pdfNames: takePendingPDFs())
         }
     }
 
@@ -286,13 +303,15 @@ final class ImportStore {
                 return nil
             }
             show("", success: attempted.isEmpty && !results.contains { $0.failed },
-                 share: outbox?.card(for: results.compactMap(\.bankFormat)), results: results)
+                 share: outbox?.card(for: results.compactMap(\.bankFormat)), results: results,
+                 pdfNames: takePendingPDFs())
             await dashboard.reloadAfterImport()
         } catch {
             guard current() else { return }
             let message = error is CancellationError
                 ? String(localized: "Import interrupted. Retry when you return to Aresium.") : error.localizedDescription
-            show(message, success: false, files: attempted.map { "\($0.name): \(message)" })
+            show(message, success: false, files: attempted.map { "\($0.name): \(message)" },
+                 pdfNames: takePendingPDFs())
         }
     }
 
@@ -300,6 +319,8 @@ final class ImportStore {
     func layoutConfirmed(_ request: LayoutRequest) {
         guard let index = layoutQueue.firstIndex(where: { $0.id == request.id }) else { return }
         layoutQueue.remove(at: index)
+        // The confirmed bank file still belongs to the result that listed these PDFs.
+        if pending.isEmpty { pendingPDFs.append(contentsOf: banner?.pdfNames ?? []) }
         pending.append(request.file)
         schedulePendingImport()
     }
@@ -308,6 +329,12 @@ final class ImportStore {
     func layoutSkipped(_ request: LayoutRequest) {
         layoutQueue.removeAll { $0.id == request.id }
         finishIfDone()
+    }
+
+    private func takePendingPDFs() -> [String] {
+        let names = pendingPDFs
+        pendingPDFs.removeAll()
+        return names
     }
 
     // MARK: the category picker after an import
@@ -319,7 +346,16 @@ final class ImportStore {
     /// payments were all there already, or with categories chosen; a restore from an export and the tour do not import
     /// through here.
     private func finishIfDone() {
-        guard !isBusy, pending.isEmpty, layoutQueue.isEmpty else { return }
+        guard !isBusy else { return }
+        if !pendingPDFs.isEmpty {
+            let names = takePendingPDFs()
+            if canRetry, banner != nil {
+                banner?.pdfNames.append(contentsOf: names)
+            } else {
+                show("", success: false, pdfNames: names)
+            }
+        }
+        guard pending.isEmpty, layoutQueue.isEmpty else { return }
         let added = addedSoFar
         addedSoFar = 0
         guard added > 0 else { return }
@@ -387,4 +423,8 @@ final class ImportStore {
     }
     #endif
 
+}
+
+private extension URL {
+    nonisolated var isPDFImport: Bool { isFileURL && pathExtension.lowercased() == "pdf" }
 }

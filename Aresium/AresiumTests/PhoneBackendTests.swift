@@ -156,10 +156,10 @@ struct PhoneBackendTests {
         try await phone.ledger.setCategory(payments[2].id, category: "groceries", source: .manual)
 
         let result = try await phone.switchCategory(id: payments[0].id, to: "Hobbies")
-        #expect(result.detail.category == "Hobbies" && result.detail.categorySource == "manual")
+        #expect(result.detail.category == "Hobbies" && result.detail.categorySource == "single")
         let followUp = try #require(result.followUp)
         #expect(followUp.count == 1 && followUp.shop == "Fiktiv Laden" && followUp.category == "Hobbies")
-        #expect(try await phone.ledger.learned().values.contains("hobbies"))
+        #expect(try await phone.ledger.learned().isEmpty)
 
         try await followUp.apply()
         payments = try await phone.ledger.payments()
@@ -194,7 +194,7 @@ struct PhoneBackendTests {
         detail.select("Hobbies")
         await detail.save()
         #expect(detail.followUp?.count == 1 && detail.showsRecategorisation)    // asked in the open sheet
-        await detail.answerFollowUp(moveOthers: true)
+        await detail.answerFollowUp(.all)
         #expect(detail.followUp == nil && !detail.showsRecategorisation)
         #expect(dashboard.dashboard?.transactions.allSatisfy { $0.categoryName == "Hobbies" } == true)
     }

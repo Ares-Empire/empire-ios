@@ -48,7 +48,7 @@ protocol CategoryWindow: AnyObject, Observable {
     var question: RecategorisationQuestion? { get }
     func answerRemoveCurrent(remove: Bool) async
     /// The answer to the shop's other payments, taken at once (a dismissal that follows answers nothing twice).
-    func answer(moveOthers: Bool)
+    func answer(_ answer: CategoryFollowUpAnswer)
     /// A change the grid makes at once (taking back an offer from the other side): busy meanwhile, its error shown.
     func working(_ work: () async throws -> Void) async
 }

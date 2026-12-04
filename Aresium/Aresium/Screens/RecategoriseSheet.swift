@@ -97,8 +97,13 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 Button(question.removeTitle()) { Task { await window.answerRemoveCurrent(remove: true) } }
                 Button(question.keepTitle(), role: .cancel) { Task { await window.answerRemoveCurrent(remove: false) } }
             case let .merchant(_, wording):
-                Button(wording.allTitle()) { window.answer(moveOthers: true) }
-                Button(wording.onlyTitle(), role: .cancel) { window.answer(moveOthers: false) }
+                if wording.count > 0 {
+                    Button(wording.allTitle()) { window.answer(.all) }
+                }
+                if wording.offersNewPayments {
+                    Button(wording.newPaymentsTitle()) { window.answer(.newPayments) }
+                }
+                Button(wording.onlyTitle(), role: .cancel) { window.answer(.onlySelected) }
             }
         } message: { question in
             if let message = question.message { Text(verbatim: message) }

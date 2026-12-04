@@ -23,11 +23,11 @@ Original merchant keys and stored/exported rules stay unchanged. Different names
 receipts and cash entries; payment-only names and exact bank-line grouping for empty keys keep their behavior. A name
 rule uses the exact merchant key first, then the lexical first rule of its shop. Renaming/removing a shop name
 removes the other name rules of that identity. The category question counts that shop’s eligible other payments;
-All replaces the learned rules of every current/stored key of the shop, so an older exact rule cannot win later.
-Manual, receipt-set and own-transfer categories never move with it. Receipt learned-category presets use the same
+All and the new-payments answer replace the learned rules of every current/stored key of the shop, so an older exact rule cannot win later.
+Manual, single, receipt-set and own-transfer categories never move with it. Receipt learned-category presets use the same
 exact-first, then valid lexical rule precedence as sorting, over the receipt's key and the learned keys only (as
 `sortPayments` does for one payment), so opening a receipt never reads every stored payment. Receipt OCR name corrections still match the print as read.
-When the engine revision changes (also on restore), manual corrections rebuild learned keys and obsolete name keys
+When the engine revision changes (also on restore), manual corrections supply rules only for shops without a stored rule. Single corrections teach nothing. Obsolete name keys
 move to their longest current whole-word prefix; an existing rule at that current key wins. Absent shops stay stored.
 
 ## Brief 44 API

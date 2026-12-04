@@ -21,7 +21,10 @@ item of Aresium's own group (`$(AppIdentifierPrefix)de.ares-empire.aresium`, nam
 deleted install and is removed. It locks at launch and after more than 10 seconds in the background (`LockTiming`;
 inactive, as under the Files picker, the share sheet or Control Center, never locks). The lock screen is a window of
 its own above everything, the app switcher cover included (`LockWindow`, level alert + 2; the cover is alert + 1),
-shown before the app is seen when it comes back; it is the cover's wall and band with the code pad (a Face ID key
+shown before the app is seen when it comes back. Locking hides the entire app window from accessibility and gives
+the lock window modal focus. Unlocking restores the app's accessibility tree before the fade completes.
+Deleting the store closes its dashboard routes, payment, quick sort, cash, receipt, category and other sheets
+before the empty start screen opens. The lock screen is the cover's wall and band with the code pad (a Face ID key
 when Face ID is on; "Forgot the code?" deletes Aresium's data on this iPhone and then resets the lock) or, with Face ID alone, one Face ID
 button under the band where the cover has it. Face ID is offered once by itself when locked and active. A file shared
 into Aresium (or dropped on it) while locked waits unread until it is unlocked (brief 204, `first-run-and-import.md` → Files from outside). While the lock is
@@ -63,12 +66,12 @@ owned pending/delivered notifications; `PhoneStoreHolder.deleteLocalData()` awai
 Reminders are three absolute one-shot requests (`aresium.reminder.1...3`), each another interval after the anchor,
 at the chosen wall-clock time, using calendar arithmetic across DST. The anchor is the last import that added
 payments; before one exists it is when the reminder was enabled. Past dates are never queued again; persisted elapsed slots prevent a time/interval change or relaunch
-from resetting the limit. An import starts the three dates again. Text: "Time for new statements" / "Your last
+from resetting the limit. An import starts the three dates again. Text: "Time for your bank's new file" / "Your last
 import was 14 days ago." (calendar days at delivery, then 28/42 for a fortnight); before any import, or with the lock
-on, the body is "Import your statements to keep your dashboard up to date." (the lock hides the day count too).
+on, the body is "Import your bank's file to keep your dashboard up to date." (the lock hides the day count too).
 The next review is at the next 3rd, for its preceding calendar month, only with payments in the dashboard. It uses
 `byMonth`'s expense/income/category totals unchanged; complete requires every participating ledger account to have
-an import timestamp at or after the following month's midnight. No complete history means "Import your statements
+an import timestamp at or after the following month's midnight. No complete history means "Import your bank's file
 to complete October."; complete: "October: 1,234 € spent, 2,100 € in. Most on Groceries: 320 €." (up to two decimal
 places); no spending omits the category sentence. Locked: "Your October review is ready." Turning the lock on also
 clears delivered messages, so earlier numbers disappear. Turning Messages off removes only `aresium.reminder.` and
@@ -93,8 +96,8 @@ accelerated delivery argument. Verified on `codex-45` (2026-10-30): Allow, three
 
 ## English catalog keys added, German left to Claude
 
-**English catalog keys added, German left to Claude:** "Time for new statements", "Your last import was %lld days
-ago.", "Import your statements to keep your dashboard up to date.", "Month review", "Your %@ review is ready.", "Import
+**English catalog keys added, German left to Claude:** "Time for your bank's new file", "Your last import was %lld days
+ago.", "Import your bank's file to keep your dashboard up to date.", "Month review", "Your %@ review is ready.", "Import
 your statements to complete %@.", "%@: %@ spent, %@ in. Most on %@: %@.", "%@: %@ spent, %@ in.".
 
 ## Settings → Messages and the offer
@@ -113,7 +116,7 @@ and Allow in iOS Settings (`openNotificationSettingsURLString`), the switches ke
 result's chrome and swipe, shared since brief 46), only once the result (with its send card), the category picker
 after an import, the import's work and every other window are gone, never in the tour or behind the lock
 (`ReminderOffer.shows`, built from the stores by `ReminderOffer.Moment(messages:imports:…)`): "Remind you to import
-new statements?", the line names the reminder's interval and the review, Turn on (both messages, interval and time
+your bank's new file?", the line names the reminder's interval and the review, Turn on (both messages, interval and time
 kept; then, once iOS allowed, "Messages are on. You can change them in Settings." in the result's place) and Not now
 (also a swipe down); both answer it for good. **Not in the opening of the app whose import readied it** (brief 215,
 the first-run review's finding 11: a newcomer met the result, the quick sort's offer and this in one minute): the

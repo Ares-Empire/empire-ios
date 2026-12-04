@@ -297,18 +297,18 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
         await working { received(try await request.save(removeCurrent: remove)) }
     }
 
-    /// The shops' other payments: All moves them too, Only these leaves them. Either way the window closes.
-    func answer(moveOthers: Bool) {
+    /// Finish the shop question, keeping the initial change and its undo even if the answer can no longer be applied.
+    func answer(_ answer: CategoryFollowUpAnswer) {
         guard case .merchant = question, let followUp else { return }
         question = nil
         self.followUp = nil
-        guard moveOthers else { return finished(.done(message: SelectionWording.done(followUp.result),
+        guard answer != .onlySelected else { return finished(.done(message: SelectionWording.done(followUp.result),
                                                       undo: followUp.result.undo)) }
         Task {
             isSaving = true
             defer { isSaving = false }
             do {
-                let applied = try await followUp.question.apply()
+                let applied = try await followUp.question.apply(answer)
                 finished(.done(message: SelectionWording.done(followUp.result, applied: applied),
                                undo: followUp.result.undo))
             } catch {

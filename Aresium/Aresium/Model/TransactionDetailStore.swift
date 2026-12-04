@@ -322,22 +322,20 @@ final class TransactionDetailStore: CategoryWindow {
 
     /// The answer to "Also the N other payments from <shop>?" from the dialog: taken at once (so a dismissal that follows
     /// a button finds nothing left to answer), then carried out.
-    func answer(moveOthers: Bool) {
+    func answer(_ answer: CategoryFollowUpAnswer) {
         guard let followUp else { return }
         self.followUp = nil
-        Task { await finish(followUp, moveOthers: moveOthers) }
+        Task { await finish(followUp, answer: answer) }
     }
 
-    /// The answer to "Also the N other payments from <shop>?": yes moves them (they follow the learned merchant), no
-    /// leaves them. Either way the sheet closes.
-    func answerFollowUp(moveOthers: Bool) async {
+    func answerFollowUp(_ answer: CategoryFollowUpAnswer) async {
         guard let followUp else { return }
         self.followUp = nil
-        await finish(followUp, moveOthers: moveOthers)
+        await finish(followUp, answer: answer)
     }
 
-    private func finish(_ followUp: MerchantFollowUp, moveOthers: Bool) async {
-        guard moveOthers else {
+    private func finish(_ followUp: MerchantFollowUp, answer: CategoryFollowUpAnswer) async {
+        guard answer != .onlySelected else {
             showsRecategorisation = false
             dashboardStore.onRecategorised?()
             return
@@ -345,7 +343,7 @@ final class TransactionDetailStore: CategoryWindow {
         isSaving = true
         defer { isSaving = false }
         do {
-            try await followUp.apply()
+            try await followUp.apply(answer)
             showsRecategorisation = false
             await dashboardStore.reloadAfterTransactionChange()
             dashboardStore.onRecategorised?()

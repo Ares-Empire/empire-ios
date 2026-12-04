@@ -67,7 +67,7 @@ nonisolated struct ReceiptPage: @unchecked Sendable {
         self.init(image: cgImage, orientation: CGImagePropertyOrientation(image.imageOrientation))
     }
 
-    /// A photo's bytes (Choose photo), decoded in memory and turned upright; nil when they are not an image.
+    /// A photo's bytes (Choose receipt photo), decoded in memory and turned upright; nil when they are not an image.
     init?(photo data: Data) {
         let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let source = CGImageSourceCreateWithData(data as CFData, options as CFDictionary) else { return nil }
@@ -119,7 +119,7 @@ nonisolated enum ReceiptReader {
         return capture
     }
 
-    /// A photo's bytes (Choose photo): decoded and read here, off the main actor; nothing is kept.
+    /// A photo's bytes (Choose receipt photo): decoded and read here, off the main actor; nothing is kept.
     @concurrent
     static func read(photo data: Data) async throws -> ReceiptCapture {
         guard let page = ReceiptPage(photo: data) else { throw ReceiptReadingError.notAnImage }

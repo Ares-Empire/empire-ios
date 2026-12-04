@@ -1,4 +1,4 @@
-"""Move one invented payment; check its saved category and the source total."""
+"""Check a category change and the lock using invented payments."""
 from decimal import Decimal
 import re
 
@@ -22,6 +22,12 @@ def run(r):
     before_label = source['AXLabel']
     before = cents(before_label, r.language)
     r.screenshot('before')
+    amount = open_payment(r)
+    change_category(r, before_label, before, amount)
+    check_lock_and_forget(r)
+
+
+def open_payment(r):
     r.tap(SOURCE, literal=True, contains=True, type='Button')
     r.wait_for('Monthly spend')
     # Dates are formatted data, not UI catalog keys. Use the first observed month
@@ -39,6 +45,10 @@ def run(r):
     amount = cents(payment, r.language)
     r.tap(payment, literal=True, type='Button')
     r.wait_for(id='changeCategory')
+    return amount
+
+
+def change_category(r, before_label, before, amount):
     r.tap(id='changeCategory')
     r.wait_for(id='saveCategory')
     r.tap(TARGET, literal=True, type='Button')
@@ -67,3 +77,76 @@ def run(r):
     r.tap('Done', type='Button', table='Shared')
     r.expect('Done', type='Button', table='Shared', present=False)
     r.screenshot('overview-after-settings')
+
+def digit_count(r, count):
+    key = '%lld of %lld digits'
+    template = r.catalog.label(key)
+    return template.replace('%1$lld', str(count)).replace('%2$lld', '6').replace('%lld', str(count), 1).replace('%lld', '6')
+
+
+def lock(r):
+    r.background_and_return(12)
+    r.wait_for('Enter your code')
+    allowed = {'Aresium', digit_count(r, 0), *map(str, range(10))}
+    allowed.update(r.catalog.label(label, table='Localizable')
+                   for label in ('Enter your code', 'Delete', 'Forgot the code?'))
+    tree = r.accessibility_elements()
+    labels = {node['AXLabel'] for node in tree if node.get('AXLabel')}
+    extra = labels - allowed
+    r.require(not extra, f'Only lock labels are exposed, got {sorted(extra)}')
+    r.require(not any(node.get('AXValue') for node in tree),
+              'No accessibility values are exposed behind the lock')
+    buttons = {node.get('AXLabel') for node in r.visible() if node.get('type') == 'Button'}
+    r.require(set(map(str, range(10))) <= buttons, 'Every lock digit is reachable')
+
+
+def unlock(r):
+    for count, digit in enumerate('123456', start=1):
+        r.tap(digit, literal=True, type='Button')
+        if count < 6:
+            r.expect(digit_count(r, count), literal=True)
+        else:
+            r.expect('Enter your code', present=False)
+
+
+def forget(r, name):
+    r.screenshot(f'locked-{name}')
+    r.tap('Forgot the code?', type='Button')
+    r.wait_for('Delete Aresium data', type='Button')
+    r.tap('Delete Aresium data', type='Button')
+    r.wait_for('No data yet')
+    r.expect('Start tour', type='Button')
+    r.expect('Enter your code', present=False)
+    r.expect('Add cash', present=False)
+    r.expect('Skip', type='Button', present=False)
+    r.expect(id='changeCategory', present=False)
+    r.require(not any('€' in (node.get('AXLabel') or '') for node in r.accessibility_elements()),
+              'The empty start screen exposes no payment amounts')
+    r.screenshot(f'forgot-{name}')
+
+
+def check_lock_and_forget(r):
+    # Seed the sample's code. Backgrounding, entering the code and deleting run
+    # through the real AppLock, keypad and ContentView on the simulator.
+    args = ARGS + ('-sampleLock', 'code', '-sampleUnlocked')
+    r.relaunch(args)
+    open_payment(r)
+    lock(r)
+    unlock(r)
+    r.wait_for(id='changeCategory')
+    lock(r)
+    forget(r, 'payment')
+
+    r.relaunch(args)
+    r.tap('Import', type='PopUpButton')
+    r.wait_for('Add cash', type='Button')
+    r.tap('Add cash', type='Button')
+    r.wait_for('Add cash', type='Heading')
+    lock(r)
+    forget(r, 'cash')
+
+    r.relaunch(args + ('-sampleQuickSort', '-sampleQuickSortOffer'))
+    r.tap('Go through', type='Button')
+    r.wait_for('Skip', type='Button')
+    lock(r)
+    forget(r, 'quick-sort')

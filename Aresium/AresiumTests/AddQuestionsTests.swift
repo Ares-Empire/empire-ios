@@ -66,7 +66,7 @@ struct AddQuestionsTests {
         let followUp = try #require(store.followUp)
         #expect(followUp.added == ["Clothes"] && followUp.removed.isEmpty && followUp.count == 1)
         #expect(followUp.wording.allTitle() == "All 2")
-        await store.answerFollowUp(moveOthers: false)
+        await store.answerFollowUp(.onlySelected)
         #expect(!store.showsRecategorisation && store.followUp == nil)
         #expect(try await phone.ledger.payment("p2") == before.payments.first { $0.id == "p2" })
         #expect(try await phone.ledger.learned().isEmpty)
@@ -86,13 +86,13 @@ struct AddQuestionsTests {
         }
         #expect(store.saveError == nil)
         let saved = try #require(try await phone.ledger.payment("p1"))
-        #expect(saved.category == "clothes" && saved.categorySource == .manual && saved.extraCategories == ["gifts"])
+        #expect(saved.category == "clothes" && saved.categorySource == .single && saved.extraCategories == ["gifts"])
         let rules = try await phone.ledger.learned()
-        #expect(rules.values.contains("clothes"))
+        #expect(rules.isEmpty)
         let followUp = try #require(store.followUp)
         #expect(followUp.added.isEmpty && followUp.removed.isEmpty && followUp.count == 1)
         #expect(followUp.wording.question() == "Also the other payments from Vinted UAB?")
-        await store.answerFollowUp(moveOthers: true)
+        await store.answerFollowUp(.all)
         let other = try #require(try await phone.ledger.payment("p2"))
         #expect(other.category == "clothes" && other.categorySource == .learned && other.extraCategories.isEmpty)
         #expect(!store.showsRecategorisation)
@@ -129,7 +129,7 @@ struct AddQuestionsTests {
         #expect(question.count == 3) // p2, p7 and p8, including the shop's bank-name aliases.
         let beforeAll = try await snapshot(phone)
         let revision = dashboard.revision
-        await store.answerFollowUp(moveOthers: true)
+        await store.answerFollowUp(.all)
         #expect(dashboard.revision == revision + 1)
         let after = try await snapshot(phone)
         for old in beforeAll.payments {
@@ -158,7 +158,7 @@ struct AddQuestionsTests {
         let question = try #require(store.followUp)
         #expect(question.removed == ["Clothes"] && question.added == (both ? ["Gifts"] : []))
         #expect(question.count == (both ? 2 : 1)) // p3's primary Clothes is never removed.
-        await store.answerFollowUp(moveOthers: true)
+        await store.answerFollowUp(.all)
         let other = try #require(try await phone.ledger.payment("p2"))
         #expect(other.category == "groceries" && other.extraCategories == (both ? ["gifts"] : []))
         let primary = try #require(try await phone.ledger.payment("p3"))

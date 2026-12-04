@@ -7,6 +7,20 @@ nonisolated struct ShopIdentities: Sendable {
 
     func identity(_ key: String) -> String { byKey[key] ?? "" }
 
+    enum RuleIdentity: Hashable {
+        case shop(String), exact(String)
+    }
+
+    /// The engine also uses exact rules for nonempty keys that have no grouped identity.
+    func ruleIdentity(_ key: String) -> RuleIdentity {
+        let shop = identity(key)
+        return shop.isEmpty ? .exact(key) : .shop(shop)
+    }
+
+    func ruleKeys(for identities: Set<RuleIdentity>) -> [String] {
+        byKey.keys.filter { !$0.isEmpty && identities.contains(ruleIdentity($0)) }.sorted()
+    }
+
     /// Match the engine: exact first, then the lexical first valid rule of this identity.
     func rules(_ rules: [String: String], allowed: Set<String>? = nil) -> [String: String] {
         guard !rules.isEmpty else { return [:] }
@@ -35,9 +49,14 @@ nonisolated struct ShopSnapshot: Sendable {
     let shops: ShopIdentities
 }
 
+nonisolated struct ReceiptLearning: Sendable {
+    let revision: UInt64
+    let rules: [String: String]
+}
+
 extension PhoneLedger {
     /// One identity bridge call per job, over distinct keys only; large arrays stay on the ledger executor.
-    func shopSnapshot(engine: AresiumEngine) async throws -> ShopSnapshot {
+    func shopSnapshot(engine: AresiumEngine, including extraKeys: [String] = []) async throws -> ShopSnapshot {
         assert(!Thread.isMainThread)
         let payments = try PickerTiming.measure("names.snapshot") { try self.payments() }
         let receipts = try receipts()
@@ -57,7 +76,7 @@ extension PhoneLedger {
         let paymentKeys = Array(checked.keys.prefix(payments.count))
         let receiptKeys = Array(checked.keys.dropFirst(payments.count))
         let lineKeys = checked.lineKeys
-        let current = Set(paymentKeys + receiptKeys + names.keys + learned.keys)
+        let current = Set(paymentKeys + receiptKeys + names.keys + learned.keys + extraKeys)
         let distinct = Array(current.union(lineKeys)).sorted()
         let identities = try await engine.shopIdentities(distinct)
         let byKey = Dictionary(uniqueKeysWithValues: zip(distinct, identities))
@@ -66,6 +85,14 @@ extension PhoneLedger {
                             bankLineIdentities: zip(lineKeys, checked.cardLines).map { $0.1 ? "" : byKey[$0.0] ?? "" }, names: names, learned: learned,
                             // Line-only probes check display names; they must not create learned/name rule keys.
                             shops: ShopIdentities(byKey: byKey.filter { current.contains($0.key) }))
+    }
+
+    func receiptLearning(_ payment: SortingPayment, category: String, engine: AresiumEngine) async throws -> ReceiptLearning? {
+        let revision = batchObserver().value
+        guard let key = try await engine.merchantKeys([payment]).first, !key.isEmpty else { return nil }
+        let snapshot = try await shopSnapshot(engine: engine, including: [key])
+        let keys = snapshot.shops.ruleKeys(for: [snapshot.shops.ruleIdentity(key)])
+        return ReceiptLearning(revision: revision, rules: Dictionary(uniqueKeysWithValues: keys.map { ($0, category) }))
     }
 
     func otherShopPayments(of merchant: String, besides id: String, target: String,
