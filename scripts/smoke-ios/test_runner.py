@@ -69,6 +69,10 @@ class RunnerTests(unittest.TestCase):
             places[2:] = [1006] * 20
             with self.assertRaisesRegex(SmokeFailure, 'Not in view after 12 swipes'):
                 self.runner.scroll_to(id='layout')
+            swipes.clear()
+            places[:] = [1006, 1006, 220]               # in view after the last swipe
+            self.runner.scroll_to(id='layout', swipes=2)
+            self.assertEqual(swipes, ['up', 'up'])
 
     def test_absence_assertion_requires_previous_presence(self):
         self.runner.pending = ('tap Close', [{'AXLabel': 'Provinces'}])
