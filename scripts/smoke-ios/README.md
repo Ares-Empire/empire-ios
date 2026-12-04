@@ -39,6 +39,7 @@ Available steps:
 - `tap(label, ...)` or `tap(id='existingIdentifier')`: resolves exactly one target from the current AXe tree and always uses `--tap-style physical`.
 - `type(text)`: sends literal text to the focused field. Follow it with an expectation of that field's value or a resulting search hit.
 - `swipe(start=(200, 690), end=(200, 300))`: coordinates in screen points on the fixed iPhone 17. Follow it with an assertion of the newly revealed content.
+- `scroll_to(label, ...)` or `scroll_to(id='existingIdentifier')`: short swipes up or down until that content lies clear of a sheet's header and of the lower edge, where a tap would miss it; fails after 12.
 - `wait_for(label, timeout=60, ...)` and `expect(label, present=True, timeout=40, ...)`: bounded accessibility polls. Both accept `id=`, `type=`, `contains=True` for a label substring and `value='substring'` for AXValue. `in_value=True` matches the translated label against AXValue instead (search placeholders have no AXLabel). For typed sample text, use `expect(text, literal=True, in_value=True, type='TextField')`. `ignore_case=True` handles headings drawn in capitals; `child_id='checkmark'` checks the selected category's marker, and `enabled=True` checks a control's availability. `present=False` checks absence.
 - `screenshot('name')`: writes a PNG under this app's run folder.
 - `relaunch(args)`: terminates this app and starts its sample world again with the given extra arguments; language is retained. App storage survives within this invocation; in-memory sample mutations may reset.

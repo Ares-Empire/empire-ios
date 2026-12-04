@@ -67,16 +67,17 @@ def switch_layout(r):
     """Numbers to Categories through Settings and the chooser. It stays for the launches after this."""
     r.tap(id='gearshape', type='Button')
     r.wait_for('Done', type='Button', table='Shared')
-    if not any(e.get('AXUniqueId') == 'layout' for e in r.visible()):
-        r.swipe()
-        r.expect(id='layout')
+    r.scroll_to(id='layout')
     r.tap(id='layout')
-    r.wait_for(id='layoutCards')
-    r.expect(id='useLayout', present=False)
+    # What the cards say tells which is in the middle: AXe also lists what VoiceOver doesn't reach, so the button for the
+    # layout in use and the start screens in the cards are there all the time.
+    in_use = r.catalog.label('In use')
+    r.wait_for(id='layoutCards', value=in_use)
     r.swipe(start=(300, 400), end=(100, 400))
-    r.expect(id='useLayout')
+    r.expect(id='layoutCards', value=in_use, present=False)
     r.screenshot('chooser-categories')
     r.tap(id='useLayout')
+    r.expect(id='layoutCards', present=False)
     r.expect(id='three-expenses')
     r.expect(id='monthNumber', present=False)
     r.expect('Done', type='Button', table='Shared', present=False)

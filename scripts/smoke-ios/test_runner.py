@@ -47,6 +47,29 @@ class RunnerTests(unittest.TestCase):
             self.runner.wait_for('Provinces', timeout=3)
         self.assertIsNone(self.runner.pending)
 
+    def test_scrolling_ends_where_a_tap_reaches_the_row(self):
+        # Below the screen, then thrown up under the sheet's header, then clear of both.
+        places = [1006, 102, 220]
+        swipes = []
+
+        def describe():
+            return [{'AXLabel': 'Empire', 'type': 'Application', 'frame': dict(x=0, y=0, width=402, height=874)},
+                    {'AXUniqueId': 'layout', 'type': 'Button',
+                     'frame': dict(x=18, y=places[len(swipes)], width=366, height=50)}]
+
+        def swipe(arguments, **_):
+            swipes.append('up' if arguments[arguments.index('--start-y') + 1] > arguments[arguments.index('--end-y') + 1]
+                          else 'down')
+            return 0, ''
+
+        with patch.object(self.runner, 'describe', side_effect=describe), patch('run.command', side_effect=swipe), \
+                patch('run.time.sleep'):
+            self.runner.scroll_to(id='layout')
+            self.assertEqual(swipes, ['up', 'down'])
+            places[2:] = [1006] * 20
+            with self.assertRaisesRegex(SmokeFailure, 'Not in view after 12 swipes'):
+                self.runner.scroll_to(id='layout')
+
     def test_absence_assertion_requires_previous_presence(self):
         self.runner.pending = ('tap Close', [{'AXLabel': 'Provinces'}])
         with patch.object(self.runner, 'describe', return_value=[]):
