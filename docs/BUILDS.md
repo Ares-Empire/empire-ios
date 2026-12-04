@@ -23,6 +23,8 @@ upload a build. How to upload: `docs/SHARED.md` → TestFlight and App Store Con
 **Arestia** (its builds in `docs/apps/Arestia.md`): build 2 and build 3 uploaded 2026-11-20; **build 4 uploaded
 2026-11-26 23:56** (lamp levels, Toggle cooking, the offline text naming the flat service). **Build 5 uploaded 2026-12-03 19:40**
 (remote access away from home; tested on the owner's iPhone over mobile data the same evening).
+**Build 6 uploaded 2026-12-04 12:41** (remembers the 3D view's choices; the square lamp's levels from the 3D view get time to
+answer). Tested on the iPhone simulator against the fake flatd; not yet used on the owner's iPhone.
 
 **Aresus build 13** uploaded 2026-12-03 01:41: a question in "For you" can carry a text with its own copy button
 (`docs/apps/Aresus.md`). The owner tried the copy button on his iPhone the same night: it works.

@@ -323,6 +323,14 @@ Measured 2026-11-28 and 2026-11-29 on the owner's iPhone, on mobile data unless 
 - Removing the passcode needs a spare iPhone. The after-locking window still needs measurements at
   different delays.
 
+### Build 6 uploaded 2026-12-04 12:41
+
+**Build 6 uploaded 2026-12-04 12:41** from `73df286` (app code as reviewed in `8f07810`; only a test file changed since). It keeps
+the 3D view's choices (light, desk) and returns them as `config.prefs`, and the square lamp's levels from the 3D view get enough
+time to answer. The always-day switch left Settings, because it is in the 3D view now. Tested on the iPhone simulator against the
+fake flatd; not yet used on the owner's iPhone. A first try at 04:19 failed: the Mac's screen was locked, and with it the
+Keychain, so Xcode lost its Apple account.
+
 ### Build 5 uploaded 2026-12-03 19:40
 
 **Build 5 uploaded 2026-12-03 19:40** (commit `7ba7d31`: remote access away from home, Settings' "Away from home" and
