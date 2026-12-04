@@ -1,6 +1,6 @@
 # 379c: Arestia: dimmable lights and motion lights (data, flows, screen structure)
 
-Status: draft
+Status: running (2026-12-04, writing; simulator after going-public's tests)
 Branch: `codex/379c-motion-lights` · Worktree: `../empire-ios-379c-motion-lights` · Model: `gpt-6.2-sol`, effort `high`
 (an app change against a written contract: data, client, store, pure functions and tests; the look follows in 379d by
 Claude)
