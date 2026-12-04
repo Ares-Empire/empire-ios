@@ -18,7 +18,7 @@ arestia-gate.local.json
 codex-runs/
 # Design drafts and app checks with their screenshots (large; what is decided goes into docs/ and prompts/)
 /drafts/
-# Bank/PayPal exports and signing material never belong in the repo (aresync auto-commits this checkout)
+# Bank/PayPal exports and signing material never belong in the repo
 *.csv
 *.p12
 *.cer

@@ -1,6 +1,6 @@
 # 383: Trade Republic rows sorted by what they are
 
-Status: merged 2026-12-03 (aresium PR3, `0cc15fc`); reaches the app with the next `scripts/aresium-engine.sh`
+Status: merged 2026-12-03 (aresium PR3, `0cc15fc`); in the app since empire-ios PR15
 Repo: `aresium` (the engine) · Branch: `codex/383-trade-republic-sorting` · Worktree: `~/aresium-383-trade-republic-sorting` · Model: `gpt-6.2-sol`, effort `high` (clear scope, but a wrong rule would miscount money without showing it)
 
 ## Goal
