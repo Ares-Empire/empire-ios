@@ -101,8 +101,13 @@ struct LayoutChooserScreen<Card: View>: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { room = $0 }
                 .modifier(SpokenCards(chooser: chooser, turn: { turn(to: $0) }, use: useMiddle))
                 .padding(.top, 34)
-            ChooserWords(chooser: chooser, palette: palette).padding(.top, 18).padding(.horizontal, 22)
-            UseButton(chooser: chooser, palette: palette, use: useMiddle).padding(.top, 22).padding(.bottom, 30)
+            // Up to a size that leaves the cards room to be told apart: they are what is chosen from.
+            Group {
+                ChooserWords(chooser: chooser, palette: palette).padding(.top, 18)
+                UseButton(chooser: chooser, palette: palette, use: useMiddle).padding(.top, 22).padding(.bottom, 22)
+            }
+            .padding(.horizontal, 22)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
         .modifier(FadesWithZoom(chooser: chooser))
     }
@@ -212,6 +217,8 @@ enum ChooserMotion {
     static var near: Animation { slowed(.timingCurve(0.3, 0.68, 0.06, 1, duration: 0.42)) }
     static var turn: Animation { slowed(.spring(duration: 0.4, bounce: 0.1)) }
     static var fade: Animation { slowed(.easeOut(duration: 0.22)) }
+    /// The words and the button as another card comes to the middle.
+    static let words = Animation.easeOut(duration: 0.16)
 
     /// To rest at a card, at first as fast as the finger left it (in cards a second).
     static func snap(from position: CGFloat, to goal: CGFloat, speed: CGFloat) -> Animation {
@@ -331,14 +338,33 @@ private struct FadesWithZoom: ViewModifier {
     }
 }
 
-/// The dots, and the middle card's name and line, going along with the row.
+/// The dots, going along with the row, and the middle card's name and line.
 private struct ChooserWords: View {
     let chooser: LayoutChooser
     let palette: Palette
 
-    var body: some View { Words(position: chooser.position, palette: palette).accessibilityHidden(true) }
+    var body: some View {
+        VStack(spacing: 14) {
+            Dots(position: chooser.position, palette: palette)
+            // All three in their places, so a line that needs two lines moves nothing.
+            ZStack(alignment: .top) {
+                ForEach(DashboardLayout.allCases) { layout in
+                    VStack(spacing: 5) {
+                        Text(verbatim: layout.name()).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
+                        Text(verbatim: layout.line()).font(AppFont.text(15.5)).foregroundStyle(palette.secondary)
+                    }
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .opacity(layout == chooser.middle ? 1 : 0)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .animation(ChooserMotion.words, value: chooser.middle)
+        }
+        .accessibilityHidden(true)
+    }
 
-    private struct Words: View, Animatable {
+    private struct Dots: View, Animatable {
         var position: CGFloat
         let palette: Palette
 
@@ -348,32 +374,14 @@ private struct ChooserWords: View {
         }
 
         var body: some View {
-            let layouts = Array(DashboardLayout.allCases.enumerated())
-            VStack(spacing: 14) {
-                HStack(spacing: 9) {
-                    ForEach(layouts, id: \.element) { index, _ in
-                        let near = nearness(index)
-                        Circle().fill(palette.muted.opacity(0.5)).overlay { Circle().fill(palette.ink).opacity(near) }
-                            .frame(width: 7, height: 7).scaleEffect(1 + near / 7)
-                    }
+            HStack(spacing: 9) {
+                ForEach(0..<CardRow.count, id: \.self) { index in
+                    let near = max(0, 1 - abs(Double(CGFloat(index) - position)))
+                    Circle().fill(palette.muted.opacity(0.5)).overlay { Circle().fill(palette.ink).opacity(near) }
+                        .frame(width: 7, height: 7).scaleEffect(1 + near / 7)
                 }
-                // All three in their places, so a line that needs two lines moves nothing.
-                ZStack(alignment: .top) {
-                    ForEach(layouts, id: \.element) { index, layout in
-                        VStack(spacing: 5) {
-                            Text(verbatim: layout.name()).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
-                            Text(verbatim: layout.line()).font(AppFont.text(15.5)).foregroundStyle(palette.secondary)
-                        }
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .opacity(max(0, 2 * nearness(index) - 1))
-                    }
-                }
-                .frame(maxWidth: .infinity)
             }
         }
-
-        private func nearness(_ index: Int) -> Double { max(0, 1 - abs(Double(CGFloat(index) - position))) }
     }
 }
 
@@ -394,13 +402,13 @@ private struct UseButton: View {
             .buttonStyle(.plain)
             .opacity(changes ? 1 : 0).allowsHitTesting(changes).accessibilityHidden(!changes)
             .accessibilityIdentifier("useLayout")
-            Label { Text("In use") } icon: { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)) }
+            Label { Text("In use") } icon: { Image(systemName: "checkmark").font(AppFont.text(14, weight: .semibold)) }
                 .foregroundStyle(palette.secondary).modifier(Size())
                 .overlay { Capsule().strokeBorder(palette.chooserEdge) }
                 .opacity(changes ? 0 : 1).accessibilityHidden(changes)
                 .accessibilityElement(children: .combine)
         }
-        .animation(.easeOut(duration: 0.18), value: changes)
+        .animation(ChooserMotion.words, value: changes)
     }
 
     private struct Size: ViewModifier {
