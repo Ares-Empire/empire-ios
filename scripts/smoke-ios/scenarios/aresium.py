@@ -85,7 +85,8 @@ def digit_count(r, count):
 
 
 def lock(r):
-    r.background_and_return(12)
+    # The app locks after more than 10 s away; on a busy Mac a wait of 12 was as short as 10.8 for the app.
+    r.background_and_return(20)
     r.wait_for('Enter your code')
     allowed = {'Aresium', digit_count(r, 0), *map(str, range(10))}
     allowed.update(r.catalog.label(label, table='Localizable')
