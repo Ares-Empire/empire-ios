@@ -173,6 +173,15 @@ started wrong can't freeze the app. The Toggle cooking shortcut reads the cookin
 mode and sends the opposite state to the same paired service. Its dialog reports the confirmed state and any devices
 that did not follow.
 
+### Dimmers and motion lights (B379c)
+
+Home uses flatd 1.8's brightness control for dimmers and keeps the level picker for stepped lamps. It sends a
+brightness command when the slider is released. Linked motion lights open a schedule editor for daily, split
+weekday/weekend, or per-day plans. The editor sends the whole schedule with the revision it opened, shows flatd's
+validation problems beside the draft, and reloads after a revision conflict. Schedules with an unfamiliar mode or
+plan key are read-only. The sensor card reads battery, light level, last seen and signal from flatd and warns under
+20 percent battery. The fake flatd supplies a corridor dimmer and motion light for simulator work.
+
 ### Remote enrollment and controls (B357, P7a)
 
 A live home snapshot queues `GET /api/remote` with the stream's pairing identity, even if the store's

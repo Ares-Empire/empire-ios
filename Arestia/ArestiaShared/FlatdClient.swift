@@ -282,6 +282,40 @@ nonisolated struct FlatdClient: Sendable {
         return try decode(Answer.self, try await send(request("api/scenes", timeout: readTimeout))).scenes
     }
 
+    func motionLights() async throws -> [MotionLight] {
+        struct Answer: Decodable {
+            let motionLights: [MotionLight]
+            enum CodingKeys: String, CodingKey { case motionLights = "motion_lights" }
+        }
+        do {
+            return try decode(Answer.self, try await send(request("api/motion-lights", timeout: readTimeout))).motionLights
+        } catch FlatdError.unknown {
+            return []
+        }
+    }
+
+    func updateMotionLight(_ id: String, _ patch: MotionLight.Patch) async throws -> MotionLight.Update {
+        struct Invalid: Decodable { let problems: [MotionLight.Problem] }
+        struct Conflict: Decodable {
+            let motionLight: MotionLight
+            enum CodingKeys: String, CodingKey { case motionLight = "motion_light" }
+        }
+        guard patch.schedule?.isEditable != false else { throw FlatdError.notPossible }
+        let body = try JSONEncoder().encode(patch)
+        let (data, reply) = try await response(to: request("api/motion-lights/" + Self.pathID(id), method: "PATCH",
+                                                          body: body, timeout: readTimeout))
+        switch reply.statusCode {
+        case 200: return .saved(try decode(MotionLight.self, data))
+        case 400:
+            if let invalid = try? JSONDecoder().decode(Invalid.self, from: data) {
+                return .problems(invalid.problems)
+            }
+            throw Self.rejection(reply.statusCode, data: data)
+        case 409: return .changedElsewhere(try decode(Conflict.self, data).motionLight)
+        default: throw Self.rejection(reply.statusCode, data: data)
+        }
+    }
+
     // MARK: commands
 
     /// Sends a command and returns the device as flatd confirmed it.

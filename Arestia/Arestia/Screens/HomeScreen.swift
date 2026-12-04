@@ -11,9 +11,24 @@ struct HomeScreen: View {
     let openSettings: () -> Void
     let reconnect: () -> Void
     @State private var editor = RenameEditor()
+    @State private var motionPath: [String] = []
+    #if DEBUG
+    @State private var openedMotion = false
+    #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        NavigationStack(path: $motionPath) {
+            home
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: String.self) { id in
+                    MotionScreen(store: store, id: id)
+                }
+        }
+        .undoBar(Binding(get: { store.offer }, set: { store.offer = $0 }), accent: .arestia)
+    }
+
+    private var home: some View {
         ScrollViewReader { proxy in
             WordmarkScrollView(word: "ARESTIA") {
                 VStack(alignment: .leading, spacing: 0) {
@@ -35,6 +50,11 @@ struct HomeScreen: View {
                 // device's name for editing (`-renameText <text>` types into it).
                 guard store.hasSnapshot else { return }
                 try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                if !openedMotion, let id = LaunchArguments.value("-openMotion"), store.motionLight(id) != nil {
+                    openedMotion = true
+                    motionPath = [id]
+                }
                 if LaunchArguments.current.contains("-scrollToEnd") { proxy.scrollToWordmark() }
                 if let place = LaunchArguments.value("-scrollTo") { proxy.scrollTo(place, anchor: .top) }
                 if let id = LaunchArguments.value("-renameDevice"), let device = store.device(id) {
@@ -46,7 +66,6 @@ struct HomeScreen: View {
         }
         .environment(editor)
         .background { ProvinceWall(accent: .arestia) }
-        .undoBar(Binding(get: { store.offer }, set: { store.offer = $0 }), accent: .arestia)
     }
 
     @ViewBuilder private var content: some View {
@@ -331,7 +350,11 @@ private struct SwitchCard: View {
         VStack(spacing: 0) {
             ForEach(Array(devices.enumerated()), id: \.element.id) { index, device in
                 if index > 0 { SettingsDivider() }
-                SwitchRow(store: store, device: device)
+                if device.kind == .light, device.isDimmable, !device.hasLevels {
+                    DimmableRow(store: store, device: device)
+                } else {
+                    SwitchRow(store: store, device: device)
+                }
             }
         }
         .glassCard()

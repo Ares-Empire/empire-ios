@@ -88,7 +88,7 @@ struct ContractTests {
     @Test func theEventStream() throws {
         let snapshot = try JSONSerialization.data(withJSONObject: [
             "type": "snapshot", "devices": [Flat.fan(1), Flat.rollo(1)], "modes": [Flat.cooking]])
-        guard case let .snapshot(devices, modes)? = FlatEvent.decode(snapshot) else {
+        guard case let .snapshot(devices, modes, _)? = FlatEvent.decode(snapshot) else {
             Issue.record("no snapshot")
             return
         }
@@ -111,7 +111,7 @@ struct ContractTests {
 
     @Test func aSnapshotWithoutModesLeavesThemAlone() throws {
         let data = try JSONSerialization.data(withJSONObject: ["type": "snapshot", "devices": [Flat.fan(1)]])
-        guard case let .snapshot(_, modes)? = FlatEvent.decode(data) else {
+        guard case let .snapshot(_, modes, _)? = FlatEvent.decode(data) else {
             Issue.record("no snapshot")
             return
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake flatd for Arestia on the simulator and in screenshots: the flat service's contract v1.7 as the app sees it
+"""A fake flatd for Arestia on the simulator and in screenshots: the flat service's contract v1.8 as the app sees it
 (HTTPS only, with an identity the app pins through a pairing code; REST, the event stream over a WebSocket, Bonjour as
 `_flatd._tcp`) with made-up devices, and a stand-in 3D page at `/viewer` that speaks the viewer's bridge (BRIDGE.md v1).
 The viewer answers with a quoted ETag and Cache-Control: no-store, or an empty 304 for a matching If-None-Match.
@@ -23,7 +23,7 @@ refuse to talk to it until paired again). The test hooks need `curl -k https://�
 Never the real flatd: it runs on its own port (not 8787/8788) with its own key, and no real device is behind it.
 
 Made-up devices: Fan 1, Fan 2 (plugs with timers), Desk lamp (a light), Blind 1 (with a favourite spot), Blind 2
-(without); `--extra` adds Plug 1. Every device can be renamed (`PATCH /api/devices/{id}` with `{"label": …}`, kept in
+(without), Corridor light (a dimmer) and Corridor motion (its sensor); `--extra` adds Plug 1. Every device can be renamed (`PATCH /api/devices/{id}` with `{"label": …}`, kept in
 memory until a restart or /fake/reset; every stream hears a `device` event). Mode `cooking` (both fans on and Blind 1 up; ended: fans off, Blind 1 to its favourite), scenes `air_out` (both
 fans for 30 min, Blind 1 up) and `all_down`. Blinds travel 100 % in `--travel` seconds and report every second.
 
@@ -33,6 +33,7 @@ listens on 127.0.0.1 only, without Bonjour, and makes up a fresh key (printed) u
 
 Test hooks (with the key, like everything else): POST /fake/press?id=<rollo>&command=up|down (a wall switch, source
 `device`), POST /fake/switch?id=<fan>&on=1|0 (the plug's own button), POST /fake/online?id=<id>&online=0|1,
+GET or POST /fake/motion?on=1|0 (start or end corridor motion),
 POST /fake/fail?id=<id> (its next command answers 504), POST /fake/drop (closes every event stream),
 POST /fake/reset (back to the start state, the names too), GET /fake/requests (how many requests arrived so far, this one included).
 """
@@ -40,10 +41,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+import copy
 import datetime as dt
 import hashlib
 import json
 import os
+import re
 import secrets
 import select
 import signal
@@ -58,6 +61,7 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+from zoneinfo import ZoneInfo
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 DEFAULT_KEY = "fakeflatd0123456789abcdef"   # letters and digits, no y or z: typed the same on a German keyboard
@@ -67,6 +71,84 @@ def now_iso(at: float | None = None) -> str:
     """flatd's form: UTC with microseconds and a Z ("2026-11-19T18:02:11.123456Z")."""
     moment = dt.datetime.fromtimestamp(at if at is not None else time.time(), dt.timezone.utc)
     return moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+PLAN_DAYS = {
+    "every_day": ("every_day",) * 7,
+    "weekdays_weekend": ("weekdays",) * 5 + ("weekend",) * 2,
+    "each_day": DAYS,
+}
+DAY_MINUTES = 1440
+WEEK_MINUTES = 7 * DAY_MINUTES
+
+
+def clock_minute(value):
+    if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        return None
+    return int(value[:2]) * 60 + int(value[3:])
+
+
+def validate_schedule(schedule: dict) -> list[dict]:
+    if not isinstance(schedule, dict) or set(schedule) - {"mode", "plans"}:
+        return [{"kind": "field"}]
+    mode = schedule.get("mode")
+    if not isinstance(mode, str) or mode not in PLAN_DAYS:
+        return [{"kind": "mode"}]
+    days = PLAN_DAYS[mode]
+    plans = schedule.get("plans")
+    if not isinstance(plans, dict) or set(plans) - set(days):
+        return [{"kind": "field"}]
+
+    problems = []
+    spans = {}
+    fields = {"name", "from", "to", "motion", "brightness", "stay_on_s", "only_when_dark"}
+    for plan, phases in plans.items():
+        if not isinstance(phases, list):
+            problems.append({"kind": "field", "plan": plan})
+            continue
+        if len(phases) > 8:
+            problems.append({"kind": "too_many", "plan": plan})
+        for i, phase in enumerate(phases):
+            location = {"plan": plan, "phase": i}
+            if not isinstance(phase, dict) or set(phase) - fields:
+                problems.append({"kind": "field", **location})
+                continue
+            if type(phase.get("motion")) is not bool or type(phase.get("only_when_dark")) is not bool:
+                problems.append({"kind": "field", **location})
+            name = phase.get("name")
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40:
+                problems.append({"kind": "name", **location})
+            brightness, stay_on = phase.get("brightness"), phase.get("stay_on_s")
+            if type(brightness) is not int or not 1 <= brightness <= 100:
+                problems.append({"kind": "brightness", **location})
+            if type(stay_on) is not int or not 0 <= stay_on <= 3600:
+                problems.append({"kind": "stay_on", **location})
+            start, end = clock_minute(phase.get("from")), clock_minute(phase.get("to"))
+            if start is None or end is None:
+                problems.append({"kind": "time", **location})
+            elif start == end:
+                problems.append({"kind": "same_times", **location})
+            else:
+                spans[plan, i] = (start, end if end > start else end + DAY_MINUTES)
+
+    # Expand the plans over a week so that overnight phases can overlap a different day's own phases.
+    occurrences = sorted((day * DAY_MINUTES + start, day * DAY_MINUTES + end, plan, index)
+                         for day, key in enumerate(days) for (plan, index), (start, end) in spans.items() if plan == key)
+    following_week = [(start + WEEK_MINUTES, end + WEEK_MINUTES, plan, index)
+                      for start, end, plan, index in occurrences]
+    overlaps = set()
+    wrapped_week = occurrences + following_week
+    for i, (_, end, plan, index) in enumerate(occurrences):
+        for other_start, _, other_plan, other_index in wrapped_week[i + 1:]:
+            if other_start >= end:
+                break
+            pair = tuple(sorted(((plan, index), (other_plan, other_index))))
+            if pair not in overlaps:
+                overlaps.add(pair)
+                problems.append({"kind": "overlap", "plan": plan, "phase": index,
+                                 "other": {"plan": other_plan, "phase": other_index}})
+    return problems
 
 
 class Flat:
@@ -135,6 +217,10 @@ class Flat:
                 "air_out": {"id": "air_out", "label": "Air out", "devices": near},
                 "all_down": {"id": "all_down", "label": "All blinds down", "devices": blinds},
             }
+            self.motion_lights = {}
+            self.fades: dict[str, float] = {}
+            if self.custom is None and self.renames:
+                self.seed_motion_light(switch())
             self.timers: dict[str, float] = {}       # switch id -> when it goes off
             self.motion: dict[str, dict] = {}        # rollo id -> {"from", "to", "start"}
             self.fail_next.clear()
@@ -156,7 +242,8 @@ class Flat:
     def snapshot(self) -> dict:
         with self.lock:
             return {"type": "snapshot", "devices": json.loads(json.dumps(list(self.devices.values()))),
-                    "modes": json.loads(json.dumps(list(self.modes.values())))}
+                    "modes": copy.deepcopy(list(self.modes.values())),
+                    **({"motion_lights": copy.deepcopy(list(self.motion_lights.values()))} if self.renames else {})}
 
     # --- renaming (contract v1.3) ------------------------------------------------------------------------------
 
@@ -204,7 +291,11 @@ class Flat:
                 return 504, {"error": f"{device['label']} is offline"}
             if "command" in device["controls"]:
                 return self.rollo(device, body, source)
-            return self.switch(device, body, source)
+            if "brightness" in device["controls"]:
+                return self.dim(device, body, source)
+            if "on" in device["controls"]:
+                return self.switch(device, body, source)
+            return 400, {"error": "Device has no switch"}
 
     def switch(self, device: dict, body: dict, source: str) -> tuple[int, dict]:
         if set(body) - {"on", "for_s"} or not isinstance(body.get("on"), bool):
@@ -220,6 +311,146 @@ class Flat:
             off_at = None
         self.set_state(device["id"], {"on": on, "off_at": off_at, "power_w": 38.0 if on else 0.0}, source)
         return 200, json.loads(json.dumps(device))
+
+    # --- dimmers and motion lights ---------------------------------------------------------------------------------
+
+    def seed_motion_light(self, state: dict) -> None:
+        self.devices["light:corridor"] = {
+            "id": "light:corridor", "kind": "light", "label": "Corridor light", "default_label": "Corridor light",
+            "room": "corridor", "driver": "fake", "controls": ["on", "brightness", "fade_s", "for_s"],
+            "state": {**state, "brightness": None, "fade": None},
+        }
+        self.devices["motion:corridor"] = {
+            "id": "motion:corridor", "kind": "motion", "label": "Corridor motion", "default_label": "Corridor motion",
+            "room": "corridor", "driver": "fake", "controls": [],
+            "state": {"online": True, "motion": False, "light_level": "dark", "battery": 18,
+                      "rssi": -63, "last_seen": now_iso(), "errors": []},
+        }
+        light = {
+            "id": "corridor", "label": "Corridor", "sensor": "motion:corridor", "light": "light:corridor",
+            "timezone": "Europe/Berlin", "enabled": True, "manual_brightness": 60,
+            "schedule": {"mode": "every_day", "plans": {"every_day": [
+                {"name": "Evening", "from": "17:00", "to": "21:00", "motion": True,
+                 "brightness": 10, "stay_on_s": 30, "only_when_dark": True},
+                {"name": "Night", "from": "21:00", "to": "06:00", "motion": True,
+                 "brightness": 1, "stay_on_s": 15, "only_when_dark": False},
+            ]}},
+            "revision": 4, "updated_at": now_iso(), "held_by": None, "error": None,
+        }
+        light["now"] = self.motion_now(light)
+        self.motion_lights[light["id"]] = light
+
+    @staticmethod
+    def motion_now(light: dict) -> dict:
+        local = dt.datetime.now(ZoneInfo(light["timezone"]))
+        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        schedule = light["schedule"]
+        days = PLAN_DAYS[schedule["mode"]]
+        next_start = None
+        for offset in range(-1, 8):
+            date = midnight + dt.timedelta(days=offset)
+            plan = days[date.weekday()]
+            for index, phase in enumerate(schedule["plans"].get(plan, [])):
+                start, end = clock_minute(phase["from"]), clock_minute(phase["to"])
+                begins = date + dt.timedelta(minutes=start)
+                ends = date + dt.timedelta(minutes=end + (DAY_MINUTES if end < start else 0))
+                if begins <= local < ends:
+                    return {"plan": plan, "phase": index, "until": now_iso(ends.timestamp())}
+                if begins > local and (next_start is None or begins < next_start):
+                    next_start = begins
+        return {"plan": None, "phase": None, "until": now_iso(next_start.timestamp()) if next_start else None}
+
+    def emit_motion_light(self, light: dict, source: str) -> None:
+        self.emit({"type": "motion_light", "motion_light": copy.deepcopy(light), "source": source})
+
+    def patch_motion_light(self, light_id: str, body) -> tuple[int, dict]:
+        with self.lock:
+            light = self.motion_lights.get(light_id)
+            if not light:
+                return 404, {"error": "unknown motion light"}
+            fields = {"enabled", "manual_brightness", "schedule", "revision"}
+            invalid = {"error": "Invalid motion light settings", "problems": [{"kind": "field"}]}
+            if not isinstance(body, dict) or not body or set(body) - fields:
+                return 400, invalid
+            if "enabled" in body and type(body["enabled"]) is not bool:
+                return 400, invalid
+            if "manual_brightness" in body:
+                brightness = body["manual_brightness"]
+                if type(brightness) is not int or not 1 <= brightness <= 100:
+                    return 400, {"error": "Invalid brightness", "problems": [{"kind": "brightness"}]}
+            if "schedule" in body:
+                if type(body.get("revision")) is not int:
+                    return 400, invalid
+                if body["revision"] != light["revision"]:
+                    return 409, {"error": "Changed elsewhere", "motion_light": copy.deepcopy(light)}
+                problems = validate_schedule(body["schedule"])
+                if problems:
+                    return 400, {"error": "Invalid schedule", "problems": problems}
+            elif "revision" in body:
+                return 400, invalid
+
+            light.update({key: value for key, value in body.items() if key != "revision"})
+            light["revision"] += 1
+            light["updated_at"] = now_iso()
+            light["now"] = self.motion_now(light)
+            if not light["enabled"] and light["held_by"] == "motion":
+                self.dim(self.devices[light["light"]], {"on": False}, "motion")
+            self.emit_motion_light(light, "api")
+            return 200, copy.deepcopy(light)
+
+    def dim(self, device: dict, body: dict, source: str) -> tuple[int, dict]:
+        if set(body) - {"on", "brightness", "fade_s", "for_s"} or type(body.get("on")) is not bool:
+            return 400, {"error": "Expected a dimmer command"}
+        on = body["on"]
+        brightness = body.get("brightness")
+        fade_s, for_s = body.get("fade_s"), body.get("for_s")
+        if "brightness" in body and (not on or type(brightness) is not int or not 1 <= brightness <= 100):
+            return 400, {"error": "brightness must be 1 to 100 and needs on"}
+        if "fade_s" in body and (type(fade_s) not in (int, float) or not 0.5 <= fade_s <= 60):
+            return 400, {"error": "fade_s must be 0.5 to 60 seconds"}
+        if "for_s" in body and (not on or type(for_s) not in (int, float) or not 0 < for_s <= 604800):
+            return 400, {"error": "for_s must be above 0 and up to 604800 seconds and needs on"}
+
+        device_id = device["id"]
+        light = next((light for light in self.motion_lights.values() if light["light"] == device_id), None)
+        moment = time.time()
+        target = (brightness or (light["manual_brightness"] if light else 100)) if on else None
+        self.timers.pop(device_id, None)
+        self.fades.pop(device_id, None)
+        off_at, fade = None, None
+        if for_s:
+            self.timers[device_id] = moment + for_s
+            off_at = now_iso(self.timers[device_id])
+        if fade_s:
+            self.fades[device_id] = moment + fade_s
+            fade = {"on": on, "brightness": target or 0, "ends_at": now_iso(self.fades[device_id])}
+        self.set_state(device_id, {"on": on, "brightness": target, "off_at": off_at, "fade": fade,
+                                   "power_w": 0.08 * (target or 0)}, source)
+        if light:
+            light["held_by"] = ("motion" if source == "motion" else "manual") if on else None
+            self.emit_motion_light(light, source)
+        return 200, copy.deepcopy(device)
+
+    def fake_motion(self, on: bool) -> tuple[int, dict]:
+        with self.lock:
+            light = self.motion_lights.get("corridor")
+            if light is None:
+                return 404, {"error": "unknown motion light"}
+            self.set_state(light["sensor"], {"motion": on, "last_seen": now_iso()}, "motion")
+            light["now"] = self.motion_now(light)
+            plan, index = light["now"]["plan"], light["now"]["phase"]
+            phase = light["schedule"]["plans"][plan][index] if plan is not None else None
+            device = self.devices[light["light"]]
+            if on and light["enabled"] and phase and phase["motion"] and light["held_by"] != "manual":
+                # Assume the fake corridor is dark.
+                self.dim(device, {"on": True, "brightness": phase["brightness"], "fade_s": 0.5}, "motion")
+            elif not on and light["held_by"] == "motion":
+                stay_on = phase["stay_on_s"] if phase else 0
+                body = {"on": True, "brightness": device["state"]["brightness"], "for_s": stay_on} if stay_on else {"on": False}
+                self.dim(device, body, "motion")
+            else:
+                self.emit_motion_light(light, "motion")
+            return 200, {"ok": True}
 
     def rollo(self, device: dict, body: dict, source: str) -> tuple[int, dict]:
         state = device["state"]
@@ -309,7 +540,20 @@ class Flat:
             for device_id, at in list(self.timers.items()):
                 if at <= moment:
                     self.timers.pop(device_id)
-                    self.set_state(device_id, {"on": False, "off_at": None, "power_w": 0.0}, "timer")
+                    device = self.devices[device_id]
+                    if "brightness" in device["controls"]:
+                        self.dim(device, {"on": False}, "timer")
+                    else:
+                        self.set_state(device_id, {"on": False, "off_at": None, "power_w": 0.0}, "timer")
+            for device_id, at in list(self.fades.items()):
+                if at <= moment:
+                    self.fades.pop(device_id)
+                    self.set_state(device_id, {"fade": None}, "device")
+            for light in self.motion_lights.values():
+                now = self.motion_now(light)
+                if now != light["now"]:
+                    light["now"] = now
+                    self.emit_motion_light(light, "schedule")
             for device_id, move in list(self.motion.items()):
                 distance = move["to"] - move["from"]
                 travelled = (moment - move["start"]) / self.travel * 100
@@ -469,7 +713,7 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 # refused this identity must not have added any (ArestiaTests, LiveFlatdTests).
                 return self.answer(200, {"requests": seen})
             if url.path == "/api/health":
-                return self.answer(200, {"ok": True, "version": "1.7.0-fake" if flat.renames else "1.2.0-fake"})
+                return self.answer(200, {"ok": True, "version": "1.8.0-fake" if flat.renames else "1.2.0-fake"})
             if not self.authorized(query):
                 return self.refuse()
             if url.path == "/api/remote" and flat.renames:
@@ -479,6 +723,15 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
             if url.path.startswith("/api/devices/"):
                 device = flat.devices.get(unquote(url.path[len("/api/devices/"):]))
                 return self.answer(200, device) if device else self.answer(404, {"error": "unknown device"})
+            if url.path == "/api/motion-lights" and flat.renames:
+                return self.answer(200, {"motion_lights": flat.snapshot()["motion_lights"]})
+            if url.path.startswith("/api/motion-lights/"):
+                light_id = unquote(url.path[len("/api/motion-lights/"):])
+                with flat.lock:
+                    light = copy.deepcopy(flat.motion_lights.get(light_id))
+                return self.answer(200, light) if light else self.answer(404, {"error": "unknown motion light"})
+            if url.path == "/fake/motion":
+                return self.fake(url.path, {key: values[0] for key, values in query.items()})
             if url.path == "/api/modes":
                 return self.answer(200, {"modes": flat.snapshot()["modes"]})
             if url.path == "/api/scenes":
@@ -542,6 +795,8 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 time.sleep(latency)
             if url.path.startswith("/api/devices/"):
                 return self.answer(*flat.rename(unquote(url.path[len("/api/devices/"):]), body))
+            if url.path.startswith("/api/motion-lights/"):
+                return self.answer(*flat.patch_motion_light(unquote(url.path[len("/api/motion-lights/"):]), body))
             self.answer(405, {"error": "Method Not Allowed"})
 
         def fake(self, path: str, query: dict):
@@ -553,6 +808,10 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
             elif path == "/fake/drop":
                 for ws in list(sockets):
                     ws.close(1013)
+            elif path == "/fake/motion":
+                if query.get("on") not in ("0", "1"):
+                    return self.answer(400, {"error": "Expected on=1 or on=0"})
+                return self.answer(*flat.fake_motion(query["on"] == "1"))
             elif device_id not in flat.devices:
                 return self.answer(404, {"error": "unknown device"})
             elif path == "/fake/press":
@@ -560,7 +819,12 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                     flat.rollo(flat.devices[device_id], {"command": query.get("command", "up")}, "device")
             elif path == "/fake/switch":
                 with flat.lock:
-                    flat.switch(flat.devices[device_id], {"on": query.get("on") == "1"}, "device")
+                    device = flat.devices[device_id]
+                    body = {"on": query.get("on") == "1"}
+                    if "brightness" in device["controls"]:
+                        flat.dim(device, body, "device")
+                    else:
+                        flat.switch(device, body, "device")
             elif path == "/fake/online":
                 flat.set_state(device_id, {"online": query.get("online") == "1"}, "poll")
             elif path == "/fake/fail":

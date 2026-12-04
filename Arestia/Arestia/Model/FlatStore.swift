@@ -66,6 +66,7 @@ final class FlatStore {
     private(set) var link: Link
     private(set) var devices: [Device] = []
     private(set) var modes: [FlatMode] = []
+    private(set) var motionLights: [MotionLight] = []
     private(set) var scenes: [FlatScene] = []
     /// When the stream last delivered something (for "last seen 18:40" while not live).
     private(set) var lastSeen: Date?
@@ -224,8 +225,14 @@ final class FlatStore {
     /// The lamps (owner, 2026-11-20) ("put the lamp under 'Lighting' in Arestia").
     var lights: [Device] { devices.filter { $0.kind == .light } }
     var rollos: [Device] { devices.filter { $0.kind == .rollo } }
-    /// Devices the home screen has no section of their own for (plugs, kinds a newer flatd may bring): listed quietly.
-    var others: [Device] { devices.filter { ![.fan, .light, .rollo].contains($0.kind) } }
+    /// Plugs and other devices without a Home section. Read-only sensors linked to a light have their own card there.
+    var others: [Device] {
+        let linkedSensors = Set(motionLights.compactMap(\.sensor))
+        return devices.filter { device in
+            ![.fan, .light, .rollo].contains(device.kind) &&
+                !(device.controls.isEmpty && linkedSensors.contains(device.id))
+        }
+    }
     var cooking: FlatMode? { modes.first { $0.id == FlatMode.cookingID } }
     var isCooking: Bool { cooking?.active == true }
     var hasSnapshot: Bool { lastSeen != nil }
@@ -233,6 +240,8 @@ final class FlatStore {
     var isReconnecting: Bool { link == .connecting && hasSnapshot }
 
     func device(_ id: String) -> Device? { devices.first { $0.id == id } }
+    func motionLight(_ id: String) -> MotionLight? { motionLights.first { $0.id == id } }
+    func motionLight(forLight id: String) -> MotionLight? { motionLights.first { $0.light == id } }
 
     /// A blind's position as shown: the finger's while it drags, the one asked for until flatd answered, else flatd's.
     func shownPosition(of rollo: Device) -> Int? { dragging[rollo.id] ?? pending[rollo.id] ?? rollo.state.position }
@@ -310,6 +319,7 @@ final class FlatStore {
         listeners = [:]
         devices = []
         modes = []
+        motionLights = []
         scenes = []
         working = []
         settingLevel = [:]
@@ -576,7 +586,7 @@ final class FlatStore {
 
     /// The whole state now, as a snapshot event (for a listener that starts, or the page after it loaded); nil once
     /// the store is retired.
-    var snapshot: FlatEvent? { isRetired ? nil : .snapshot(devices: devices, modes: modes) }
+    var snapshot: FlatEvent? { isRetired ? nil : .snapshot(devices: devices, modes: modes, motionLights: motionLights) }
 
     /// One event of the stream (also called by the tests). Listeners hear it once; a snapshot as the whole state (a
     /// snapshot without modes keeps the modes known).
@@ -584,15 +594,16 @@ final class FlatStore {
         guard !isRetired else { return }
         let before = controlState
         switch event {
-        case let .snapshot(devices, modes):
+        case let .snapshot(devices, modes, motionLights):
             snapshots += 1
             self.devices = devices
             if let modes { self.modes = modes }
+            self.motionLights = motionLights ?? []
             if let pairingID {
                 enqueueNameWrite { connection, hold in connection.remember(devices, for: pairingID, hold: hold) }
             }
             lastSeen = now
-            tell(.snapshot(devices: self.devices, modes: self.modes))
+            tell(.snapshot(devices: self.devices, modes: self.modes, motionLights: self.motionLights))
         case let .state(id, patch, _):
             guard let index = devices.firstIndex(where: { $0.id == id }) else { return }
             revisions[id, default: 0] += 1
@@ -611,6 +622,11 @@ final class FlatStore {
             tell(event)
             // A control's trouble may have been kept before this event arrived (round 7): said now, if it fits.
             if mode.id == FlatMode.cookingID { sayTroubleFromOutside() }
+        case let .motionLight(light, _):
+            revisions["motion:" + light.id, default: 0] += 1
+            store(light)
+            lastSeen = now
+            tell(event)
         case let .device(renamed, source):
             // Renamed, whoever did it (this app, another phone, Claude): the new name everywhere, its state as it was.
             guard let index = devices.firstIndex(where: { $0.id == renamed.id }) else { return }
@@ -735,6 +751,14 @@ final class FlatStore {
     }
 
     /// "Didn't answer: Fan 2." for the devices a mode or scene could not reach; nil when all followed.
+    private func store(_ motionLight: MotionLight) {
+        if let index = motionLights.firstIndex(where: { $0.id == motionLight.id }) {
+            motionLights[index] = motionLight
+        } else {
+            motionLights.append(motionLight)
+        }
+    }
+
     func failureLine(_ ids: [String], language: AppLanguage = .current) -> String? {
         guard !ids.isEmpty else { return nil }
         let names = ids.map { id in device(id)?.label ?? id }.joined(separator: ", ")
@@ -893,6 +917,80 @@ final class FlatStore {
         } done: { device, stamp in
             self.take(device, since: stamp)
         }
+    }
+
+    func isWorkingOnLight(_ id: String) -> Bool { isWorking("power:" + id) }
+
+    func setLight(_ id: String, on: Bool) {
+        sendLight(id, command: .light(on: on, fade: 1))
+    }
+
+    func setBrightness(_ id: String, _ percent: Int) {
+        sendLight(id, command: .light(on: true, brightness: min(100, max(1, percent)), fade: 0.5))
+    }
+
+    func previewBrightness(_ id: String, _ percent: Int) {
+        sendLight(id, command: .light(on: true, brightness: min(100, max(1, percent)), fade: 0.5, seconds: 20),
+                  onlyWhileOff: true)
+    }
+
+    private func sendLight(_ id: String, command: DeviceCommand, onlyWhileOff: Bool = false) {
+        func canSend() -> Bool {
+            guard let light = device(id), light.isDimmable, light.state.online else { return false }
+            return !onlyWhileOff || light.state.on == false
+        }
+        guard canSend() else { return }
+        send("power:" + id, affects: id, stillWanted: canSend) { client in
+            try await client.send(command, to: id)
+        } done: { device, stamp in
+            self.take(device, since: stamp)
+        }
+    }
+
+    nonisolated enum ScheduleSave: Equatable, Sendable {
+        case saved, problems([MotionLight.Problem]), changedElsewhere, failed
+    }
+
+    func setMotionEnabled(_ id: String, _ enabled: Bool) async -> ScheduleSave {
+        await updateMotionLight(id, patch: .init(enabled: enabled))
+    }
+
+    func saveSchedule(_ id: String, _ schedule: MotionLight.Schedule, revision: Int) async -> ScheduleSave {
+        await updateMotionLight(id, patch: .init(schedule: schedule, revision: revision))
+    }
+
+    func isWorkingOnMotion(_ id: String) -> Bool { isWorking("motion:" + id) }
+
+    private func updateMotionLight(_ id: String, patch: MotionLight.Patch) async -> ScheduleSave {
+        let key = "motion:" + id
+        return await withCheckedContinuation { continuation in
+            var result: ScheduleSave = .failed
+            let accepted = send(key, affects: key, finished: { continuation.resume(returning: result) }) { client in
+                try await client.updateMotionLight(id, patch)
+            } done: { answer, stamp in
+                switch answer {
+                case let .saved(light):
+                    self.take(light, for: key, since: stamp)
+                    result = .saved
+                case let .problems(problems):
+                    result = .problems(problems)
+                case let .changedElsewhere(light):
+                    self.take(light, for: key, since: stamp)
+                    result = .changedElsewhere
+                }
+            }
+            if !accepted { continuation.resume(returning: .failed) }
+        }
+    }
+
+    private func take(_ light: MotionLight, for key: String, since stamp: Stamp) {
+        let current = motionLight(light.id)
+        let currentStamp = self.stamp(key)
+        // The stream can report a phase boundary during the request. A newer settings revision still takes precedence.
+        let newer = stamp.snapshots == currentStamp.snapshots && (light.revision ?? -1) > (current?.revision ?? -1)
+        guard stamp == currentStamp || newer else { return }
+        store(light)
+        tell(.motionLight(light, source: "api"))
     }
 
     func setLevel(_ id: String, level: String) {
@@ -1196,6 +1294,7 @@ final class FlatStore {
     @discardableResult
     private func send<Answer: Sendable>(_ key: String, affects: String, blocking: Bool = true,
                                         stillWanted: @escaping @MainActor () -> Bool = { true },
+                                        finished: @escaping @MainActor () -> Void = {},
                                         _ work: @escaping @Sendable (FlatdClient) async throws -> Answer,
                                         done: @escaping @MainActor (Answer, Stamp) -> Void,
                                         failed: @escaping @MainActor () -> Void = {},
@@ -1223,6 +1322,7 @@ final class FlatStore {
                 else { timing?.ended(.cancelled) }
             }
             #endif
+            defer { finished() }
             guard let self else { return }
             defer { if !isRetired { working.remove(key) } }
             guard !isRetired, !Task.isCancelled else { return }
