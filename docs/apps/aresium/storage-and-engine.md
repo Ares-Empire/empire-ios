@@ -49,7 +49,7 @@ Signposts: `settings.mainTurn` in category `settings`, plus `PickerTiming`'s wor
 turns, work spans, UI logs and summaries go to `build/57-*`. The driver resolves coordinates and checks state outside
 measured windows, since accessibility snapshots add overhead; whole busy turns still include UIKit/SwiftUI rendering.
 Learned merchants are rebuilt from corrections when the bundled engine changes
-(`PhoneBackend.rebuildLearnedKeys`); `PhoneBackend.sortingRevision` sorts the store once after an update that changes the
+(`PhoneBackend.sortIfNeeded`); `PhoneBackend.sortingRevision` sorts the store once after an update that changes the
 app's own sorting (`categories-and-sorting.md`). **Moving over** (builds before 22 kept one store per account in `Aresium/<account
 id>/`): when there is no `local/` store, the most recently changed older store (its newest file) is moved (never
 copied) to `local/` at the first open; with several, the others stay untouched where they are (logged, category

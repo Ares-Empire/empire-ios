@@ -1,6 +1,6 @@
 # 387: Aresium, seeing and finding everything
 
-Status: building (2026-12-04)
+Status: merged as PR18 (2026-12-04)
 Branch: `claude/387-aresium-not-counted-and-search` · Worktree: `../empire-ios-387-aresium-not-counted`, from `main` after 386 is merged · Model: a Claude agent on Opus (it is mostly about the look)
 Review: parts 1 and 2 full, as `build/387-part-1.patch` and `-2.patch` (they change past totals without showing it); the rest one fresh Codex reviewer
 

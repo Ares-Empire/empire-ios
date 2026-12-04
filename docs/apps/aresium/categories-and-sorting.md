@@ -78,8 +78,15 @@ Known limits:
 
 - One-sided own transfers in opposite directions in the same month can offset each other in the displayed amount.
 - A PayPal withdrawal appears on both sides in the list, and the sum counts it once.
-- A link ends when the PayPal file shows that the bank line for a purchase was an own transfer.
+- A link ends when the PayPal file shows that the bank line for a purchase was an own transfer, and when a second
+  account's file or an unticked category makes the payment one.
 - Removing a link leaves the payment in its category until the next sort.
+- If the sort after an update always failed on the stored payments, the app would not open until the next update. The
+  data stays intact.
+- An extra category on a payment in a transfer category comes off only after the payment is moved out. It counts
+  nowhere meanwhile.
+- "Can only be chosen with Switch" stands above the tiles, out of sight for someone who scrolled down to New category.
+  It also shows for a payment that has Savings & investing as an extra from before, although its tile is there.
 
 ## Category sides
 

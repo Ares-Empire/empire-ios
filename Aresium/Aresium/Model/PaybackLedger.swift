@@ -71,9 +71,9 @@ extension PhoneLedger {
         return ids
     }
 
-    /// Run inside the person's own category changes, before their save (an automatic sort never moves a linked payment
-    /// to a transfer, `applySort`). Incoming links are kept on their owners, so both ends are removed together and
-    /// included in the operation's normal snapshot undo.
+    /// Run inside the person's own category changes and the automatic sort, before their save (a sort moves a linked
+    /// payment only into a structural own transfer, `applySort`). Incoming links are kept on their owners, so both ends
+    /// are removed together and included in the operation's normal snapshot undo.
     func removeTransferPaybacks() throws {
         let payments = try fetch(FetchDescriptor<StoredPayment>())
         let transfers = Set(payments.filter { $0.category.map(transferCategoryIDs.contains) ?? false }.map(\.id))
