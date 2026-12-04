@@ -27,13 +27,18 @@ final class LayoutChooser: Identifiable {
     private(set) var phase = Phase.preparing
     /// The cards are as small as they get, so nothing under their lower edge shows (`PagerCut`).
     private(set) var standsInRow = false
-    /// Where the row stands, in cards: 0 is the first in the middle.
+    /// Where the row stands, in cards: 0 is the first in the middle. In a motion that is where it goes to (`shown`).
     var position: CGFloat
     var zoom: CGFloat
+    /// The row as it is drawn, also halfway through a motion: what a finger or a tap meets. Written with each frame, read by
+    /// no view.
+    @ObservationIgnored var shown: CGFloat
     /// The whole chooser: it fades where it doesn't zoom.
     var opacity = 0.0
     /// The card nearest to the middle; kept by itself, as the position changes with every move of the finger.
     private(set) var middle: DashboardLayout
+    /// The layout a tap has taken, until it is put in use (`DashboardCover.putInUse`).
+    @ObservationIgnored private var taken: DashboardLayout?
 
     init(origin: Origin, inUse: DashboardLayout, hasStart: Bool = true) {
         self.origin = origin
@@ -41,6 +46,7 @@ final class LayoutChooser: Identifiable {
         self.hasStart = hasStart
         middle = inUse
         position = Self.place(of: inUse)
+        shown = Self.place(of: inUse)
         zoom = 1
     }
 
@@ -63,13 +69,28 @@ final class LayoutChooser: Identifiable {
     /// The way into the row is over.
     func stand() { if phase == .choosing { standsInRow = true } }
 
-    /// Once: a second tap on the way out changes nothing.
-    func leave() -> Bool {
+    /// The card a tap at `point` meets: where it is drawn now, not where the row is on its way to.
+    func card(at point: CGPoint, in row: CardRow) -> DashboardLayout? {
+        row.card(at: point, position: shown).map { DashboardLayout.allCases[$0] }
+    }
+
+    /// On its way out, with the layout to put in use or without one. Once: a second tap then changes nothing.
+    func leave(with layout: DashboardLayout? = nil) -> Bool {
         guard phase == .choosing else { return false }
         phase = .leaving
         standsInRow = false
+        taken = layout
         return true
     }
+
+    /// The layout to put in use, the first time it is asked for.
+    func takenOnce() -> DashboardLayout? {
+        defer { taken = nil }
+        return taken
+    }
+
+    /// Something from outside leads away from it: it takes nothing more, also if it is only just opening.
+    func giveWay() { phase = .leaving }
 }
 
 #if DEBUG

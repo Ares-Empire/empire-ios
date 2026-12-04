@@ -79,6 +79,21 @@ struct LayoutChooserTests {
         #expect(row.card(at: CGPoint(x: 201, y: 700), position: 1) == nil && row.card(at: CGPoint(x: 201, y: 90), position: 1) == nil)
     }
 
+    /// A tap meets the card where it is drawn, also while the row moves on to another one: a second tap on the card still in
+    /// the middle is that card's, not the one's that is on its way there.
+    @Test func aTapInAMotionMeetsTheCardOnTheScreen() {
+        let chooser = LayoutChooser(origin: .start, inUse: .numbers)
+        chooser.begin()
+        let middle = CGPoint(x: 201, y: 400), side = CGPoint(x: 395, y: 400)
+        #expect(chooser.card(at: middle, in: row) == .numbers && chooser.card(at: side, in: row) == .categories)
+        chooser.move(to: 1)                                     // the tap on the one at the side; the row has only just begun
+        chooser.shown = 0.1
+        #expect(chooser.middle == .categories, "where it goes")
+        #expect(chooser.card(at: middle, in: row) == .numbers && chooser.card(at: side, in: row) == .categories)
+        chooser.shown = 1
+        #expect(chooser.card(at: middle, in: row) == .categories && chooser.card(at: side, in: row) == .graph)
+    }
+
     // MARK: choosing
 
     @Test(arguments: DashboardLayout.allCases)
@@ -107,7 +122,8 @@ struct LayoutChooserTests {
         chooser.begin()
         chooser.stand()
         #expect(chooser.phase == .choosing && chooser.standsInRow)
-        #expect(chooser.leave() && !chooser.leave() && !chooser.standsInRow)
+        #expect(chooser.leave(with: .numbers) && !chooser.leave(with: .categories) && !chooser.standsInRow)
+        #expect(chooser.takenOnce() == .numbers && chooser.takenOnce() == nil, "the first tap's, once")
         chooser.begin()
         chooser.stand()
         #expect(!chooser.standsInRow, "growing, its page is cut off as the start screen's")

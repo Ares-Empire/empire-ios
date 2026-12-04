@@ -11,16 +11,14 @@ import UIKit
 struct LayoutChooserScreen<Card: View>: View {
     let chooser: LayoutChooser
     let palette: Palette
-    /// Puts a layout in use, under the chooser.
-    let use: (DashboardLayout) -> Void
+    /// Puts the layout a tap took (`LayoutChooser.leave`) in use, under the chooser.
+    let use: () -> Void
     /// Takes the chooser away at once: what is under it now looks as it does, or it has faded.
     let close: () -> Void
     /// A layout's start screen, with its wall.
     @ViewBuilder let card: (DashboardLayout) -> Card
     /// The room for the cards between the words, on the screen.
     @State private var room: CGRect?
-    /// The row as it is on the screen now, also in the middle of a motion.
-    @State private var onScreen = RowOnScreen()
     @State private var finger: FingerStart?
     /// Falls also when the system takes the touch away, which ends a swipe without saying so.
     @GestureState private var touched = false
@@ -46,8 +44,7 @@ struct LayoutChooserScreen<Card: View>: View {
                 controls.padding(.top, insets.top).padding(.bottom, insets.bottom)
                 if let row {
                     ForEach(Array(DashboardLayout.allCases.enumerated()), id: \.element) { index, layout in
-                        PlacedCard(chooser: chooser, index: index, row: row, onScreen: onScreen, palette: palette,
-                                   content: whole(layout, row: row))
+                        PlacedCard(chooser: chooser, index: index, row: row, palette: palette, content: whole(layout, row: row))
                     }
                     if let taken { whole(taken, row: row).transition(.opacity) }
                 }
@@ -119,8 +116,7 @@ struct LayoutChooserScreen<Card: View>: View {
             .updating($touched) { _, touched, _ in touched = true }
             .onChanged { value in
                 guard let row, chooser.phase == .choosing else { return }
-                let start = finger ?? FingerStart(position: onScreen.position ?? chooser.position, goal: chooser.position,
-                                                  slack: value.translation.width)
+                let start = finger ?? FingerStart(position: chooser.shown, goal: chooser.position, slack: value.translation.width)
                 finger = start
                 chooser.move(to: row.position(from: start.position, draggedBy: value.translation.width - start.slack))
             }
@@ -135,8 +131,8 @@ struct LayoutChooserScreen<Card: View>: View {
     }
 
     private func tap(at point: CGPoint, row: CardRow?) {
-        guard let row, chooser.phase == .choosing, let index = row.card(at: point, position: chooser.position) else { return }
-        let layout = DashboardLayout.allCases[index]
+        guard let row, chooser.phase == .choosing, let layout = chooser.card(at: point, in: row) else { return }
+        // While the row moves, the card it is on its way to counts as the middle one: the words name it.
         if layout == chooser.middle { useMiddle() } else { turn(to: layout) }
     }
 
@@ -152,6 +148,7 @@ struct LayoutChooserScreen<Card: View>: View {
         guard chooser.phase == .preparing else { return }
         // Lists and graphs measure themselves in their first passes; until then the chooser isn't seen.
         await ChooserMotion.settle()
+        guard chooser.phase == .preparing else { return }              // something from outside came first
         #if DEBUG
         if chooser.showsFrozen() { return }
         #endif
@@ -184,23 +181,23 @@ struct LayoutChooserScreen<Card: View>: View {
     /// The card in the middle grows into the screen; then its layout is put in use under it, and the chooser goes.
     private func useMiddle() {
         guard chooser.changes else { return cancel() }
-        guard chooser.leave() else { return }
         let layout = chooser.middle
+        guard chooser.leave(with: layout) else { return }
         if !chooser.hasStart {
-            use(layout)
+            use()
             withAnimation(ChooserMotion.fade) { chooser.opacity = 0 } completion: { close() }
         } else if reduceMotion {
-            withAnimation(ChooserMotion.fade) { taken = layout } completion: { finish(layout) }
+            withAnimation(ChooserMotion.fade) { taken = layout } completion: { finish() }
         } else {
             withAnimation(ChooserMotion.near) {
                 chooser.move(to: LayoutChooser.place(of: layout))
                 chooser.zoom = 0
-            } completion: { finish(layout) }
+            } completion: { finish() }
         }
     }
 
-    private func finish(_ layout: DashboardLayout) {
-        use(layout)
+    private func finish() {
+        use()
         Task {
             await ChooserMotion.settle()
             await ChooserMotion.settle()
@@ -245,31 +242,26 @@ enum ChooserMotion {
 
 // MARK: - the cards
 
-/// The row's place as it is drawn, also halfway through a motion: where a finger takes it. Written with each frame, read by no
-/// view.
-@MainActor private final class RowOnScreen { var position: CGFloat? }
-
 /// A card where the chooser's two numbers put it. It alone reads them, so its content is not looked at again while they change.
 private struct PlacedCard<Content: View>: View {
     let chooser: LayoutChooser
     let index: Int
     let row: CardRow
-    let onScreen: RowOnScreen
     let palette: Palette
     let content: Content
 
     var body: some View {
-        content.modifier(CardPose(index: index, row: row, position: chooser.position, zoom: chooser.zoom, onScreen: onScreen,
+        content.modifier(CardPose(chooser: chooser, index: index, row: row, position: chooser.position, zoom: chooser.zoom,
                                   palette: palette))
     }
 }
 
 private struct CardPose: ViewModifier, Animatable {
+    let chooser: LayoutChooser
     let index: Int
     let row: CardRow
     var position: CGFloat
     var zoom: CGFloat
-    let onScreen: RowOnScreen
     let palette: Palette
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
@@ -281,7 +273,7 @@ private struct CardPose: ViewModifier, Animatable {
         let pose = row.pose(index, position: position, zoom: zoom)
         let window = CardWindow(cut: pose.cut, radius: pose.radius)
         let edge = min(1, max(0, zoom * 4)), point = 1 / row.scale
-        let _ = onScreen.position = position
+        let _ = chooser.shown = position
         content
             .clipShape(window)
             // The shadow is the surface's own, under the card: never one around the content (CLAUDE.md → The look).

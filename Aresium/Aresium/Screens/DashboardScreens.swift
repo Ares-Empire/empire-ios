@@ -114,12 +114,19 @@ struct DashboardPlace {
         store.showReview(month: nil)
     }
 
+    /// The sheets over the dashboard close for something from outside (`DashboardCover.makeWay`): the day's page, and the quick
+    /// sort, whose sorted payments stay sorted, unless a new category is being named in it.
+    mutating func closeSheets() {
+        day = nil
+        if quickSort?.isNaming != true { quickSort = nil }
+    }
+
     /// Where a widget's link or a message's tap leads, whatever the layout and the pages open: the start screen on the link's
     /// month (the widgets show the newest), or a category's payments of that month over it. The import is the owner's.
+    /// `DashboardCover.follow` first takes away what lies over it.
     mutating func follow(_ link: AresiumURL, in store: DashboardStore) {
         current = true
         side = .expenses
-        day = nil
         switch link {
         case .start:
             store.showNewestMonth()
@@ -170,6 +177,8 @@ struct DashboardStack<Top: View, Root: View>: View {
     private var rows: Bool { rowShortcuts ?? shortcuts }
     /// Holding an empty spot of the start screen: the chooser of the layouts (brief 390); nil where there is none.
     var chooseLayout: (() -> Void)? = nil
+    /// Told while a day's page or the quick sort is on the screen (the person's dashboard; nil in the tour).
+    var cover: DashboardCover? = nil
     /// The header (and any line under it) of the start screen (nil) or a pushed screen.
     @ViewBuilder let top: (DashboardRoute?) -> Top
     /// The start screen.
@@ -244,16 +253,26 @@ struct DashboardStack<Top: View, Root: View>: View {
         }
         // A day's page (brief 77): a sheet, so a sideways swipe turns its sides and a swipe down closes it. It opens at
         // medium height: a day has a few rows, and the graph that was tapped stays in view above it.
-        .sheet(item: $place.day, onDismiss: dayClosed) { day in
+        .sheet(item: $place.day, onDismiss: {
+            cover?.gone(.day)
+            dayClosed()
+        }) { day in
             DaySheet(day: day, store: store, palette: palette, shortcuts: rows) { route in
                 afterDay = route
                 place.day = nil
             }
             .presentationDetents([.medium, .large])
+            .onAppear { cover?.appeared(.day) }
         }
         // The quick sort (brief 99): at full height, its cards one at a time; Done or a swipe down ends it.
-        .sheet(item: $place.quickSort) { flow in
+        .sheet(item: $place.quickSort, onDismiss: { cover?.gone(.quickSort) }) { flow in
             QuickSortSheet(flow: flow, palette: palette)
+                .onAppear { cover?.appeared(.quickSort) }
+        }
+        // The tour or the first screen in its place: its sheets went with it.
+        .onDisappear {
+            cover?.gone(.day)
+            cover?.gone(.quickSort)
         }
     }
 

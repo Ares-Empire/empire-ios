@@ -14,8 +14,8 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 | Graph on a category's months and a name's page | yes | no | yes |
 
 - **`Model/DashboardLayout.swift` answers what each layout shows** (`start`, `overviewIsPage`, `head(_:)`, `showsGraph(_:)`,
-  `showsMonthsGraph`, `graphMoves(setting:)`, `offersGraphMotion`); the tour's steps ask it too. No view compares layouts: a
-  new difference is a new answer there.
+  `showsMonthsGraph`, `graphMoves(setting:)`, `offersGraphMotion`); the tour's steps ask it too. No
+  view compares layouts: a new difference is a new answer there.
 - **`LayoutChoice`** holds the one in use: `aresium.layout` in the app's defaults, not in the export; none or an unknown
   value is Numbers.
 - **Numbers** (`Screens/NumbersScreen.swift`, `Model/ResultMonths.swift`): a tap on a month shows it above (`showCurrent(month:)`,
@@ -37,13 +37,22 @@ screen shows Current and expenses, without a page or a chosen month. Cancel keep
 - **It has a window of its own** (`Screens/LayoutChooserWindow.swift`), above the start screen and Settings, below the app
   switcher's cover and the lock: it is there and gone within a frame, with nothing sliding, and Settings closes unseen under
   it. As a cover over Settings it went first and left Settings standing there for two seconds.
-- A link, a message or a shared file closes it, and Settings with it. Reduce Motion: fades.
+- Reduce Motion: fades.
+
+**Something from outside** (a widget's link, the tap on a message, a shared file) first makes way to the dashboard, by one
+function for all of them (`Model/DashboardCover.swift`, which also holds Settings, the chooser and the layout in use):
+- The chooser, Settings, the quick sort and a day's page close. A layout just taken in the chooser is put in use first, at
+  once, so its start screen doesn't replace what the link opened; the late end of the card's motion finds nothing to do.
+- A window that holds something typed or not answered yet stays, over what was led to: the quick sort while a new category is
+  named, Settings while Contact & support holds an unsent message (`holdsUnsentMessage`), and always the guide, the
+  categories' list, an import's or a receipt's windows and Add cash.
+- The file picker of an import link opens once the sheets have slid away (`whenClear`).
 
 DEBUG: `-layout numbers|categories|graph` (in memory; the other launch arguments show the same page in each layout),
 `-sampleLoss` (with `-samplePhone`: a month that ends below zero), `-sampleLarge` (one with six-digit amounts),
 `-openLayouts start|settings` (the chooser), `-layoutsAt <0…2>` (the row standing there) and `-layoutsZoom <0…1>` (0: the
 card fills the screen, 1: the row), both standing still, `-chooserSlow <times>` (the motions that much slower). Tests:
-`DashboardLayoutTests`, `ResultMonthsTests`, `LayoutChooserTests`. Screenshots: `build/390-*.png`.
+`DashboardLayoutTests`, `ResultMonthsTests`, `LayoutChooserTests`, `DashboardCoverTests`. Screenshots: `build/390-*.png`.
 
 ## Not counted
 

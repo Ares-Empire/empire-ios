@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Told whether Contact & support holds a message not sent yet, for an app that closes its Settings by itself: Aresium,
+    /// when a widget's link leads to the dashboard under them.
+    @Entry var holdsUnsentMessage: Binding<Bool>? = nil
+}
+
 /// "Contact & support" (every app's Settings → Help): pick what it is about, write it, send it. The account server mails
 /// it to the owner (ares-empire/docs/ACCOUNTS.md → Contact & support); the answer comes by email to the account's address.
 /// Without a login the form also asks for the email to
@@ -9,6 +15,7 @@ import SwiftUI
 /// the start of the text (Arestemis's "Suggest a shop": an idea, "Suggest a shop: "); the text box then has the
 /// keyboard, and closing over nothing but that start asks nothing.
 struct SupportSheet: View {
+    @Environment(\.holdsUnsentMessage) private var holdsUnsentMessage
     let accent: AppAccent?
     @State private var form: SupportForm
     @State private var confirmsDiscard = false
@@ -66,12 +73,17 @@ struct SupportSheet: View {
         .sensoryFeedback(.success, trigger: form.phase) { _, phase in phase == .sent }
         .presentationDetents([.large])
         .presentationBackground(Ink.background)
-        .interactiveDismissDisabled(form.hasUnsentText || form.phase == .sending)
+        .interactiveDismissDisabled(holds)
+        .onChange(of: holds, initial: true) { _, holds in holdsUnsentMessage?.wrappedValue = holds }
+        .onDisappear { holdsUnsentMessage?.wrappedValue = false }
         .onAppear {
             // Opened with its text started: the person goes on typing right there.
             if form.startsWithText { writing = true }
         }
     }
+
+    /// Closed now, the message would be lost.
+    private var holds: Bool { form.hasUnsentText || form.phase == .sending }
 
     // MARK: writing
 

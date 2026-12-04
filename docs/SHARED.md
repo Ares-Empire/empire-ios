@@ -167,7 +167,8 @@ state in both languages: `build/screens/` (2026-10-25).
 posted with the Empire token to the account server's `feedback` collection, which mails it to the owner
 (`ares-empire/docs/ACCOUNTS.md` → Contact & support). Logic in `SupportForm`/`SupportMessage`/`SupportAPI` (tests in
 `EmpireTests/SupportTests`); a 401 logs out, a 429 says "too many", a 403 never closes the app; sample mode only
-pretends. Screenshots (DEBUG, any app showing the sheet): `-supportKind <kind>`, `-supportText <text>`,
+pretends. An app that closes its Settings by itself puts a binding in the environment (`holdsUnsentMessage`) and leaves them
+while the form holds an unsent message (Aresium, for a widget's link). Screenshots (DEBUG, any app showing the sheet): `-supportKind <kind>`, `-supportText <text>`,
 `-supportPhase sending|sent|offline|tooMany|loggedOut|other|invalidEmail`, `-supportEmail <text>`. **Without a login**, Aresium and Arestia open the form as `.contact(identity)`. It asks for an email address,
 which starts empty, and an optional name. It posts a `ContactMessage` to the open `contact` collection. The message
 includes the app, version, iOS and topic in its footer. The record also carries the app language and the empty

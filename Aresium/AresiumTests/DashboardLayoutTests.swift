@@ -131,27 +131,27 @@ struct DashboardLayoutTests {
 
     @Test(arguments: DashboardLayout.allCases)
     func linksLeadToTheSamePagesFromEveryLayout(layout: DashboardLayout) async throws {
-        let store = try await store()
+        let store = try await store(), cover = DashboardCover(layout: LayoutChoice(layout))
 
         var place = deep(layout, in: store)
-        place.follow(.start, in: store)
+        cover.follow(.start, place: &place, in: store)
         #expect(place.path.isEmpty && place.current && place.side == .expenses && place.day == nil)
         #expect(store.currentMonth?.key == "2026-10", "the newest month, as the widget shows it")
 
         place = deep(layout, in: store)
-        place.follow(.review("2026-09"), in: store)
+        cover.follow(.review("2026-09"), place: &place, in: store)
         #expect(place.path.isEmpty && place.current && place.side == .expenses && place.day == nil)
         #expect(store.currentMonth?.key == "2026-09", "the review's month")
         #expect(store.result(.current)?.value == -60)
 
         place = deep(layout, in: store)
-        place.follow(.category("Groceries"), in: store)
+        cover.follow(.category("Groceries"), place: &place, in: store)
         #expect(place.path.map(\.category) == ["Groceries"] && place.path.map(\.month) == ["2026-10"])
         place.back()
         #expect(place.path.isEmpty && place.current, "back to the start screen")
 
         place = deep(layout, in: store)
-        place.follow(.category("No such category"), in: store)
+        cover.follow(.category("No such category"), place: &place, in: store)
         #expect(place.path.isEmpty)
     }
 
