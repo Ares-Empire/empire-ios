@@ -3,221 +3,315 @@ import Testing
 import UIKit
 @testable import Aresium
 
-/// The windows over the dashboard in a real window, with the real `DashboardStack`: however one goes, what waits for it opens, and
-/// not while it still slides away (brief 390). Without that an import link never opens the file picker again until the app starts
-/// anew. Made-up payments.
+/// A link, a message's tap or an import link while a window is open, in the app's real screen with its real windows (brief 390,
+/// `DashboardCover`): nothing typed or picked is lost, nothing under the window changes, and the link is followed once it is
+/// closed. Made-up payments.
 @MainActor
+@Suite(.serialized)
 struct CoverSheetTests {
-    enum Window: CaseIterable { case day, quickSort, payment, settings, guide }
+    nonisolated static let links: [AresiumURL] = [.category("Groceries"), .review("2026-08"), .importData]
 
-    enum Way: CaseIterable {
-        /// A link, the window's own button, a swipe down.
-        case closed
-        case closedWhileItOpens
-        /// The tour or the first screen in the dashboard's place (the data deleted, an export restored, the tour started); the day,
-        /// the quick sort or the payment may stay chosen.
-        case stackTakenAway
-        /// The store gone or opened anew: everything closed and the stack taken away in one go (`closeStoreScreens`).
-        case storeGone
-        case stackBackAtOnce
-        /// iOS itself or a language switch, which closes every window.
-        case dismissedByUIKit
+    /// Somewhere no link leads.
+    private func somewhere(in app: ShownApp) {
+        app.store.showCurrent(month: "2026-09")
+        app.cover.place.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2026-09")]
     }
 
-    @Test(arguments: Window.allCases, Way.allCases)
-    func whatWaitsOpensOnceTheWindowIsGone(window: Window, way: Way) async throws {
-        let app = try await CoverProbe.shown()
-        defer { app.close() }
-        app.open(window)
-        if way == .closedWhileItOpens { try await app.wait { app.sheetIsUp } } else { try await app.wait { app.sheetStands } }
-
-        switch way {
-        case .closed, .closedWhileItOpens: app.closeAll()
-        case .stackTakenAway:
-            app.probe.stands = false
-            if window == .settings || window == .guide { app.closeAll() }           // they lie over whatever stands there
-        case .storeGone:
-            app.closeAll()
-            app.probe.cover.closeAll()
-            app.probe.stands = false
-        case .stackBackAtOnce:
-            app.probe.stands = false
-            app.closeAll()
-            try await Task.sleep(for: .milliseconds(5))
-            app.probe.stands = true
-        case .dismissedByUIKit: app.window.rootViewController?.dismiss(animated: true)
-        }
-        try await app.expectNextOpens()
-    }
-
-    /// A payment's page makes way in any list; the quick sort, a day's page and Settings by the state that shows them
-    /// (`DashboardCoverTests`); the guide stays, and what was asked for comes after it.
-    @Test(arguments: [Window.day, .quickSort, .payment, .settings, .guide])
-    func aLinkClosesTheWindowsThatMakeWay(window: Window) async throws {
-        let app = try await CoverProbe.shown()
-        defer { app.close() }
-        app.open(window)
-        try await app.wait { app.sheetStands }
-        app.probe.cover.follow(.importData, place: &app.probe.place, in: app.probe.store)
-        if window == .guide {
-            app.askForNext()
-            try await Task.sleep(for: .milliseconds(400))
-            #expect(app.sheetStands && !app.probe.showsNext)
-            app.closeAll()
-            try await app.wait { app.probe.nextAppeared }
-        } else {
-            try await app.expectNextOpens()
-            #expect(app.probe.place.payment == nil && !app.probe.cover.showsSettings)
+    private struct Dashboard: Equatable {
+        let path: [DashboardRoute], payment: String?, day: DayRoute?, month: String?
+        @MainActor init(_ app: ShownApp) {
+            let place = app.cover.place
+            (path, payment, day, month) = (place.path, place.payment?.id, place.day, app.store.currentMonth?.key)
         }
     }
 
-    /// What has another window over it stays for a link, and so does what a swipe down wouldn't close (a name being changed, as
-    /// the payment's page says it).
-    @Test(arguments: [true, false])
-    func aPaymentsPageThatHoldsSomethingStays(typed: Bool) async throws {
-        let app = try await CoverProbe.shown()
+    /// Where the link leads, with nothing over it but the import's file picker; and once.
+    private func expectFollowed(_ link: AresiumURL, in app: ShownApp, line: Int = #line) async throws {
+        try await app.wait("\(link) to be followed, line \(line)") {
+            app.cover.link == nil && app.rests && app.windows.count == (link == .importData ? 1 : 0)
+        }
+        let place = app.cover.place
+        switch link {
+        case .category: #expect(place.path.map(\.category) == ["Groceries"] && place.path.map(\.month) == ["2026-10"])
+        case .review(let month): #expect(place.path.isEmpty && app.store.currentMonth?.key == month)
+        case .start: #expect(place.path.isEmpty && app.store.currentMonth?.key == "2026-10")
+        case .importData:
+            let picker = try #require(app.windows.first as? UIDocumentPickerViewController)
+            picker.delegate?.documentPickerWasCancelled?(picker)                        // its Cancel
+            picker.dismiss(animated: true)
+            try await app.wait("the file picker to go") { app.windows.isEmpty }
+        }
+        app.cover.place.path = [.search]
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.windows.isEmpty && app.cover.place.path == [.search], "once")
+    }
+
+    // MARK: windows that hold something
+
+    enum Held: CaseIterable { case nameOverMonth, nameOverDay, category, bank }
+
+    /// The bank guide, a page over Settings' first one.
+    private func openGuide(in app: ShownApp) async throws {
+        app.cover.showsSettings = true
+        try await app.tap("Get the file from your bank")
+        try await app.wait("the guide") { app.field != nil && app.rests }
+    }
+
+    /// What was typed or picked, as the window shows it.
+    private func open(_ held: Held, in app: ShownApp) async throws -> () -> Bool {
+        somewhere(in: app)
+        switch held {
+        case .nameOverMonth, .nameOverDay:
+            if held == .nameOverDay {
+                app.cover.place.path = []
+                app.cover.place.day = DayRoute(date: "2026-09-05", side: .expenses)
+                try await app.wait("the day's page") { app.windows.count == 1 }
+            }
+            try await app.tap("REWE Markt GmbH")
+            try await app.tap("Rename")
+            try await app.type("Corner shop")
+            return { app.field?.text == "Corner shop" }
+        case .category:
+            try await app.hold("REWE Markt GmbH", then: "Change category")
+            let isPicked = { app.control("Eating out")?.accessibilityTraits.contains(.selected) == true }
+            repeat {                                                                    // until the payment has loaded, a pick goes
+                try await app.tap("Eating out")
+                try await Task.sleep(for: .milliseconds(300))
+            } while !isPicked()
+            return isPicked
+        case .bank:
+            try await openGuide(in: app)
+            try await app.type("Fiktivbank Nord")
+            return { app.field?.text == "Fiktivbank Nord" }
+        }
+    }
+
+    @Test(arguments: Held.allCases, links)
+    func whatIsTypedOrPickedStaysAndTheLinkComesAfterIt(held: Held, link: AresiumURL) async throws {
+        let app = try await ShownApp(chosen: ["groceries", "salary", "eating-out"])
         defer { app.close() }
-        if typed { app.probe.showsTypedPage = true } else { app.open(.payment) }
-        try await app.wait { app.sheetStands }
-        let page = try #require(app.window.rootViewController?.presentedViewController)
-        if !typed { page.present(UIAlertController(title: "Question", message: nil, preferredStyle: .alert), animated: false) }
-        app.probe.cover.follow(.importData, place: &app.probe.place, in: app.probe.store)
-        app.askForNext()
+        let isThere = try await open(held, in: app)
+        try await app.wait("what was typed or picked") { app.rests && isThere() }
+        let windows = app.windows, dashboard = Dashboard(app)
+
+        app.receive(link)
         try await Task.sleep(for: .milliseconds(400))
-        #expect(app.window.rootViewController?.presentedViewController === page && app.sheetStands && !app.probe.showsNext)
-        app.window.rootViewController?.dismiss(animated: false)
-        try await app.wait { app.probe.nextAppeared }
-    }
-}
+        #expect(app.windows == windows, "the window stays")
+        #expect(isThere(), "with what is in it")
+        #expect(Dashboard(app) == dashboard, "nothing changes under it")
+        #expect(app.cover.link == link)
 
-@MainActor @Observable
-private final class Probe {
-    var place = DashboardPlace()
-    var stands = true
-    var showsGuide = false
-    /// Stands in for a payment's page whose name is being changed.
-    var showsTypedPage = false
-    /// The window that waited.
-    var showsNext = false
-    @ObservationIgnored var nextAppeared = false
-    @ObservationIgnored let cover = DashboardCover(layout: LayoutChoice(.graph))
-    @ObservationIgnored let store: DashboardStore
-
-    init(store: DashboardStore) { self.store = store }
-}
-
-/// Settings over the dashboard's stack or what stands in its place, and a window on a view of its own, as in `ContentView`.
-private struct ProbeScreen: View {
-    @Bindable var probe: Probe
-
-    var body: some View {
-        @Bindable var cover = probe.cover
-        let palette = Palette(theme: .light)
-        Group {
-            if probe.stands {
-                DashboardStack(store: probe.store, palette: palette, place: $probe.place, layout: .graph, graphMoves: false,
-                               band: AresiumBand(palette: palette, width: 402, hidden: false) { _ in }, cover: probe.cover) { _ in
-                    Text(verbatim: "Header")
-                } root: {
-                    Text(verbatim: "Start")
-                }
-            } else {
-                Text(verbatim: "Tour")
+        switch held {
+        case .nameOverMonth, .nameOverDay:
+            try await app.tap("Save")
+            try await app.tap("Only this one")
+            try await app.wait("the saved name") { app.store.dashboard?.transactions.contains { $0.place == "Corner shop" } == true }
+            #expect(app.cover.link == link && app.windows.first === windows.first, "the page is the person's to close")
+            try await app.tap("Done")
+            if held == .nameOverDay {
+                try await app.wait("the day's page") { app.windows.count == 1 }
+                #expect(app.cover.link == link)
+                try await app.tap("Done")
             }
+        case .category: try await app.tap("Cancel")
+        case .bank: app.window.rootViewController?.dismiss(animated: true)              // a swipe down
         }
-        .sheet(isPresented: $cover.showsSettings) {
-            Text(verbatim: "Settings")
-        }
-        .sheet(isPresented: $probe.showsGuide) { Text(verbatim: "Guide") }
-        .sheet(isPresented: $probe.showsTypedPage) {
-            Text(verbatim: "Page").interactiveDismissDisabled().makesWay(for: probe.cover)
-        }
-        .background {
-            Color.clear.sheet(isPresented: $probe.showsNext) {
-                Text(verbatim: "Next").onAppear { probe.nextAppeared = true }
-            }
-        }
-        .readsWindows(for: probe.cover)
-    }
-}
-
-@MainActor
-private final class CoverProbe {
-    let probe: Probe
-    let window: UIWindow
-
-    static func shown() async throws -> CoverProbe {
-        let phone = try await PhoneTest.backend(chosen: ["groceries"])
-        _ = try await phone.importFiles([PhoneTest.vrBank([("05.10.2026", "REWE Markt GmbH", "REWE", -7_000),
-                                                           ("06.10.2026", "Fiktiver Verein", "Beitrag", -1_000)])])
-        let store = DashboardStore(phone: phone)
-        await store.reload()
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        return CoverProbe(Probe(store: store), scene: scene)
+        try await expectFollowed(link, in: app)
     }
 
-    private init(_ probe: Probe, scene: UIWindowScene) {
-        self.probe = probe
-        window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: ProbeScreen(probe: probe))
-        window.layer.speed = 4                                                          // the sheets' motions, for a quick test
-        window.isHidden = false
+    /// Also for a shared file, which waits for nothing.
+    @Test func aSharedFileLeavesWhatIsTyped() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let isThere = try await open(.nameOverDay, in: app)
+        let windows = app.windows, dashboard = Dashboard(app)
+        app.cover.makeWay(in: app.store)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.windows == windows && isThere() && Dashboard(app) == dashboard)
     }
 
-    func close() {
-        window.rootViewController?.dismiss(animated: false)
-        window.isHidden = true
-        window.rootViewController = nil
-    }
+    // MARK: windows that make way
 
-    func open(_ window: CoverSheetTests.Window) {
+    enum Free: CaseIterable { case settings, day, payment, quickSort }
+
+    private func open(_ window: Free, in app: ShownApp) {
+        somewhere(in: app)
         switch window {
-        case .day: probe.place.day = DayRoute(date: "2026-10-05", side: .expenses)
-        case .quickSort: probe.place.quickSort = QuickSortFlow(store: probe.store)
+        case .settings: app.cover.showsSettings = true
+        case .day: app.cover.place.day = DayRoute(date: "2026-09-05", side: .expenses)
         case .payment:
-            probe.place.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2026-10")]
-            probe.place.payment = probe.store.transactions(category: "Groceries", month: "2026-10", side: .expenses).first?.transaction
-        case .settings: probe.cover.showsSettings = true
-        case .guide: probe.showsGuide = true
+            app.cover.place.payment = app.store.transactions(category: "Groceries", month: "2026-09", side: .expenses).first?.transaction
+        case .quickSort: app.cover.place.quickSort = QuickSortFlow(store: app.store)
         }
     }
 
-    func closeAll() {
-        probe.place.closeSheets()
-        probe.place.payment = nil
-        probe.cover.showsSettings = false
-        probe.showsGuide = false
-    }
-
-    private(set) var askedTooEarly = false
-
-    func askForNext() {
-        probe.cover.whenClear { [self] in
-            askedTooEarly = sheetIsUp
-            probe.showsNext = true
+    @Test(arguments: Free.allCases, [links[0], links[2]])
+    func aWindowThatHoldsNothingClosesAndTheLinkIsFollowed(window: Free, link: AresiumURL) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        open(window, in: app)
+        try await app.wait("the window") { app.windows.count == 1 && app.rests }
+        let dashboard = Dashboard(app)
+        app.receive(link)
+        while !app.windows.isEmpty, app.windows.first?.isBeingPresented == false, !(app.windows.first is UIDocumentPickerViewController) {
+            if app.cover.link != nil { #expect(app.cover.place.path == dashboard.path, "not before it has gone") }
+            try await Task.sleep(for: .milliseconds(5))
         }
+        try await expectFollowed(link, in: app)
+        #expect(!app.cover.showsSettings && app.cover.place.day == nil && app.cover.place.payment == nil && app.cover.place.quickSort == nil)
     }
 
-    /// The window that waits comes up, over nothing else, and was not asked for while another was still there.
-    func expectNextOpens() async throws {
-        askForNext()
-        try await wait { probe.nextAppeared && sheetStands }
-        #expect(!askedTooEarly, "asked for while another window was still on the screen")
-        #expect(presented?.presentedViewController == nil)
+    /// Settings, with the chooser over them and the card of a layout just tapped: that layout is in use, and where the link leads
+    /// isn't replaced by its start screen. Without a link Settings close the same way, under the chooser.
+    @Test(arguments: [LayoutChooser.Origin.start, .settings], [links[0], links[2], nil])
+    func theChooserGoesWithTheLayoutTakenInUse(origin: LayoutChooser.Origin, link: AresiumURL?) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        if origin == .settings {
+            app.cover.showsSettings = true
+            try await app.wait("Settings") { app.windows.count == 1 && app.rests }
+        }
+        app.cover.openChooser(from: origin, hasStart: true)
+        let chooser = try #require(app.cover.chooser)
+        try await app.wait("the cards") { chooser.standsInRow }
+        chooser.move(to: LayoutChooser.place(of: .graph))
+        #expect(chooser.leave(with: .graph))
+        if let link {
+            app.receive(link)
+            try await expectFollowed(link, in: app)
+        } else {
+            app.cover.putInUse(from: chooser, in: app.store)
+            app.cover.ended(chooser)
+            try await app.wait("the start screen") { app.windows.isEmpty && app.cover.chooser == nil }
+        }
+        #expect(app.cover.layout.layout == .graph && app.cover.chooser == nil && !app.cover.showsSettings)
     }
 
-    private var presented: UIViewController? { window.rootViewController?.presentedViewController }
-    var sheetIsUp: Bool { presented?.viewIfLoaded?.window != nil }
-    /// On the screen, with its motion over.
-    var sheetStands: Bool { sheetIsUp && presented?.transitionCoordinator == nil && presented?.isBeingDismissed == false }
-
-    struct TookTooLong: Error {}
-
-    func wait(_ condition: () -> Bool) async throws {
-        let start = ContinuousClock.now
-        while !condition() {
-            guard ContinuousClock.now - start < .seconds(10) else { throw TookTooLong() }
+    /// "All from" closes the payment's page, then the day's, and then shows the name's page: what came from outside wins.
+    @Test(arguments: [false, true])
+    func aLinkWinsOverThePageAWindowOpensAsItCloses(late: Bool) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        app.cover.place.day = DayRoute(date: "2026-09-05", side: .expenses)
+        try await app.tap("REWE Markt GmbH")
+        try await app.tap("All from REWE Markt GmbH")
+        if late { try await app.wait("the day's page on its way out") { app.cover.place.day == nil } }
+        app.receive(.category("Groceries"))
+        var pages: Set<String> = []
+        while app.cover.link != nil || !app.rests {
+            pages.formUnion(app.cover.place.path.compactMap(\.name?.title))
             try await Task.sleep(for: .milliseconds(4))
         }
+        #expect(pages.isEmpty, "the name's page never showed")
+        try await expectFollowed(.category("Groceries"), in: app)
+    }
+
+    // MARK: the slot
+
+    @Test func theNewestLinkWins() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        _ = try await open(.bank, in: app)
+        app.receive(.importData)
+        app.receive(.review("2026-08"))
+        app.receive(.category("Groceries"))
+        app.window.rootViewController?.dismiss(animated: true)
+        try await expectFollowed(.category("Groceries"), in: app)
+    }
+
+    /// A category's newest month, not its months: the link waits for the first dashboard. And for the lock.
+    @Test(arguments: [nil, "123456"], [links[0], links[2]])
+    func aColdStartWithALink(code: String?, link: AresiumURL) async throws {
+        let app = try await ShownApp(opened: false, code: code)
+        defer { app.close() }
+        app.receive(link)
+        try await app.open()
+        if let code {
+            #expect(app.lock.isLocked)
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(app.cover.link != nil && app.cover.place.path.isEmpty, "behind the lock")
+            #expect(await app.lock.enterCode(code) == .right)
+        }
+        try await expectFollowed(link, in: app)
+    }
+
+    @Test func theTourEmptiesTheSlot() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        try await openGuide(in: app)
+        app.receive(.category("Groceries"))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.cover.link != nil && app.cover.showsSettings)
+        try await app.goBack()
+        try await app.tap("Tour of Aresium")
+        try await app.tap("End tour")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.cover.link == nil && app.cover.place.path.isEmpty && app.windows.isEmpty)
+    }
+
+    @Test func deletedDataEmptiesTheSlot() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        _ = try await open(.bank, in: app)
+        app.receive(.review("2026-08"))
+        try await app.models.holder.deleteLocalData()
+        try await app.wait("the empty store") { app.store.dashboard != nil && app.windows.isEmpty && app.rests }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.cover.link == nil)
+        _ = try await app.models.holder.phone?.importFiles([PhoneTest.vrBank(ShownApp.payments)])
+        await app.store.reloadAfterImport()
+        #expect(app.store.currentMonth?.key == "2026-10", "not the month of the link")
+    }
+
+    // MARK: the windows the app opens by itself
+
+    private func file(_ rows: [(String, String, String, Int)]) throws -> URL {
+        let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).csv")
+        try PhoneTest.vrBank(rows).data.write(to: url)
+        return url
+    }
+
+    /// The categories wait under Settings, and so does an import link: the file picker comes first, then the categories.
+    @Test func thePromptThatWaitsAndAnImportLinkDontBlockEachOther() async throws {
+        let app = try await ShownApp(chosen: [])
+        defer { app.close() }
+        try await openGuide(in: app)
+        await app.models.imports.receive([try file([("07.10.2026", "Kiosk Fiktiv", "Zeitung", -300)])])
+        try await app.wait("the import") { app.models.imports.asksForCategories }
+        app.receive(.importData)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.windows.count == 1 && app.cover.showsSettings)
+
+        app.window.rootViewController?.dismiss(animated: true)
+        try await app.wait("the file picker") { app.windows.first is UIDocumentPickerViewController && app.rests }
+        #expect(app.windows.count == 1 && app.cover.link == nil)
+        let picker = try #require(app.windows.first as? UIDocumentPickerViewController)
+        picker.delegate?.documentPickerWasCancelled?(picker)
+        picker.dismiss(animated: true)
+        try await app.tap("Done")                                                       // the categories'
+        try await app.tap("Not now")
+        try await app.wait("the dashboard") { app.windows.isEmpty }
+        #expect(!app.models.imports.asksForCategories)
+    }
+
+    /// One that is open stays until it is answered, for a link and for a shared file's import.
+    @Test func aQuestionThatIsOpenStaysUntilItIsAnswered() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        _ = try await app.phone.saveReceipt(ReceiptDraft(date: "2026-10-26", time: "14:31", shop: "MUSTERMARKT LINDE", total: 27.65,
+                                                         currency: "EUR", method: .card, category: "groceries", categorySource: .starter,
+                                                         rows: ["MUSTERMARKT LINDE", "SUMME EUR 27.65"], from: "text"))
+        let twice = ["26.10.2026", "27.10.2026"].map { ($0, "MUSTERMARKT LINDE", "Kartenzahlung", -2_765) }
+        await app.models.imports.receive([try file(twice)])
+        try await app.wait("the receipt's question") { app.windows.count == 1 && app.rests }
+        let question = app.windows
+        app.receive(.importData)
+        await app.models.imports.receive([try file([("28.10.2026", "Kiosk Fiktiv", "Zeitung", -300)])], source: .shared)
+        #expect(app.models.imports.isBusy)
+        await app.models.imports.pendingImportsFinished()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.windows == question && app.cover.link == .importData && !app.phone.receiptQuestions.isEmpty)
+        app.window.rootViewController?.dismiss(animated: true)
+        try await expectFollowed(.importData, in: app)
     }
 }

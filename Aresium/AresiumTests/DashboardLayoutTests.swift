@@ -87,12 +87,6 @@ struct DashboardLayoutTests {
         #expect(DashboardLayout.graph.head(.overview) == .dots)
     }
 
-    /// In Numbers the pages stand in for the start screen's, which offered the guide and the categories' card; a month's page
-    /// in the other layouts never did.
-    @Test func thePagesOfNumbersOfferWhatTheStartScreenDid() {
-        #expect(DashboardLayout.allCases.map(\.pagesOfferTheStart) == [true, false, false])
-    }
-
     @Test func theGraphOverMonthsAndItsMotion() {
         #expect(DashboardLayout.allCases.map(\.showsMonthsGraph) == [true, false, true])
         #expect(DashboardLayout.allCases.map(\.offersGraphMotion) == [false, false, true])
@@ -122,6 +116,12 @@ struct DashboardLayoutTests {
         return store
     }
 
+    /// In Numbers the pages stand in for the start screen's, which offered the guide and the categories' card; a month's page
+    /// in the other layouts never did.
+    @Test func thePagesOfNumbersOfferWhatTheStartScreenDid() {
+        #expect(DashboardLayout.allCases.map(\.pagesOfferTheStart) == [true, false, false])
+    }
+
     /// A place deep in a layout: the pages each can have open, with a month picked, a day and a payment open.
     private func deep(_ layout: DashboardLayout, in store: DashboardStore) -> DashboardPlace {
         var place = DashboardPlace()
@@ -137,27 +137,27 @@ struct DashboardLayoutTests {
 
     @Test(arguments: DashboardLayout.allCases)
     func linksLeadToTheSamePagesFromEveryLayout(layout: DashboardLayout) async throws {
-        let store = try await store(), cover = DashboardCover(layout: LayoutChoice(layout))
+        let store = try await store()
 
         var place = deep(layout, in: store)
-        cover.follow(.start, place: &place, in: store)
+        place.follow(.start, in: store)
         #expect(place.path.isEmpty && place.current && place.side == .expenses && place.day == nil)
         #expect(store.currentMonth?.key == "2026-10", "the newest month, as the widget shows it")
 
         place = deep(layout, in: store)
-        cover.follow(.review("2026-09"), place: &place, in: store)
+        place.follow(.review("2026-09"), in: store)
         #expect(place.path.isEmpty && place.current && place.side == .expenses && place.day == nil)
         #expect(store.currentMonth?.key == "2026-09", "the review's month")
         #expect(store.result(.current)?.value == -60)
 
         place = deep(layout, in: store)
-        cover.follow(.category("Groceries"), place: &place, in: store)
+        place.follow(.category("Groceries"), in: store)
         #expect(place.path.map(\.category) == ["Groceries"] && place.path.map(\.month) == ["2026-10"])
         place.back()
         #expect(place.path.isEmpty && place.current, "back to the start screen")
 
         place = deep(layout, in: store)
-        cover.follow(.category("No such category"), place: &place, in: store)
+        place.follow(.category("No such category"), in: store)
         #expect(place.path.isEmpty)
     }
 

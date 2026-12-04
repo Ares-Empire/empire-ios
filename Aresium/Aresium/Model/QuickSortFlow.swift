@@ -80,9 +80,6 @@ final class QuickSortFlow: Identifiable {
         QuickSortWording.progress(card: min(position + 1, max(groups.count, 1)), of: groups.count, sorted: sortedPayments)
     }
 
-    /// A new category's name is being typed, or the category made from it: closed now, the name would be lost.
-    var isNaming: Bool { card?.newCategory.isAsking == true || card?.newCategory.isMaking == true }
-
     var canUseTiles: Bool { isPrepared && !isUndoing }
     var canUndo: Bool { lastSorted != nil && !isUndoing && card?.isSaving != true && card?.newCategory.isMaking != true }
     var canSkip: Bool { card != nil && !isUndoing && card?.isSaving != true && card?.newCategory.isMaking != true }

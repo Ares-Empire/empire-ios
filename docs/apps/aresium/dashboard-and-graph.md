@@ -40,25 +40,26 @@ screen shows Current and expenses, without a page or a chosen month. Cancel keep
   it. As a cover over Settings it went first and left Settings standing there for two seconds.
 - Reduce Motion: fades.
 
-**Something from outside** (a widget's link, the tap on a message, a shared file) first makes way to the dashboard, by one
-function for all of them (`Model/DashboardCover.swift`, which also holds Settings, the chooser and the layout in use):
-- The chooser, Settings, the quick sort, a day's page and a payment's page (`makesWay`, in every list) close. A layout just
-  taken in the chooser is put in use first, at once, so its start screen doesn't replace what the link opened; the late end of
-  the card's motion finds nothing to do. Under the chooser Settings closes unseen in an update of its own: together with the
-  link's change the month's heading kept the old month (`closeSettings`).
-- A window that holds something typed or not answered yet stays, over what was led to: the quick sort while a new category is
-  named, Settings while Contact & support holds an unsent message (`holdsUnsentMessage`), a payment's page while its name is
-  being changed or another window lies over it, and always the guide, the categories' list, an import's or a receipt's windows
-  and Add cash.
-- The file picker of an import link opens once no window is left, after one that stays when that is closed (`whenClear`). It
-  asks UIKit whether any is open (`readsWindows`) and remembers none: a picker asked for under another window never came, and
-  the app took it for open until it was started anew. `CoverSheetTests` takes real windows away in every way they can go.
+**Something from outside** (`Model/DashboardCover.swift`): a widget's link, a message's tap or an import link waits in one slot,
+the newest wins, and nothing on the dashboard changes before it is followed.
+- The chooser always goes, after the layout just taken in it was put in use. An open window closes by itself only if it is the
+  only one and marked `makesWay`, "I hold nothing": Settings' first page, a day's page, a payment's page that isn't being
+  changed, a receipt's page, the quick sort while nothing is being named or saved. Every other window is the person's to close,
+  so a new window stays unless it gets the mark.
+- The link is followed once the way is clear (`ContentView.takeTurn`): no window open or closing, the app unlocked, the store
+  open, the dashboard built, no tour. UIKit is asked each time whether a window is open (`AppWindows`); nothing is remembered.
+  What a window opens as it closes ("All from") gives way to a link that waits.
+- The slot is emptied when a tour starts, the store closes, the data is deleted or the app goes to the background.
+- The windows the app opens by itself (an import's file check, the categories, a receipt's question) take their turn the same
+  way, after the slot and one at a time. One that is open stays until it is answered.
+- A shared file makes way the same way and is then received at once.
 
 DEBUG: `-layout numbers|categories|graph` (in memory; the other launch arguments show the same page in each layout),
 `-sampleLoss` (with `-samplePhone`: a month that ends below zero), `-sampleLarge` (one with six-digit amounts),
 `-openLayouts start|settings` (the chooser), `-layoutsAt <0…2>` (the row standing there) and `-layoutsZoom <0…1>` (0: the
 card fills the screen, 1: the row), both standing still, `-chooserSlow <times>` (the motions that much slower). Tests:
-`DashboardLayoutTests`, `ResultMonthsTests`, `LayoutChooserTests`, `DashboardCoverTests`, `CoverSheetTests`. Screenshots: `build/390-*.png`.
+`DashboardLayoutTests`, `ResultMonthsTests`, `LayoutChooserTests`, `DashboardCoverTests`, and `CoverSheetTests` on the app's whole
+screen with its real windows, used as with VoiceOver (`ShownApp`). Screenshots: `build/390-*.png`.
 
 ## Not counted
 

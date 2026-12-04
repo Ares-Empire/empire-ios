@@ -5,7 +5,7 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
 ## Opening the store
 
 Aresium opens its store on this iPhone (`PhoneStoreHolder.start`). If it fails, returning to the app or tapping
-Try again retries the open. Widget month links wait for a dashboard build and are dropped when the app goes to the background. The login code in `Shared/` is compiled into
+Try again retries the open. Links wait for the dashboard (`dashboard-and-graph.md` → Layouts, Something from outside). The login code in `Shared/` is compiled into
 Aresium and Arestia, and neither app creates a session. The old `aresium.mode.<id>` defaults are left in place.
 `PhoneBackend` reads statements, sorts payments and builds the dashboard with the bundled TypeScript engine
 (`AresiumEngine`, JavaScriptCore). The store holder supplies the backend to the dashboard, payment and import models.

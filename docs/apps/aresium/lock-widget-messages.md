@@ -81,8 +81,8 @@ clears delivered messages, so earlier numbers disappear. Turning Messages off re
 
 **Taps:** Aresium's own `InboxLaunchDelegate` is the notification delegate (set before launch finishes), retaining
 a tapped URL in `MessageTapRouter`; no shared push registration changes. `ContentView` feeds it into the existing
-file/widget URL route, ending a tour first. `AresiumURL.importData` (`aresium://import`) opens the file
-picker after the store and lock are ready; `.review("2026-10")` (`aresium://review/2026-10`) opens that month's
+file/widget URL route, ending a tour first; when it is followed: `dashboard-and-graph.md` → Layouts, Something from outside.
+`AresiumURL.importData` (`aresium://import`) opens the file picker; `.review("2026-10")` (`aresium://review/2026-10`) opens that month's
 dashboard totals/categories/graph (`DashboardStore.showReview(month:)`). This month stays focused until the app goes to the background, a widget/start
 link, store change or a rebuilt root; `showReview(month: nil)` restores Current's own month (below). No new screen.
 

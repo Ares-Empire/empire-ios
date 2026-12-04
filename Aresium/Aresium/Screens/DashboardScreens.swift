@@ -114,16 +114,9 @@ struct DashboardPlace {
         store.showReview(month: nil)
     }
 
-    /// The sheets over the dashboard close for something from outside (`DashboardCover.makeWay`): the day's page, and the quick
-    /// sort, whose sorted payments stay sorted, unless a new category is being named in it.
-    mutating func closeSheets() {
-        day = nil
-        if quickSort?.isNaming != true { quickSort = nil }
-    }
-
     /// Where a widget's link or a message's tap leads, whatever the layout and the pages open: the start screen on the link's
-    /// month (the widgets show the newest), or a category's payments of that month over it. The import is the owner's.
-    /// `DashboardCover.follow` first takes away what lies over it.
+    /// month (the widgets show the newest), or a category's payments of that month over it. The import is the owner's. Only
+    /// `DashboardCover.follow` calls it, once nothing lies over the dashboard any more.
     mutating func follow(_ link: AresiumURL, in store: DashboardStore) {
         current = true
         side = .expenses
@@ -139,7 +132,8 @@ struct DashboardPlace {
             path = store.widgetCategoryRoute(name).map { [$0] } ?? []
         case .importData: return
         }
-        payment = nil                                           // its list is gone; a list opened now would show it again
+        payment = nil                                           // a list opened now would show it again, as its start screen the day
+        day = nil
     }
 
     /// One page back, as the header's arrow.
@@ -181,8 +175,6 @@ struct DashboardStack<Top: View, Root: View>: View {
     /// "How do I get my file?" on the pages that stand in for the start screen's (`DashboardLayout.pagesOfferTheStart`); nil:
     /// not offered.
     var openGuide: (() -> Void)? = nil
-    /// What a payment's page opened here makes way for (the person's dashboard; nil in the tour).
-    var cover: DashboardCover? = nil
     /// The header (and any line under it) of the start screen (nil) or a pushed screen.
     @ViewBuilder let top: (DashboardRoute?) -> Top
     /// The start screen.
@@ -190,6 +182,7 @@ struct DashboardStack<Top: View, Root: View>: View {
     /// A name's page asked for in the day's sheet (a row's All, a payment's "All from"): pushed once the sheet has
     /// gone, so it is one on the dashboard's stack with the arrow and the back swipe.
     @State private var afterDay: DashboardRoute?
+    @Environment(\.dashboardCover) private var cover
 
     var body: some View {
         NavigationStack(path: $place.path) {
@@ -266,7 +259,6 @@ struct DashboardStack<Top: View, Root: View>: View {
         .sheet(item: $place.quickSort) { flow in
             QuickSortSheet(flow: flow, palette: palette)
         }
-        .environment(\.dashboardCover, cover)
     }
 
     /// A month's page or Overview's.
@@ -277,8 +269,10 @@ struct DashboardStack<Top: View, Root: View>: View {
                            openCategories: offers ? { place.choosesCategories = true } : nil, pick: open)
     }
 
-    /// A page pushed (`DashboardPlace.open`).
-    private func open(_ route: DashboardRoute) { place.open(route) }
+    /// A page pushed (`DashboardPlace.open`), but not by a window that closes as a link waits: what came from outside wins.
+    private func open(_ route: DashboardRoute) {
+        if cover?.link == nil { place.open(route) }
+    }
 
     /// A day's page opened (a tap on a day of a month's page; the start screen's owner opens its own the same way).
     private func openDay(_ day: DayRoute) { place.day = day }
