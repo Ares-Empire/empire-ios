@@ -1,4 +1,4 @@
-"""Check a category change and the lock using invented payments."""
+"""Check the start screen, a category change, the layouts and the lock using invented payments."""
 from decimal import Decimal
 import re
 
@@ -7,7 +7,7 @@ import re
 # keys, whereas these invented user category names stay verbatim in both languages.
 SOURCE = 'Smoke groceries'
 TARGET = 'Smoke target'
-ARGS = ('-samplePhone', '-sampleOverview', '-sampleRenameCategory', 'groceries',
+ARGS = ('-samplePhone', '-sampleRenameCategory', 'groceries',
         '-categoryName', SOURCE, '-sampleOwn', TARGET)
 
 
@@ -18,13 +18,57 @@ def cents(text, language):
 
 
 def run(r):
+    # The fresh simulator has no saved layout, so this is Numbers, which everybody starts with.
+    pick_month(r)
+    r.tap(id='overview')
     source = r.wait_for(SOURCE, literal=True, contains=True, type='Button')[0]
     before_label = source['AXLabel']
     before = cents(before_label, r.language)
     r.screenshot('before')
     amount = open_payment(r)
     change_category(r, before_label, before, amount)
+    r.tap(id='chevron.left', type='Button')
+    r.expect(id='monthNumber')
+    switch_layout(r)
     check_lock_and_forget(r)
+
+
+def result(element):
+    # A month's row and the number above end with the same spoken result ("plus 897 €").
+    return element['AXLabel'].split(', ')[-1]
+
+
+def pick_month(r):
+    before = r.wait_for(id='monthNumber')[0]['AXLabel']
+    months = [e for e in r.visible() if (e.get('AXUniqueId') or '').startswith('month-')]
+    r.require(len(months) > 1, 'The start screen lists several months')
+    r.require(result(months[0]) in before, 'The newest month\'s result stands above')
+    r.tap(id=months[1]['AXUniqueId'])
+    r.expect(before, literal=True, present=False)
+    number = r.wait_for(id='monthNumber')[0]
+    r.require(result(number) == result(months[1]),
+              f'The picked month\'s result stands above: {number["AXLabel"]!r}, its row {months[1]["AXLabel"]!r}')
+    r.screenshot('month-picked')
+
+
+def switch_layout(r):
+    """Numbers to Categories through Settings and the chooser. It stays for the launches after this."""
+    r.tap(id='gearshape', type='Button')
+    r.wait_for('Done', type='Button', table='Shared')
+    if not any(e.get('AXUniqueId') == 'layout' for e in r.visible()):
+        r.swipe()
+        r.expect(id='layout')
+    r.tap(id='layout')
+    r.wait_for(id='layoutCards')
+    r.expect(id='useLayout', present=False)
+    r.swipe(start=(300, 400), end=(100, 400))
+    r.expect(id='useLayout')
+    r.screenshot('chooser-categories')
+    r.tap(id='useLayout')
+    r.expect(id='three-expenses')
+    r.expect(id='monthNumber', present=False)
+    r.expect('Done', type='Button', table='Shared', present=False)
+    r.screenshot('categories')
 
 
 def open_payment(r):
@@ -72,11 +116,8 @@ def change_category(r, before_label, before, amount):
     # Overview totals round to euros; the two rounded endpoints can differ by €1.
     r.require(before > after and abs((before - after) - amount) <= 100,
               f'Source total falls by the payment: before={before}c, after={after}c, payment={amount}c (rounding ≤100c)')
-    r.tap(id='gearshape', type='Button')
-    r.wait_for('Done', type='Button', table='Shared')
-    r.tap('Done', type='Button', table='Shared')
-    r.expect('Done', type='Button', table='Shared', present=False)
-    r.screenshot('overview-after-settings')
+    r.screenshot('overview-after')
+
 
 def digit_count(r, count):
     key = '%lld of %lld digits'
@@ -129,8 +170,9 @@ def forget(r, name):
 def check_lock_and_forget(r):
     # Seed the sample's code. Backgrounding, entering the code and deleting run
     # through the real AppLock, keypad and ContentView on the simulator.
-    args = ARGS + ('-sampleLock', 'code', '-sampleUnlocked')
+    args = ARGS + ('-sampleOverview', '-sampleLock', 'code', '-sampleUnlocked')
     r.relaunch(args)
+    r.expect(id='three-expenses')
     open_payment(r)
     lock(r)
     unlock(r)
