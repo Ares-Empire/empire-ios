@@ -196,9 +196,11 @@ from a widget's link (`showNewestMonth`: the widget shows the newest). **The ran
 (`OtherMonthLink` in `RangeLine`, Current only, in Categories and Graph): on the right of
 "OCT 2026", in the line's small capitals a little stronger, "NOVEMBER SO FAR ›" / "NOVEMBER BISHER ›" (the running
 month, `Month.partial`) or "‹ OCTOBER" / "‹ OKTOBER" back (`CurrentMonth.other`, `CurrentMonthWording`): one tap
-either way, kept until the app goes to the background; from the 8th there is none. Only the app's own dashboard has a
-clock (`DashboardStore(clock:)`): tests, the tour and previews show the newest month whatever the day. DEBUG
-`-openedOn <YYYY-MM-DD>` pins the day (screenshots, the real-touch check). Tests: `FirstRunTests`.
+either way, kept until the app goes to the background. An older month always has it, on any day (the one opened on in the
+first days, a review's, one from the menu), and it leads to the newest; the newest month has it only in those first days,
+back to the month before. Only the app's own dashboard has a clock (`DashboardStore(clock:)`): tests, the tour and previews
+show the newest month whatever the day. DEBUG `-openedOn <YYYY-MM-DD>` pins the day (screenshots, the real-touch check).
+Tests: `FirstRunTests`.
 
 ## The payment page
 

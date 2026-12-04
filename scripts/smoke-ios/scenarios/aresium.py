@@ -33,21 +33,33 @@ def run(r):
     check_lock_and_forget(r)
 
 
-def result(element):
-    # A month's row and the number above end with the same spoken result ("plus 897 €").
-    return element['AXLabel'].split(', ')[-1]
+def signed_result(label):
+    """The whole euros a month's row and the number above end with, as spoken: "October, result plus €1,513" and
+    "Oktober 2026, Ergebnis, plus 1.513 €" are both 1513, with minus −1513; "€0" has no sign."""
+    sign, amount = re.search(r'(plus|minus)?\s*€?([\d.,]+)\s*€?$', label).groups()
+    return int(re.sub(r'[.,]', '', amount)) * (-1 if sign == 'minus' else 1)
+
+
+def is_shown(row, above):
+    """Whether the number above is this row's month: it is headed "October 2026", or as the row while the month runs."""
+    name, year = row['AXLabel'].split(', ')[0], row['AXUniqueId'].removeprefix('month-')[:4]
+    return above.split(', ')[0] in (name, f'{name} {year}')
 
 
 def pick_month(r):
     before = r.wait_for(id='monthNumber')[0]['AXLabel']
     months = [e for e in r.visible() if (e.get('AXUniqueId') or '').startswith('month-')]
-    r.require(len(months) > 1, 'The start screen lists several months')
-    r.require(result(months[0]) in before, 'The newest month\'s result stands above')
-    r.tap(id=months[1]['AXUniqueId'])
+    # In a month's first week that is the month before, not the newest row.
+    shown = [e for e in months if is_shown(e, before)]
+    r.require(len(shown) == 1 and len(months) > 1, f'The month above is one of several rows: {before!r}')
+    r.require(signed_result(before) == signed_result(shown[0]['AXLabel']),
+              f'The month above has its row\'s result: {before!r}, its row {shown[0]["AXLabel"]!r}')
+    picked = next(e for e in months if e is not shown[0])
+    r.tap(id=picked['AXUniqueId'])
     r.expect(before, literal=True, present=False)
-    number = r.wait_for(id='monthNumber')[0]
-    r.require(result(number) == result(months[1]),
-              f'The picked month\'s result stands above: {number["AXLabel"]!r}, its row {months[1]["AXLabel"]!r}')
+    after = r.wait_for(id='monthNumber')[0]['AXLabel']
+    r.require(is_shown(picked, after) and signed_result(after) == signed_result(picked['AXLabel']),
+              f'The month picked stands above with its result: {after!r}, its row {picked["AXLabel"]!r}')
     r.screenshot('month-picked')
 
 
