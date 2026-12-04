@@ -44,22 +44,51 @@ struct RouteTLSTests {
             cache.removeAll()
         }
 
+        let remoteArrivals = URL(filePath: try #require(environment["ARESTIA_ARRIVALS"])).appending(path: "remote.arrivals")
+        let arrivalsBefore = Self.arrivals(remoteArrivals).count
         let logFrom = Date.now
         let loadStarted = ContinuousClock.now
         await FlatdTransport.$loopbackFixtureHost.withValue(host) {
             coordinator.load()
-            #expect(await eventually({ page.isReady || page.problem != nil }, timeout: .seconds(20)))
+            // Longer than the app's own ready limit, so the test ends on the app's verdict (ready, or a problem), not
+            // on a slow first WebKit start: GitHub's run of 2026-12-04 06:38 stopped at the old 20 s with neither.
+            _ = await eventually({ page.isReady || page.problem != nil },
+                                 timeout: FlatWebView.Coordinator.readyWithin + .seconds(10))
         }
-        let settled = loadStarted.duration(to: .now)
-        // GitHub's runs fail here now and then (2026-12-03 and 12-04; never on this Mac, also not under load), and
-        // their summary prints only a failure's first line: it names the problem, when it came and the step that
-        // ended the load.
-        if let problem = page.problem {
-            Issue.record("3D page problem after \(settled): \(problem) | \(Self.viewerLog(since: logFrom))")
+        // GitHub's runs failed here now and then (2026-12-03 and 12-04; never on this Mac, also not under load), and
+        // their summary prints only a failure's first line: it says how far the load got.
+        if !page.isReady {
+            let elapsed = Self.seconds(loadStarted.duration(to: .now))
+            let kept = await cache.page(pairing: pairing.id, pin: home.pin) != nil
+            let remote = Self.arrivals(remoteArrivals).dropFirst(arrivalsBefore).map { arrival in
+                switch arrival.event {
+                case "tls_accept": "T"
+                case "tls_failed": "X"
+                default: "\(arrival.method ?? "?") \(arrival.path ?? "?")"
+                }
+            }
+            Issue.record(Comment(rawValue: [
+                "3D page not ready after \(elapsed)",
+                page.problem.map { "problem: \($0)" } ?? "no problem",
+                kept ? "page kept" : "nothing kept",
+                "web view \(webView.isLoading ? "loading" : "idle") \(Int(webView.estimatedProgress * 100))%",
+                "remote: " + (remote.isEmpty ? "nothing" : remote.joined(separator: ",")),
+                Self.viewerLog(since: logFrom),
+            ].joined(separator: " | ")))
         }
-        #expect(page.isReady, "not ready after \(settled) | \(Self.viewerLog(since: logFrom))")
         #expect(await cache.page(pairing: pairing.id, pin: home.pin) != nil)
         #expect(store.liveBase == nil)
+    }
+
+    /// What a fake flatd wrote down so far: TLS accepts and failures, requests.
+    private static func arrivals(_ file: URL) -> [Arrival] {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return [] }
+        return text.split(separator: "\n").compactMap { try? JSONDecoder().decode(Arrival.self, from: Data($0.utf8)) }
+    }
+
+    private static func seconds(_ duration: Duration) -> String {
+        let parts = duration.components
+        return String(format: "%.1f s", Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
     }
 
     /// The app's own 3D page log lines since `date` (this process; the reasons are logged as public).
