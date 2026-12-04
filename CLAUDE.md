@@ -171,7 +171,8 @@ a short handoff (global CLAUDE.md: a fresh agent per step, owner, 2026-11-14).
 1. **Brief:** copy `prompts/TEMPLATE.md` to `prompts/NN-slug.md`. Settle the design choices in it; link to rules
    instead of restating them. Commit it to `main` before branching.
 2. **Worktree:** a new one per brief, `~/empire-ios-NN-slug` on branch `codex/NN-slug` (created in step 3). Never let
-   Codex (or uncommitted work) sit in `~/empire-ios` itself: aresync auto-commits and pushes that checkout.
+   Codex (or uncommitted work) sit in `~/empire-ios` itself: every session pulls and commits briefs there, and aresync
+   skips a checkout with uncommitted changes.
 3. **Run** as a `codex-job` in the background (`run_in_background`; `--wait` wakes Claude when it ends):
    ```
    WT=~/empire-ios-NN-slug
