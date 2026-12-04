@@ -1,6 +1,6 @@
 # 379d: Arestia, the look of dimmable lights and motion lights
 
-Status: running
+Status: draft (starts after 379c is merged)
 Branch: `claude/379d-motion-look` · Worktree: `../empire-ios-379d-motion-look`, from `main` after 379c is merged ·
 Model: a Claude agent on Opus (it is the look; global CLAUDE.md: visual design stays on Opus)
 Review: one fresh Codex reviewer (a normal app change, easy to revert; the data and flows were reviewed in 379c)

@@ -1,6 +1,6 @@
 # 379c2: Arestia motion lights, review fixes
 
-Status: running (2026-12-04)
+Status: merged (2026-12-04; fix check SAFE by a fresh Claude Opus)
 Branch: `codex/379c-motion-lights` (same worktree, on top of `1e0e5af`) · Model: `gpt-6.2-sol`, effort `high` (a
 fresh job per fix round; the fixes are small and exact, and Sol built 379c)
 
