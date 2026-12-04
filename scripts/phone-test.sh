@@ -181,6 +181,7 @@ if (( simulator )); then
     wait_for_test_slot
 fi
 check_lock 1
+if (( ! simulator )); then scripts/require-unlocked-mac.sh; fi
 if ! xcodebuild build-for-testing "${options[@]}" ${provisioning[@]+"${provisioning[@]}"} >"$base/build.log" 2>&1; then
     fail "Build for testing failed. See $base/build.log."
 fi

@@ -40,6 +40,9 @@ so `xcodebuild archive` failed until it was. All five apps (and both widgets) ar
 a signing-only archive on 2026-10-30 (`scripts/testflight.sh <App> --export-only`, `-allowProvisioningUpdates`), so
 App Store Connect's New App could offer their bundle ids; the signed Arestemis carries `aps-environment` production
 and the time-sensitive entitlement. Uploads: `scripts/testflight.sh <App>` (`docs/DEVELOPMENT.md` → Releasing to the phone).
+**Never sign while the Mac's screen is locked:** the Keychain is locked with it, and Xcode then drops its Apple account
+(`exportArchive No Accounts` until the owner signs in again). `scripts/require-unlocked-mac.sh` stops
+`testflight.sh` and device runs of `phone-test.sh` in that case.
 
 ### App Store Connect API
 

@@ -59,10 +59,15 @@ EOF
 
 fail() { echo "$1 failed. Errors:" >&2; grep -E "error:|Error|FAILED" "$LOG" | sort -u | head -20 >&2; echo "Full log: $LOG" >&2; exit 1; }
 
+# Both steps sign with Xcode's account, which a locked screen would make it lose. No idle lock in between.
+"$ROOT/scripts/require-unlocked-mac.sh"
+caffeinate -d -w $$ &
+
 echo "Archiving $APP $VERSION ($BUILD), team $TEAM ..."
 xcodebuild archive -project "$PROJECT" -scheme "$APP" -configuration Release -destination 'generic/platform=iOS' \
   -archivePath "$ARCHIVE" -allowProvisioningUpdates > "$LOG" 2>&1 || fail "Archive"
 
+"$ROOT/scripts/require-unlocked-mac.sh"
 if [ "$DESTINATION" = upload ]; then echo "Uploading to App Store Connect ..."; else echo "Exporting ..."; fi
 xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OUT/ExportOptions.plist" \
   -exportPath "$OUT" -allowProvisioningUpdates >> "$LOG" 2>&1 || fail "Export"
