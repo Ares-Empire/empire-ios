@@ -348,7 +348,7 @@ private struct PaybackChoiceRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: Money.transaction(transaction.amount)).font(AppFont.number(14))
-                .foregroundStyle(transaction.amount < 0 ? palette.expenseText : palette.income).fixedSize()
+                .foregroundStyle(transaction.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
         }
         .foregroundStyle(palette.ink)
         .padding(.horizontal, 12).padding(.vertical, 11)
@@ -596,7 +596,7 @@ private struct PaybackPartyRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: Money.transaction(party.amount)).font(AppFont.number(14))
-                .foregroundStyle(party.amount < 0 ? palette.expenseText : palette.income).fixedSize()
+                .foregroundStyle(party.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
         }
         .foregroundStyle(palette.ink)
         .padding(.horizontal, 12).padding(.vertical, 11)

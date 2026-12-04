@@ -16,7 +16,7 @@ struct AverageLineView: View {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 average
                 if line.fixed != nil {
-                    Text(verbatim: " · ").font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                    Text(verbatim: " · ").font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
                         .accessibilityHidden(true)
                     fixed
                 }
@@ -30,7 +30,7 @@ struct AverageLineView: View {
     }
 
     private var average: some View {
-        Text(verbatim: line.average).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+        Text(verbatim: line.average).font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
             .lineLimit(1)
             .accessibilityLabel(Text(verbatim: line.averageSpoken))
     }
@@ -225,7 +225,7 @@ private struct FixedCostRow: View {
                         .foregroundStyle(row.quiet ? palette.secondary : palette.ink).lineLimit(1)
                     Spacer(minLength: 0)
                     Text(verbatim: row.amount).font(AppFont.number(14))
-                        .foregroundStyle(row.quiet ? palette.muted : side == .income ? palette.income : palette.expenseText)
+                        .foregroundStyle(row.quiet ? palette.muted : side == .income ? palette.incomeText : palette.expenseText)
                         .fixedSize()
                 }
                 ViewThatFits(in: .horizontal) {

@@ -172,7 +172,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                     if let current = heading.current {
                         HStack(spacing: 8) {
                             Text("Currently in").foregroundStyle(palette.muted)
-                            CategoryChip(name: current, color: heading.currentColor)
+                            CategoryChip(name: current, color: heading.currentColor, palette: palette)
                         }
                     }
                     // Why it is there (brief 47: moved here from the payment's page), one quiet line.
@@ -261,7 +261,8 @@ struct CategoryGrid<Window: CategoryWindow>: View {
                     Text(category.shownName).font(AppFont.text(13, weight: .semibold))
                     if category.name == current { Text("current").font(AppFont.text(9, weight: .semibold)) }
                     else if category.name == window.suggested { Text("Suggestion").font(AppFont.text(9, weight: .semibold)) }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .foregroundStyle(palette.categoryText(category.color)).frame(maxWidth: .infinity, alignment: .leading)
                 if selected { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
             }.foregroundStyle(color).padding(10).frame(maxWidth: .infinity, minHeight: 48)
                 .background(color.opacity(selected ? 0.17 : 0.08), in: RoundedRectangle(cornerRadius: 10))

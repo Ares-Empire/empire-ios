@@ -1,6 +1,6 @@
 # Aresium: Dashboard, lists and the graph
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted, the month's result.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted, the month's result, text colours in light mode.
 
 ## Not counted
 
@@ -35,6 +35,20 @@ green, no arrow and no tap: it is a sum, not a judgement, and it leads nowhere.
 - No line in a month with neither income nor expenses. The line about money paid back stays below it.
 - On one line while it fits, otherwise two, both at the right edge under the amount.
 - Tests: `MonthResultTests`.
+
+## Colours of text in light mode
+
+**Readable in light mode** (brief 387; `AresiumShared/Theme.swift`): the bright colours are for lines, bars, icons and
+fills. As text on the light wall they were hard to read: the income green 1.4 to 1, a category's name on its own tint 1.2
+to 3.4 to 1.
+- `Palette.incomeText` for the word Income and amounts received: #12784A in light mode (4.6 to 1 at its lowest), the
+  bright green in dark and red. The graph keeps `Palette.income`.
+- `Palette.categoryText(_:)` for a category's name on its tint (the change window's and the sorting's tiles, the chips):
+  ink in light mode, the category's colour in dark and red.
+- Overview's average line takes the second ink in every mode, like the month's result, which stands in its place one swipe
+  away.
+- Quiet grey for side notes and the expenses' red stay. Tests: `ReadableTextTests` (at least 4.5 to 1 for each, computed
+  from the palette with every category's colour; it prints the table).
 
 ## Adding up names in a category's list
 

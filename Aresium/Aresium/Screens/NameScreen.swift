@@ -107,7 +107,7 @@ struct NameScreen: View {
                 amount(Text("Spent"), page.moneyOut, color: palette.expenseText, size: 21)
             }
             if page.count > 0, page.moneyIn > 0 || (page.moneyOut == 0 && !page.spends) {
-                amount(Text("Received"), page.moneyIn, color: palette.income, size: both ? 17 : 21)
+                amount(Text("Received"), page.moneyIn, color: palette.incomeText, size: both ? 17 : 21)
             }
         }
         .accessibilityElement(children: .combine)
@@ -126,7 +126,7 @@ struct NameScreen: View {
     private func otherSide(_ row: NamePage.MonthAmount, page: NamePage) -> Text? {
         guard row.total == 0, row.other > 0 else { return nil }
         return Text(verbatim: NameWording.otherSide(row.other, spends: page.spends))
-            .foregroundStyle(page.spends ? palette.income : palette.expenseText)
+            .foregroundStyle(page.spends ? palette.incomeText : palette.expenseText)
     }
 
     /// A month's row or graph point: that month's payments of the name, on a page of their own (a month without any

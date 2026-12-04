@@ -238,7 +238,7 @@ struct FileCheckPaymentRow: View {
 
     private var amount: some View {
         Text(verbatim: Money.transaction(payment.amount)).font(AppFont.number(14))
-            .foregroundStyle(payment.amount < 0 ? palette.expenseText : palette.income).fixedSize()
+            .foregroundStyle(payment.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
             .opacity(busy ? 0 : 1)
             .overlay(alignment: .trailing) {
                 if busy { ProgressView().tint(Ink.secondary) }

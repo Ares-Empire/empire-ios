@@ -447,7 +447,7 @@ struct SideTotal: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(side.title).font(AppFont.text(21, weight: .bold))
-                .foregroundStyle(side == .income ? palette.income : palette.expenseText)
+                .foregroundStyle(side == .income ? palette.incomeText : palette.expenseText)
             Spacer(minLength: 4)
             if let total {
                 Text(verbatim: total)

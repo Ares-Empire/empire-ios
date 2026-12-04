@@ -251,7 +251,7 @@ struct PaymentRowLabel: View {
     private var amountColor: Color {
         if PaybackWording.countsNothing(transaction) { return palette.muted }
         if transaction.countsOnNoSide { return palette.ink }
-        return transaction.amount < 0 ? palette.expenseText : palette.income
+        return transaction.amount < 0 ? palette.expenseText : palette.incomeText
     }
 
     /// Why a linked payment's number is not the bank's (brief 203): "€128.00 · €64.00 back", "€64.00 · pays back …".

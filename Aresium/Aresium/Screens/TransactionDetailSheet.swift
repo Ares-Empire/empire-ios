@@ -525,11 +525,11 @@ private struct PaymentDetailPage: View {
                 // The chip and its pen open the change window (brief 47: the Change button and the reason sentence went;
                 // the reason is the window's first line). Without categories to change to, the chip alone.
                 if store.choices.isEmpty {
-                    CategoryChip(name: detail.category, color: detail.categoryColor)
+                    CategoryChip(name: detail.category, color: detail.categoryColor, palette: palette)
                 } else {
                     HStack(alignment: .center, spacing: 4) {
                         Button { store.beginRecategorisation() } label: {
-                            CategoryChip(name: detail.category, color: detail.categoryColor).minimumTapArea()
+                            CategoryChip(name: detail.category, color: detail.categoryColor, palette: palette).minimumTapArea()
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint(Text("Change category"))
@@ -543,7 +543,7 @@ private struct PaymentDetailPage: View {
                 // The extra categories: a tap opens the change window at Add, where they are chosen.
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(detail.tags, id: \.self) { name in
-                        let chip = CategoryChip(name: name, color: store.categoryColor(for: name))
+                        let chip = CategoryChip(name: name, color: store.categoryColor(for: name), palette: palette)
                         if store.choices.isEmpty {
                             chip
                         } else {
@@ -687,8 +687,10 @@ struct PenButton: View {
 struct CategoryChip: View {
     let name: String
     let color: String
+    let palette: Palette
     var body: some View {
-        Text(CategoryName.shown(name)).font(AppFont.text(12.5, weight: .semibold)).foregroundStyle(Color(hex: color))
+        Text(CategoryName.shown(name)).font(AppFont.text(12.5, weight: .semibold))
+            .foregroundStyle(palette.categoryText(color))
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Color(hex: color).opacity(0.12), in: Capsule())
             .overlay(Capsule().stroke(Color(hex: color).opacity(0.20)))
