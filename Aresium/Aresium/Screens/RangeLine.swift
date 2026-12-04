@@ -49,7 +49,7 @@ struct RangeLine: View {
     var picksMonth = false
 
     var body: some View {
-        if scope == .current, let other = store.currentOtherMonth, let shown = store.currentMonth {
+        if scope.isCurrent, let other = store.otherMonth(scope), let shown = store.month(scope) {
             let link = OtherMonthLink(month: other, later: other.key > shown.key, palette: palette) {
                 store.showCurrent(month: other.key)
             }
@@ -70,8 +70,8 @@ struct RangeLine: View {
     }
 
     @ViewBuilder private var range: some View {
-        if picksMonth, scope == .current, let months = store.dashboard?.months, months.count > 1,
-           let shown = store.currentMonth {
+        if picksMonth, scope.isCurrent, let months = store.dashboard?.months, months.count > 1,
+           let shown = store.month(scope) {
             MonthMenu(months: months, shown: shown, palette: palette) { store.showCurrent(month: $0) }
         } else {
             CapsLabel(text: store.rangeLabel(scope), color: palette.muted)

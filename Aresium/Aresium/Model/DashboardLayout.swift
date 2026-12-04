@@ -27,6 +27,15 @@ nonisolated enum DashboardLayout: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// What it is, in one line (the chooser).
+    func line(_ language: AppLanguage = .current) -> String {
+        switch self {
+        case .numbers: language.string("The month in three numbers, then the months")
+        case .categories: language.string("Three numbers above one list")
+        case .graph: language.string("The graph above your categories")
+        }
+    }
+
     // MARK: what it shows
 
     enum Start { case numbers, pages }

@@ -274,7 +274,7 @@ private struct TourSettingsSheet: View {
         SettingsSection(String(localized: "Dashboard")) {
             Button { tour.settingsRowTapped(.dashboardRows) } label: {
                 VStack(spacing: 0) {
-                    DashboardSettingsRows(layout: .constant(tour.layout), graphMoves: .constant(tour.graphMoves),
+                    DashboardSettingsRows(layout: tour.layout, chooseLayout: {}, graphMoves: .constant(tour.graphMoves),
                                           sumsEverywhere: .constant(world.dashboard.sums.choices.everywhere))
                         .allowsHitTesting(false)
                 }

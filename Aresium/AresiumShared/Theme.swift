@@ -23,6 +23,12 @@ struct Palette {
     /// The month picked in its list: a card under its row with the line around it.
     var pickedRow: Color { red ? card2 : dark ? Color(hex: "1A1C23").opacity(0.82) : card }
     var pickedEdge: Color { dark && !red ? Color.white.opacity(0.14) : line }
+    /// The chooser of the layouts (brief 390): what its cards lie on, a step away from the wall they show, their edge and
+    /// shadow, and Cancel's surface.
+    var chooserBackdrop: Color { Color(hex: red ? "1C0309" : dark ? "17181E" : "D9DCE4") }
+    var chooserEdge: Color { red ? Color(hex: "FFD2D8").opacity(0.24) : dark ? Color.white.opacity(0.16) : Color(hex: "0F1428").opacity(0.20) }
+    var chooserShadow: Color { dark ? Color.black.opacity(0.5) : Color(hex: "0F1628").opacity(0.26) }
+    var chooserButton: Color { red ? Color(hex: "43101C") : Color(hex: dark ? "26282F" : "F7F8FB") }
     /// The expense series in charts. On the red wall the light ink, as the widget's line and the expense text: the
     /// website's black (0A0A0A) all but vanished on the app's darker red wall (about 1.3:1, brief 46).
     var expense: Color { red ? ink : Color(hex: dark ? "FF2D4B" : "E11030") }

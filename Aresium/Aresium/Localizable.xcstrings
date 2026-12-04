@@ -2610,6 +2610,16 @@
         }
       }
     },
+    "Change layout" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ansicht ändern"
+          }
+        }
+      }
+    },
     "Change link" : {
       "localizations" : {
         "de" : {
@@ -3973,6 +3983,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In der Tour zeigen die Einstellungen nur diese Zeilen, und sie ändern nichts."
+          }
+        }
+      }
+    },
+    "In use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv"
           }
         }
       }
@@ -6723,6 +6743,26 @@
         }
       }
     },
+    "The graph above your categories" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Diagramm über deinen Kategorien"
+          }
+        }
+      }
+    },
+    "The month in three numbers, then the months" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Monat in drei Zahlen, darunter die Monate"
+          }
+        }
+      }
+    },
     "The name was not accepted." : {
       "localizations" : {
         "de" : {
@@ -7143,6 +7183,16 @@
         }
       }
     },
+    "Three numbers above one list" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drei Zahlen über einer Liste"
+          }
+        }
+      }
+    },
     "Tick the categories you use. Aresium sorts payments only into these; what fits none of them waits as Not sorted." : {
       "localizations" : {
         "de" : {
@@ -7525,6 +7575,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Originalnamen verwenden"
+          }
+        }
+      }
+    },
+    "Use this layout" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Ansicht verwenden"
           }
         }
       }

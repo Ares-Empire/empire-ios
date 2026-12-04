@@ -168,6 +168,8 @@ struct DashboardStack<Top: View, Root: View>: View {
     /// on the row its ring is on, while the back swipe stays off (`TourModel.rowShortcuts`, brief 59).
     var rowShortcuts: Bool? = nil
     private var rows: Bool { rowShortcuts ?? shortcuts }
+    /// Holding an empty spot of the start screen: the chooser of the layouts (brief 390); nil where there is none.
+    var chooseLayout: (() -> Void)? = nil
     /// The header (and any line under it) of the start screen (nil) or a pushed screen.
     @ViewBuilder let top: (DashboardRoute?) -> Top
     /// The start screen.
@@ -183,6 +185,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                 root()
             }
             .background { Wall(palette: palette) }
+            .gesture(EmptySpotHold(held: chooseLayout))
             .toolbar(.hidden, for: .navigationBar)
             .tourSpotlight()
             .navigationDestination(for: DashboardRoute.self) { route in
@@ -326,6 +329,10 @@ struct StartScreen: View {
     /// The setting "Graph moves away when scrolling" (`GraphMotionSetting`), for the layout that follows it.
     let graphMoves: Bool
     let band: AresiumBand
+    /// Current on the month it opens on, whatever month was chosen since (`DashboardScope.opening`).
+    var asItOpens = false
+    /// Where its lists rest (`StartScroll`); the chooser's cards are pictures of it.
+    var rest = StartRest.unkept
     /// "How do I get my file?" under an empty page (nil: not offered).
     var openGuide: (() -> Void)? = nil
     /// A tap on a day of Current's graph: that day's page (brief 77; nil: the days open nothing).
@@ -335,10 +342,12 @@ struct StartScreen: View {
     let pick: (DashboardRoute) -> Void
 
     var body: some View {
+        let scope = DashboardScope(current: current || layout.start == .numbers)
+        let shown = asItOpens && scope == .current ? .opening : scope
         switch layout.start {
         case .numbers:
-            NumbersScreen(store: store, palette: palette, band: band, openGuide: openGuide, openCategories: openCategories,
-                          pick: pick)
+            NumbersScreen(store: store, palette: palette, scope: shown, band: band, openGuide: openGuide,
+                          openCategories: openCategories, rest: rest, pick: pick)
         case .pages:
             VStack(spacing: 0) {
                 Picker("Range", selection: $current) {
@@ -350,10 +359,11 @@ struct StartScreen: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 14).padding(.bottom, 2)
                 DashboardStatus(store: store, palette: palette)
-                DashboardPages(store: store, palette: palette, scope: DashboardScope(current: current), side: $side,
+                DashboardPages(store: store, palette: palette, scope: shown, side: $side,
                                layout: layout, graphMoves: graphMoves, band: band, openGuide: openGuide, openDay: openDay,
-                               openCategories: openCategories, pick: pick)
+                               openCategories: openCategories, rest: rest, pick: pick)
             }
+            .id(layout)                 // another layout starts at the top of its lists
         }
     }
 }
@@ -419,6 +429,7 @@ struct DashboardPages: View {
     var openDay: ((DayRoute) -> Void)? = nil
     /// The category list, from the card shown while no category is chosen (brief 215; nil: no card).
     var openCategories: (() -> Void)? = nil
+    var rest = StartRest.unkept
     /// The pages' width, for their slide when they do not swipe.
     @State private var width: CGFloat = 0
     let pick: (DashboardRoute) -> Void
@@ -443,7 +454,10 @@ struct DashboardPages: View {
             case .threeNumbers:
                 if !headScrolls { threeNumbers.zIndex(1) }
             }
-            if swipesPages {
+            if case let .picture(_, chooser) = rest {
+                // A card of the chooser: the page shown alone, cut off above the home indicator as the pager cuts it.
+                page(side).modifier(PagerCut(chooser: chooser))
+            } else if swipesPages {
                 TabView(selection: $side) {
                     ForEach(head.sides, id: \.self) { page in
                         self.page(page).tag(page)
@@ -474,14 +488,15 @@ struct DashboardPages: View {
     }
 
     private var threeNumbers: some View {
-        ThreeNumbersHead(store: store, palette: palette, scope: scope, side: $side, turn: swipesPages ? turn : nil)
+        ThreeNumbersHead(store: store, palette: palette, scope: scope, side: $side,
+                         turn: swipesPages && !rest.isPicture ? turn : nil)
     }
 
     /// One side's page, knowing whether it is the one shown.
     private func page(_ page: DashboardSide) -> some View {
         StartPage(store: store, palette: palette, side: page, scope: scope, shown: page == side,
                   graph: layout.showsGraph(scope), graphMoves: layout.graphMoves(setting: graphMoves), graphAway: $graphAway,
-                  band: band, openGuide: openGuide, openDay: openDay, openCategories: openCategories, pick: pick,
+                  band: band, openGuide: openGuide, openDay: openDay, openCategories: openCategories, rest: rest, pick: pick,
                   namesItself: head == .dots) {
             if headScrolls { threeNumbers }
         }
@@ -550,6 +565,7 @@ private struct StartPage<Head: View>: View {
     var openGuide: (() -> Void)?
     var openDay: ((DayRoute) -> Void)?
     var openCategories: (() -> Void)?
+    let rest: StartRest
     let pick: (DashboardRoute) -> Void
     /// The page starts with its range and its side's total; under the three numbers they would say the same twice.
     let namesItself: Bool
@@ -588,6 +604,7 @@ private struct StartPage<Head: View>: View {
                     if shown && moves { graphAway = GraphMotion.away(restingAt) }
                 }
                 .onChange(of: graphAway) { _, away in follow(away) }
+                .rests(rest, on: side, position: $position)
                 .tourScrollsToTarget()
                 // A page out of sight may not take a scroll (the pages lay out only what shows): it lines up again as
                 // its first sliver comes into view. Only when that changes, not per frame of the swipe.
@@ -598,7 +615,7 @@ private struct StartPage<Head: View>: View {
                 }
                 #if DEBUG
                 .task(id: store.dashboard == nil) {
-                    guard store.dashboard != nil, shown else { return }
+                    guard store.dashboard != nil, shown, !rest.isPicture else { return }
                     // Screenshots: `-scrollToEnd` shows the band; `-scrollGraph <points>` scrolls the list that far
                     // (the graph halfway or wholly away).
                     try? await Task.sleep(for: .milliseconds(300))
@@ -1196,14 +1213,16 @@ struct TransactionsScreen: View {
 /// In phone mode also Add up same names (brief 53, `sums`): every name with several payments in a month's list of a
 /// category as one row, unless a category, a name or a name in a category is chosen otherwise.
 struct DashboardSettingsSection: View {
-    let layout: LayoutChoice
+    let layout: DashboardLayout
+    /// The Layout row: the chooser over Settings.
+    let chooseLayout: () -> Void
     /// The person's choices of adding up; nil in the bundled sample.
     var sums: PaymentSums? = nil
     @AppStorage(GraphMotionSetting.key) private var graphMoves = GraphMotionSetting.movesByDefault
 
     var body: some View {
         SettingsSection(String(localized: "Dashboard")) {
-            DashboardSettingsRows(layout: Binding(get: { layout.layout }, set: { layout.use($0) }), graphMoves: $graphMoves,
+            DashboardSettingsRows(layout: layout, chooseLayout: chooseLayout, graphMoves: $graphMoves,
                                   sumsEverywhere: sums.map { sums in
                                       Binding(get: { sums.choices.everywhere }, set: { sums.setEverywhere($0) })
                                   })
@@ -1215,27 +1234,16 @@ struct DashboardSettingsSection: View {
 /// offers it) and Add up same names. The person's Settings binds them to the saved settings; the tour's
 /// Settings shows them as a picture of its own state (constant values, `TourSettingsSheet`).
 struct DashboardSettingsRows: View {
-    @Binding var layout: DashboardLayout
+    let layout: DashboardLayout
+    let chooseLayout: () -> Void
     @Binding var graphMoves: Bool
     /// Add up same names everywhere; nil: unavailable in the bundled sample.
     var sumsEverywhere: Binding<Bool>? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text("Layout").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary).accessibilityHidden(true)
-            Spacer(minLength: 8)
-            Menu {
-                Picker(selection: $layout) {
-                    ForEach(DashboardLayout.allCases) { Text(verbatim: $0.name()).tag($0) }
-                } label: { EmptyView() }
-            } label: {
-                MenuChip(text: layout.name())
-            }
-            .accessibilityLabel(Text("Layout"))
-            .accessibilityValue(Text(verbatim: layout.name()))
+        Button(action: chooseLayout) { SettingsRow(title: String(localized: "Layout"), value: layout.name()) }
+            .buttonStyle(SettingsRowStyle())
             .accessibilityIdentifier("layout")
-        }
-        .padding(.horizontal, 16).frame(minHeight: 52)
         // Brief 56: under the graph's layout, and only there.
         if layout.offersGraphMotion {
             SettingsDivider()

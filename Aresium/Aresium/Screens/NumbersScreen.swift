@@ -6,9 +6,12 @@ import SwiftUI
 struct NumbersScreen: View {
     let store: DashboardStore
     let palette: Palette
+    /// Current, or as it opens (a card of the chooser).
+    var scope = DashboardScope.current
     let band: AresiumBand
     var openGuide: (() -> Void)? = nil
     var openCategories: (() -> Void)? = nil
+    var rest = StartRest.unkept
     let pick: (DashboardRoute) -> Void
     @State private var position = ScrollPosition(edge: .top)
     /// The numbers are scrolled out of sight, if only in part: a month picked then brings them back.
@@ -29,9 +32,10 @@ struct NumbersScreen: View {
                 .onScrollGeometryChange(for: Bool.self) { GraphMotion.offset($0) > Self.top } action: { _, away in
                     numbersAway = away
                 }
+                .rests(rest, on: .expenses, position: $position)
                 #if DEBUG
                 .task(id: store.dashboard == nil) {
-                    guard store.dashboard != nil else { return }
+                    guard store.dashboard != nil, !rest.isPicture else { return }
                     // Screenshots, as on the other start pages: `-scrollToEnd`, `-scrollGraph <points>`.
                     try? await Task.sleep(for: .milliseconds(300))
                     if LaunchArguments.current.contains("-scrollToEnd") { proxy.scrollToWordmark() }
@@ -44,7 +48,7 @@ struct NumbersScreen: View {
 
     @ViewBuilder private var content: some View {
         if let months = store.resultMonths {
-            if let month = store.currentMonth, let result = store.result(.current) {
+            if let month = store.month(scope), let result = store.result(scope) {
                 VStack(spacing: 0) {
                     MonthNumber(month: month, result: result, lastPayment: months.lastPayment, palette: palette)
                         .padding(.horizontal, 18).padding(.top, Self.top)

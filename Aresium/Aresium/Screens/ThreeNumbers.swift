@@ -13,7 +13,7 @@ struct ThreeNumbersHead: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // A month's page has its month in the header above.
-            if scope == .current || scope == .overview {
+            if scope.isCurrent || scope == .overview {
                 RangeLine(store: store, palette: palette, scope: scope, picksMonth: true)
             }
             ThreeNumbers(result: store.result(scope), side: $side, turn: turn, palette: palette)
