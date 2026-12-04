@@ -341,6 +341,7 @@ private struct PaymentListSheets: ViewModifier {
     let namePage: String?
     let pick: (DashboardRoute) -> Void
     let closed: (String) -> Void
+    @Environment(\.dashboardCover) private var cover
 
     func body(content: Content) -> some View {
         content
@@ -360,6 +361,7 @@ private struct PaymentListSheets: ViewModifier {
                     menu.pendingName = route
                     selection = nil
                 }
+                .makesWay(for: cover)
             }
             .onChange(of: selection?.id, initial: true) { _, id in
                 if let id { menu.lastOpened = id }

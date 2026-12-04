@@ -54,7 +54,7 @@ struct DashboardCoverTests {
         let store = try await store(), cover = DashboardCover(layout: LayoutChoice(.categories))
         var place = DashboardPlace(current: false, side: .income)
         cover.showsSettings = true
-        cover.appeared(.settings)
+        cover.settingsAppeared()
         cover.openChooser(from: .settings, hasStart: true)
         let chooser = try #require(cover.chooser)
         chooser.begin()
@@ -69,13 +69,13 @@ struct DashboardCoverTests {
         let store = try await store(), cover = DashboardCover(layout: LayoutChoice(.numbers))
         var place = DashboardPlace()
         cover.showsSettings = true
-        cover.appeared(.settings)
+        cover.settingsAppeared()
         let chooser = try growing(.categories, in: cover, from: .settings)
         end(chooser, in: cover, &place, store)
         #expect(!cover.showsSettings && cover.chooser === chooser)
         cover.ended(chooser)
         #expect(cover.chooser === chooser, "Settings still stand under it")
-        cover.gone(.settings)
+        cover.settingsGone()
         #expect(cover.chooser == nil)
     }
 
@@ -87,7 +87,7 @@ struct DashboardCoverTests {
         var place = DashboardPlace()
         if origin == .settings {
             cover.showsSettings = true
-            cover.appeared(.settings)
+            cover.settingsAppeared()
         }
         let chooser = try growing(.graph, in: cover, from: origin)
 
@@ -96,7 +96,7 @@ struct DashboardCoverTests {
         #expect(place.path.map(\.category) == ["Groceries"] && !cover.showsSettings)
         if origin == .settings {
             #expect(cover.chooser === chooser, "over Settings until they are gone")
-            cover.gone(.settings)
+            cover.settingsGone()
         }
         #expect(cover.chooser == nil)
 
@@ -141,13 +141,13 @@ struct DashboardCoverTests {
         let store = try await store(), cover = DashboardCover(layout: LayoutChoice(.numbers))
         var place = DashboardPlace()
         cover.showsSettings = true
-        cover.appeared(.settings)
+        cover.settingsAppeared()
         cover.openChooser(from: .settings, hasStart: true)
         let chooser = try #require(cover.chooser)
         cover.follow(.start, place: &place, in: store)
         chooser.begin()
         #expect(cover.chooser === chooser && chooser.phase == .leaving && !chooser.leave(with: .graph))
-        cover.gone(.settings)
+        cover.settingsGone()
         #expect(cover.chooser == nil && cover.layout.layout == .numbers)
     }
 
@@ -167,32 +167,34 @@ struct DashboardCoverTests {
         #expect(place.quickSort == nil && place.day == nil)
     }
 
-    /// The file picker comes when the last sheet has slid away: iOS opens no window while another still closes.
-    @Test func aWindowWaitsUntilTheSheetsAreGone() async throws {
+    /// The file picker comes when no window is left, whichever it was: iOS opens none while another still closes.
+    /// (`CoverSheetTests`: with real ones.)
+    @Test func aWindowWaitsUntilNoOtherIsLeft() async throws {
         let store = try await store(), cover = DashboardCover(layout: LayoutChoice(.numbers))
-        var place = DashboardPlace(), opened = 0
+        var place = DashboardPlace(), opened = 0, covered = false
+        cover.isCovered = { covered }
         cover.whenClear { opened += 1 }
         #expect(opened == 1, "at once over the dashboard")
 
+        covered = true
         cover.showsSettings = true
-        cover.appeared(.settings)
-        place.quickSort = QuickSortFlow(store: store)
-        cover.appeared(.quickSort)
         cover.follow(.importData, place: &place, in: store)
         cover.whenClear { opened += 1 }
-        #expect(opened == 1 && !cover.showsSettings && place.quickSort == nil, "closed, and still on their way")
-        cover.gone(.settings)
-        #expect(opened == 1)
-        cover.gone(.quickSort)
-        #expect(opened == 2)
-        cover.gone(.quickSort)
-        #expect(opened == 2, "once")
+        cover.whenClear { opened += 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(opened == 1 && !cover.showsSettings, "closed, and still on their way")
+        covered = false
+        await waitForViewState { opened > 1 }
+        #expect(opened == 3, "everything that waited")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(opened == 3, "once")
 
-        cover.appeared(.day)
+        covered = true
         cover.whenClear { opened += 1 }
         cover.closeAll()
-        cover.gone(.day)
-        #expect(opened == 2, "not over a store that was deleted")
+        covered = false
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(opened == 3, "not over a store that was deleted")
     }
 
     /// What is being typed is not thrown away for a link: that window stays as it is, over what was led to.
@@ -210,14 +212,25 @@ struct DashboardCoverTests {
         #expect(place.quickSort == nil)
 
         cover.showsSettings = true
-        cover.appeared(.settings)
+        cover.settingsAppeared()
         cover.holdsMessage = true
         cover.follow(.importData, place: &place, in: store)
-        cover.whenClear { opened += 1 }
-        #expect(cover.showsSettings && opened == 0)
+        #expect(cover.showsSettings)
         cover.holdsMessage = false
-        cover.showsSettings = false
-        cover.gone(.settings)
-        #expect(opened == 1, "after Settings were closed by hand")
+        cover.follow(.importData, place: &place, in: store)
+        #expect(!cover.showsSettings)
+    }
+
+    /// A payment's page goes with its list, so that a list the link opens doesn't show it again.
+    @Test func aPaymentsPageStaysBehindWithItsList() async throws {
+        let store = try await store(), cover = DashboardCover(layout: LayoutChoice(.numbers))
+        let payment = try #require(store.transactions(category: "Groceries", month: "2026-09", side: .expenses).first).transaction
+        for link in [AresiumURL.start, .review("2026-09"), .category("Groceries")] {
+            var place = DashboardPlace()
+            place.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2026-09")]
+            place.payment = payment
+            cover.follow(link, place: &place, in: store)
+            #expect(place.payment == nil)
+        }
     }
 }

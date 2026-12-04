@@ -42,18 +42,21 @@ screen shows Current and expenses, without a page or a chosen month. Cancel keep
 
 **Something from outside** (a widget's link, the tap on a message, a shared file) first makes way to the dashboard, by one
 function for all of them (`Model/DashboardCover.swift`, which also holds Settings, the chooser and the layout in use):
-- The chooser, Settings, the quick sort and a day's page close. A layout just taken in the chooser is put in use first, at
+- The chooser, Settings, the quick sort, a day's page and a payment's page (`makesWay`, in every list) close. A layout just taken in the chooser is put in use first, at
   once, so its start screen doesn't replace what the link opened; the late end of the card's motion finds nothing to do.
 - A window that holds something typed or not answered yet stays, over what was led to: the quick sort while a new category is
-  named, Settings while Contact & support holds an unsent message (`holdsUnsentMessage`), and always the guide, the
-  categories' list, an import's or a receipt's windows and Add cash.
-- The file picker of an import link opens once the sheets have slid away (`whenClear`).
+  named, Settings while Contact & support holds an unsent message (`holdsUnsentMessage`), a payment's page while its name is
+  being changed or another window lies over it, and always the guide, the categories' list, an import's or a receipt's windows
+  and Add cash.
+- The file picker of an import link opens once no window is left, after one that stays when that is closed (`whenClear`). It
+  asks UIKit whether any is open (`readsWindows`) and remembers none: a picker asked for under another window never came, and
+  the app took it for open until it was started anew. `CoverSheetTests` takes real windows away in every way they can go.
 
 DEBUG: `-layout numbers|categories|graph` (in memory; the other launch arguments show the same page in each layout),
 `-sampleLoss` (with `-samplePhone`: a month that ends below zero), `-sampleLarge` (one with six-digit amounts),
 `-openLayouts start|settings` (the chooser), `-layoutsAt <0…2>` (the row standing there) and `-layoutsZoom <0…1>` (0: the
 card fills the screen, 1: the row), both standing still, `-chooserSlow <times>` (the motions that much slower). Tests:
-`DashboardLayoutTests`, `ResultMonthsTests`, `LayoutChooserTests`, `DashboardCoverTests`. Screenshots: `build/390-*.png`.
+`DashboardLayoutTests`, `ResultMonthsTests`, `LayoutChooserTests`, `DashboardCoverTests`, `CoverSheetTests`. Screenshots: `build/390-*.png`.
 
 ## Not counted
 

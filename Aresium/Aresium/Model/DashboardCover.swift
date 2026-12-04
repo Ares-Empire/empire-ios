@@ -3,14 +3,12 @@ import SwiftUI
 
 // What lies over the dashboard and makes way for something from outside: a widget's link, the tap on a message, a shared file.
 // What that leads to would open under Settings or the quick sort, where nobody sees it. Settings and the chooser of the layouts
-// are kept here, a day's page and the quick sort in `DashboardPlace`. Every other window (the guide, the categories' list, an
-// import's or a receipt's, Add cash) can hold something typed or not answered yet, so it stays, over what was led to.
+// are kept here, a day's page and the quick sort in `DashboardPlace`; a payment's page, which any list can have opened, says
+// by itself that it makes way (`makesWay`). Every other window (the guide, the categories' list, an import's or a receipt's,
+// Add cash) can hold something typed or not answered yet, so it stays, over what was led to.
 
 @MainActor @Observable
 final class DashboardCover {
-    /// The sheets that make way.
-    enum Sheet { case settings, day, quickSort }
-
     /// The layout in use (Settings → Dashboard → Layout, brief 390), which the chooser changes.
     let layout: LayoutChoice
     /// Where the start screen's lists rest, for the chooser's card of the layout in use.
@@ -20,9 +18,16 @@ final class DashboardCover {
     private(set) var chooser: LayoutChooser?
     /// Contact & support in Settings holds a message not sent yet: Settings then stays too.
     @ObservationIgnored var holdsMessage = false
-    /// The sheets on the screen. One that was closed is there until it has slid away, and no other window opens meanwhile.
-    @ObservationIgnored private var onScreen: Set<Sheet> = []
+    /// Settings are on the screen: after they were closed until they have slid away.
+    @ObservationIgnored private var settingsStand = false
+    /// Whether any window of the app's is open over its screen or still closes (`readsWindows`). Asked when it matters and never
+    /// remembered: a sheet goes in many ways (with the list it came from, with the data, with a language switch), and one missed
+    /// would hold back every window after it.
+    @ObservationIgnored var isCovered: () -> Bool = { false }
+    /// Each closes a payment's page, unless something typed or another window holds it.
+    @ObservationIgnored let pages = NSHashTable<MakesWayMark>.weakObjects()
     @ObservationIgnored private var waiting: [() -> Void] = []
+    @ObservationIgnored private var watch: Task<Void, Never>?
 
     init(layout: LayoutChoice) { self.layout = layout }
 
@@ -43,30 +48,39 @@ final class DashboardCover {
         closeSettings()
         removeChooser()
         place.closeSheets()
+        pages.allObjects.forEach { $0.makeWay() }
     }
 
-    /// Opens a window of the app's: at once, or when the last of the sheets is gone.
+    /// Opens a window of the app's: at once, or when no other is left. iOS opens none while another is open or still closes: asked
+    /// for then, it never comes, and stays asked for, so that asking again does nothing either.
     func whenClear(_ open: @escaping () -> Void) {
         waiting.append(open)
         openWaiting()
+        guard !waiting.isEmpty, watch == nil else { return }
+        watch = Task {
+            while !waiting.isEmpty {
+                try? await Task.sleep(for: .milliseconds(50))
+                openWaiting()
+            }
+            watch = nil
+        }
     }
 
     private func openWaiting() {
-        guard onScreen.isEmpty else { return }
+        guard !isCovered() else { return }
         let ready = waiting
         waiting = []
         ready.forEach { $0() }
     }
 
-    // MARK: the sheets
+    // MARK: Settings
 
-    func appeared(_ sheet: Sheet) { onScreen.insert(sheet) }
+    func settingsAppeared() { settingsStand = true }
 
-    /// It has slid away.
-    func gone(_ sheet: Sheet) {
-        onScreen.remove(sheet)
-        if sheet == .settings, chooser?.origin == .settings { chooser = nil }          // it covered Settings as that closed
-        openWaiting()
+    /// They have slid away.
+    func settingsGone() {
+        settingsStand = false
+        if chooser?.origin == .settings { chooser = nil }                              // it covered them as they closed
     }
 
     private func closeSettings() {
@@ -111,7 +125,7 @@ final class DashboardCover {
 
     /// At once, but after Settings while that closes: without the chooser over it, it would stand there for two seconds.
     private func removeChooser() {
-        if onScreen.contains(.settings), !showsSettings { return }
+        if settingsStand, !showsSettings { return }
         chooser = nil
     }
 }

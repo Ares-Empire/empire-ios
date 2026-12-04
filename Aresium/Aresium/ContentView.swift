@@ -356,7 +356,7 @@ struct ContentView: View {
             // says that letting go imports them (over the import's result too).
             .fileDrops(enabled: takesDrops, palette: palette, dropped: receiveDropped)
             .sheet(isPresented: $cover.showsSettings, onDismiss: {
-                cover.gone(.settings)
+                cover.settingsGone()
                 importPickedInGuide()
             }) {
                 SettingsScreen(app: SettingsApp(name: "Aresium",
@@ -390,7 +390,7 @@ struct ContentView: View {
                     .buttonStyle(SettingsRowStyle())
                 }
                 .environment(\.holdsUnsentMessage, $cover.holdsMessage)
-                .onAppear { cover.appeared(.settings) }
+                .onAppear { cover.settingsAppeared() }
             }
             .background {
                 LayoutChooserWindow(content: cover.chooser.map { layoutChooser($0, in: geometry) }, locked: lock.isLocked)
@@ -460,6 +460,7 @@ struct ContentView: View {
         .onChange(of: store.dashboard != nil) { _, _ in routeHeldLink() }
         .onChange(of: lock.isLocked) { _, _ in routeHeldLink() }
         .background { LockWindowReader(lockWindow: lockWindow) }
+        .readsWindows(for: cover)
         .task { store.installMessages(lock: lock, active: messagesActive) }
         .task { handOverForgotCode() }
         // A tour the app was closed in left its made-up store behind: it goes now (no tour runs yet).
@@ -513,7 +514,7 @@ struct ContentView: View {
             }
             heldLink = nil
             cover.follow(destination, place: &place, in: store)
-            if destination == .importData, holder.phone != nil { cover.whenClear(importData) }
+            if destination == .importData, holder.phone != nil, !picksFiles { cover.whenClear(importData) }
         }
     }
 
