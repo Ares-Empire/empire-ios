@@ -65,7 +65,7 @@ its section (`FixedCostPage.Row.id`): with the entry's id alone the lazy list ke
 Not counted. VoiceOver reads a row as one, with commas for the screen's middle dots ("StreamFiktiv, −12.99, monthly, next 14
 Nov"), the total with "a month".
 The list's change fades (0.25 s; Reduce Motion: none). The tour points at the Overview's line in its own step
-(brief 229, below). DEBUG (with `-samplePhone`): `-sampleFixedCosts` (an older made-up statement and contracts over 14 months:
+(`TourStep.fixedCosts`). DEBUG (with `-samplePhone`): `-sampleFixedCosts` (an older made-up statement and contracts over 14 months:
 the tour's regular payments in the five months before its own, the rent at €750 before its raise to €780, StreamFiktiv
 at €7.99 and €12.99, a yearly Fiktiv Versicherung AG at €498.96, a quarterly Fiktiv Bank fee, a Fiktiv Fitness GmbH
 cancelled four months ago; sorted by hand into Subscriptions, Insurance, Fees and Sports & fitness), `-openFixedCosts

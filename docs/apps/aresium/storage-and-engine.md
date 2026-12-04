@@ -85,10 +85,8 @@ notice (`Engine/name-suggestion-index-licence.txt`); the bundle is never edited 
 `-samplePhone` (a made-up store in a temporary folder, filled through the real import), `-samplePhoneEmpty` (the
 first screen; `-importData` taps Import data at launch: the file picker; `-sampleImport` imports the tour's made-up
 bank file as if picked, so on the empty store the category picker opens after it as after a real import),
-`-sampleOverview` (Overview, not Current) and
-the graph (Settings → Dashboard → Graph, `aresium.graph`, on by default since brief 42, `Model/GraphSetting.swift`; on
-a category's page above its months; whether it moves away while its list scrolls, `aresium.graphMoves`, brief 56,
-`dashboard-and-graph.md` → The graph moves away; `-toggleGraph` flips the saved setting once; with only one month of data each graph is one point, drawn as a stem with a dot,
+`-sampleOverview` (Overview, not Current), `-layout numbers|categories|graph` and the chooser's
+(`dashboard-and-graph.md` → Layouts; with only one month of data each graph is one point, drawn as a stem with a dot,
 `ChartAxis.singlePointDomain`, `OneMonthTests`), `-openSheet settings`, in the picker
 `-sampleTick <id,id,…>` (ticks those), `-sampleUntick <category id>`, `-scrollToCategory <id>` and
 `-samplePickerDone` (then Done: the dashboard with the result line counted again), `-sampleLayout` (an unknown bank's

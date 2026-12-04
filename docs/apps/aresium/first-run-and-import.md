@@ -119,77 +119,80 @@ how the file gets to Aresium (the bank's `toAresium` ways, the usual one open), 
 files are imported once the guide has closed, and the category picker follows while none is chosen). No
 sources and no format names in the screen's own sentences (`BankGuideTests` checks the data). Opened from the first
 screen, an empty dashboard page and Settings → Help → Get the file from your bank
-(`SettingsScreen`'s `help` slot, Shared). **The tour** (brief 24, `Model/TourModel.swift`, `Model/TourData.swift`,
-`Screens/TourScreens.swift`): offered as Start tour on the first screen and Settings → Help → Tour of Aresium, never by
-itself; when it ends the first screen comes back while there is no data. The real dashboard (`DashboardStack`, the same view as the person's, on its own `DashboardPlace`) on
+(`SettingsScreen`'s `help` slot, Shared).
+
+## The tour
+
+**The tour** (brief 24, `Model/TourModel.swift`, `Model/TourData.swift`, `Screens/TourScreens.swift`): Start tour on the
+first screen and Settings → Help → Tour of Aresium, never by itself; when it ends the first screen comes back while there
+is no data. The real dashboard (`DashboardStack`, the same view as the person's, on its own `DashboardPlace`) on
 `TourWorld`: a store in `tmp/aresium-tour-<uuid>/` filled through the real import with `TourData` (a made-up VR Bank
 file, this month always full), its own session (never logged in) and widget numbers inside that folder; the person's
 store, categories and learned shops are never opened. The folder is deleted on End tour (always on the card), at the
 end, when a widget's link or a shared file opens the app, and at the next launch if the app was closed during a tour
-(`removeLeftovers`). **Twenty-three steps, twenty-two while the graph is hidden** (brief 59, the owner 2026-10-31: "update the
-tour so it explains everything and is coherent"; brief 77 added the search, brief 82 selecting, brief 99 the quick sort,
-brief 203 money paid back, brief 229 the average and fixed costs; `TourStep`, one walk: the start screen, a
-category, a payment and what can be done with it, the list's swipe and adding up, Settings' places in their real
-order, import, done): welcome; income (the page dots, the swipe); overview (the range); fixedCosts (brief 229: Overview's spending side,
-the average/fixed line under the total, `.averageLine`; "Your average month and its fixed costs. Tap to see rent,
-subscriptions and insurance, and when each is due." / "Dein durchschnittlicher Monat und was davon fix ist. Tippe hier
-für Miete, Abos und Versicherungen und wann sie fällig sind."; a tap opens the real Fixed costs page, whose rows and
-name pages are free to try; Next returns to the graph, as Search's Next continues the tour); graph (Overview's graph: hold
-and slide reads each month, a tap opens its month's page, which the ring follows, and there a day's; the card says so:
-"… A tap opens the month, or the day where it shows days."; Next); search (brief 77: the start screen's magnifying
-glass, `.search`; on the search's page and the names it opens the tour points at nothing, so they are free to try on
-the tour's store; Next, as the graph's, since the category's step brings the start screen back: "Search a name, your
-own or the bank's. A tap shows all its payments." / "Such nach einem Namen, deinem eigenen oder dem der Bank.
-Antippen zeigt alle seine Buchungen."); category (a row); payment (its row opens the page); rename
-(`.paymentName`: the page's name and pen, the field while open; goes on when a name is saved, `onRenamed`); switch
-(the category's chip and pen, `.change`; the shop question answered); payback (brief 203: the made-up trip's page,
-`TourWorld.paybackTrip`, over the list, its section ringed, `.payback`; Next goes on; the page and the payment its link
-opens are free to try on the tour's store); select (brief 82: the list's select icon,
-`.selectIcon`; selecting frees the screen, Next goes on and ends it); addUp (the list's first single row whose name
-has more payments there: the swipe's or the long press's Add up); sumIcon (the header's icon of adding up, `.sumIcon`;
-its tap); allFrom (the name added up at addUp, `.summed(key)`, or its first row: All opens the name's page, which
-stays under the next step's gear); categories (the gear, then Categories with Own names, `.dataRows`; the picker free);
-messages (`.messagesRow`); lock; dashboardSettings (`.dashboardRows`: Graph, Graph moves away, Add up same names);
-contact; import (files, receipts and cash); quickSort (brief 99: this month's Not sorted list with its card ringed,
-`.quickSortCard`, "What an import leaves Not sorted, you go through here name by name. …"; the card opens the flow on
-the tour's store, free to sort, and closing it goes on); done. Without the graph the graph step drops out and the Dashboard card
-says only "Here you add up same names in every list." (`TourStep.text(showingGraph:)`): no card mentions the graph.
-The cards' words are `TourStep.text` (German in the catalog). Each step points at a real control (`.tourAnchor`, anchor preferences; a payment row's and a summed
-row's anchor sit outside their swipe, so the ring stays still and the swipe's actions lie inside it);
-`.tourSpotlight` (shared since brief 139, `Shared/Design/TourPieces.swift`) on each screen and sheet draws a light veil in the wall's colour, `TourVeil.veil` 0.3 (brief 24 had
-0.74, far too dark: the app under it must read easily, the owner 2026-10-27), and the full-ink ring, and keeps taps off
-the rest except at the swipe to income; `.tourCard` the glass card with Next and End tour, on a sheet's scroll view
-after its spotlight (the payment's page, the tour's Settings and the picker pushed there: on the sheet's
-NavigationStack the list ran on under the card and Contact & support could not be reached, brief 59);
-`.tourScrollsToTarget` scrolls only as far as it takes, the control's lower edge to 60 % of the view, and not at all
-when it shows there (`TourScrollPlace`; a start page's moving graph went half away for a category row that nearly
-showed). `TourData` has a third grocer (ALDI SUED, twice a month, varying made-up amounts) so Groceries keeps two names
-with several payments after the switch step moved REWE out, and the icon step has something to add. A step goes on when the
-person does the thing (`TourModel.update`: the swipe, Overview, a category, a payment, a name's page; `importTapped`;
-`settingsRowTapped(_:)` for the Settings rows; `paymentRenamed` through `DashboardStore.onRenamed`;
-`paymentRecategorised` through `DashboardStore.onRecategorised`; `sumsChanged` through `PaymentSums.onChange`, all
-nil outside the tour) or taps Next, and Next gets the step's screen ready (`prepare`: Overview for the graph, the
-payment's page, the list under it, the tour's Settings). While the tour holds the screen the back swipe and the rows'
-long press and swipe are off (`DashboardStack(shortcuts:)`), except at addUp and allFrom, where the ringed row's swipe
-and long press work (`DashboardStack(rowShortcuts:)`, `TourModel.rowShortcuts`) and the back swipe stays off. A step
-whose control is not on screen (the person tapped the row's page open, or All at addUp) points at nothing, so the
-screen is free until they come back; Next always gets the screen ready again. **Adding up in the tour**: its
-`DashboardStore` has an empty `PaymentSums()` in memory, never the person's `aresium.sums`; the swipe's Add up, the
-icon and the name's page's switch work on it; nothing is added up before addUp, so the rows the earlier steps point at
-are single. In the tour the gear opens the tour's own Settings: the person's sections it points at in the real order
-(Your data on this iPhone with Categories on the made-up store and Own names; Messages; Lock; Dashboard; Help →
-Contact & support), each but Categories a picture of the tour's own state built from the real rows
-(`OwnNamesRow`, `DashboardSettingsRows`, `MessageWording.state`) that only points and goes on: no setting changes, no
-lock is set, no message planned and iOS never asked, no form opens, nothing is sent; the tour never sees `AppLock`,
-`AresiumMessages` or the support form, nor writes the graph, own names or messages settings (`TourTests` compares the
-app's defaults before and after a walk). The import button only answers its step, the band does not enter red mode.
-VoiceOver: the card takes the focus at each step, the highlighted control stays reachable; Reduce Motion: the ring
-jumps, nothing slides. Launch arguments (DEBUG, with `-samplePhone` or `-samplePhoneEmpty`): `-openGuide list|<bank
-id>` (`-guidePlace app|website`, `-guideSearch <text>`, `-scrollToEnd` the page's end), `-tour <1–23>` (`-tourSettings`:
-its Settings open). Tests: `BankGuideTests`, `TourTests` (every step's target and what moves it on, Next's screens,
-the hidden graph's 22 and its words, the search's step, every card's German, adding up in memory only, the person's store and defaults
-untouched, ending at any step). Screenshots: `build/24-*.png`, contact sheet `build/24-sheet.png`; brief 59's walk
-`build/59-*.png`.
+(`removeLeftovers`).
+
+**One walk that explains everything** (the owner, 2026-10-31: "update the tour so it explains everything and is
+coherent"), in the layout in use when it starts (brief 390; `dashboard-and-graph.md` → Layouts). `TourStep.steps(in:)` asks
+`DashboardLayout` which steps have their control on its screens: **24 in Numbers, 22 in Categories, 23 in Graph**. There is
+one list of steps and one place for their words, `TourStep.text(_:in:)` (German in the catalog); a card promises only what
+its layout's screens do.
+
+| Step | Points at | Goes on when |
+|---|---|---|
+| `welcome` | nothing | Next |
+| `income` (Categories, Graph) | the three numbers or the dots (`.sides`); the whole page takes the swipe | Income shows |
+| `month` (Numbers) | the newest month that is over (`.month`) | a month is tapped (`onMonthPicked`) |
+| `overview` | the switch, in Numbers the link (`.overview`) | Overview shows |
+| `fixedCosts` | Overview's average line (`.averageLine`); the page it opens is free to try | Next |
+| `graph` (Numbers, Graph) | Overview's graph, in Graph also that of the month and day a tap opens; in Numbers the month's page is free to try | Next |
+| `search` | the magnifying glass; the search and the names it opens are free to try | Next |
+| `cards` (Numbers) | the card Expenses (`.expensesCard`) | the month's page opens |
+| `category` | a category's row, in Numbers on the month's page | its payments open |
+| `payment`, `rename`, `switchCategory` | the first payment's row, then on its page the name and pen, the category's chip and pen | its page opens, a name is saved (`onRenamed`), the category is changed and the shop question answered (`onRecategorised`) |
+| `payback` | the made-up trip's section of money paid back (`TourWorld.paybackTrip`); free to try | Next |
+| `select` | the list's select icon; selecting frees the screen | Next, which ends it |
+| `addUp`, `sumIcon`, `allFrom` | a row whose name has more payments there, the header's icon, that name's row again | a name is added up, the icon is tapped (`PaymentSums.onChange`), All opens the name's page |
+| `categories`, `messages`, `lock`, `dashboardSettings`, `contact` | the gear, then the tour's Settings in their real order | the row is tapped, Categories is closed |
+| `importFiles` | the import button | it is tapped |
+| `quickSort` | the card of this month's Not sorted list; sorting is free to try | the quick sort is closed |
+| `done` | nothing | End tour |
+
+Every step also goes on with Next, which gets the next step's screen ready (`prepare`) and leaves what the person just did.
+In Numbers the steps run over pushed pages (Overview, the month's page); `scope(of:)` says which page of categories a place
+shows, in every layout. A step whose control is not on screen points at nothing, so the screen is free until the person
+comes back.
+
+**The look:** each step points at a real control (`.tourAnchor`, anchor preferences; a payment row's and a summed row's
+anchor sit outside their swipe, so the ring stays still and the swipe's actions lie inside it). `.tourSpotlight` (shared,
+`Shared/Design/TourPieces.swift`) on each screen and sheet draws a light veil in the wall's colour, `TourVeil.veil` 0.3 (the
+app under it must read easily, the owner 2026-10-27), and the full-ink ring, and keeps taps off the rest except at
+`income`. `.tourCard` is the glass card, on a sheet's scroll view after its spotlight (on the sheet's NavigationStack the
+list ran on under the card). `.tourScrollsToTarget` scrolls only as far as it takes, the control's lower edge to 60 % of
+the view (half of it at the accessibility text sizes, where the card is higher), and not at all when it shows there
+(`TourScrollPlace`). It reads what is on screen from the same anchors as the ring: with a preference of its own, a lazy
+list's row was missed in 5 of 8 launches at the largest size. VoiceOver: the card takes the focus at each step, the
+highlighted control stays reachable; Reduce Motion: the ring jumps, nothing slides.
+
+**What it keeps off:** while the tour holds the screen the back swipe and the rows' long press and swipe are off
+(`DashboardStack(shortcuts:)`), except at `addUp` and `allFrom`, where the ringed row's swipe and long press work
+(`rowShortcuts`). The chooser of the layouts doesn't open. Its `DashboardStore` has an empty `PaymentSums()` in memory,
+never the person's `aresium.sums`; nothing is added up before `addUp`. The gear opens the tour's own Settings: Categories
+works on the made-up store, every other row is a picture built from the real one (`OwnNamesRow`, `DashboardSettingsRows`,
+`MessageWording.state`) that only goes on: no setting or layout changes, no lock is set, no message planned and iOS never
+asked, no form opens, nothing is sent. The tour never sees `AppLock`, `AresiumMessages` or the support form. The import
+button only answers its step, the band does not enter red mode.
+
+`TourData` has three grocers with varying made-up amounts, so Groceries keeps two names with several payments after
+`switchCategory` moved one out. Every month has them and some Not sorted payments, so a month picked in Numbers carries
+the steps after it.
+
+Launch arguments (DEBUG, with `-samplePhone` or `-samplePhoneEmpty`): `-openGuide list|<bank id>` (`-guidePlace
+app|website`, `-guideSearch <text>`, `-scrollToEnd` the page's end), `-tour <1–25>` (the number of the step in `TourStep`, not
+the one on the card; a step the layout leaves out starts at the next; `-tourSettings`: its Settings open). Tests:
+`BankGuideTests`, `TourTests` (each layout's steps, targets and words, what moves a step on, Next's screens, adding up in
+memory only, the person's store and defaults untouched, ending at any step). Screenshots: `build/24-*.png`, brief 390's
+walks `build/390-sheet-tour.png`.
 
 ## Files from outside
 

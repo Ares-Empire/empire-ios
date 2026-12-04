@@ -15,7 +15,7 @@ Read this page, then only the topic file for your task.
 | Selecting several payments | `docs/apps/aresium/selecting-several.md` | the selection data API, selecting on screen, renaming several, selecting by sliding |
 | Money paid back | `docs/apps/aresium/money-paid-back.md` | linking a payment in to the expense it pays back, the amounts, the lists, several at once, whether it comes off the totals |
 | Monthly average and fixed costs | `docs/apps/aresium/average-and-fixed-costs.md` | the average line under Overview's total, fixed and regular payments, Not fixed |
-| Dashboard, lists and the graph | `docs/apps/aresium/dashboard-and-graph.md` | adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted |
+| Dashboard, lists and the graph | `docs/apps/aresium/dashboard-and-graph.md` | the three layouts and their chooser, adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted |
 | Lock, widget and messages | `docs/apps/aresium/lock-widget-messages.md` | the widget snapshot, the lock, local messages and their settings, notification taps |
 | First run, import, bank guide, tour, files from outside | `docs/apps/aresium/first-run-and-import.md` | the first screen, Start tour, an unknown bank's file, My bank is missing, How do I get my file?, the tour, files from outside and dropped files |
 | Receipts and cash | `docs/apps/aresium/receipts-and-cash.md` | receipts read from a photo, correcting receipts, cash entries, comfort in the windows |
@@ -47,9 +47,13 @@ Read this page, then only the topic file for your task.
   never "payees" or "Absender".
 - Adding up names changes only how a list shows: totals, the export and the engine never change, and the choice is
   kept outside the export.
-- The tour is never offered by itself; it explains everything coherently, so it is updated when a feature changes what the app does (owner,
-  2026-10-31); its veil stays light (owner, 2026-10-27). Its made-up data never shows outside it, and it never opens
-  the person's store, changes settings, sets a lock, schedules a message, asks iOS anything or sends anything.
+- B390: three layouts of the dashboard: Numbers, Categories and Graph (Zahlen, Kategorien, Diagramm). Everybody starts with
+  Numbers, also who had the app before; a graph switched off then is not carried over. The layout is picked as an iPhone
+  wallpaper is (hold, swipe, use), or in Settings (owner, 2026-12-04). It is kept outside the export.
+- One type answers what each layout shows (`DashboardLayout`); no view compares layouts, and no view adds up a number.
+- The tour is never offered by itself; it runs in the layout in use and explains everything coherently, so it is updated
+  when a feature changes what the app does (owner, 2026-10-31); its veil stays light (owner, 2026-10-27). Its made-up
+  data never shows outside it, and it never opens the person's store, changes settings, sets a lock, schedules a message, asks iOS anything or sends anything.
 - Import opens the file picker at once; the category picker is offered after an import adds payments,
   only while no categories have been chosen (owner, 2026-10-27).
 - Import texts use plain words, never "CSV" or format names, and the bank guide names no sources (owner, 2026-10-27);
