@@ -69,6 +69,15 @@ final class CategoryPicks {
     private(set) var pickedOtherSide: Set<String> = []
     /// The person's categories and their sides, once read from the store.
     var list: PhoneCategoryList?
+    /// What is typed in the search field (brief 387).
+    private(set) var query = ""
+
+    /// The search field's text. A new one leaves the last name problem behind: New category then starts from this text.
+    func search(_ text: String) {
+        guard text != query else { return }
+        query = text
+        newCategory.cancel()
+    }
 
     /// The window opens: nothing picked but the extras the payment has, nothing made, no alert.
     func begin(mode: RecategorisationMode, extras: [String]) {
@@ -77,6 +86,7 @@ final class CategoryPicks {
         self.extras = extras
         madeHere = []
         pickedOtherSide = []
+        query = ""
         newCategory.reset()
     }
 
@@ -140,6 +150,30 @@ extension CategoryWindow {
     var choices: [Category] { picks.ordered(offered, in: dashboardStore.dashboard) }
 
     func isPicked(_ name: String) -> Bool { picks.isPicked(name) }
+
+    /// The window has a search field (brief 387).
+    var offersSearch: Bool { choices.count >= CategorySearch.leastInWindow }
+
+    /// What is searched for; empty while nothing is typed, or the window has no field.
+    var searched: String { offersSearch ? CategorySearch.typed(picks.query) : "" }
+
+    /// The grid's tiles: all of them, or those the search finds. What is picked stays in view either way.
+    var shownChoices: [Category] {
+        let searched = searched
+        guard !searched.isEmpty else { return choices }
+        return choices.filter { isPicked($0.name) || finds($0, searched) }
+    }
+
+    /// Nothing is called what was typed: New category says that it takes the text.
+    var findsNothing: Bool {
+        let searched = searched
+        return !searched.isEmpty && !choices.contains { finds($0, searched) }
+    }
+
+    private func finds(_ category: Category, _ searched: String) -> Bool {
+        CategorySearch.matches(searched, shown: category.shownName, id: picks.list?.id(named: category.name),
+                               catalog: picks.list?.catalog)
+    }
 
     /// A tap on a category tile.
     func select(_ name: String) {
@@ -217,9 +251,10 @@ extension CategoryWindow {
         }
     }
 
-    /// The tile: the alert with the name's field (empty, or the name a problem was found in).
+    /// The tile: the alert with the name's field (empty, what is searched for, or the name a problem was found in).
     func beginNewCategory() {
         guard offersNewCategory, !isSaving else { return }
+        if newCategory.problem == nil { newCategory.name = searched }
         newCategory.begin()
     }
 

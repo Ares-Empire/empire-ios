@@ -191,6 +191,8 @@ struct CategoryPickerScreen: View {
     @State private var afterImport: Bool
     var done: (() -> Void)?
     @FocusState private var typing: Bool
+    @FocusState private var searching: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     init(model: CategoryPickerModel, afterImport: Bool = false, done: (() -> Void)? = nil) {
         _model = State(initialValue: model)
@@ -206,46 +208,13 @@ struct CategoryPickerScreen: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if afterImport {
-                        Text("Your payments are in. Aresium sorts them as you tick.")
-                            .font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary).lineSpacing(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 4).padding(.top, 16)
-                    }
-                    FormNote(text: note)
-                        .padding(.top, afterImport ? 8 : 16)
-                    ForEach(model.groups) { group in
-                        CategoryPickerSection(group: group,
-                            counts: model.counts.filter { entry in group.items.contains { $0.id == entry.key } }, model: model)
-                            .equatable()
-                            .id(group.id)
-                    }
-                    SettingsSection(String(localized: "Your own")) {
-                        ForEach(model.custom) { item in
-                            row(item)
-                            TileRowDivider()
-                        }
-                        addRow
-                    }
-                    .id("picker-own")
-                    if let problem = model.problem { FormProblem(text: problem).padding(.top, 12) }
-                    else if let notice = model.notice { FormNote(text: notice).padding(.top, 12).accessibilityIdentifier("categoryNotice") }
-                }
-                .padding(.horizontal, 18).padding(.bottom, 34)
-            }
-            .task {
-                await model.load()
-                #if DEBUG
-                await debugLaunch(proxy)
-                #endif
-            }
+        VStack(spacing: 0) {
+            // Brief 387: the field stays in reach above the list, as the search's own page has it.
+            SearchField(text: Binding(get: { model.query }, set: { model.search($0) }), prompt: CategorySearch.prompt(),
+                        palette: Palette(theme: colorScheme == .dark ? .dark : .light), focused: $searching)
+                .padding(.horizontal, 18).padding(.vertical, 8)
+            list
         }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
         .background { Ink.background.ignoresSafeArea() }
         .navigationTitle(Text("Categories"))
         .navigationSubtitle(Text("\(model.chosenCount) chosen"))
@@ -271,9 +240,62 @@ struct CategoryPickerScreen: View {
         }
     }
 
+    /// What the list starts with; a search shows what it finds at once.
+    @ViewBuilder private var opening: some View {
+        if model.findsNothing {
+            FormNote(text: CategorySearch.noMatch(model.query)).padding(.top, 8)
+                .accessibilityIdentifier("noCategoryFound")
+        } else if model.searched.isEmpty {
+            if afterImport {
+                Text("Your payments are in. Aresium sorts them as you tick.")
+                    .font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4).padding(.top, 8)
+            }
+            FormNote(text: note).padding(.top, 8)
+        }
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    opening
+                    ForEach(model.shownGroups) { group in
+                        CategoryPickerSection(group: group,
+                            counts: model.counts.filter { entry in group.items.contains { $0.id == entry.key } }, model: model)
+                            .equatable()
+                            .id(group.id)
+                    }
+                    SettingsSection(String(localized: "Your own")) {
+                        ForEach(model.shownCustom) { item in
+                            row(item)
+                            TileRowDivider()
+                        }
+                        addRow
+                    }
+                    .id("picker-own")
+                    if let problem = model.problem { FormProblem(text: problem).padding(.top, 12) }
+                    else if let notice = model.notice { FormNote(text: notice).padding(.top, 12).accessibilityIdentifier("categoryNotice") }
+                }
+                .padding(.horizontal, 18).padding(.bottom, 34)
+            }
+            .task {
+                await model.load()
+                #if DEBUG
+                await debugLaunch(proxy)
+                #endif
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+    }
+
     #if DEBUG
     /// Screenshots: `-sampleTick <id,id,…>` ticks those at once, `-sampleUntick <category id>` unticks one (the question
-    /// where its payments go), `-scrollToCategory <id>` scrolls to its row, `-samplePickerDone` then taps Done (with
+    /// where its payments go), `-categorySearch <text>` searches for it (`-categorySearchAdd` then taps Add),
+    /// `-scrollToCategory <id>` scrolls to its row, `-samplePickerDone` then taps Done (with
     /// nothing ticked its question shows; `-sampleFitAnswer use|notNow` answers it).
     private func debugLaunch(_ proxy: ScrollViewProxy) async {
         let arguments = LaunchArguments.current
@@ -289,6 +311,8 @@ struct CategoryPickerScreen: View {
             model.newSide = LaunchArguments.value("-categoryAddSide") == "income" ? .income : .spend
             await model.addCustom()
         }
+        if let text = LaunchArguments.value("-categorySearch") { model.search(text) }
+        if LaunchArguments.current.contains("-categorySearchAdd") { await model.addCustom() }
         if let key = LaunchArguments.value("-scrollToCategory") {
             let id = categoryID(key)
             try? await Task.sleep(for: .milliseconds(300))

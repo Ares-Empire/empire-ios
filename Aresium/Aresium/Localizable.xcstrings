@@ -4628,6 +4628,16 @@
         }
       }
     },
+    "No category found for “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Kategorie für „%@“ gefunden."
+          }
+        }
+      }
+    },
     "No data yet" : {
       "localizations" : {
         "de" : {
@@ -6054,6 +6064,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Such nach einem Namen, deinem eigenen oder dem der Bank. Antippen zeigt alle seine Buchungen."
+          }
+        }
+      }
+    },
+    "Search categories" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategorien suchen"
           }
         }
       }

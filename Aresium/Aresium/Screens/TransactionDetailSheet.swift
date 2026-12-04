@@ -178,6 +178,7 @@ private struct PaymentDetailPage: View {
                 store.beginRecategorisation()
                 store.mode = arguments[index + 1] == "add" ? .add : .switchCategory
                 if let pick = LaunchArguments.value("-samplePick") { store.select(pick) }
+                if let text = LaunchArguments.value("-categorySearch") { store.picks.search(text) }
                 // `-otherCategoryPick <name>`: a category of the other side picked from Other category… (brief 70).
                 if let pick = LaunchArguments.value("-otherCategoryPick") { store.pickFromOtherSide(pick) }
                 await debugNewCategory()

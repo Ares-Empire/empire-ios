@@ -14,55 +14,61 @@ import UIKit
 /// as offered here) and New category (brief 60: Apple's alert with a name's field makes one of one's own categories as
 /// Settings → Categories does). Either shows its category before the tiles, picked. A tile offered here only from the
 /// other side takes Apple's context menu with "Not for money in" (or out), which takes it back.
+/// From 12 categories on a search field stands above the grid (brief 387; the keyboard waits for a tap in it).
 struct RecategoriseSheet<Window: CategoryWindow>: View {
     let window: Window
     let palette: Palette
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var searching: Bool
+    /// The window's visible height: with few tiles found, the field still stays where it is while one types.
+    @State private var visibleHeight: CGFloat = 0
+    private static var searchPlace: String { "categorySearch" }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                if let heading = window.heading {
-                    VStack(alignment: .leading, spacing: 18) {
-                        header(heading)
-                        if window.offersAdd {
-                            Picker("Mode", selection: Binding(get: { window.mode }, set: { window.mode = $0 })) {
-                                ForEach(RecategorisationMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
-                            }.pickerStyle(.segmented)
-                                .disabled(window.newCategory.isMaking)   // the new category is picked in the mode it was asked in
-                        }
-                        Text(verbatim: CategoryWindowWording.modeLine(window.mode, current: heading.current,
-                                                                      selection: heading.selection))
-                            .font(AppFont.text(13)).foregroundStyle(palette.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        CategoryGrid(window: window, palette: palette)
-                        // A name that made no category: why, in Settings → Categories' words (brief 60).
-                        if let problem = window.newCategory.problem {
-                            Text(problem).foregroundStyle(palette.expenseText)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    if let heading = window.heading {
+                        VStack(alignment: .leading, spacing: 18) {
+                            header(heading)
+                            if window.offersAdd {
+                                Picker("Mode", selection: Binding(get: { window.mode }, set: { window.mode = $0 })) {
+                                    ForEach(RecategorisationMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+                                }.pickerStyle(.segmented)
+                                    .disabled(window.newCategory.isMaking)   // the new category is picked in the mode it was asked in
+                            }
+                            Text(verbatim: CategoryWindowWording.modeLine(window.mode, current: heading.current,
+                                                                          selection: heading.selection))
+                                .font(AppFont.text(13)).foregroundStyle(palette.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("newCategoryProblem")
+                            tiles
                         }
-                        if window.isSample {
-                            Text("Not available with sample data").foregroundStyle(palette.muted)
+                        .padding(20)
+                        .font(AppFont.text(14)).foregroundStyle(palette.ink)
+                    } else if let error = window.loadError {
+                        // Opened from a payment row's long press (brief 41): the payment could not be loaded.
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(error).font(AppFont.text(14)).foregroundStyle(palette.expenseText)
+                            Button("Retry") { Task { await window.retryLoad() } }
+                                .font(AppFont.text(14, weight: .semibold))
                         }
-                        if let error = window.saveError {
-                            Text(error).foregroundStyle(palette.expenseText).accessibilityIdentifier("recategorisationError")
-                            Button("Retry") { Task { await window.retrySave() } }.disabled(!window.canSave)
-                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                    } else {
+                        // Opened from a payment row: the payment loads (a moment, the page's own load).
+                        ProgressView().tint(palette.secondary).frame(maxWidth: .infinity).padding(30)
                     }
-                    .padding(20)
-                    .font(AppFont.text(14)).foregroundStyle(palette.ink)
-                } else if let error = window.loadError {
-                    // Opened from a payment row's long press (brief 41): the payment could not be loaded.
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(error).font(AppFont.text(14)).foregroundStyle(palette.expenseText)
-                        Button("Retry") { Task { await window.retryLoad() } }
-                            .font(AppFont.text(14, weight: .semibold))
+                }
+                .scrollDismissesKeyboard(.immediately)
+                .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
+                    visibleHeight = height
+                }
+                // The field goes to the top as it takes the keyboard, so what it finds has the room above it.
+                .onChange(of: searching) { _, searching in
+                    guard searching else { return }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                        proxy.scrollTo(Self.searchPlace, anchor: .top)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(20)
-                } else {
-                    // Opened from a payment row: the payment loads (a moment, the page's own load).
-                    ProgressView().tint(palette.secondary).frame(maxWidth: .infinity).padding(30)
                 }
             }
             .background { Wall(palette: palette) }
@@ -111,6 +117,39 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
             if let message = question.message { Text(verbatim: message) }
         }
         .tint(palette.ink)      // the question's buttons in ink, as the sheet's
+    }
+
+    /// The grid, under its search field from 12 categories on, then what went wrong. While it searches it is as high as
+    /// the window, so the field stays where it is however few tiles are left.
+    private var tiles: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
+                if window.offersSearch {
+                    SearchField(text: Binding(get: { window.picks.query }, set: { window.picks.search($0) }),
+                                prompt: CategorySearch.prompt(), palette: palette, focused: $searching)
+                        .disabled(window.newCategory.isMaking)
+                }
+                CategoryGrid(window: window, palette: palette)
+            }
+            // A name that made no category: why, in Settings → Categories' words (brief 60).
+            if let problem = window.newCategory.problem {
+                Text(problem).foregroundStyle(palette.expenseText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("newCategoryProblem")
+            }
+            if window.isSample {
+                Text("Not available with sample data").foregroundStyle(palette.muted)
+            }
+            if let error = window.saveError {
+                Text(error).foregroundStyle(palette.expenseText).accessibilityIdentifier("recategorisationError")
+                Button("Retry") { Task { await window.retrySave() } }.disabled(!window.canSave)
+            }
+        }
+        .frame(minHeight: searching || !window.searched.isEmpty ? visibleHeight : nil, alignment: .top)
+        // Scrolled to the top, the field keeps a little air under the bar.
+        .padding(.top, 10)
+        .id(Self.searchPlace)
+        .padding(.top, -10)
     }
 
     /// The window's top: the payment's name (or "10 payments" with their total, signed in its side's colour as a
@@ -163,7 +202,7 @@ struct CategoryGrid<Window: CategoryWindow>: View {
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
-            ForEach(window.choices) { category in choice(category, current: window.currentCategory) }
+            ForEach(window.shownChoices) { category in choice(category, current: window.currentCategory) }
             if window.offersOtherCategory { otherCategoryTile }
             if window.offersNewCategory { newCategoryTile }
         }
@@ -177,7 +216,8 @@ struct CategoryGrid<Window: CategoryWindow>: View {
     private var newCategoryTile: some View {
         let making = window.newCategory.isMaking
         return Button { window.beginNewCategory() } label: {
-            ActionTile(symbol: "plus", title: Text("New category"), busy: making, palette: palette)
+            ActionTile(symbol: "plus", title: Text("New category"), detail: window.findsNothing ? window.searched : nil,
+                       busy: making, palette: palette)
         }
         .buttonStyle(.plain)
         .opacity(working ? 0.4 : 1)
@@ -243,6 +283,8 @@ struct CategoryGrid<Window: CategoryWindow>: View {
 private struct ActionTile: View {
     let symbol: String
     let title: Text
+    /// A second line: the typed text New category takes over (brief 387).
+    var detail: String? = nil
     var busy = false
     let palette: Palette
 
@@ -250,8 +292,13 @@ private struct ActionTile: View {
         let shape = RoundedRectangle(cornerRadius: 10)
         HStack(spacing: 7) {
             if !busy { Image(systemName: symbol).frame(width: 20) }
-            BusyLabel(text: title.font(AppFont.text(13, weight: .semibold)), busy: busy, tint: palette.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                BusyLabel(text: title.font(AppFont.text(13, weight: .semibold)), busy: busy, tint: palette.secondary)
+                if let detail, !busy {
+                    Text(verbatim: "“\(detail)”").font(AppFont.text(11, weight: .medium)).lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(palette.secondary).padding(10).frame(maxWidth: .infinity, minHeight: 48)
         .overlay(shape.stroke(palette.line, lineWidth: 1))

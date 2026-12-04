@@ -31,6 +31,10 @@ final class CategoryPickerModel {
     var newSide = CategorySide.spend
     private(set) var problem: String?
     private(set) var notice: String?
+    /// What is typed in the search field (brief 387).
+    private(set) var query = ""
+    /// The text the add row took from the search, so it goes with it.
+    @ObservationIgnored private var takenOver: String?
     private(set) var renamingID: String?
     var renameName = ""
     var showsRename = false
@@ -131,6 +135,42 @@ final class CategoryPickerModel {
     var custom: [CategoryGroup.Item] { list?.custom ?? [] }
     /// The ones the person ticked (Savings & investing is always there and counts as none of them).
     var chosenCount: Int { ChosenCategory.ticked(list?.chosen ?? []) }
+
+    /// The search field's text. While no category has the typed name, the add row below holds it.
+    func search(_ text: String) {
+        guard text != query else { return }
+        query = text
+        problem = nil
+        notice = nil
+        if findsNothing {
+            newName = searched
+            takenOver = searched
+        } else if let taken = takenOver {
+            if newName == taken { newName = "" }
+            takenOver = nil
+        }
+    }
+
+    /// What is searched for; empty while nothing is typed.
+    var searched: String { CategorySearch.typed(query) }
+
+    /// The groups with what the search finds in them, or all of them.
+    var shownGroups: [CategoryGroup] {
+        guard !searched.isEmpty else { return groups }
+        return groups.compactMap { group in
+            var found = group
+            found.items = group.items.filter(finds)
+            return found.items.isEmpty ? nil : found
+        }
+    }
+
+    var shownCustom: [CategoryGroup.Item] { searched.isEmpty ? custom : custom.filter(finds) }
+
+    var findsNothing: Bool { !searched.isEmpty && list != nil && shownGroups.isEmpty && shownCustom.isEmpty }
+
+    private func finds(_ item: CategoryGroup.Item) -> Bool {
+        CategorySearch.matches(searched, shown: item.name, id: item.id, catalog: list?.catalog)
+    }
 
     /// The number a row shows; nil at 0 (and so while there are no payments).
     func count(of id: String) -> Int? {

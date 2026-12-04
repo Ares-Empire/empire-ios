@@ -114,18 +114,23 @@ nonisolated enum NameSearch {
         }
     }
 
-    /// The same spelling and fuzzy matching rules, without the normal name search's 50-group cap.
-    static func matches(_ query: String, names: [String]) -> Bool {
+    /// The same spelling and fuzzy matching rules, without the normal name search's 50-group cap. `wordStarts`: a word
+    /// typed must start a word of the name, not only be somewhere in it.
+    static func matches(_ query: String, names: [String], wordStarts: Bool = false) -> Bool {
         let folded = fold(query)
         guard !folded.isEmpty else { return false }
         let words = folded.split(separator: " ").map(String.init)
         let letters = words.map(Array.init)
         return names.contains { original in
             let name = fold(original)
-            if words.allSatisfy({ name.contains($0) }) { return true }
-            let nameLetters = name.split(separator: " ").map { Array($0) }
+            let nameWords = name.split(separator: " ")
+            func has(_ word: String) -> Bool {
+                wordStarts ? nameWords.contains { $0.hasPrefix(word) } : name.contains(word)
+            }
+            if words.allSatisfy(has) { return true }
+            let nameLetters = nameWords.map { Array($0) }
             return words.indices.allSatisfy { index in
-                name.contains(words[index]) || (letters[index].count >= 4 && nameLetters.contains {
+                has(words[index]) || (letters[index].count >= 4 && nameLetters.contains {
                     oneEdit(letters[index], $0)
                 })
             }

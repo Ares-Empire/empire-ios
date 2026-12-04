@@ -1,6 +1,6 @@
 # Aresium: Categories and sorting
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers counting as it happened, category names/rename/removal, category sides, Save in Add asks, quick sort, New category where a category is chosen.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers counting as it happened, category names/rename/removal, category sides, Save in Add asks, finding a category by name, Savings & investing, quick sort, New category where a category is chosen.
 
 ## Counting as it happened
 
@@ -40,6 +40,20 @@ its confirmation; `-sampleTick <id,id,…>` seeds defaults absent from the sampl
 brings its row into view (`own` brings the add row). `-sampleNoOtherSide <id,id,…>` reproduces existing offers;
 `-sampleCategoryPayments <id|name> -sampleCategoryPaymentCount <n>` puts made-up payments there for confirmations. Context menus are checked with real UI-test long presses.
 Screenshots: `build/80-*.png` (English/German, light/dark).
+
+## Finding a category by name
+
+**The search field** (brief 387; `Model/CategorySearch.swift`): "Search categories" / "Kategorien suchen" above the list
+in Settings → Categories, and above the tiles in the change window (and the receipt's and a selection's, the same window)
+from 12 choices on (`CategorySearch.leastInWindow`). The keyboard never opens by itself.
+- It finds the name shown, the original name of a renamed one and the name in the app's other language, by
+  `NameSearch.matches` (accents, case, ß, spaces). The last two only from the start of a word: they aren't on the screen,
+  and "ren" found Fees, since it is called "Gebühren" in German.
+- In the window a picked category always stays in view. No match: the line "No category found for “x”.", and **New
+  category** shows the typed text and takes it over into its alert, where it can be changed. In Settings the add row takes
+  it over the same way. The search field in the quick sort is left out: its cards offer few categories.
+- DEBUG: `-categorySearch <text>` (both places), `-categorySearchAdd` (Settings: the add row with the text).
+  Tests: `CategorySearchTests`.
 
 ## Savings & investing is always there
 
