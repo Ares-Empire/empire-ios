@@ -1,5 +1,6 @@
 #if ARESTIA_UNIT_TESTS
 import Foundation
+import OSLog
 import Testing
 import WebKit
 @testable import Arestia
@@ -43,14 +44,33 @@ struct RouteTLSTests {
             cache.removeAll()
         }
 
+        let logFrom = Date.now
+        let loadStarted = ContinuousClock.now
         await FlatdTransport.$loopbackFixtureHost.withValue(host) {
             coordinator.load()
             #expect(await eventually({ page.isReady || page.problem != nil }, timeout: .seconds(20)))
         }
-        #expect(page.problem == nil)
-        #expect(page.isReady)
+        let settled = loadStarted.duration(to: .now)
+        // GitHub's runs fail here now and then (2026-12-03 and 12-04; never on this Mac, also not under load), and
+        // their summary prints only a failure's first line: it names the problem, when it came and the step that
+        // ended the load.
+        if let problem = page.problem {
+            Issue.record("3D page problem after \(settled): \(problem) | \(Self.viewerLog(since: logFrom))")
+        }
+        #expect(page.isReady, "not ready after \(settled) | \(Self.viewerLog(since: logFrom))")
         #expect(await cache.page(pairing: pairing.id, pin: home.pin) != nil)
         #expect(store.liveBase == nil)
+    }
+
+    /// The app's own 3D page log lines since `date` (this process; the reasons are logged as public).
+    private static func viewerLog(since date: Date) -> String {
+        guard let store = try? OSLogStore(scope: .currentProcessIdentifier),
+              let entries = try? store.getEntries(
+                at: store.position(date: date),
+                matching: NSPredicate(format: "subsystem == %@ AND category == %@", "de.ares-empire.arestia", "viewer"))
+        else { return "the log could not be read" }
+        let lines = entries.compactMap { ($0 as? OSLogEntryLog)?.composedMessage }
+        return lines.isEmpty ? "no 3D page log lines" : lines.joined(separator: "; ")
     }
 
     @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["ARESTIA_ARRIVALS"] != nil))
