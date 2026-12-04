@@ -79,19 +79,22 @@ struct LayoutChooserTests {
         #expect(row.card(at: CGPoint(x: 201, y: 700), position: 1) == nil && row.card(at: CGPoint(x: 201, y: 90), position: 1) == nil)
     }
 
-    /// A tap meets the card where it is drawn, also while the row moves on to another one: a second tap on the card still in
-    /// the middle is that card's, not the one's that is on its way there.
-    @Test func aTapInAMotionMeetsTheCardOnTheScreen() {
+    /// A tap counts only while the cards rest: the card at the side is no longer there, or not yet, in a motion.
+    @Test func aTapCountsOnlyWhileTheCardsRest() {
         let chooser = LayoutChooser(origin: .start, inUse: .numbers)
-        chooser.begin()
         let middle = CGPoint(x: 201, y: 400), side = CGPoint(x: 395, y: 400)
+        chooser.begin()
+        #expect(chooser.card(at: middle, in: row) == nil && chooser.card(at: side, in: row) == nil, "still opening")
+        chooser.stand()
         #expect(chooser.card(at: middle, in: row) == .numbers && chooser.card(at: side, in: row) == .categories)
-        chooser.move(to: 1)                                     // the tap on the one at the side; the row has only just begun
-        chooser.shown = 0.1
-        #expect(chooser.middle == .categories, "where it goes")
-        #expect(chooser.card(at: middle, in: row) == .numbers && chooser.card(at: side, in: row) == .categories)
+        chooser.move(to: 1)                                     // the tap on the one at the side, and at once another
+        for shown in [0, 0.1, 0.5, 0.95] {
+            chooser.shown = shown
+            #expect(chooser.card(at: middle, in: row) == nil && chooser.card(at: side, in: row) == nil)
+        }
         chooser.shown = 1
         #expect(chooser.card(at: middle, in: row) == .categories && chooser.card(at: side, in: row) == .graph)
+        #expect(chooser.leave(with: .categories) && chooser.card(at: middle, in: row) == nil, "on its way out")
     }
 
     // MARK: choosing

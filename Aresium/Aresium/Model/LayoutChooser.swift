@@ -30,8 +30,7 @@ final class LayoutChooser: Identifiable {
     /// Where the row stands, in cards: 0 is the first in the middle. In a motion that is where it goes to (`shown`).
     var position: CGFloat
     var zoom: CGFloat
-    /// The row as it is drawn, also halfway through a motion: what a finger or a tap meets. Written with each frame, read by
-    /// no view.
+    /// The row as it is drawn, also halfway through a motion: where a finger takes it. Written with each frame, read by no view.
     @ObservationIgnored var shown: CGFloat
     /// The whole chooser: it fades where it doesn't zoom.
     var opacity = 0.0
@@ -69,9 +68,11 @@ final class LayoutChooser: Identifiable {
     /// The way into the row is over.
     func stand() { if phase == .choosing { standsInRow = true } }
 
-    /// The card a tap at `point` meets: where it is drawn now, not where the row is on its way to.
+    /// The card a tap at `point` meets. Only while they rest in their row (to a few points): in a motion it may be meant for
+    /// one that is elsewhere by now.
     func card(at point: CGPoint, in row: CardRow) -> DashboardLayout? {
-        row.card(at: point, position: shown).map { DashboardLayout.allCases[$0] }
+        guard standsInRow, abs(shown - position) < 0.02 else { return nil }
+        return row.card(at: point, position: position).map { DashboardLayout.allCases[$0] }
     }
 
     /// On its way out, with the layout to put in use or without one. Once: a second tap then changes nothing.

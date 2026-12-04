@@ -131,8 +131,7 @@ struct LayoutChooserScreen<Card: View>: View {
     }
 
     private func tap(at point: CGPoint, row: CardRow?) {
-        guard let row, chooser.phase == .choosing, let layout = chooser.card(at: point, in: row) else { return }
-        // While the row moves, the card it is on its way to counts as the middle one: the words name it.
+        guard let row, let layout = chooser.card(at: point, in: row) else { return }
         if layout == chooser.middle { useMiddle() } else { turn(to: layout) }
     }
 
