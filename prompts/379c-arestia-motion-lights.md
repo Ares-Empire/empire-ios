@@ -202,6 +202,12 @@ restyles the screens afterwards (379d); don't spend effort on the look.
 - **Events:** the snapshot carries `"motion_lights": [...]`, and `{"type": "motion_light", "motion_light":
   MotionLight, "source"}` comes on every change, including a phase boundary.
 
+## Simulator timing
+
+Write and commit the code first, but run **no `xcodebuild` and no simulator** until the lead's message says the Mac's
+simulator is free (another session's tests run tonight). If the message hasn't come when the code is written, end the
+turn with what is done, and the lead continues the job for the build and the tests.
+
 ## Done when
 
 - `bash scripts/test-unit.sh Arestia` passes, with new tests for:
