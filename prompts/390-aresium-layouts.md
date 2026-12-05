@@ -1,6 +1,6 @@
 # 390: Aresium, three layouts and their chooser
 
-Status: running
+Status: merged 2026-12-05 (PR 22; 936 Aresium tests; known limits in the PR; the order of the app's windows and the receipt joins get their own work)
 Branch: `claude/390-aresium-layouts` · Worktree: `../empire-ios-390-layouts` · Model: Claude agents on Opus (it is about the look), a fresh one per step
 Review: one fresh Codex reviewer (a normal app change: the sums are the engine's, and a revert takes it all back)
 
