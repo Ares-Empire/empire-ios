@@ -211,7 +211,8 @@ struct ReceiptBookTests {
         let exact = try #require(try await phone.ledger.payments().first { $0.amountValue == -27.65 })
         #expect(try await phone.receipt(question.receipt.id)?.paymentID == exact.id && exact.category == "groceries")
 
-        #expect(try await phone.answer(question, with: joins ? offered.id : nil), "it belongs to a payment")
+        #expect(try await phone.answer(question, with: joins ? offered.id : nil) == .refused(.joined, nil))
+        #expect(try await phone.answer(question, with: exact.id) == .joined, "the same payment is a success")
         let receipt = try await phone.receipt(question.receipt.id)
         #expect(receipt?.paymentID == exact.id && receipt?.declined == [])
         #expect(try await phone.ledger.payments() == [offered, exact], "as they were")
@@ -228,10 +229,13 @@ struct ReceiptBookTests {
         try #require(questions.count == 2 && questions.allSatisfy { $0.options.count == 2 })
         let (taken, free) = (questions[0].options[0].payment.id, questions[0].options[1].payment.id)
         try await phone.answer(questions[0], with: taken)
-        #expect(try await phone.answer(questions[1], with: taken) == false)
+        let answer = try await phone.answer(questions[1], with: taken)
+        let next = try #require(answer.question)
+        #expect(next.refusal == .taken && next.options.map(\.id) == [free])
+        #expect(next.presentationID == questions[1].presentationID && phone.receiptQuestions == [next])
         #expect(try await phone.receipt(questions[0].id)?.paymentID == taken)
         #expect(try await phone.receipt(questions[1].id)?.state == .waiting)
-        try await phone.answer(questions[1], with: free)
+        try await phone.answer(next, with: free)
         #expect(try await phone.receipt(questions[1].id)?.paymentID == free)
     }
 
@@ -282,9 +286,9 @@ struct ReceiptBookTests {
         #expect(try await phone.receipt(receipt.id)?.state == .waiting)
         #expect(try await dashboard(phone).transactions.contains { $0.isWaitingReceipt })
         // "Join with a payment…" offers it again, and joins it.
-        let options = try await phone.joinOptions(for: receipt.id)
-        #expect(options.map(\.payment.counterparty) == ["MUSTERMARKT LINDE"])
-        try await phone.join(receipt: receipt.id, to: options[0].payment.id)
+        let list = try #require(try await phone.joinOptions(for: receipt.id))
+        #expect(list.options.map(\.payment.counterparty) == ["MUSTERMARKT LINDE"])
+        try await phone.join(receipt: list.receipt, to: list.options[0].id)
         #expect(try await phone.receipt(receipt.id)?.state == .joined)
     }
 

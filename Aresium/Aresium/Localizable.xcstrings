@@ -6693,6 +6693,26 @@
         }
       }
     },
+    "That payment belongs to another receipt now. Choose another one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Buchung gehört jetzt zu einem anderen Beleg. Wähle eine andere."
+          }
+        }
+      }
+    },
+    "That payment belongs to another receipt now. Nothing was joined." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Buchung gehört jetzt zu einem anderen Beleg. Es wurde nichts verbunden."
+          }
+        }
+      }
+    },
     "The code needs 6 digits." : {
       "localizations" : {
         "de" : {
@@ -6989,6 +7009,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese MT940-Datei ließ sich nicht lesen."
+          }
+        }
+      }
+    },
+    "This receipt already belongs to a bank payment. Nothing was changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Beleg gehört schon zu einer Buchung. Es wurde nichts geändert."
+          }
+        }
+      }
+    },
+    "This receipt was changed in the meantime. Nothing was joined." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Beleg wurde inzwischen geändert. Es wurde nichts verbunden."
+          }
+        }
+      }
+    },
+    "This receipt was changed in the meantime. These payments fit it now." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Beleg wurde inzwischen geändert. Diese Buchungen passen jetzt zu ihm."
           }
         }
       }

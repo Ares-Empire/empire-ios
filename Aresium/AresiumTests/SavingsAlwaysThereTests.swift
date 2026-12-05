@@ -231,7 +231,8 @@ struct SavingsAlwaysThereTests {
         receipt.kind = .receipt
         receipt.method = .card
         try await phone.ledger.addReceipt(receipt)
-        #expect(try await phone.ledger.join("card", to: payments[0].id) == false)
+        guard case .joined(_, false) = try await phone.ledger.applyReceiptChoice(receipt, paymentID: payments[0].id)
+        else { Issue.record("The payment should join without taking the category"); return }
         #expect(try await phone.ledger.payment(payments[0].id)?.category == nil)
         #expect(try await phone.ledger.payment(payments[1].id)?.paysBack?.isEmpty == false)
         // The export holds together with a receipt in a category that has no entry.

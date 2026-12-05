@@ -315,6 +315,11 @@ final class TransactionDetailStore: CategoryWindow {
         }
     }
 
+    func closeReceiptEditor() {
+        receiptEditor?.endEdit()
+        receiptEditor = nil
+    }
+
     private func receiptChanged() async {
         await dashboardStore.reloadAfterTransactionChange()
         guard let phone = phone, let id = detail?.id else { return }

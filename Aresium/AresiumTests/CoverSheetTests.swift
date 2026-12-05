@@ -509,6 +509,69 @@ struct CoverSheetTests {
         try await expectFollowed(.importData, in: app)
     }
 
+    @Test(arguments: [true, false])
+    func anImportQuestionShowsTheRefusalInItsSheetOrBanner(hasAnother: Bool) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        try await saveReceipt(in: app)
+        let rows = hasAnother
+            ? ["27.10.2026", "28.10.2026"].map { ($0, "MUSTERMARKT LINDE", "Kartenzahlung", -2765) }
+            : [("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -4765)]
+        _ = try await app.phone.importFiles([PhoneTest.vrBank(rows)])
+        let question = try #require(app.phone.receiptQuestions.first)
+        let taken = try #require(question.options.first?.id)
+        try await app.wait("the receipt's question") { app.windows.count == 1 && app.rests }
+        let window = app.windows
+        let receipt = question.receipt
+        let other = LedgerReceipt(id: "other-receipt", date: receipt.date, time: receipt.time, shop: receipt.shop, total: receipt.total,
+                                  currency: receipt.currency, euroAmount: nil, method: .card, category: receipt.category,
+                                  categorySource: receipt.categorySource, rows: [], from: "text", paymentID: nil, created: .now)
+        try await app.phone.ledger.addReceipt(other)
+        try await app.phone.join(receipt: other, to: taken)
+
+        try await app.tap(hasAnother ? "27 Oct 2026" : "47.65")
+        if hasAnother {
+            try await app.wait("the refusal in the same question") {
+                app.control("That payment belongs to another receipt now. Choose another one.") != nil
+            }
+            #expect(app.windows == window)
+            let next = try #require(app.phone.receiptQuestions.first)
+            #expect(next.options.map(\.id) == question.options.dropFirst().map(\.id))
+            try await app.tap("28 Oct 2026")
+            try await app.wait("the question closes") { app.windows.isEmpty && app.rests }
+            #expect(try await app.phone.receipt(question.id)?.paymentID == next.options.first?.id)
+        } else {
+            try await app.wait("the refusal in the banner") {
+                app.windows.isEmpty && app.models.imports.banner?.notice == "That payment belongs to another receipt now. Nothing was joined."
+            }
+            #expect(try await app.phone.receipt(question.id)?.state == .waiting)
+        }
+    }
+
+    @Test func anErrorAfterAnAnswerKeepsTheQuestionOpenAndShowsTheError() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        try await saveReceipt(in: app)
+        _ = try await app.phone.importFiles([PhoneTest.vrBank([("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -4765)])])
+        try await app.wait("the receipt's question") { app.windows.count == 1 && app.rests }
+        let window = app.windows
+        let question = try #require(app.phone.receiptQuestions.first)
+        app.phone.beforeWork = { work in
+            if work == .refreshReceiptAnswer { throw LedgerError.notFound }
+        }
+
+        try await app.tap("47.65")
+        try await app.wait("the error in the question") {
+            app.control(LedgerError.notFound.localizedDescription) != nil
+        }
+        #expect(app.windows == window && app.phone.receiptQuestions == [question])
+        #expect(try await app.phone.receipt(question.id)?.state == .joined)
+        app.phone.beforeWork = nil
+        try await app.tap("47.65")
+        try await app.wait("the successfully answered question closes") { app.windows.isEmpty && app.rests }
+        #expect(app.phone.receiptQuestions.isEmpty)
+    }
+
     /// But it closes by itself once an import has answered it.
     @Test func aQuestionThatAnImportAnswersCloses() async throws {
         let app = try await ShownApp()

@@ -36,6 +36,70 @@ struct WindowComfortTests {
     private static let twoOfItsAmount = [("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -2765),
                                          ("27.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -2765)]
 
+    @Test(arguments: [true, false])
+    func captureShowsTheRefusalInItsSheetOrBanner(hasAnother: Bool) async throws {
+        let rows = hasAnother ? Self.twoOfItsAmount : [("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -4765)]
+        let phone = try await phone(rows)
+        let model = ReceiptCaptureModel { phone }
+        var lines: [String] = []
+        model.saved = { lines.append($0) }
+        model.read([ReceiptPage(image: ReceiptSample.image())])
+        await model.finished()
+        guard case .checking(let check)? = model.reading?.phase else { Issue.record("No check window"); return }
+        check.date = try #require(ReceiptDay.date("2026-10-26"))
+        check.shop = "MUSTERMARKT LINDE"
+        check.totalText = "27.65"
+        check.method = .card
+        await model.save(check)
+        guard case .asking(let question)? = model.reading?.phase else { Issue.record("No question"); return }
+        let sheet = model.reading?.id
+        let taken = try #require(question.options.first?.id)
+        let other = draft().receipt()
+        try await phone.ledger.addReceipt(other)
+        try await phone.join(receipt: other, to: taken)
+
+        await model.answer(question, with: taken)
+        if hasAnother {
+            guard case .asking(let next)? = model.reading?.phase else { Issue.record("The question closed"); return }
+            #expect(next.refusal == .taken && next.options.map(\.id) == question.options.dropFirst().map(\.id))
+            #expect(model.reading?.id == sheet && lines.isEmpty)
+        } else {
+            #expect(model.reading == nil)
+            #expect(lines == ["That payment belongs to another receipt now. Nothing was joined."])
+        }
+        #expect(try await phone.receipt(question.id)?.state == .waiting)
+    }
+
+    @Test(arguments: [true, false])
+    func editShowsTheRefusalInItsSheetOrPage(hasAnother: Bool) async throws {
+        let rows = hasAnother ? Self.twoOfItsAmount : [("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -4765)]
+        let phone = try await phone(rows)
+        let before = draft(total: 100).receipt()
+        try await phone.ledger.addReceipt(before)
+        let page = ReceiptPageModel(id: before.id, phone: phone, changed: {})
+        await page.beginEdit()
+        guard case .checking(let check)? = page.editing?.phase else { Issue.record("No edit window"); return }
+        check.totalText = "27.65"
+        await page.saveEdit(check)
+        guard case .asking(let question)? = page.editing?.phase else { Issue.record("No question"); return }
+        let sheet = page.editing?.id
+        let taken = try #require(question.options.first?.id)
+        let other = draft().receipt()
+        try await phone.ledger.addReceipt(other)
+        try await phone.join(receipt: other, to: taken)
+
+        await page.answerEdit(question, with: taken)
+        if hasAnother {
+            guard case .asking(let next)? = page.editing?.phase else { Issue.record("The question closed"); return }
+            #expect(next.refusal == .taken && next.options.map(\.id) == question.options.dropFirst().map(\.id))
+            #expect(page.editing?.id == sheet && page.notice == nil)
+        } else {
+            #expect(page.editing == nil && page.receipt?.totalValue == 27.65)
+            #expect(page.notice == "That payment belongs to another receipt now. Nothing was joined.")
+        }
+        #expect(try await phone.receipt(before.id)?.state == .waiting)
+    }
+
     // MARK: Later
 
     /// The question inside the receipt window after Save: Later closes it, the receipt was kept and waits, nothing is
