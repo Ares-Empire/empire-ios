@@ -182,6 +182,30 @@ validation problems beside the draft, and reloads after a revision conflict. Sch
 plan key are read-only. The sensor card reads battery, light level, last seen and signal from flatd and warns under
 20 percent battery. The fake flatd supplies a corridor dimmer and motion light for simulator work.
 
+The look (B379d): the dimmable row is a switch row (name, status in the ember while on, power button); while on, the
+slider in the ember between round 44 pt − and + buttons, the percent in JetBrains Mono; a quiet Motion well at the
+bottom says what the motion light does now ("Night until 06:00", "Off until 17:00", "Off") and pushes the Motion
+screen. That screen has the app's header with a back arrow (the system's back swipe stays, `backSwipe()`) and glass
+cards under small-capitals headings: the switch; Now (the phase in big type, its times, brightness and stay-on, who
+holds the light); Schedule (the mode as a menu, the day as segments, the 24-hour bar, the phase rows, Add phase);
+Sensor (readings with symbols; offline shows only the last seen time and the battery marked "Last known"). The bar
+marks 0, 6, 12, 18, 24; a phase crossing midnight runs to 24. A bar's morning belongs to the previous day's crossing
+phases, as a phase belongs to the day it starts on (B379d2): every day, the plan's own; each day, the day before's
+(Monday's bar starts with Sunday's night, and a tap there opens Sunday's phase); weekdays & weekend has none, as its
+bars follow different days. The morning part is dashed and fainter; where a night's morning is not on its own bar,
+"→ 06:00" under the bar's end says where it ends. Each segment takes taps over 44 pt where there is room, split at the
+midpoint between neighbours (`PhaseBarLayout`); short phases side by side open from their rows. VoiceOver reads the
+bar as one summary. Now is marked on today's bar, and the screen opens on today's plan; day and minute come from one
+clock tick, so at 00:00 the mark moves to the new day by itself (a night that started yesterday runs in the morning
+part). Home's Motion link and the Now card say "until 17:00" only when a phase with motion starts then. The phase
+sheet: flatd's problems above the fields (at accessibility sizes the title heads them, where it wraps), the
+name, From and To wheels side by side (stacked at accessibility sizes), the switches, the same slider, the stay-on
+capsules with the note, Show on the wall as an outlined button (disabled with its reason while the light is on),
+Delete at the bottom. The mode change asks in an alert whose Save is a plain button in ink. Warnings and problems use
+`StatusTone.issueColor` (`WarningLine`), not `FormProblem`'s ink, which is too close to the ember. DEBUG launch
+arguments with `-openMotion <id>`: `-openPhase <plan>:<index>`, `-changeMode <mode>` (the confirmation), `-showPlan
+<plan>`, `-scrollToEnd` (the sensor card).
+
 ### Remote enrollment and controls (B357, P7a)
 
 A live home snapshot queues `GET /api/remote` with the stream's pairing identity, even if the store's

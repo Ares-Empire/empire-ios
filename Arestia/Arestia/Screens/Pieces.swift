@@ -3,23 +3,106 @@ import SwiftUI
 // Arestia's own pieces, built on the shared design (`Shared/Design`): the glass cards, the wall, the type and Ink, with
 // the hearth ember (`AppAccent.arestia`) only where something is on or is the one thing to press.
 
-/// The header every Empire province app has: its mark on the left, the name in the middle, the gear on the right.
+/// The header every Empire province app has: its mark on the left, the name in the middle, the gear on the right. A
+/// pushed page (the Motion screen) has its back arrow in the mark's place and may name what it belongs to under the
+/// title; the system's back swipe stays (`backSwipe()`).
 struct ArestiaHeader<Trailing: View>: View {
     let title: String
-    @ViewBuilder var trailing: Trailing
+    var subtitle: String?
+    var back: (() -> Void)?
+    var trailing: Trailing
+
+    init(title: String, subtitle: String? = nil, back: (() -> Void)? = nil, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.subtitle = subtitle
+        self.back = back
+        self.trailing = trailing()
+    }
 
     var body: some View {
         HStack(spacing: 10) {
-            ArestiaMark(size: 38)
-                .frame(width: 42, height: 42).accessibilityHidden(true)
+            if let back {
+                HeaderBackButton(action: back)
+            } else {
+                ArestiaMark(size: 38)
+                    .frame(width: 42, height: 42).accessibilityHidden(true)
+            }
             Spacer(minLength: 0)
             HStack(spacing: 8) { trailing }.frame(minWidth: 42, minHeight: 42)
         }
         .overlay {
-            Text(verbatim: title).font(AppFont.text(17, weight: .bold)).foregroundStyle(Ink.primary).lineLimit(1)
-                .padding(.horizontal, 104).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 1) {
+                Text(verbatim: title).font(AppFont.text(17, weight: .bold)).foregroundStyle(Ink.primary)
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle {
+                    Text(verbatim: subtitle).font(AppFont.text(12)).foregroundStyle(Ink.muted)
+                }
+            }
+            .lineLimit(1)
+            // Between the buttons, which keep their size.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .padding(.horizontal, 104)
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+    }
+}
+
+/// The header's back arrow: the shared 42 pt glass button as its face, inside a 44 pt tap area (CLAUDE.md → The look).
+/// The face takes no touches of its own, so the whole area is one button with one name for VoiceOver.
+private struct HeaderBackButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            GlassIconButton(symbol: "chevron.left", label: "", action: {})
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Back"))
+    }
+}
+
+/// A problem or a warning in a sentence or two (flatd's problems with a schedule, a sensor's low battery or its being
+/// offline): the issue colour with a mark, wrapping. Not the forms' soft problem ink (`FormProblem`), which sits too
+/// close to the hearth ember.
+struct WarningLine: View {
+    let text: String
+    var symbol = "exclamationmark.triangle.fill"
+
+    var body: some View {
+        Label {
+            Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+        }
+        .font(AppFont.text(13.5, weight: .medium)).foregroundStyle(StatusTone.issueColor).lineSpacing(2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A round 44 pt button with a symbol, quieter than the power button: the − and + beside a slider.
+struct RoundStepButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(Ink.field)
+                Circle().strokeBorder(Ink.edge, lineWidth: 1)
+                Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.primary)
+            }
+            .frame(width: 44, height: 44)
+            .opacity(isEnabled ? 1 : 0.4)
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressedScale())
+        .accessibilityLabel(label)
     }
 }
 
@@ -84,11 +167,13 @@ struct PowerButton: View {
     }
 }
 
-/// A button that gives a little as it is pressed.
+/// A button that gives a little as it is pressed; under Reduce Motion it only dims.
 struct PressedScale: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
