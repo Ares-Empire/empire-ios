@@ -282,6 +282,41 @@ struct CoverSheetTests {
         try await expectFollowed(.importData, in: app)
     }
 
+    enum AskedFirst: CaseIterable { case question, filePicker }
+
+    /// The app asks for a window of its own and the person for the quick sort before that is there. After the app's question
+    /// SwiftUI shows the other one too. While the file picker is on its way UIKit refuses the quick sort, and SwiftUI leaves its
+    /// value set for good: that holds a link back for a second, not until the app starts anew.
+    @Test(arguments: AskedFirst.allCases)
+    func aWindowThatNeverComesHoldsNothingBackForGood(first: AskedFirst) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        switch first {
+        case .question: app.cover.place.choosesCategories = true
+        case .filePicker:
+            app.receive(.importData)
+            while app.cover.link != nil { await Task.yield() }
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        app.cover.place.quickSort = QuickSortFlow(store: app.store)
+        try await app.wait("what came") { !app.windows.isEmpty && app.rests }
+        var came = 0
+        while !app.windows.isEmpty {
+            came += 1
+            if let picker = app.windows.first as? UIDocumentPickerViewController { picker.delegate?.documentPickerWasCancelled?(picker) }
+            app.window.rootViewController?.dismiss(animated: true)
+            try await Task.sleep(for: .milliseconds(900))
+        }
+        #expect(came == (first == .question ? 2 : 1) && (app.cover.place.quickSort != nil) == (first == .filePicker))
+
+        app.receive(.category("Groceries"))
+        try await expectFollowed(.category("Groceries"), in: app)
+        app.cover.place.quickSort = nil
+        try await Task.sleep(for: .milliseconds(200))
+        app.cover.place.quickSort = QuickSortFlow(store: app.store)
+        #expect(app.cover.windows.areOpen, "asked for anew, it counts anew")
+    }
+
     // MARK: the slot
 
     @Test func theNewestLinkWins() async throws {

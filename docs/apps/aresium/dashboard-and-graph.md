@@ -48,7 +48,8 @@ the newest wins, and nothing on the dashboard changes before it is followed.
   to close, so a new window stays unless it gets the mark.
 - The link is followed once the way is clear (`ContentView.takeTurn`): no window open or closing, the app unlocked, the store
   open, the dashboard built, no tour. UIKit is asked each time whether a window is open, and the pages that show a day's page, a
-  payment's page or the quick sort whether one was asked for and isn't there yet (`AppWindows`, `asksForWindow`); nothing is
+  payment's page or the quick sort whether one was asked for and isn't there yet (`AppWindows`, `asksForWindow`). That counts
+  for a second: one asked for while the file picker is on its way never comes, and its value stays set. Nothing else is
   remembered.
   What a window opens as it closes ("All from") gives way to a link that waits.
 - The slot is emptied when a tour starts, the store closes, the data is deleted or the app goes to the background.
