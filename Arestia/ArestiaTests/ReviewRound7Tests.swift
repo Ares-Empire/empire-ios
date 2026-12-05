@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Arestia
 
@@ -220,20 +221,22 @@ struct ShortcutAnswerTests {
         let keys = MemoryKeys()
         let connection = FlatdConnection(defaults: nil, names: nil, keychain: keys, lock: .processOnly)
         try connection.save(Flat.pairing())
-        transport.answer("POST /api/scenes/all_down", status: 404, body: ["error": "unknown scene"],
-                         delay: .milliseconds(200))
+        // Each change happens while flatd holds the request: after it left with the saved pairing, before the reply.
+        // A fixed 80 ms sleep raced slow GitHub runners (2026-12-03 and 12-05): the request had not left yet, so it
+        // read the pairing after the change and failed with .pairingUnreadable before anything was sent.
+        let forgot = OSAllocatedUnfairLock<Error?>(initialState: nil)
+        transport.answer("POST /api/scenes/all_down", status: 404, body: ["error": "unknown scene"], beforeReply: {
+            do { try await connection.forgetSavedPairing() } catch { forgot.withLock { $0 = error } }
+        })
         let reach = FlatdReach(connection: connection, transport: transport, rediscover: { [] })
-        let refused = Task { try await FlatActions(reach: reach).runScene("all_down") }
-        try await Task.sleep(for: .milliseconds(80))
-        try await connection.forgetSavedPairing()
-        await #expect(throws: FlatdError.notPaired) { _ = try await refused.value }
+        await #expect(throws: FlatdError.notPaired) { _ = try await FlatActions(reach: reach).runScene("all_down") }
+        #expect(forgot.withLock { $0 } == nil)
 
         try connection.save(Flat.pairing())
-        transport.answer("POST /api/scenes/all_down", body: ["id": "all_down", "failed": [:]], delay: .milliseconds(200))
-        let unvouched = Task { try await FlatActions(reach: reach).runScene("all_down") }
-        try await Task.sleep(for: .milliseconds(80))
-        keys.failsToRead = true
-        #expect(try await unvouched.value.isEmpty)
+        transport.answer("POST /api/scenes/all_down", body: ["id": "all_down", "failed": [:]],
+                         beforeReply: { keys.failsToRead = true })
+        #expect(try await FlatActions(reach: reach).runScene("all_down").isEmpty)
+        #expect(transport.bodies(for: "POST /api/scenes/all_down").count == 2)
     }
 }
 
