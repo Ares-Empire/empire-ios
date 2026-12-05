@@ -39,12 +39,6 @@ private struct TourAnchorKey: PreferenceKey {
     }
 }
 
-/// Which of those controls are on screen, so a scroll view can bring one into view once it appears.
-private struct TourPresentKey: PreferenceKey {
-    static let defaultValue: Set<AnyHashable> = []
-    static func reduce(value: inout Set<AnyHashable>, nextValue: () -> Set<AnyHashable>) { value.formUnion(nextValue()) }
-}
-
 extension View {
     /// Marks a real control the tour may point at (nothing outside a tour). nil marks nothing (a control out of sight
     /// that has a twin in view). Each app wraps it with its own type of spots (`tourAnchor`).
@@ -66,7 +60,6 @@ private struct TourSpotMark: ViewModifier {
         if guide != nil, let spot {
             // The id lets a scroll view bring it into view (`tourScrollsToTarget`).
             content.anchorPreference(key: TourAnchorKey.self, value: .bounds) { [spot: $0] }
-                .preference(key: TourPresentKey.self, value: [spot])
                 .id(spot)
         } else {
             content
@@ -77,8 +70,11 @@ private struct TourSpotMark: ViewModifier {
 private struct TourScrollToTarget: ViewModifier {
     @Environment(\.tourGuide) private var guide
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The tour's controls inside this scroll view now (a payment's Change appears once its detail has loaded).
-    @State private var present: Set<AnyHashable> = []
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The first control pointed at that this scroll view has now (a payment's Change appears once its detail has loaded, a
+    /// row of a lazy list as it comes near). Read from the anchors, as the ring is: told by a preference of its own it was
+    /// missed now and then, and the row stayed out of sight (brief 390).
+    @State private var present: AnyHashable?
     /// Where the controls pointed at are in the scroll view now, and the scroll view's height.
     @State private var place: TourScrollPlace?
 
@@ -86,26 +82,28 @@ private struct TourScrollToTarget: ViewModifier {
         if let guide {
             ScrollViewReader { proxy in
                 content
-                    .onPreferenceChange(TourPresentKey.self) { present = $0 }
                     .overlayPreferenceValue(TourAnchorKey.self) { anchors in
                         GeometryReader { geometry in
                             let frames = guide.spots.compactMap { anchors[$0] }.map { geometry[$0] }
                             // The reader's space is the scroll view's safe area, as `scrollTo`'s anchors are.
                             let visible = guide.cardRoomInSafeArea ? 0...geometry.size.height : nil
                             Color.clear
-                                .onChange(of: TourScrollPlace(frames: frames, height: geometry.size.height,
-                                                              visible: visible),
+                                .onChange(of: TourScrollPlace(frames: frames, height: geometry.size.height, visible: visible,
+                                                              shownPart: TourScrollPlace.shownPart(at: typeSize)),
                                           initial: true) { _, value in place = value }
+                                .onChange(of: guide.spots.first { anchors[$0] != nil }, initial: true) { _, value in
+                                    present = value
+                                }
                                 .allowsHitTesting(false)
                         }
                         .accessibilityHidden(true)
                     }
                     // Where the card's room is in the safe area (Arestemis), again once the scroll view's height has
                     // settled (the card's room arrives a moment after the tour's first screen).
-                    .task(id: ScrollTask(spot: guide.spots.first { present.contains($0) },
+                    .task(id: ScrollTask(spot: present,
                                          height: guide.cardRoomInSafeArea ? place?.height : nil)) {
                         // The first of the controls (the top one when the ring goes around several).
-                        guard let spot = guide.spots.first(where: { present.contains($0) }) else { return }
+                        guard let spot = present else { return }
                         // After the screen is laid out: as far as it takes to show the control above the card, and not
                         // at all when it shows there already.
                         try? await Task.sleep(for: .milliseconds(200))
@@ -150,32 +148,39 @@ nonisolated struct TourScrollPlace: Equatable {
     var visible: ClosedRange<CGFloat>? = nil
 
     /// The upper part of the scroll view, above where the tour's card lies: a control wholly inside it shows.
-    static let shownPart: CGFloat = 0.6
+    let shownPart: CGFloat
+
+    /// With the accessibility text sizes the card takes up to half of it.
+    static func shownPart(at typeSize: DynamicTypeSize) -> CGFloat { typeSize.isAccessibilitySize ? 0.5 : 0.6 }
+
     /// A control not laid out yet (far down a lazy list): a third of the way down, as before.
     static let unknown = UnitPoint(x: 0.5, y: 0.3)
 
     /// How far in from the safe area's edges a control counts as shown, and is brought to.
     static let margin: CGFloat = 12
 
-    init(frame: CGRect, height: CGFloat, first: CGRect? = nil, visible: ClosedRange<CGFloat>? = nil) {
+    init(frame: CGRect, height: CGFloat, first: CGRect? = nil, visible: ClosedRange<CGFloat>? = nil,
+         shownPart: CGFloat = TourScrollPlace.shownPart(at: .large)) {
         self.frame = frame
         self.height = height
         self.first = first
         self.visible = visible
+        self.shownPart = shownPart
     }
 
     /// The controls' frames as they lie in the scroll view; nil when none is laid out.
-    init?(frames: [CGRect], height: CGFloat, visible: ClosedRange<CGFloat>? = nil) {
+    init?(frames: [CGRect], height: CGFloat, visible: ClosedRange<CGFloat>? = nil,
+          shownPart: CGFloat = TourScrollPlace.shownPart(at: .large)) {
         guard let first = frames.first else { return nil }
         let all = frames.dropFirst().reduce(first) { $0.union($1) }
-        self.init(frame: all, height: height, first: frames.count > 1 ? first : nil, visible: visible)
+        self.init(frame: all, height: height, first: frames.count > 1 ? first : nil, visible: visible, shownPart: shownPart)
     }
 
     /// nil when the control shows already; else the anchor that brings its lower edge to the shown part's end (its top
     /// edge to the top when it is taller than that).
     var scrollAnchor: UnitPoint? {
         if let visible { return anchor(within: visible) }
-        let limit = height * Self.shownPart
+        let limit = height * shownPart
         if frame.minY >= 0 && frame.maxY <= limit { return nil }
         guard let first else {
             guard height > frame.height else { return UnitPoint(x: 0.5, y: 0) }

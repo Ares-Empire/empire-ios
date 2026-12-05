@@ -90,8 +90,8 @@ these** (`.payments`)); without others the payments alone. **After an action** s
 as it is, and the shared undo bar (`UndoBar`, `accent: nil` = Undo in ink; above the selection's bar while one shows)
 says it in brief 81's words (`result.message`; after All the selection's and the others' count together,
 `SelectionWording.done`) with Undo (`BatchUndo.perform`); a refused undo shows its line alone ("Cannot undo because
-the data changed."), as does a failed action (`UndoOffer(message:)` without Undo, Shared). **The tour**: step 12 of 23
-(`TourStep.select`, after the payment's paid back step and before Add up): the ring on the icon (`.selectIcon`), "Tap to select
+the data changed."), as does a failed action (`UndoOffer(message:)` without Undo, Shared). **The tour**: `TourStep.select`
+(after the payment's paid back step and before Add up): the ring on the icon (`.selectIcon`), "Tap to select
 several payments and move, rename or link them at once." / "Tippe hier, um mehrere Buchungen auszuwählen und auf einmal
 zu verschieben, umzubenennen oder zu verknüpfen." (brief 206 added "link"), Next; selecting frees the screen and works on the tour's store; Next ends it.
 DEBUG (with `-samplePhone -sampleCategory <name> -sampleMonth <YYYY-MM>`): `-selectPayments <n|all>` (selecting, the

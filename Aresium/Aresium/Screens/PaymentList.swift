@@ -361,6 +361,7 @@ private struct PaymentListSheets: ViewModifier {
                     selection = nil
                 }
             }
+            .asksForWindow { [selection?.id] }
             .onChange(of: selection?.id, initial: true) { _, id in
                 if let id { menu.lastOpened = id }
             }

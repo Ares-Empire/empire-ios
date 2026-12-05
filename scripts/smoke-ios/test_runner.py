@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from run import Catalog, Runner, SmokeFailure, WORK, cleanup, command
-from scenarios.aresium import cents
+from scenarios.aresium import cents, is_shown, signed_result
 
 
 class RunnerTests(unittest.TestCase):
@@ -46,6 +46,33 @@ class RunnerTests(unittest.TestCase):
         with patch.object(self.runner, 'describe', side_effect=outcomes):
             self.runner.wait_for('Provinces', timeout=3)
         self.assertIsNone(self.runner.pending)
+
+    def test_scrolling_ends_where_a_tap_reaches_the_row(self):
+        # Below the screen, then thrown up under the sheet's header, then clear of both.
+        places = [1006, 102, 220]
+        swipes = []
+
+        def describe():
+            return [{'AXLabel': 'Empire', 'type': 'Application', 'frame': dict(x=0, y=0, width=402, height=874)},
+                    {'AXUniqueId': 'layout', 'type': 'Button',
+                     'frame': dict(x=18, y=places[len(swipes)], width=366, height=50)}]
+
+        def swipe(arguments, **_):
+            swipes.append('up' if arguments[arguments.index('--start-y') + 1] > arguments[arguments.index('--end-y') + 1]
+                          else 'down')
+            return 0, ''
+
+        with patch.object(self.runner, 'describe', side_effect=describe), patch('run.command', side_effect=swipe), \
+                patch('run.time.sleep'):
+            self.runner.scroll_to(id='layout')
+            self.assertEqual(swipes, ['up', 'down'])
+            places[2:] = [1006] * 20
+            with self.assertRaisesRegex(SmokeFailure, 'Not in view after 12 swipes'):
+                self.runner.scroll_to(id='layout')
+            swipes.clear()
+            places[:] = [1006, 1006, 220]               # in view after the last swipe
+            self.runner.scroll_to(id='layout', swipes=2)
+            self.assertEqual(swipes, ['up', 'up'])
 
     def test_absence_assertion_requires_previous_presence(self):
         self.runner.pending = ('tap Close', [{'AXLabel': 'Provinces'}])
@@ -130,6 +157,19 @@ class RunnerTests(unittest.TestCase):
                                           ('Sample category, 3.030 €', 'de', 303000)]:
             with self.subTest(label=label):
                 self.assertEqual(cents(label, language), expected)
+
+    def test_a_months_row_and_the_number_above_are_compared_by_month_and_signed_result(self):
+        for label, expected in [('October, result plus €1,513', 1513), ('October 2026, Result, plus €1,513', 1513),
+                                ('Oktober, Ergebnis plus 1.513\xa0€', 1513), ('Oktober 2026, Ergebnis, plus 1.513\xa0€', 1513),
+                                ('October, result minus €315', -315), ('Oktober 2026, Ergebnis, minus 315 €', -315),
+                                ('December so far, Result until 3 December, plus €8', 8), ('October, result €0', 0)]:
+            with self.subTest(label=label):
+                self.assertEqual(signed_result(label), expected)
+        row = {'AXLabel': 'October, result plus €513', 'AXUniqueId': 'month-2026-10'}
+        self.assertTrue(is_shown(row, 'October 2026, Result, plus €513'))
+        self.assertFalse(is_shown(row, 'October 2025, Result, plus €513'), 'the same month of another year')
+        running = {'AXLabel': 'December so far, result plus €8', 'AXUniqueId': 'month-2026-12'}
+        self.assertTrue(is_shown(running, 'December so far, Result until 3 December, plus €8'))
 
     def test_failure_report_keeps_step_and_ui_even_if_capture_fails(self):
         self.runner.current = '3: expected changed screen'

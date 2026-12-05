@@ -15,6 +15,20 @@ struct Palette {
     var guide: Color { red ? Color(hex: "FFDCE1").opacity(0.45) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.22 : 0.28) }
     var card: Color { red ? Color(hex: "2C050F").opacity(0.52) : dark ? Color(hex: "0F1015").opacity(0.55) : Color.white.opacity(0.74) }
     var card2: Color { red ? Color(hex: "400915").opacity(0.56) : Color(hex: dark ? "1A1C23" : "F7F8FB").opacity(dark ? 0.62 : 0.82) }
+    /// The two cards under the big number (brief 390): the card colour as it stands on the wall, without seeing through it,
+    /// so a soft shadow under it shows only around it; in dark and red mode the card and its edge alone.
+    var raisedCard: Color { dark ? card : Color(hex: "FAFBFD") }
+    var raisedEdge: Color { red ? line : Color.white.opacity(dark ? 0.10 : 0.9) }
+    var cardShadow: Color { dark ? .clear : Color(hex: "0F1628").opacity(0.16) }
+    /// The month picked in its list: a card under its row with the line around it.
+    var pickedRow: Color { red ? card2 : dark ? Color(hex: "1A1C23").opacity(0.82) : card }
+    var pickedEdge: Color { dark && !red ? Color.white.opacity(0.14) : line }
+    /// The chooser of the layouts (brief 390): what its cards lie on, a step away from the wall they show, their edge and
+    /// shadow, and Cancel's surface.
+    var chooserBackdrop: Color { Color(hex: red ? "1C0309" : dark ? "17181E" : "D9DCE4") }
+    var chooserEdge: Color { red ? Color(hex: "FFD2D8").opacity(0.24) : dark ? Color.white.opacity(0.16) : Color(hex: "0F1428").opacity(0.20) }
+    var chooserShadow: Color { dark ? Color.black.opacity(0.5) : Color(hex: "0F1628").opacity(0.26) }
+    var chooserButton: Color { red ? Color(hex: "43101C") : Color(hex: dark ? "26282F" : "F7F8FB") }
     /// The expense series in charts. On the red wall the light ink, as the widget's line and the expense text: the
     /// website's black (0A0A0A) all but vanished on the app's darker red wall (about 1.3:1, brief 46).
     var expense: Color { red ? ink : Color(hex: dark ? "FF2D4B" : "E11030") }

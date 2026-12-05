@@ -340,6 +340,22 @@
         }
       }
     },
+    "%@, result %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, Ergebnis %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, result %2$@"
+          }
+        }
+      }
+    },
     "%@, suggestion" : {
       "localizations" : {
         "de" : {
@@ -1280,16 +1296,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Umbuchung zwischen deinen eigenen Konten."
-          }
-        }
-      }
-    },
-    "Above the categories and months" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Über den Kategorien und Monaten"
           }
         }
       }
@@ -2604,6 +2610,16 @@
         }
       }
     },
+    "Change layout" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ansicht ändern"
+          }
+        }
+      }
+    },
     "Change link" : {
       "localizations" : {
         "de" : {
@@ -2710,6 +2726,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wähl die Währung."
+          }
+        }
+      }
+    },
+    "Choose the layout here, or hold an empty spot on the start screen. You can also add up same names in every list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle hier die Ansicht, oder halte auf der Startseite eine leere Stelle gedrückt. Hier summierst du auch gleiche Namen überall."
           }
         }
       }
@@ -3731,26 +3757,6 @@
         }
       }
     },
-    "Here you add up same names in every list." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hier summierst du gleiche Namen in jeder Liste."
-          }
-        }
-      }
-    },
-    "Here you switch the graph, its moving away as you scroll, and adding up in every list." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hier schaltest du das Diagramm, sein Ausweichen beim Scrollen und das Summieren in jeder Liste."
-          }
-        }
-      }
-    },
     "Hides its payments" : {
       "localizations" : {
         "de" : {
@@ -3767,6 +3773,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Halte den Finger auf dem Diagramm und zieh: jeder Monat mit seiner Zahl. Antippen öffnet den Monat, zeigt es Tage, den Tag."
+          }
+        }
+      }
+    },
+    "Hold the graph and slide to read each month. A tap opens the month." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte den Finger auf dem Diagramm und zieh: jeder Monat mit seiner Zahl. Antippen öffnet den Monat."
           }
         }
       }
@@ -3971,6 +3987,16 @@
         }
       }
     },
+    "In use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv"
+          }
+        }
+      }
+    },
     "In your wallet still, or spent without a receipt." : {
       "localizations" : {
         "de" : {
@@ -4157,6 +4183,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zuletzt"
+          }
+        }
+      }
+    },
+    "Layout" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ansicht"
           }
         }
       }
@@ -4427,6 +4463,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ausgaben pro Monat"
+          }
+        }
+      }
+    },
+    "Months" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monate"
           }
         }
       }
@@ -5057,6 +5103,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch nichts zu zeigen."
+          }
+        }
+      }
+    },
+    "Numbers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlen"
           }
         }
       }
@@ -5981,6 +6037,16 @@
         }
       }
     },
+    "Result" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis"
+          }
+        }
+      }
+    },
     "Result %@" : {
       "localizations" : {
         "de" : {
@@ -5991,12 +6057,32 @@
         }
       }
     },
+    "Result so far" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis bisher"
+          }
+        }
+      }
+    },
     "Result so far %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ergebnis bisher %@"
+          }
+        }
+      }
+    },
+    "Result until %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis bis %@"
           }
         }
       }
@@ -6261,6 +6347,16 @@
         }
       }
     },
+    "Shows its numbers above." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt oben seine Zahlen."
+          }
+        }
+      }
+    },
     "Shows its payments" : {
       "localizations" : {
         "de" : {
@@ -6447,6 +6543,16 @@
         }
       }
     },
+    "Swipe sideways or tap Income: your income by category." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wisch zur Seite oder tippe auf Einnahmen: deine Einnahmen nach Kategorien."
+          }
+        }
+      }
+    },
     "Swipe sideways: your income." : {
       "localizations" : {
         "de" : {
@@ -6507,12 +6613,32 @@
         }
       }
     },
-    "Tap a category: its payments this month." : {
+    "Tap Expenses: the month by category." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf Ausgaben: der Monat nach Kategorien."
+          }
+        }
+      }
+    },
+    "Tap a category: the month's payments." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tippe auf eine Kategorie: ihre Buchungen in diesem Monat."
+          }
+        }
+      }
+    },
+    "Tap a month: its numbers show above." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf einen Monat: Seine Zahlen stehen dann oben."
           }
         }
       }
@@ -6643,6 +6769,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Format wurde nicht angenommen."
+          }
+        }
+      }
+    },
+    "The graph above your categories" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Diagramm über deinen Kategorien"
+          }
+        }
+      }
+    },
+    "The month in three numbers, then the months" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Monat in drei Zahlen, darunter die Monate"
           }
         }
       }
@@ -7067,6 +7213,16 @@
         }
       }
     },
+    "Three numbers above one list" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drei Zahlen über einer Liste"
+          }
+        }
+      }
+    },
     "Tick the categories you use. Aresium sorts payments only into these; what fits none of them waits as Not sorted." : {
       "localizations" : {
         "de" : {
@@ -7449,6 +7605,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Originalnamen verwenden"
+          }
+        }
+      }
+    },
+    "Use this layout" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Ansicht verwenden"
           }
         }
       }
@@ -8163,6 +8329,16 @@
         }
       }
     },
+    "minus %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minus %@"
+          }
+        }
+      }
+    },
     "monthly" : {
       "localizations" : {
         "de" : {
@@ -8239,6 +8415,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "plus %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "plus %@"
           }
         }
       }

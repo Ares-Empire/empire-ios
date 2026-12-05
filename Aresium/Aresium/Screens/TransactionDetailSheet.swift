@@ -140,6 +140,7 @@ private struct PaymentDetailPage: View {
         .sheet(item: $paybacks.window) { window in
             PaybackSheet(window: window, store: store.dashboardStore, palette: palette)
         }
+        .makesWay(isRoot && nameEditor == nil)
         // While the name is edited the page closes only with Save or Cancel, so nothing typed is lost by a swipe.
         .interactiveDismissDisabled(nameEditor != nil && (nameEditor?.hasChanges == true || store.isSaving
                                                           || nameEditor?.asks == true))

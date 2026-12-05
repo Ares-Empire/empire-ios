@@ -28,6 +28,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 try:
@@ -76,16 +77,21 @@ class Shot:
 
 # Every shot runs in the app's sample mode (-sampleData): made-up data bundled in the app, no login, no server.
 # The arguments are listed in docs/apps/<App>.md and read in each app's ContentView / LaunchArguments.
+# Aresium shows the layout everybody starts with, Numbers. Its made-up months end with the running one; opened on the first
+# of the month it shows the one before, which is over.
+NUMBERS = ("-sampleData", "-samplePhone", "-openedOn", date.today().replace(day=1).isoformat())
 SHOTS = [
-    Shot("aresium", "01-overview-dark", "Three months of spending by category, with the monthly chart",
+    Shot("aresium", "01-numbers-dark", "A month's result with its income and expenses, and every month before it",
+         "dark", 12, NUMBERS),
+    Shot("aresium", "02-numbers-light", "The same start screen in light mode",
+         "light", 12, NUMBERS),
+    Shot("aresium", "03-overview-dark", "Three months of spending by category, with the monthly chart",
          "dark", 6, ("-sampleData", "-sampleOverview")),
-    Shot("aresium", "02-overview-light", "The same overview in light mode",
-         "light", 6, ("-sampleData", "-sampleOverview")),
-    Shot("aresium", "03-red-mode", "Red mode: the overview with its chart, scrolled down to the ARESIUM band",
+    Shot("aresium", "04-red-mode", "Red mode: the overview with its chart, scrolled down to the ARESIUM band",
          "dark", 6, ("-sampleData", "-sampleRed", "-sampleOverview", "-scrollToEnd")),
-    Shot("aresium", "04-income-dark", "The income side: where the money came from over three months",
+    Shot("aresium", "05-income-dark", "The income side: where the money came from over three months",
          "dark", 6, ("-sampleData", "-sampleIncome", "-sampleOverview")),
-    Shot("aresium", "05-transaction-light", "A transaction's details, with its category and where else it counts",
+    Shot("aresium", "06-transaction-light", "A transaction's details, with its category and where else it counts",
          "light", 7, ("-sampleData", "-sampleCategory", "Groceries", "-sampleMonth", "2026-10",
                       "-sampleTransaction", "sample-19")),
 

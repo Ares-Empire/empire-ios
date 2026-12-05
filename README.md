@@ -17,9 +17,9 @@ also come with a tour on made-up data.
       Widgets, receipts from a photo and a red mode.<br><br>
       Server and engine: <a href="https://github.com/Ares-Empire/aresium">aresium</a>
     </td>
-    <td><img src="showcase/aresium/01-overview-dark.png" alt="Aresium: three months of spending by category"></td>
-    <td><img src="showcase/aresium/02-overview-light.png" alt="Aresium in light mode"></td>
-    <td><img src="showcase/aresium/03-red-mode.png" alt="Aresium in red mode"></td>
+    <td><img src="showcase/aresium/01-numbers-dark.png" alt="Aresium: a month's result, its income and expenses, and the months before it"></td>
+    <td><img src="showcase/aresium/02-numbers-light.png" alt="Aresium in light mode"></td>
+    <td><img src="showcase/aresium/04-red-mode.png" alt="Aresium in red mode"></td>
   </tr>
   <tr>
     <td valign="top">

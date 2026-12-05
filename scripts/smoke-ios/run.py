@@ -278,6 +278,41 @@ class Runner:
                  '--end-x', end[0], '--end-y', end[1], '--duration', '.4', '--udid', self.udid])
         self.pending = (self.current, before)
 
+    def scroll_to(self, label=None, *, top=150, bottom=780, swipes=12, **kwargs):
+        """Swipes until the content sought lies clear of a sheet's header and of the screen's lower edge, where a tap would
+        miss it. In short swipes: a long one runs on, and how far differs."""
+        if self.pending:
+            raise SmokeFailure('Verify the action before scrolling')
+        selector = self.selector(label, **kwargs)
+        self.step(f'scroll to {selector}')
+        for swipe in range(swipes + 1):
+            frame = next((e['frame'] for e in self.matches(self.still(), selector)), None)
+            if frame and frame['y'] >= top and frame['y'] + frame['height'] <= bottom:
+                return
+            if swipe == swipes:
+                raise SmokeFailure(f'Not in view after {swipes} swipes: {selector}')
+            up = frame is None or frame['y'] >= top
+            start, end = (560, 400) if up else (400, 560)
+            command(['axe', 'swipe', '--start-x', 200, '--start-y', start, '--end-x', 200, '--end-y', end,
+                     '--duration', '.4', '--udid', self.udid])
+
+    def still(self, timeout=20):
+        """The screen once two looks at it agree, so a list has stopped."""
+        deadline = time.monotonic() + timeout
+        last = None
+        while time.monotonic() < deadline:
+            try:
+                tree = self.describe()
+            except (SmokeFailure, subprocess.TimeoutExpired, json.JSONDecodeError) as error:
+                self.last_describe_error = str(error)
+            else:
+                frames = json.dumps([(e.get('AXLabel'), e.get('frame')) for e in elements(tree)], sort_keys=True)
+                if frames == last:
+                    return tree
+                last = frames
+            time.sleep(.35)
+        raise SmokeFailure(f'The screen did not come to rest within {timeout}s')
+
     def background_and_return(self, seconds):
         if self.pending:
             raise SmokeFailure('Verify the action before leaving the app')

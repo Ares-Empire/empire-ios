@@ -18,6 +18,9 @@ final class NewCategoryModel {
     /// The category is being made: the place that asked shows the busy sign.
     private(set) var isMaking = false
 
+    /// A name is asked for, or one that made no category waits to be corrected.
+    var holdsName: Bool { isAsking || !name.isEmpty }
+
     /// Create is on once the name is more than spaces.
     var canCreate: Bool { !isMaking && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 

@@ -203,7 +203,7 @@ payment's page, a withdrawal's too, and since brief 47 a receipt's and a cash en
 payment; the long press; the swipe) opens the **name's page** (`Screens/NameScreen.swift`, `DashboardRoute.name`,
 pushed on the dashboard's stack, so the arrow and the back swipe work; from the payment's sheet it closes the sheet
 first): the count and range, Spent (and Received when any), the switch (brief 53), the graph above the months
-(`showsGraph` = the Graph setting), then the months with a payment of the name oldest first, as a category's months
+(`showsGraph` = `DashboardLayout.showsMonthsGraph`: none in Categories), then the months with a payment of the name oldest first, as a category's months
 (`ValueRow` with the chevron; a month without the name has no row). **The name's months** (brief 55, the owner's fifth
 round: the payments listed below the months were "very weird"; "make each month just as the other months"): a month's
 row or its graph point (`SeriesChart.onPick`, the one hook) opens that month's payments of the name on a page of its

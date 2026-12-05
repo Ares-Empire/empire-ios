@@ -107,15 +107,18 @@ nonisolated enum WidgetFormatting {
 
     static func monthDate(_ key: String) -> Date? { date(key + "-01") }
 
-    static func date(_ value: String) -> Date? {
+    static func date(_ value: String) -> Date? { days.date(from: value) }
+
+    /// One for all: making it costs far more than reading a day with it, and a start screen reads dozens.
+    private static let days: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.isLenient = false
-        return formatter.date(from: value)
-    }
+        return formatter
+    }()
 
     static func freshness(_ value: String?) -> String? {
         transactionDateLabel(value).map { String(localized: LocalizedStringResource("up to \($0)",

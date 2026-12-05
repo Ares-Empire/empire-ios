@@ -1,6 +1,69 @@
 # Aresium: Dashboard, lists and the graph
 
-Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted, the month's result, text colours in light mode, larger text.
+Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force). Covers the layouts and their chooser, adding up names in a list, which month Current shows, the payment page, comfort on the dashboard, the graph and the header, reading a graph, the graph moving away, Not counted, the month's result, text colours in light mode, larger text.
+
+## Layouts
+
+**Three layouts** (brief 390, owner, 2026-12-04), one in use at a time:
+
+| | Numbers / Zahlen | Categories / Kategorien | Graph / Diagramm |
+|---|---|---|---|
+| Start screen | one month's result, Income and Expenses as cards, every month with its result | Current and Overview: three numbers above one list | Current and Overview: the graph above the categories, the dots |
+| A month's page | three numbers, no graph | three numbers, no graph | the graph, the dots |
+| Overview | a page behind the start screen's link, with its graph and the dots | the switch, no graph | the switch, with its graph |
+| Graph on a category's months and a name's page | yes | no | yes |
+| Guide on an empty side, card while no category is chosen | start screen, a month's page, Overview | start screen | start screen |
+
+- **`Model/DashboardLayout.swift` answers what each layout shows** (`start`, `overviewIsPage`, `head(_:)`, `showsGraph(_:)`,
+  `showsMonthsGraph`, `pagesOfferTheStart`, `graphMoves(setting:)`, `offersGraphMotion`); the tour's steps ask it too. No
+  view compares layouts: a new difference is a new answer there.
+- **`LayoutChoice`** holds the one in use: `aresium.layout` in the app's defaults, not in the export; none or an unknown
+  value is Numbers.
+- **Numbers** (`Screens/NumbersScreen.swift`, `Model/ResultMonths.swift`): a tap on a month shows it above (`showCurrent(month:)`,
+  until the app goes to the background), a card opens the month's page on its side. The running month is quiet and has no
+  bar. All bars share one scale and one line, gains to the right, losses to the left.
+- **The three numbers** (`Screens/ThreeNumbers.swift`): Income and Expenses turn the list below, Result is only a number. On
+  a month's page only a tap turns it, as a swipe right goes back there. In Categories the month's name on Current is a menu
+  of all months, as no graph leads to an older one.
+- Every number is `DashboardStore.result(_:)` or `totals(_:)`; no view adds up.
+
+**The chooser**: a finger held for half a second on an empty spot of the start screen (`EmptySpotHold`: no control, not the
+graph), or Settings → Dashboard → Layout / Ansicht. Not on pushed pages, on the first screen or in the tour. The start
+screens stand beside each other as cards; a swipe turns the row, and the card used grows into the screen. Then the start
+screen shows Current and expenses, without a page or a chosen month. Cancel keeps everything.
+- The cards are the real start screens at full size, only moved, shrunk and cropped as they are drawn, so they can't differ
+  from what is used and a frame of a motion lays nothing out. `LayoutChooser` holds the row's place and how near it is looked
+  at, `CardRow` (pure) where each card stands. The card in use stands as the start screen does, also as far scrolled
+  (`StartScroll`).
+- **It has a window of its own** (`Screens/LayoutChooserWindow.swift`), above the start screen and Settings, below the app
+  switcher's cover and the lock: it is there and gone within a frame, with nothing sliding, and Settings closes unseen under
+  it. As a cover over Settings it went first and left Settings standing there for two seconds.
+- Reduce Motion: fades.
+
+**Something from outside** (`Model/DashboardCover.swift`): a widget's link, a message's tap or an import link waits in one slot,
+the newest wins, and nothing on the dashboard changes before it is followed.
+- The chooser always goes, after the layout just taken in it was put in use. An open window closes by itself only if it is the
+  only one and marked `makesWay`, "I hold nothing": Settings' first page, a day's page, a payment's page that isn't being
+  changed, a receipt's page, the quick sort while no name waits and nothing is being saved. Every other window is the person's
+  to close, so a new window stays unless it gets the mark.
+- The link is followed once the way is clear (`ContentView.takeTurn`): no window open or closing, the app unlocked, the store
+  open, the dashboard built, no tour. UIKit is asked each time whether a window is open, and who opens one whether it was asked
+  for and isn't there yet (`AppWindows`, `asksForWindow`): the app itself, and the pages that show a day's page, a payment's page
+  or the quick sort. That counts for a second: UIKit refuses a window while another comes, and its value stays set.
+  What a window opens as it closes ("All from") gives way to a link that waits.
+- The slot is emptied when a tour starts, the store closes, the data is deleted or the app goes to the background.
+- The windows the app opens by itself (an import's file check, the categories, a receipt's question) take their turn the same
+  way, after the slot and one at a time. One that is open stays until it is answered. One that UIKit refused, or the import's
+  file picker, is asked for again once the window that came in its place has gone. The refused sheet needs another id then:
+  SwiftUI never shows it under the old one, nor any other sheet until then.
+- A shared file makes way the same way and is then received at once.
+
+DEBUG: `-layout numbers|categories|graph` (in memory; the other launch arguments show the same page in each layout),
+`-sampleLoss` (with `-samplePhone`: a month that ends below zero), `-sampleLarge` (one with six-digit amounts),
+`-openLayouts start|settings` (the chooser), `-layoutsAt <0…2>` (the row standing there) and `-layoutsZoom <0…1>` (0: the
+card fills the screen, 1: the row), both standing still, `-chooserSlow <times>` (the motions that much slower). Tests:
+`DashboardLayoutTests`, `ResultMonthsTests`, `LayoutChooserTests`, `DashboardCoverTests`, and `CoverSheetTests` on the app's whole
+screen with its real windows, used as with VoiceOver (`ShownApp`). Screenshots: `build/390-*.png`.
 
 ## Not counted
 
@@ -25,10 +88,10 @@ total, graph, average or fixed cost has them. `Model/NotCounted.swift` takes a m
 
 ## The month's result
 
-**The result line** (brief 387; `Model/MonthResult.swift`, `Screens/MonthResultLine.swift`): under a month's heading on
-Current and a month's page, never on Overview: "€2,664 received · Result +€897" on Expenses, "€1,767 spent · Result
-+€897" on Income. The other side's total, then income minus expenses from the engine's exact totals, so Not counted is in
-neither. A month still running says "Result so far" / "Ergebnis bisher" (`Month.partial`). The second ink, no red or
+**The result line** (brief 387; `Model/MonthResult.swift`, `Screens/MonthResultLine.swift`): in Graph, under a
+month's heading on Current and a month's page, never on Overview: "€2,664 received · Result +€897" on Expenses, "€1,767
+spent · Result +€897" on Income (the other layouts show the result as a number of its own). The other side's total, then
+income minus expenses from the engine's exact totals, so Not counted is in neither. A month still running says "Result so far" / "Ergebnis bisher" (`Month.partial`). The second ink, no red or
 green, no arrow and no tap: it is a sum, not a judgement, and it leads nowhere.
 - The result is rounded by itself (`Money.signedTotal`: "+€897", "−€230", "€0"), so it can be a euro off the two
   rounded totals. Rounding it from them would instead be wrong by up to a euro against the month.
@@ -138,13 +201,16 @@ app is open, so the start screen never changes its month under anyone): in a mon
 data's newest month is that running month and the month before it is in the data, Current opens on the month before
 (the month review's month, a full month for the first look); otherwise on the newest month, as before. A month chosen
 wins until the app goes to the background (`DashboardStore.CurrentChoice`, which holds what `reviewMonth` held): a
-review message's, the range line's other month, or the newest from a widget's link (`showNewestMonth`: the widget
-shows the newest). **The range line's other month** (`OtherMonthLink` in `StartPage`, Current only): on the right of
+review message's, the range line's other month or one of its menu (Categories), a row of Numbers' months, or the newest
+from a widget's link (`showNewestMonth`: the widget shows the newest). **The range line's other month**
+(`OtherMonthLink` in `RangeLine`, Current only, in Categories and Graph): on the right of
 "OCT 2026", in the line's small capitals a little stronger, "NOVEMBER SO FAR ›" / "NOVEMBER BISHER ›" (the running
 month, `Month.partial`) or "‹ OCTOBER" / "‹ OKTOBER" back (`CurrentMonth.other`, `CurrentMonthWording`): one tap
-either way, kept until the app goes to the background; from the 8th there is none. Only the app's own dashboard has a
-clock (`DashboardStore(clock:)`): tests, the tour and previews show the newest month whatever the day. DEBUG
-`-openedOn <YYYY-MM-DD>` pins the day (screenshots, the real-touch check). Tests: `FirstRunTests`.
+either way, kept until the app goes to the background. An older month always has it, on any day (the one opened on in the
+first days, a review's, one from the menu), and it leads to the newest; the newest month has it only in those first days,
+back to the month before. Only the app's own dashboard has a clock (`DashboardStore(clock:)`): tests, the tour and previews
+show the newest month whatever the day. DEBUG `-openedOn <YYYY-MM-DD>` pins the day (screenshots, the real-touch check).
+Tests: `FirstRunTests`.
 
 ## The payment page
 
@@ -209,16 +275,16 @@ or the month "Sep 2026", a dot in the line's colour, the amount to the cent; `Ch
 the nearest point `ChartReading.nearest`), a selection haptic per point; letting go hides it. A drag that moves before
 the hold is up stays the scroll's, the pages' or the back swipe's; once the hold has begun they give way until the
 finger lifts. A short tap opens a month where one opens (`onPick`): Overview's graph that month's page, a category's
-that month's payments, a name's its month (brief 55); a day graph's that day's page (brief 77). VoiceOver reads the points as
+that month's payments, a name's its month (brief 55); a day graph's that day's page (brief 77; days show only in Graph). VoiceOver reads the points as
 before (the finger's layer is hidden). DEBUG `-readGraph <index>` shows the chip on that point (every graph shown);
 the debug log category `graph` records each point read (the real-touch check reads it). **A month's page**
 (`DashboardRoute(monthPage:side:)`, `MonthScreen`, pushed on the dashboard's stack; the header shows the month and
-"Expenses and income" / "Ausgaben und Einnahmen"): that month as Current shows this month, the start screen's pages
-(`DashboardPages`) over `DashboardScope.month(key)`. `DashboardStore` serves every scope (`.current`, which is the review
+"Expenses and income" / "Ausgaben und Einnahmen"): that month's pages of categories
+(`DashboardPages`, headed as the layout says) over `DashboardScope.month(key)`. `DashboardStore` serves every scope (`.current`, which is the review
 month while one is shown, `.overview`, `.month`): `totals(_:)`, `rows(side:scope:)`, `startChart(side:scope:)`,
 `rangeLabel(_:)`, `route(category:side:scope:)`, `cashRoute(_:)`, `cashUnaccounted(_:)`, `monthPage(atChartIndex:side:)`;
 the older `current:` forms call them. Its categories open that month's payments, its Cash row that month's Cash page.
-Its Expenses and Income turn only with the dots (they slide; `DashboardPages(swipesPages: false)`): it is a pushed
+Its Expenses and Income turn only with the dots or the three numbers (they slide; `DashboardPages(swipesPages: false)`): it is a pushed
 page, so a swipe right goes back from either side, as on every pushed page (with the pager there, a swipe right on
 Expenses only bounced; real touches, brief 56: middle swipe back 4 of 4, edge swipe at 400 pt/s 5 of 5; a synthetic
 1500 pt/s flick from x = 2 right after a push was lost 3 to 4 of 5 there, on a category's page and on main alike). A
@@ -227,18 +293,19 @@ DEBUG `-openMonthPage <YYYY-MM>` (with `-samplePhone`) opens it at launch.
 
 ## The graph moves away
 
-**The graph moves away** (Settings → Dashboard, under Graph and only while the graph shows: "Graph moves away when
-scrolling" / "Diagramm weicht beim Scrollen aus" (the Graph row is "Diagramm"), one line; `aresium.graphMoves`,
-`GraphMotionSetting` beside `GraphSetting` in `Model/GraphSetting.swift`, on by default, not in the export; the tour
-takes it when it starts, `TourModel.graphMoves`): the graph is the first part of its list (each start page and
+**The graph moves away** (Settings → Dashboard, under Layout and only in Graph: "Graph moves away when
+scrolling" / "Diagramm weicht beim Scrollen aus", one line; `aresium.graphMoves`, `GraphMotionSetting` in
+`Model/DashboardLayout.swift`, on by default, not in the export; the tour takes it when it starts,
+`TourModel.graphMoves`; in Numbers the graph always moves): the graph is the first part of its list (each start page and
 month's page, a category's months; the name's page always had it so), so it scrolls up with the rows and nothing of
 its own runs per frame (no view body, no state; the pages line up only when a scroll rests); off, it stays above the
 list as before. Measured on the simulator (Time Profiler, the same eight finger-held 400 pt drags each way): no hang
 either way; 2.8 s of main-thread time with it on against 2.0 s off over the run, mostly SwiftUI's own updates of the
 larger moving content (the graph and the rows it uncovers); Aresium's code under 4 % of it (the graph's axis labels,
 which Swift Charts asks for again while the graph moves, and the pages lining up at rest). Instruments' Hitches do not
-run on the simulator, so frame drops are for the phone to judge. The range picker has its own row under the header; the Expenses/Income dots stand under it,
-above the pages, so they are always in reach; a sideways swipe moves a whole page with its graph and heading. When a
+run on the simulator, so frame drops are for the phone to judge. In Categories and Graph the range picker has its own row
+under the header; the Expenses/Income dots stand under it (on Overview's page in Numbers under the header), above the
+pages, so they are always in reach; a sideways swipe moves a whole page with its graph and heading. When a
 page's list comes to rest, the page beside it lines up (`GraphMotion.follow`: the same place while the graph is partly
 there, at least the graph's height while it is wholly away), and again as its first sliver comes into view (a page
 out of sight may not take a scroll); while the graph moves, a page's content is at least the screen plus the graph,

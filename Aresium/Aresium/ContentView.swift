@@ -17,8 +17,13 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @AppStorage(ThemeState.preferenceKey) private var rememberedRed = false
-    /// Settings → Dashboard → Graph (brief 42): the dashboard's graph, on by default and kept across launches.
-    @AppStorage(GraphSetting.key) private var showsGraph = GraphSetting.shownByDefault
+    /// Where the dashboard is, what lies over it, and the link that waits for its turn.
+    @State private var cover: DashboardCover
+    private var place: DashboardPlace {
+        get { cover.place }
+        nonmutating set { cover.place = newValue }
+    }
+    private var layout: DashboardLayout { cover.layout.layout }
     /// Settings → Dashboard → the graph moving away while its list scrolls (brief 56), on by default.
     @AppStorage(GraphMotionSetting.key) private var graphMoves = GraphMotionSetting.movesByDefault
     /// Light or dark as Settings → Appearance (or the iPhone) says; red mode shows over it.
@@ -27,8 +32,6 @@ struct ContentView: View {
     @State private var theme: ThemeState
     private let pausedIntroProgress: Double?
     private let messagesActive: Bool
-    /// Where the person's dashboard is (pushed screens, Current/Overview, the page, the open payment).
-    @State private var place = DashboardPlace()
     /// The tour, while it runs in place of the dashboard (on a made-up store of its own, `TourModel`).
     @State private var tour: TourModel?
     /// "How do I get my file?" as a sheet (the first screen, an empty dashboard).
@@ -41,16 +44,16 @@ struct ContentView: View {
     /// Files shared into Aresium (or dropped on it) while it was locked: imported once it is unlocked.
     @State private var heldFiles: [URL] = []
     @State private var heldFilesGeneration = 0
-    @State private var heldLink: URL?
-    @State private var showsSettings = false
     /// Import data's file picker (the first screen). The category picker follows an import that added payments while
     /// none is chosen (`ImportStore.asksForCategories`).
     @State private var picksFiles = false
     /// Import's receipts : the document scanner, the photo picker and the sheet that reads, checks and keeps
     /// the receipt.
     @State private var receipts: ReceiptCaptureModel
-    /// The after-import question shown now ("Is this the same payment?"), so closing it lets only that receipt wait.
-    @State private var askedReceipt: String?
+    /// The window the app opened by itself, until it is answered (`takeTurn`).
+    @State private var ownWindow: OwnWindow?
+    /// How often it was asked for again (`askAgain`), part of its id: what UIKit refused SwiftUI never shows under the old one.
+    @State private var asks = 0
     /// Import → Add cash (brief 33): the window for a hand entry, while it is open.
     @State private var cashEntry: CashEntryModel?
     @State private var restoringExport = false
@@ -61,8 +64,29 @@ struct ContentView: View {
     private var shownTheme: AppTheme { theme.theme(over: base) }
     private var palette: Palette { Palette(theme: shownTheme) }
 
+    /// What the app opens by itself after an import, one at a time: "Does this look right?" for an unknown bank's file, the
+    /// categories (also from the dashboard's card while none is chosen, brief 215), "Is this the same payment?" for a waiting
+    /// card receipt with payments to ask about.
+    private enum OwnWindow: Identifiable {
+        case fileCheck(LayoutRequest), categories, receipt(ReceiptQuestion)
+
+        var id: String {
+            switch self {
+            case let .fileCheck(request): request.id.uuidString
+            case .categories: "categories"
+            case let .receipt(question): question.id
+            }
+        }
+    }
+
+    private struct AskedWindow: Identifiable {
+        let window: OwnWindow
+        let ask: Int
+        var id: String { "\(window.id) \(ask)" }
+    }
+
     /// These models also serve work started by the previous view tree after an in-app language change.
-    private struct StoreModels {
+    struct StoreModels {
         let holder: PhoneStoreHolder
         let imports: ImportStore
         let outbox: BankOutbox
@@ -94,7 +118,9 @@ struct ContentView: View {
         outbox: BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
     )
 
-    init(lockWindow: LockWindow, arguments: [String] = LaunchArguments.current) {
+    /// - Parameter testing: the tests' own store and cover.
+    init(lockWindow: LockWindow, arguments: [String] = LaunchArguments.current,
+         testing: (models: StoreModels, cover: DashboardCover)? = nil) {
         self.lockWindow = lockWindow
         var sample = false
         var phoneSample = false
@@ -132,7 +158,7 @@ struct ContentView: View {
             let pinned = LaunchArguments.value("-openedOn").flatMap { ReceiptDay.date($0) }
             let clock: () -> Date = pinned.map { day in { day } } ?? Date.init
             let dashboard = DashboardStore(sample: fixture, widgetPublisher: .temporary(), sums: sums, clock: clock)
-            models = StoreModels(dashboard: dashboard, outbox: .sample())
+            models = testing?.models ?? StoreModels(dashboard: dashboard, outbox: .sample())
         } else {
             models = Self.liveModels
         }
@@ -141,6 +167,8 @@ struct ContentView: View {
         models = Self.liveModels
         #endif
         _receipts = State(initialValue: models.receipts)
+        let cover = testing?.cover ?? DashboardCover(layout: .forLaunch(arguments: arguments))
+        _cover = State(initialValue: cover)
         _store = State(initialValue: models.holder.dashboard)
         _imports = State(initialValue: models.imports)
         _holder = State(initialValue: models.holder)
@@ -150,10 +178,11 @@ struct ContentView: View {
         _samplePhone = State(initialValue: phoneSample)
         #if DEBUG
         if phoneSample, let index = arguments.firstIndex(of: "-openSheet"), arguments.indices.contains(index + 1) {
-            _showsSettings = State(initialValue: arguments[index + 1] == "settings")
+            cover.showsSettings = arguments[index + 1] == "settings"
         }
         if phoneSample {
-            // Screenshots: `-sampleOverview` (Overview, not Current), `-sampleCategory`. The graph follows the setting.
+            // Screenshots: `-sampleOverview` (Overview, not Current), `-sampleCategory`. They show the same in every layout
+            // (`-layout numbers|categories|graph`, else the one in use; `DashboardPlace.arrange`).
             // `-sampleIncome`: the income side, also for `-sampleCategory` (a payment of money in, brief 70).
             let side: DashboardSide = arguments.contains("-sampleIncome") ? .income : .expenses
             var place = DashboardPlace(current: !arguments.contains("-sampleOverview"), side: side)
@@ -191,14 +220,15 @@ struct ContentView: View {
                 let month = LaunchArguments.value("-cashMonth") ?? String(LedgerExport.day(.now).prefix(7))
                 place.path = [DashboardRoute(category: "", side: .expenses, month: place.current ? month : nil, cash: true)]
             }
-            _place = State(initialValue: place)
+            place.arrange(for: cover.layout.layout)
+            cover.place = place
         }
-        // Screenshots: `-openGuide list|<bank id>` (the guide), `-tour <step>` (the tour at that step, 1–23).
+        // Screenshots: `-openGuide list|<bank id>` (the guide), `-tour <step>` (the tour at that step, 1–25).
         if sample, LaunchArguments.value("-openGuide") != nil { _showsGuide = State(initialValue: true) }
         if sample { models.holder.holdForSample() }
         if sample && !phoneSample {
             if let index = arguments.firstIndex(of: "-openSheet"), arguments.indices.contains(index + 1) {
-                _showsSettings = State(initialValue: arguments[index + 1] == "settings")
+                cover.showsSettings = arguments[index + 1] == "settings"
             }
             if arguments.contains("-sampleImportFailed") { models.imports.seedDebugImportFailure() }
             if arguments.contains("-sampleImportResult") {
@@ -214,7 +244,8 @@ struct ContentView: View {
                 }
                 place.path = routes
             }
-            _place = State(initialValue: place)
+            place.arrange(for: cover.layout.layout)
+            cover.place = place
         }
         #endif
     }
@@ -239,14 +270,17 @@ struct ContentView: View {
                         StoreStatusScreen(holder: holder, palette: palette)
                     }
                 case .firstScreen, .dashboard:
-                    DashboardStack(store: store, palette: palette, place: $place, graph: showsGraph,
-                                   graphMoves: graphMoves, band: band(in: geometry)) { route in
+                    DashboardStack(store: store, palette: palette, place: $cover.place, layout: layout,
+                                   graphMoves: graphMoves, band: band(in: geometry),
+                                   chooseLayout: offersChooser ? { openChooser(from: .start) } : nil,
+                                   openGuide: { showsGuide = true }) { route in
                         // The import button beside the gear on the start screen's title row (brief 56), only where the
                         // dashboard shows (the first screen has its own Import data); the search beside it (brief 77).
                         let start = route == nil && mainScreen == .dashboard
                         header(route, imports: start ? dashboardImport : nil,
                                search: start && store.offersSearch ? { place.open(.search) } : nil,
-                               dropPoint: takesDrops)
+                               dropPoint: takesDrops,
+                               chooseLayout: start && offersChooser ? { openChooser(from: .start) } : nil)
                     } root: {
                         switch mainScreen {
                         case .firstScreen:
@@ -255,9 +289,10 @@ struct ContentView: View {
                                              startTour: startTour, openGuide: { showsGuide = true },
                                              restore: { restoringExport = true })
                         default:
-                            StartScreen(store: store, palette: palette, current: $place.current,
-                                        side: $place.side, graph: showsGraph, graphMoves: graphMoves,
-                                        band: band(in: geometry), openGuide: { showsGuide = true },
+                            StartScreen(store: store, palette: palette, current: $cover.place.current,
+                                        side: $cover.place.side, layout: layout, graphMoves: graphMoves,
+                                        band: band(in: geometry), rest: .keeps(cover.startScroll),
+                                        openGuide: { showsGuide = true },
                                         openDay: { place.day = $0 },
                                         openCategories: { place.choosesCategories = true }) {
                                 place.path.append($0)
@@ -299,11 +334,17 @@ struct ContentView: View {
             .task { await outbox.sendWaiting() }
             #if DEBUG
             .task { await startPhoneSample() }
+            .task(id: store.dashboard == nil) {
+                // `-sampleIncome` without a page: the income side of the month shown, which only a page shows in Numbers.
+                guard sampleActive, layout.start == .numbers, place.path.isEmpty, let month = store.currentMonth,
+                      LaunchArguments.current.contains("-sampleIncome") else { return }
+                place.path = [DashboardRoute(monthPage: month.key, side: .income)]
+            }
             #endif
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
                     store.appLeft()
-                    heldLink = nil
+                    cover.forgetLink()
                 }
                 if phase == .active {
                     store.appReturned()
@@ -340,7 +381,7 @@ struct ContentView: View {
             // Brief 204: files dropped on the main screen go the way a shared file goes; while they hover, the screen
             // says that letting go imports them (over the import's result too).
             .fileDrops(enabled: takesDrops, palette: palette, dropped: receiveDropped)
-            .sheet(isPresented: $showsSettings, onDismiss: importPickedInGuide) {
+            .sheet(isPresented: $cover.showsSettings, onDismiss: importPickedInGuide) {
                 SettingsScreen(app: SettingsApp(name: "Aresium",
                                                 licences: [.shopList(), .localPlaces()] + BundledLicence.enginePackages()),
                                identity: .aresium, sample: sampleActive) {
@@ -349,20 +390,21 @@ struct ContentView: View {
                     if holder.phone != nil, let messages = store.messages {
                         MessagesSettingsSection(messages: messages, lock: lock)
                     }
-                    LockSettingsSection(lock: lock)
+                    LockSettingsSection(lock: lock).makesWay()
                     // Last of Aresium's own, so it sits just above General → Appearance: how the app looks. Adding up
                     // names (brief 53) when the store is open.
-                    DashboardSettingsSection(sums: holder.phone != nil ? store.sums : nil)
+                    DashboardSettingsSection(layout: layout, chooseLayout: { openChooser(from: .settings) },
+                                             sums: holder.phone != nil ? store.sums : nil)
                 } help: {
                     NavigationLink {
-                        BankGuideList(importing: guideImport { showsSettings = false }, outbox: outbox)
+                        BankGuideList(importing: guideImport { cover.showsSettings = false }, outbox: outbox)
                     } label: {
                         SettingsRow(title: String(localized: "Get the file from your bank"))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
                     Button {
-                        showsSettings = false
+                        cover.showsSettings = false
                         startTour()
                     } label: {
                         SettingsRow(title: String(localized: "Tour of Aresium"),
@@ -371,19 +413,30 @@ struct ContentView: View {
                     .buttonStyle(SettingsRowStyle())
                 }
             }
+            .background {
+                LayoutChooserWindow(content: cover.chooser.map { layoutChooser($0, in: geometry) }, locked: lock.isLocked)
+            }
             .sheet(isPresented: $showsGuide, onDismiss: importPickedInGuide) {
                 BankGuideSheet(importing: guideImport { showsGuide = false }, outbox: outbox)
             }
-            .sheet(isPresented: Binding(get: { showsCategoryList }, set: { if !$0 { categoryListClosed() } })) {
-                // After an import that added payments while no category is chosen (`ImportStore`), or from the
-                // dashboard's card while none is (brief 215): ticking sorts the payments.
+            .sheet(item: Binding(get: { openOwnWindow.map { AskedWindow(window: $0, ask: asks) } },
+                                 set: { if $0 == nil { ownWindowClosed() } })) { asked in
                 if let phone = holder.phone {
-                    NavigationStack {
-                        CategoryPickerScreen(model: CategoryPickerModel(phone: phone) {
+                    switch asked.window {
+                    case let .fileCheck(request):
+                        FileCheckSheet(model: FileCheckModel(request: request, phone: phone, imports: imports), palette: palette)
+                    case .categories:
+                        NavigationStack {
+                            CategoryPickerScreen(model: CategoryPickerModel(phone: phone) {
+                                await store.reloadAfterTransactionChange()
+                            }, afterImport: imports.asksForCategories, done: categoryListClosed)
+                        }
+                        .presentationBackground(Ink.background)
+                    case let .receipt(question):
+                        ReceiptQuestionSheet(question: question, phone: phone, palette: palette) {
                             await store.reloadAfterTransactionChange()
-                        }, afterImport: imports.asksForCategories, done: categoryListClosed)
+                        }
                     }
-                    .presentationBackground(Ink.background)
                 }
             }
             .background {
@@ -397,29 +450,14 @@ struct ContentView: View {
                         }
                     }
             }
-            .sheet(item: Binding(get: { imports.layoutRequest }, set: { _ in })) { request in
-                // An unknown bank's file: "Does this look right?", then the column check.
-                if let phone = holder.phone {
-                    FileCheckSheet(model: FileCheckModel(request: request, phone: phone, imports: imports), palette: palette)
-                }
-            }
             .receiptCapture(receipts, palette: palette)
             .cashEntry($cashEntry, saved: cashEntrySaved)
-            .sheet(item: Binding(get: { pendingReceiptQuestion }, set: { if $0 == nil { receiptQuestionClosed() } })) { question in
-                // After a bank import: a waiting card receipt with payments to ask about, once each.
-                if let phone = holder.phone {
-                    ReceiptQuestionSheet(question: question, phone: phone, palette: palette) {
-                        await store.reloadAfterTransactionChange()
-                    }
-                    .onAppear { askedReceipt = question.id }
-                }
-            }
             .fileImporter(isPresented: $restoringExport, allowedContentTypes: [.json]) { result in
                 if case let .success(url) = result { Task { await phoneData.restore(from: url) } }
             }
             .overlay(alignment: .bottom) {
                 // A restore from the first screen shows its problem there.
-                if let problem = phoneData.problem, !showsSettings, mainScreen != .firstScreen {
+                if let problem = phoneData.problem, !cover.showsSettings, mainScreen != .firstScreen {
                     Text(problem).font(AppFont.text(13)).foregroundStyle(palette.expenseText).padding(18)
                 }
             }
@@ -432,10 +470,18 @@ struct ContentView: View {
         // nothing Not sorted (or it was sorted since) is over, so it never shows later without an import.
         .onChange(of: place.quickSort != nil) { _, open in if open { imports.quickSortOfferAnswered() } }
         .onChange(of: quickSortOfferExpired) { _, expired in if expired { imports.quickSortOfferAnswered() } }
-        .onChange(of: holder.state) { _, _ in routeHeldLink() }
-        .onChange(of: store.dashboard != nil) { _, _ in routeHeldLink() }
-        .onChange(of: lock.isLocked) { _, _ in routeHeldLink() }
+        .task(id: somethingWaits) {
+            guard somethingWaits else { return }
+            while !Task.isCancelled {
+                takeTurn()
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+        .onChange(of: openOwnWindow == nil) { _, answered in if answered { ownWindow = nil } }
         .background { LockWindowReader(lockWindow: lockWindow) }
+        .readsWindows(cover.windows)
+        .asksForWindow({ askedWindows }, again: askAgain)
+        .environment(\.dashboardCover, cover)
         .task { store.installMessages(lock: lock, active: messagesActive) }
         .task { handOverForgotCode() }
         // A tour the app was closed in left its made-up store behind: it goes now (no tour runs yet).
@@ -445,6 +491,12 @@ struct ContentView: View {
         }
         #if DEBUG
         .task { await startDebugTour() }
+        .task(id: store.dashboard == nil) {
+            // `-openLayouts start|settings`: the chooser, over the start screen or over Settings.
+            guard sampleActive, store.dashboard != nil, let origin = LaunchArguments.value("-openLayouts") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            openChooser(from: origin == "settings" ? .settings : .start)
+        }
         #endif
     }
 
@@ -475,26 +527,37 @@ struct ContentView: View {
         tour?.end()
         if url.isFileURL {
             receiveFromOutside([url])
-        } else if let destination = AresiumURL(url: url) {
-            // Month links need the first dashboard. The file picker needs the open store and an unlocked window.
-            if holder.state != .open || (destination == .importData ? lock.isLocked : store.dashboard == nil) {
-                heldLink = url
-                return
-            }
-            heldLink = nil
-            place.current = true
-            place.side = .expenses
-            place.day = nil
-            switch destination {
-            // The widget's links: the newest month, as the widget shows it (brief 215: in a month's first days Current
-            // would open on the month before).
-            case .start: store.showNewestMonth(); place.path = []
-            case .importData: if holder.phone != nil { importData() }
-            case .review(let month): store.showReview(month: month); place.path = []
-            case .category(let name):
-                store.showNewestMonth()
-                place.path = store.widgetCategoryRoute(name).map { [$0] } ?? []
-            }
+        } else if let link = AresiumURL(url: url) {
+            cover.receive(link, in: store)
+            if link == .importData, picksFiles { cover.forgetLink() }             // its file picker is open already
+        }
+    }
+
+    /// Also while the window the app opened by itself or the file picker is asked for: another may come in its place.
+    private var somethingWaits: Bool { cover.link != nil || nextOwnWindow != nil || openOwnWindow != nil || picksFiles }
+
+    /// What waits for the screen comes one at a time and once no window is left: iOS opens none over another or while one
+    /// still closes. First where something from outside leads, then what was asked for and never came, then what the app asks
+    /// by itself.
+    private func takeTurn() {
+        guard holder.state == .open, !lock.isLocked, tour == nil || tour?.phase == .ended, cover.chooser == nil,
+              !cover.windows.areOpen else { return }
+        // A month needs the first dashboard, and holds nothing back until there is one.
+        if let link = cover.link, link == .importData || store.dashboard != nil {
+            if cover.follow(in: store) == .importData { picksFiles = true }
+        } else if !cover.windows.askAgain(), let next = nextOwnWindow {
+            ownWindow = next
+        }
+    }
+
+    /// What was asked for and never came, as another window did: the file picker over the slot, as it has to be taken back first,
+    /// the window the app opened by itself as a new one.
+    private func askAgain() {
+        if picksFiles {
+            picksFiles = false
+            cover.receive(.importData, in: store)
+        } else if openOwnWindow != nil {
+            asks += 1
         }
     }
 
@@ -517,6 +580,7 @@ struct ContentView: View {
     }
 
     private func receiveSharedFiles(_ urls: [URL], generation: Int) {
+        cover.makeWay(in: store)
         Task {
             guard generation == holder.storeGeneration.current else {
                 ImportFileReader.removeSharedCopies(urls)
@@ -540,15 +604,11 @@ struct ContentView: View {
         FileDrop.targetOn(screen: mainScreen, storeOpen: holder.phone != nil, locked: lock.isLocked)
     }
 
-    private func routeHeldLink() {
-        guard let url = heldLink else { return }
-        route(url)
-    }
-
     /// The tour, from the first screen or Settings → Help: fills its made-up store in place of the dashboard.
     private func startTour() {
         guard tour == nil else { return }
-        let model = TourModel()
+        cover.forgetLink()
+        let model = TourModel(layout: layout)
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { tour = model }
         Task { await model.start() }
     }
@@ -559,11 +619,12 @@ struct ContentView: View {
     }
 
     #if DEBUG
-    /// Screenshots: `-tour <step>` starts the tour at that step (1–23); `-tourSettings` opens its Settings.
+    /// Screenshots: `-tour <step>` starts the tour at that step (`TourStep`, 1–25; one its layout leaves out: at the next);
+    /// `-tourSettings` opens its Settings.
     private func startDebugTour() async {
         guard sampleActive, tour == nil, let value = LaunchArguments.value("-tour"),
               let step = Int(value).flatMap(TourStep.init(rawValue:)) else { return }
-        let model = TourModel()
+        let model = TourModel(layout: layout)
         tour = model
         await model.start(at: step)
         if LaunchArguments.current.contains("-tourSettings") { model.openSettings() }
@@ -577,9 +638,9 @@ struct ContentView: View {
                           phoneRecords: holder.phone.map { $0.summary.payments + $0.summary.receipts })
     }
 
-    /// Import data (the first screen): the file picker.
+    /// Import data (the first screen): the file picker, unless a window of the app's own is just coming up.
     private func importData() {
-        picksFiles = true
+        if ownWindow == nil { picksFiles = true }
     }
 
     /// The Import (the first screen's Import data, the dashboard's import button): Choose file, Scan receipt,
@@ -602,25 +663,39 @@ struct ContentView: View {
         await store.reloadAfterTransactionChange()
     }
 
-    /// The category list over the dashboard : after an import (`ImportStore.asksForCategories`), or from
-    /// the card shown while no category is chosen (`DashboardPlace.choosesCategories`, brief 215); once no other sheet
-    /// of the app is open (a file shared in while Settings or the guide is open waits for it to close).
-    private var showsCategoryList: Bool {
-        (imports.asksForCategories || place.choosesCategories) && holder.phone != nil && !showsSettings && !showsGuide
+    /// What the app has to ask and wasn't answered yet, in this order.
+    private var ownWindows: [OwnWindow] {
+        guard let phone = holder.phone else { return [] }
+        return [imports.layoutRequest.map(OwnWindow.fileCheck)].compactMap(\.self)
+            + (imports.asksForCategories || place.choosesCategories ? [.categories] : [])
+            + phone.receiptQuestions.map(OwnWindow.receipt)
+    }
+
+    /// The one open. It stays until it is answered, whatever comes in meanwhile.
+    private var openOwnWindow: OwnWindow? {
+        ownWindow.flatMap { open in ownWindows.first { $0.id == open.id } }
+    }
+
+    /// The one that waits for its turn; a receipt's only once no import is under way.
+    private var nextOwnWindow: OwnWindow? {
+        guard openOwnWindow == nil, let next = ownWindows.first else { return nil }
+        if case .receipt = next, imports.isBusy { return nil }
+        return next
+    }
+
+    /// Closed without an answer: the payments stay Not sorted, and that receipt waits (asked again only after the next import).
+    private func ownWindowClosed() {
+        switch ownWindow {
+        case .categories: categoryListClosed()
+        case let .receipt(question): holder.phone?.dismissQuestion(question)
+        case .fileCheck, nil: break
+        }
     }
 
     /// The category list closed (Done, its question answered, or swiped away once something is ticked).
     private func categoryListClosed() {
         imports.categoriesClosed()
         place.choosesCategories = false
-    }
-
-    /// The after-import question to show now: once the import, its file check window and the category picker are done
-    /// (the picker first when both are due), and no other window of the app is open.
-    private var pendingReceiptQuestion: ReceiptQuestion? {
-        guard let phone = holder.phone, !imports.isBusy, !imports.asksForCategories, imports.layoutRequest == nil,
-              !showsSettings, !showsGuide, receipts.reading == nil, cashEntry == nil, tour == nil else { return nil }
-        return phone.receiptQuestions.first
     }
 
     /// The one-time offer of the messages (brief 46), in the import result's place: after the first import that added
@@ -630,18 +705,20 @@ struct ContentView: View {
     private var reminderOffer: ReminderOfferChoice? {
         guard let messages = store.messages else { return nil }
         let moment = ReminderOffer.Moment(messages: messages, imports: imports, tour: tour != nil, locked: lock.isLocked,
-                                          window: windowOpen, quickSort: quickSortOffer != nil || place.quickSort != nil)
+                                          window: windowOpen || nextOwnWindow != nil, quickSort: quickSortOffer != nil || place.quickSort != nil)
         guard ReminderOffer.shows(moment) else { return nil }
         return ReminderOfferChoice(interval: messages.preferences.interval,
                                    turnOn: { acceptReminderOffer(messages) },
                                    notNow: { messages.declineReminderOffer() })
     }
 
-    /// A window of the app the offers after an import wait for (an offer never shows on top of one).
-    private var windowOpen: Bool {
-        showsSettings || showsGuide || picksFiles || restoringExport || imports.layoutRequest != nil
-            || pendingReceiptQuestion != nil || receipts.reading != nil || receipts.scanning || receipts.pickingPhoto
-            || cashEntry != nil || place.choosesCategories
+    /// A window of the app's is open or asked for (the dashboard's own windows aside, which `AppWindows` sees).
+    private var windowOpen: Bool { askedWindows.contains { $0 != nil } || cover.chooser != nil }
+
+    /// The app's windows that are open or asked for, each in its place (`asksForWindow`). The chooser has a window of its own.
+    private var askedWindows: [AnyHashable?] {
+        [cover.showsSettings, showsGuide, picksFiles, restoringExport, receipts.reading != nil, receipts.scanning,
+         receipts.pickingPhoto, cashEntry != nil].map { $0 ? true : nil } + [openOwnWindow.map { AskedWindow(window: $0, ask: asks).id }]
     }
 
     /// The quick sort's offer after an import (brief 99), in the result's place before the messages' offer: "34 payments
@@ -657,7 +734,7 @@ struct ContentView: View {
 
     private var quickSortMoment: QuickSortOffer.Moment {
         QuickSortOffer.Moment(imports: imports, store: store, tour: tour != nil, locked: lock.isLocked,
-                              window: windowOpen || place.quickSort != nil)
+                              window: windowOpen || nextOwnWindow != nil || place.quickSort != nil)
     }
 
     /// The import that set the offer left nothing Not sorted, or it was sorted since.
@@ -678,25 +755,16 @@ struct ContentView: View {
         }
     }
 
-    /// The question was closed without an answer: that receipt waits (asked again only after the next import).
-    private func receiptQuestionClosed() {
-        guard let phone = holder.phone, let id = askedReceipt,
-              let question = phone.receiptQuestions.first(where: { $0.id == id }) else { return }
-        phone.dismissQuestion(question)
-    }
-
     private var showsDashboard: Bool { store.isSample || holder.state == .open }
 
     private func closeStoreScreens() {
-        place = DashboardPlace()
         cashEntry = nil
-        askedReceipt = nil
+        ownWindow = nil
         pickedInGuide = []
         showsGuide = false
-        showsSettings = false
+        cover.closeAll()
         picksFiles = false
         restoringExport = false
-        heldLink = nil
         tour?.end()
     }
 
@@ -883,15 +951,16 @@ struct ContentView: View {
     /// screen's import button; `search`: its search .
     private func header(_ route: DashboardRoute? = nil, in dashboard: DashboardStore? = nil,
                         imports: ScreenHeader.Import? = nil, search: (() -> Void)? = nil, dropPoint: Bool = false,
-                        openSettings: (() -> Void)? = nil) -> some View {
+                        chooseLayout: (() -> Void)? = nil, openSettings: (() -> Void)? = nil) -> some View {
         let store = dashboard ?? store
         let category = route.flatMap {
-            $0.cash || $0.monthPage != nil || $0.fixedCosts ? nil : store.category($0.category, side: $0.side)
+            $0.cash || $0.monthPage != nil || $0.overview || $0.fixedCosts ? nil : store.category($0.category, side: $0.side)
         }
         let subtitle: String? = route.flatMap { route -> String? in
             if route.search { return nil }                                                   // the search (brief 77)
             if route.fixedCosts { return nil }                                   // the fixed costs page (brief 209)
-            if route.monthPage != nil { return String(localized: "Expenses and income") }  // a month's page (brief 56)
+            // A month's page (brief 56), Overview's (brief 390).
+            if route.monthPage != nil || route.overview { return String(localized: "Expenses and income") }
             // A name's page (brief 44); its months' pages (brief 55) read as a category's month list, below.
             if route.name != nil && route.month == nil { return String(localized: "All payments") }
             // The Cash page: its month, or its months (Overview).
@@ -906,6 +975,7 @@ struct ContentView: View {
             if route.search { return String(localized: "Search") }
             if route.fixedCosts { return FixedCostWords.title(route.side) }
             if let month = route.monthPage { return store.monthTitle(month) }
+            if route.overview { return String(localized: "Overview") }
             return route.name?.title ?? (route.cash ? String(localized: "Cash") : CategoryName.shown(route.category))
         } ?? "Aresium"
         return ScreenHeader(title: title, subtitle: subtitle,
@@ -916,11 +986,45 @@ struct ContentView: View {
                             search: search,
                             imports: imports,
                             dropPoint: dropPoint,
+                            chooseLayout: chooseLayout,
                             leaveRed: {
             guard !theme.isAnimating, theme.red else { return }
             bandLanding = nil
             theme.send(.header, reduceMotion: reduceMotion)           // the X: back to light or dark
-        }, openSettings: openSettings ?? { showsSettings = true })
+        }, openSettings: openSettings ?? { cover.showsSettings = true })
+    }
+
+    // MARK: the chooser of the layouts (brief 390)
+
+    /// Over the start screen while it shows the person's months and nothing else is going on there.
+    private var offersChooser: Bool {
+        mainScreen == .dashboard && store.currentMonth != nil && !theme.isAnimating && !imports.isBusy
+    }
+
+    private func openChooser(from origin: LayoutChooser.Origin) {
+        guard cover.chooser == nil, origin == .settings || (offersChooser && !windowOpen && place.path.isEmpty) else { return }
+        // The answer to the hold, at once: the cards take a moment to be drawn before the screen shrinks.
+        if origin == .start { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        cover.openChooser(from: origin, hasStart: mainScreen == .dashboard)
+    }
+
+    private func layoutChooser(_ chooser: LayoutChooser, in geometry: GeometryProxy) -> some View {
+        LayoutChooserScreen(chooser: chooser, palette: palette,
+                            use: { cover.putInUse(from: chooser, in: store) },
+                            close: { cover.ended(chooser) }) { shown in
+            // The start screen as `DashboardStack` shows it: as it stands in the layout in use, as it opens in the others.
+            let inUse = shown == chooser.inUse
+            VStack(spacing: 0) {
+                header(imports: dashboardImport, search: store.offersSearch ? {} : nil)
+                StartScreen(store: store, palette: palette, current: .constant(!inUse || place.current),
+                            side: .constant(inUse ? place.side : .expenses), layout: shown, graphMoves: graphMoves,
+                            band: band(in: geometry), asItOpens: !inUse,
+                            rest: .picture(inUse ? cover.startScroll : nil, in: chooser),
+                            openGuide: {}, openDay: { _ in }, openCategories: {}) { _ in }
+            }
+            .background { Wall(palette: palette) }
+        }
+        .id(ObjectIdentifier(chooser))
     }
 
     /// A category's payments in a month (brief 53): the icon of adding up, while some name has more payments there

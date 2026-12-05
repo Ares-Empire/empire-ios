@@ -93,6 +93,8 @@ struct ScreenHeader: View {
     var imports: Import? = nil
     /// While the main screen takes dropped files (brief 204): VoiceOver's drop point on the title.
     var dropPoint = false
+    /// The start screen: VoiceOver's way to the chooser of the layouts, on the title (a hold on an empty spot otherwise).
+    var chooseLayout: (() -> Void)? = nil
     /// Red mode's X, the way out of it (red is entered through the band).
     let leaveRed: () -> Void
     let openSettings: () -> Void
@@ -113,6 +115,7 @@ struct ScreenHeader: View {
                     // Two lines where a name needs them (brief 387); on one line it was cut.
                     WholeWords(title).font(AppFont.text(17, weight: .bold)).lineLimit(2)
                         .modifier(FileDropPoint(on: dropPoint))
+                        .modifier(ChooseLayoutAction(choose: chooseLayout))
                 }
                 if let subtitle {
                     Text(subtitle).font(AppFont.text(12)).foregroundStyle(palette.muted)
@@ -150,6 +153,14 @@ struct ScreenHeader: View {
                     .tourAnchor(.settings)
             }
         }.padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 10)
+    }
+}
+
+private struct ChooseLayoutAction: ViewModifier {
+    let choose: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let choose { content.accessibilityAction(named: Text("Change layout"), choose) } else { content }
     }
 }
 

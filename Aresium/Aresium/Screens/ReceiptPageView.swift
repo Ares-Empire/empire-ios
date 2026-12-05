@@ -319,6 +319,7 @@ struct ReceiptPageSheet: View {
     var body: some View {
         NavigationStack {
             ReceiptPageView(model: model, palette: palette, nameLine: nameLine, openName: openName)
+                .makesWay()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button { dismiss() } label: { Text("Done", tableName: "Shared") }
@@ -459,6 +460,7 @@ struct CoveredReceiptsSheet: View {
     var body: some View {
         NavigationStack {
             ReceiptListView(phone: phone, palette: palette, only: receiptIDs, changed: changed)
+                .makesWay()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button { dismiss() } label: { Text("Done", tableName: "Shared") }

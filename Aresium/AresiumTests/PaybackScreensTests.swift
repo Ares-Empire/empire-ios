@@ -89,9 +89,10 @@ struct PaybackScreensTests {
             #expect(!PaybackWording.amountQuestion(language: language).isEmpty)
             #expect(!PaybackWording.changeLink(language: language).isEmpty)
         }
-        #expect(TourStep.payback.text(.english)
+        #expect(TourStep.payback.text(.english, in: .standard)
                 == "Paid back by someone? If you like, link the payment here: then only your share counts.")
-        #expect(TourStep.payback.text(.german).contains("Wenn du magst") && TourStep.payback.text(.german).contains("Anteil"))
+        let german = TourStep.payback.text(.german, in: .standard)
+        #expect(german.contains("Wenn du magst") && german.contains("Anteil"))
     }
 
     /// A list row: the counted number (a counted 0 without a sign), and why it differs from the bank's.

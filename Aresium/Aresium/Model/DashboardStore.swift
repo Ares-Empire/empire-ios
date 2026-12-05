@@ -27,9 +27,10 @@ struct TransactionRow: Identifiable {
 
 /// What a page of the dashboard counts (brief 56): Current's month (this month, or the month a review message opened),
 /// every month (Overview), or one month opened from Overview's graph (that month's own page, `DashboardRoute.monthPage`).
-/// The start screen and a month's page are the same pieces over a scope.
-enum DashboardScope: Hashable {
-    case current, overview
+/// The start screen and a month's page are the same pieces over a scope. `opening` is Current as it opens, whatever month was
+/// chosen for it since: what a layout shows once it is put in use (brief 390, the chooser's cards).
+nonisolated enum DashboardScope: Hashable {
+    case current, opening, overview
     case month(String)
 
     /// The start screen's range picker: Current (true) or Overview (false).
@@ -37,6 +38,9 @@ enum DashboardScope: Hashable {
 
     /// A scope of one month (Current or a month's page): its graph is the days', a category opens that month's payments.
     var isMonth: Bool { self != .overview }
+
+    /// The start screen's Current, with its way to another month.
+    var isCurrent: Bool { self == .current || self == .opening }
 }
 
 /// Where a tap on a category leads (owner, 2026-10-27): in the Current view straight to this month's payments of it,
@@ -103,6 +107,8 @@ final class DashboardStore {
     @ObservationIgnored var builtNotCounted = NotCountedCache()
     /// The names of the expenses payments in pay back (brief 203), for the rows' lines (`paybackName`).
     @ObservationIgnored var builtPaybackNames = PaybackNamesCache()
+    /// The start screen's months since the dashboard last changed (`resultMonths`, brief 390).
+    @ObservationIgnored var builtResultMonths: (revision: Int, months: ResultMonths)?
     /// The euros linked as paid back per month and category (brief 314), for the note beside the totals.
     @ObservationIgnored var builtPaybackTotals: (revision: Int, totals: PaybackTotals)?
     /// The quick sort's groups (brief 99), built with each phone dashboard and published in the same turn as it, so the
@@ -148,6 +154,8 @@ final class DashboardStore {
     @ObservationIgnored var onRecategorised: (() -> Void)?
     /// Told when a payment's name was saved on its page (brief 59: the tour moves on with it). Nil outside the tour.
     @ObservationIgnored var onRenamed: (() -> Void)?
+    /// Told when a month was chosen for the start screen (brief 390: the tour moves on with it). Nil outside the tour.
+    @ObservationIgnored var onMonthPicked: (() -> Void)?
 
     /// `sums`: the person's choices (`PaymentSums(defaults:)`) only for the app's own dashboard; by default an empty set in
     /// memory (the tour, tests).
@@ -314,6 +322,7 @@ final class DashboardStore {
     func monthKey(_ scope: DashboardScope) -> String? {
         switch scope {
         case .current: currentMonth?.key
+        case .opening: openingMonth?.key
         case .overview: nil
         case let .month(key): key
         }
@@ -330,8 +339,7 @@ final class DashboardStore {
         monthKey(atChartIndex: index).map { DashboardRoute(monthPage: $0, side: side) }
     }
 
-    /// The month Current shows: one chosen (`currentChoice`) while it is in the data, else the rule's (`CurrentMonth`:
-    /// in a month's first days the month before), else the newest.
+    /// The month Current shows: one chosen (`currentChoice`) while it is in the data, else the one it opens on.
     var currentMonth: Month? {
         guard let months = dashboard?.months, let newest = months.last else { return nil }
         switch currentChoice {
@@ -339,6 +347,12 @@ final class DashboardStore {
         case .newest?: return newest
         case nil: break
         }
+        return openingMonth
+    }
+
+    /// The month Current opens on: the rule's (`CurrentMonth`: in a month's first days the month before), else the newest.
+    var openingMonth: Month? {
+        guard let months = dashboard?.months, let newest = months.last else { return nil }
         guard let openedOn, let key = CurrentMonth.opening(months: months.map(\.key), openedOn: openedOn) else {
             return newest
         }
@@ -347,9 +361,11 @@ final class DashboardStore {
 
     /// The range line's other month on Current, one tap away (brief 215): the newest while Current shows an older
     /// month; in a month's first days, while it shows the running month, the month before. nil: none.
-    var currentOtherMonth: Month? {
-        guard let months = dashboard?.months, let shown = currentMonth,
-              let key = CurrentMonth.other(months: months.map(\.key), shown: shown.key, openedOn: openedOn) else {
+    var currentOtherMonth: Month? { otherMonth(.current) }
+
+    func otherMonth(_ scope: DashboardScope) -> Month? {
+        guard let months = dashboard?.months, let shown = monthKey(scope),
+              let key = CurrentMonth.other(months: months.map(\.key), shown: shown, openedOn: openedOn) else {
             return nil
         }
         return months.first { $0.key == key }
@@ -359,8 +375,12 @@ final class DashboardStore {
     /// own month again (`CurrentMonth`).
     func showReview(month: String?) { currentChoice = month.map(CurrentChoice.month) }
 
-    /// The range line's other month tapped (brief 215): Current shows it until the app goes to the background.
-    func showCurrent(month key: String) { currentChoice = .month(key) }
+    /// A month chosen for the start screen (the range line's other month, brief 215, and its menu; a row of Numbers' months):
+    /// Current shows it until the app goes to the background.
+    func showCurrent(month key: String) {
+        currentChoice = .month(key)
+        onMonthPicked?()
+    }
 
     /// A widget's link: the newest month, as the widget shows it.
     func showNewestMonth() { currentChoice = .newest }

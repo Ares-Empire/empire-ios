@@ -57,6 +57,7 @@ struct DaySheet: View {
             .background { Wall(palette: palette) }
             .tourSpotlight()
             .tourCard()
+            .makesWay()
             .navigationTitle(Text("Day")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
         }

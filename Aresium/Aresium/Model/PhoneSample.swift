@@ -78,6 +78,14 @@ enum PhoneSample {
         if LaunchArguments.current.contains("-sampleSuggestion") {
             files.append(ImportFile(name: "Umsaetze-Tier.csv", data: Data(petShopLines(now: .now).utf8)))
         }
+        // Brief 390: `-sampleLoss` a month that ends below zero, `-sampleLarge` one with six-digit amounts.
+        if LaunchArguments.current.contains("-sampleLoss") {
+            files.append(ImportFile(name: "Umsaetze-Umzug.csv", data: Data(line(monthsBack: 4, "Fiktiv Umzug & Moebel", -1_334).utf8)))
+        }
+        if LaunchArguments.current.contains("-sampleLarge") {
+            files.append(ImportFile(name: "Umsaetze-Verkauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Autohaus", 248_500).utf8)))
+            files.append(ImportFile(name: "Umsaetze-Kauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Baugesellschaft", -132_700).utf8)))
+        }
         let paybackGroup = LaunchArguments.current.contains("-samplePaybackGroup")
         if paybackGroup {
             files.append(ImportFile(name: "Umsaetze-Geteilt.csv", data: Data(paybackGroupLines(now: .now).utf8)))
@@ -151,6 +159,19 @@ enum PhoneSample {
             ;\(days[0]);\(days[0]);\(name);Lastschrift;Bestellung 1001;14,50;EUR;S;
             ;\(days[1]);\(days[1]);\(name);Lastschrift;Bestellung 1002;22,00;EUR;S;
             ;\(days[2]);\(days[2]);\(name);Lastschrift;Bestellung 1003;9,90;EUR;S;
+
+            """
+    }
+
+    /// One made-up payment on the 12th, so many months back, in whole euros.
+    private static func line(monthsBack: Int, _ name: String, _ euros: Int) -> String {
+        let calendar = ReceiptDay.calendar
+        let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: .now)) ?? .now
+        let month = calendar.date(byAdding: .month, value: -monthsBack, to: thisMonth) ?? thisMonth
+        let day = "12." + ReceiptDay.day(month).split(separator: "-").prefix(2).reversed().joined(separator: ".")
+        return """
+            IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
+            ;\(day);\(day);\(name);\(euros < 0 ? "Lastschrift" : "Gutschrift");Rechnung 3901;\(abs(euros)),00;EUR;\(euros < 0 ? "S" : "H");
 
             """
     }

@@ -70,8 +70,12 @@ struct QuickSortSheet: View {
         .sensoryFeedback(.impact(weight: .light), trigger: flow.sortedPayments) { old, new in new > old }
         .tourCard()
         .tint(palette.ink)
-        .interactiveDismissDisabled(flow.isUndoing || flow.card?.isSaving == true
-                                    || flow.card?.newCategory.isMaking == true)
+        .interactiveDismissDisabled(isSaving)
+        .makesWay(!isSaving && flow.card?.newCategory.holdsName != true)
+    }
+
+    private var isSaving: Bool {
+        flow.isUndoing || flow.card?.isSaving == true || flow.card?.newCategory.isMaking == true
     }
 
     /// The next card slides in from the right (from the left when Undo brings one back) while the one before fades; with

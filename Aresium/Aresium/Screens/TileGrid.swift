@@ -57,12 +57,17 @@ struct TileGrid: Layout {
 /// inside the word.
 enum LongestWord {
     static func width(in texts: [String], size: CGFloat, weight: UIFont.Weight = .semibold, at typeSize: DynamicTypeSize) -> CGFloat {
-        let descriptor = UIFontDescriptor(name: AppFont.textName, size: size)
+        line(texts.flatMap { $0.split(whereSeparator: \.isWhitespace).map(String.init) }, size: size, weight: weight, at: typeSize)
+    }
+
+    /// The longest text as one line, for columns that stand below each other in every row; `name`: one of `AppFont`'s.
+    static func line(_ texts: [String], name: String = AppFont.textName, size: CGFloat, weight: UIFont.Weight = .semibold,
+                     at typeSize: DynamicTypeSize) -> CGFloat {
+        let descriptor = UIFontDescriptor(name: name, size: size)
             .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight]])
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
         let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: descriptor, size: size),
                                                                  compatibleWith: traits)
-        let words = Set(texts.flatMap { $0.split(whereSeparator: \.isWhitespace) })
-        return words.map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max().map { ceil($0) } ?? 0
+        return Set(texts).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max().map { ceil($0) } ?? 0
     }
 }

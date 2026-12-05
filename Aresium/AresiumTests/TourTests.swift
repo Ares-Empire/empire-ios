@@ -3,10 +3,10 @@ import SwiftUI
 import Testing
 @testable import Aresium
 
-/// The tour (briefs 24, 25, 42, 59, 77, 99 and 203): its steps go on when the person does the thing or taps Next, the
-/// graph's, the search's and the Settings rows' steps only point and go on, the graph's step is left out (and no card
-/// mentions the graph) while the graph is hidden, adding up works on the tour's own choices in memory, and it runs on a
-/// made-up store of its own that is deleted when it ends, at any step, without touching the person's store or settings.
+/// The tour, in all three layouts: its steps go on when the person does the thing or taps Next, the graph's, the search's and
+/// the Settings rows' steps only point and go on, no card promises what the layout's screens don't do, adding up works on the
+/// tour's own choices in memory, and it runs on a made-up store of its own that is deleted when it ends, at any step, without
+/// touching the person's store or settings.
 @MainActor
 struct TourTests {
     /// 27 Oct 2026, noon: the made-up months end in October.
@@ -20,9 +20,9 @@ struct TourTests {
         return url
     }
 
-    /// The graph shown (the default), unless a test says otherwise; never the simulator's own setting.
-    private static func model(in parent: URL, showsGraph: Bool = true) -> TourModel {
-        TourModel(showsGraph: showsGraph, graphMoves: true) {
+    /// In the layout Graph, unless a test says otherwise; never the simulator's own setting.
+    private static func model(in parent: URL, layout: DashboardLayout = .graph) -> TourModel {
+        TourModel(layout: layout, graphMoves: true) {
             try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
         }
     }
@@ -34,7 +34,7 @@ struct TourTests {
     }
 
     /// The person's settings and choices the tour must never write, as the app's own defaults hold them.
-    private static let personsKeys = [PaymentSums.key, GraphSetting.key, GraphMotionSetting.key, PhoneBackend.ownNamesKey,
+    private static let personsKeys = [PaymentSums.key, DashboardLayout.key, GraphMotionSetting.key, PhoneBackend.ownNamesKey,
                                       AresiumMessages.preferencesKey, AresiumMessages.historyKey,
                                       AresiumMessages.progressKey]
 
@@ -72,12 +72,12 @@ struct TourTests {
 
         tour.next()
         #expect(tour.step == .income)
-        #expect(tour.target == .pageDots)
+        #expect(tour.target == .sides)
         var place = tour.place
         place.side = .income                                   // the swipe
         tour.update(place)
         #expect(tour.step == .overview)
-        #expect(tour.target == .range)
+        #expect(tour.target == .overview)
         #expect(tour.place.side == .income, "the income page stays")
 
         place = tour.place
@@ -290,105 +290,193 @@ struct TourTests {
         #expect(Self.personsDefaults() == before, "the person's choices, settings, names and messages untouched")
     }
 
-    @Test func nextGetsEachStepsScreenReady() async throws {
-        let parent = Self.parent()
-        let tour = Self.model(in: parent)
+    /// Numbers, where the steps' own screens are pages over the start screen, by doing each thing.
+    @Test func inNumbersTheStepsRunOverPushedPages() async throws {
+        let before = Self.personsDefaults()
+        let tour = Self.model(in: Self.parent(), layout: .numbers)
         await tour.start()
-        var seen: [TourStep] = [tour.step]
+        let dashboard = try #require(tour.world?.dashboard)
+        #expect(tour.count == 24)
+        tour.next()
+
+        #expect(tour.step == .month && tour.target == .month("2026-09") && tour.holdsTheScreen, "the newest month that is over")
+        dashboard.showCurrent(month: "2026-09")                  // its row
+        #expect(tour.step == .overview && tour.target == .overview)
+        #expect(dashboard.currentMonth?.key == "2026-09" && tour.place.path.isEmpty, "its numbers stay above")
+        dashboard.showCurrent(month: "2026-08")
+        #expect(tour.step == .overview, "a month answers only its own step")
+
+        var place = tour.place
+        place.open(.overview())                                  // the link
+        tour.update(place)
+        #expect(tour.step == .fixedCosts && tour.target == .averageLine && tour.holdsTheScreen)
+        #expect(tour.place.path == [.overview()], "the page opened stays")
+        place = tour.place
+        place.open(.fixedCosts(.expenses))
+        tour.update(place)
+        #expect(tour.step == .fixedCosts && tour.target == nil && !tour.holdsTheScreen, "free to try")
+        place = tour.place
+        place.back()
+        tour.update(place)
+        #expect(tour.target == .averageLine, "the ring returns")
+        tour.next()
+
+        #expect(tour.step == .graph && tour.target == .graph && tour.place.path == [.overview()])
+        place = tour.place
+        place.open(DashboardRoute(monthPage: "2026-07", side: .expenses))            // a tap on the graph
+        tour.update(place)
+        #expect(tour.step == .graph && tour.target == nil && !tour.holdsTheScreen, "a month's page has no graph here: free")
+        place = tour.place
+        place.back()
+        tour.update(place)
+        #expect(tour.target == .graph)
+        tour.next()
+
+        #expect(tour.step == .search && tour.target == .search && tour.place.path.isEmpty)
+        place = tour.place
+        place.open(.search)
+        tour.update(place)
+        #expect(tour.step == .search && tour.target == nil)
+        tour.next()
+
+        #expect(tour.step == .cards && tour.target == .expensesCard && tour.place.path.isEmpty)
+        place = tour.place
+        place.open(DashboardRoute(monthPage: "2026-08", side: .expenses))            // the card
+        tour.update(place)
+        let groceries = try #require(tour.world?.firstCategory)
+        #expect(tour.step == .category && tour.target == .category(groceries) && tour.holdsTheScreen)
+        #expect(tour.place.path == [DashboardRoute(monthPage: "2026-08", side: .expenses)])
+        place = tour.place
+        place.open(dashboard.route(category: groceries, side: .expenses, scope: .month("2026-08")))                 // the row
+        tour.update(place)
+        #expect(tour.step == .payment)
+        #expect(tour.place.path.map(\.month) == [nil, "2026-08"], "the month's page stays under its list")
+        let first = try #require(dashboard.transactions(category: groceries, month: "2026-08", side: .expenses).first)
+        #expect(tour.target == .payment(first.transaction.id))
+        place = tour.place
+        place.payment = first.transaction
+        tour.update(place)
+        #expect(tour.step == .rename && tour.target == .paymentName)
+        tour.end()
+        #expect(Self.personsDefaults() == before, "the person's layout and the rest untouched")
+    }
+
+    /// In Categories the three numbers take the dots' place, and their tap does what the swipe does.
+    @Test func inCategoriesTheIncomeStepPointsAtTheThreeNumbers() async throws {
+        let tour = Self.model(in: Self.parent(), layout: .categories)
+        await tour.start(at: .income)
+        defer { tour.end() }
+        #expect(tour.target == .sides && !tour.holdsTheScreen, "the swipe needs the whole page")
+        #expect(tour.text == "Swipe sideways or tap Income: your income by category.")
+        var place = tour.place
+        place.side = .income
+        tour.update(place)
+        #expect(tour.step == .overview && tour.target == .overview)
+        place = tour.place
+        place.current = false
+        tour.update(place)
+        #expect(tour.step == .fixedCosts && tour.target == .averageLine)
+    }
+
+    /// Every step's control is on the screen Next gets ready: its page is open, and its row is one that page shows.
+    @Test(arguments: DashboardLayout.allCases)
+    func nextGetsEachStepsScreenReady(layout: DashboardLayout) async throws {
+        let before = Self.personsDefaults()
+        let parent = Self.parent()
+        let tour = Self.model(in: parent, layout: layout)
+        await tour.start()
+        let pushes = layout == .numbers
+        let monthPage = pushes ? [DashboardRoute(monthPage: "2026-10", side: .expenses)] : []
+        var seen: [TourStep] = []
         while tour.phase == .running {
+            seen.append(tour.step)
+            #expect(tour.number == seen.count)
+            let dashboard = try #require(tour.world?.dashboard)
+            let place = tour.place
             switch tour.step {
-            case .fixedCosts:
-                #expect(!tour.place.current && tour.place.side == .expenses)
-                #expect(tour.place.path.isEmpty && tour.target == .averageLine)
-            case .graph:
-                #expect(!tour.place.current, "Overview's months")
-                #expect(tour.target == .graph)
+            case .welcome, .done:
+                #expect(place.path.isEmpty && place.payment == nil && tour.target == nil)
+            case .income:
+                #expect(place.path.isEmpty && place.current && place.side == .expenses && tour.target == .sides)
+            case .month:
+                let months = try #require(dashboard.resultMonths).years.flatMap(\.rows)
+                #expect(place.path.isEmpty && tour.target == .month("2026-09") && months.contains { $0.month == "2026-09" })
+            case .overview:
+                #expect(place.path.isEmpty && place.current && tour.target == .overview)
+            case .fixedCosts, .graph:
+                #expect(pushes ? place.path == [.overview()] : place.path.isEmpty && !place.current && place.side == .expenses)
+                #expect(tour.target == (tour.step == .graph ? .graph : .averageLine))
+                #expect(dashboard.fixedCosts(side: .expenses) != nil)
             case .search:
-                #expect(tour.place.path.isEmpty && tour.place.day == nil)
-                #expect(tour.target == .search)
+                #expect(place.path.isEmpty && place.day == nil && tour.target == .search)
+            case .cards:
+                #expect(place.path.isEmpty && tour.target == .expensesCard)
+            case .category:
+                #expect(place.path == monthPage && place.current && place.side == .expenses)
+                let name = try #require(tour.world?.firstCategory)
+                #expect(tour.target == .category(name))
+                #expect(dashboard.rows(side: .expenses, scope: .month("2026-10")).contains { $0.category.name == name })
             case .payment:
-                #expect(tour.place.path.last?.month == "2026-10", "this month's payments of a category")
-                #expect(tour.place.path.last?.categoryID == TourData.firstCategory, "the tour's page follows a category rename")
-                #expect(tour.target != nil)
+                #expect(Array(place.path.dropLast()) == monthPage)
+                #expect(place.path.last?.month == "2026-10", "this month's payments of a category")
+                #expect(place.path.last?.categoryID == TourData.firstCategory, "the tour's page follows a category rename")
+                let first = try #require(try shownList(tour).rows.first)
+                #expect(tour.target == .payment(first.transaction.id))
             case .rename:
-                #expect(tour.place.payment != nil, "a payment's page")
-                #expect(tour.target == .paymentName)
+                #expect(place.payment != nil && tour.target == .paymentName, "a payment's page")
             case .switchCategory:
-                #expect(tour.place.payment != nil, "a payment's page")
-                #expect(tour.target == .change)
+                #expect(place.payment != nil && tour.target == .change, "a payment's page")
             case .payback:
-                #expect(tour.place.payment?.id == tour.world?.paybackTrip, "the made-up trip's page")
-                #expect(tour.place.payment?.paidBack == 64)
-                #expect(tour.target == .payback)
+                #expect(place.payment?.id == tour.world?.paybackTrip, "the made-up trip's page")
+                #expect(place.payment?.paidBack == 64 && tour.target == .payback)
             case .select:
-                #expect(tour.place.payment == nil && tour.place.path.last?.isCategoryList == true)
-                #expect(tour.target == .selectIcon)
+                #expect(place.payment == nil && place.path.last?.isCategoryList == true && tour.target == .selectIcon)
             case .addUp, .allFrom:
-                #expect(tour.place.payment == nil && tour.place.path.last?.isCategoryList == true)
+                #expect(place.payment == nil && place.path.last?.isCategoryList == true)
                 if case .payment? = tour.target {} else { Issue.record("a single row at \(tour.step)") }
                 #expect(tour.rowShortcuts && tour.holdsTheScreen)
             case .sumIcon:
-                #expect(tour.place.path.last?.isCategoryList == true)
-                #expect(tour.target == .sumIcon)
+                #expect(place.path.last?.isCategoryList == true && tour.target == .sumIcon)
             case .categories:
-                #expect(tour.place.payment == nil)
-                #expect(tour.target == .settings)
-            case .messages:
-                #expect(tour.showsSettings && tour.target == .messagesRow)
-            case .lock:
-                #expect(tour.showsSettings && tour.target == .lockRow)
-            case .dashboardSettings:
-                #expect(tour.showsSettings && tour.target == .dashboardRows)
-            case .contact:
-                #expect(tour.showsSettings && tour.target == .contactRow)
-            case .importFiles, .welcome, .done:
-                #expect(tour.place.path.isEmpty && tour.place.payment == nil)
+                #expect(place.payment == nil && tour.target == .settings)
+            case .messages: #expect(tour.showsSettings && tour.target == .messagesRow)
+            case .lock: #expect(tour.showsSettings && tour.target == .lockRow)
+            case .dashboardSettings: #expect(tour.showsSettings && tour.target == .dashboardRows)
+            case .contact: #expect(tour.showsSettings && tour.target == .contactRow)
+            case .importFiles: #expect(!tour.showsSettings && place.path.isEmpty && tour.target == .importButton)
             case .quickSort:
-                #expect(tour.place.path.last?.category == CategoryName.uncategorised)
-                #expect(tour.target == .quickSortCard)
-            default:
-                #expect(tour.place.path.isEmpty)
-                #expect(tour.target != nil)
+                #expect(Array(place.path.dropLast()) == monthPage)
+                #expect(place.path.last?.category == CategoryName.uncategorised && tour.target == .quickSortCard)
             }
             if tour.holdsTheScreen && !tour.step.swipesRows { #expect(!tour.rowShortcuts, "\(tour.step)") }
             tour.next()
-            if tour.phase == .running { seen.append(tour.step) }
         }
-        #expect(seen == TourStep.allCases)
-        #expect(seen.count == 23)
+        #expect(seen == TourStep.steps(in: layout))
         #expect(Self.tourFolders(in: parent).isEmpty)
+        #expect(Self.personsDefaults() == before, "the person's layout and the rest untouched")
     }
 
-    /// With the graph hidden in Settings (brief 42), the tour has no graph step: twenty-two steps, counted 1 to 22 on the
-    /// card, fixed costs followed by the search (brief 77); a DEBUG start at the graph's step starts at the search; no card
-    /// mentions the graph (brief 59).
-    @Test func withTheGraphHiddenTheGraphStepIsLeftOut() async throws {
-        #expect(TourStep.steps(showingGraph: true) == TourStep.allCases)
-        #expect(TourStep.steps(showingGraph: false) == TourStep.allCases.filter { $0 != .graph })
-
-        let tour = Self.model(in: Self.parent(), showsGraph: false)
-        await tour.start()
-        #expect(tour.count == 22)
-        var numbers: [Int] = []
-        var seen: [TourStep] = []
-        while tour.phase == .running {
-            numbers.append(tour.number)
-            seen.append(tour.step)
-            #expect(tour.target != .graph)
-            #expect(!tour.text.localizedCaseInsensitiveContains("graph"), "\(tour.step)")
-            if tour.step == .overview { #expect(tour.nextStep == .fixedCosts) }
-            if tour.step == .fixedCosts { #expect(tour.nextStep == .search) }
-            if tour.step == .done { #expect(tour.nextStep == nil) }
-            tour.next()
+    /// Which steps a layout has, and what their cards say: none points at or speaks of what its screens don't show.
+    @Test func theStepsAndTheirWordsFollowTheLayout() async throws {
+        #expect(DashboardLayout.allCases.map { TourStep.steps(in: $0).count } == [24, 22, 23])
+        #expect(TourStep.steps(in: .numbers).prefix(9)
+                == [.welcome, .month, .overview, .fixedCosts, .graph, .search, .cards, .category, .payment])
+        #expect(TourStep.steps(in: .categories).prefix(7)
+                == [.welcome, .income, .overview, .fixedCosts, .search, .category, .payment])
+        #expect(TourStep.steps(in: .graph).prefix(8)
+                == [.welcome, .income, .overview, .fixedCosts, .graph, .search, .category, .payment])
+        let rest = DashboardLayout.allCases.map { TourStep.steps(in: $0).drop { $0 != .payment } }
+        #expect(rest[0] == rest[1] && rest[1] == rest[2], "from the payment on they are the same")
+        for step in TourStep.steps(in: .categories) {
+            #expect(!step.text(.english, in: .categories).localizedCaseInsensitiveContains("graph"))
+            #expect(!step.text(.german, in: .categories).localizedCaseInsensitiveContains("diagramm"))
         }
-        #expect(numbers == Array(1...22))
-        #expect(!seen.contains(.graph) && seen.first == .welcome && seen.last == .done)
-        for step in TourStep.steps(showingGraph: false) {
-            #expect(!step.text(.english, showingGraph: false).localizedCaseInsensitiveContains("graph"))
-            #expect(!step.text(.german, showingGraph: false).localizedCaseInsensitiveContains("diagramm"))
-        }
+        #expect(TourStep.graph.text(.english, in: .graph).contains("the day"))
+        #expect(!TourStep.graph.text(.english, in: .numbers).contains("the day"), "a month's page there has no days to tap")
+        #expect(!TourStep.graph.text(.german, in: .numbers).contains("Tag"))
 
-        let started = Self.model(in: Self.parent(), showsGraph: false)
+        // A DEBUG start at a step the layout leaves out starts at the next one it has.
+        let started = Self.model(in: Self.parent(), layout: .categories)
         await started.start(at: .graph)
         #expect(started.step == .search && started.number == 5)
         started.end()
@@ -453,35 +541,39 @@ struct TourTests {
 
     /// Every card has its German, and the cards about the new features say what they show, in both languages.
     @Test func theCardsSayWhatTheyShowInBothLanguages() {
-        for step in TourStep.allCases {
-            for graph in [true, false] {
-                let english = step.text(.english, showingGraph: graph), german = step.text(.german, showingGraph: graph)
+        for layout in DashboardLayout.allCases {
+            for step in TourStep.steps(in: layout) {
+                let english = step.text(.english, in: layout), german = step.text(.german, in: layout)
                 #expect(!german.isEmpty && german != english, "\(step) has its German")
                 #expect(!english.contains("!") && !german.contains("!"), "no exclamation marks")
             }
         }
-        #expect(TourStep.fixedCosts.text(.english)
+        #expect(TourStep.fixedCosts.text(.english, in: .graph)
                 == "Your average month and its fixed costs. Tap to see rent, subscriptions and insurance, and when each is due.")
-        #expect(TourStep.fixedCosts.text(.german)
+        #expect(TourStep.fixedCosts.text(.german, in: .graph)
                 == "Dein durchschnittlicher Monat und was davon fix ist. Tippe hier für Miete, Abos und Versicherungen und wann sie fällig sind.")
-        #expect(TourStep.graph.text(.english) == "Hold the graph and slide to read each month. A tap opens the month, or the day where it shows days.")
-        #expect(TourStep.graph.text(.german) == "Halte den Finger auf dem Diagramm und zieh: jeder Monat mit seiner Zahl. Antippen öffnet den Monat, zeigt es Tage, den Tag.")
-        #expect(TourStep.search.text(.english) == "Search a name, your own or the bank's. A tap shows all its payments.")
-        #expect(TourStep.search.text(.german).contains("Namen") && TourStep.search.text(.german).contains("Bank"))
-        #expect(TourStep.categories.text(.english) == "Choose categories and add your own. Hold a category to rename or delete it.")
-        #expect(TourStep.categories.text(.german).contains("Umbenennen oder Löschen"))
-        #expect(TourStep.addUp.text(.german).contains("Summieren"))
-        #expect(TourStep.allFrom.text(.german).contains("Alle"))
-        #expect(TourStep.select.text(.english) == "Tap to select several payments and move, rename or link them at once.")
-        #expect(TourStep.select.text(.german)
+        #expect(TourStep.graph.text(.english, in: .graph) == "Hold the graph and slide to read each month. A tap opens the month, or the day where it shows days.")
+        #expect(TourStep.graph.text(.german, in: .graph) == "Halte den Finger auf dem Diagramm und zieh: jeder Monat mit seiner Zahl. Antippen öffnet den Monat, zeigt es Tage, den Tag.")
+        #expect(TourStep.search.text(.english, in: .graph) == "Search a name, your own or the bank's. A tap shows all its payments.")
+        #expect(TourStep.search.text(.german, in: .graph).contains("Namen") && TourStep.search.text(.german, in: .graph).contains("Bank"))
+        #expect(TourStep.categories.text(.english, in: .graph) == "Choose categories and add your own. Hold a category to rename or delete it.")
+        #expect(TourStep.categories.text(.german, in: .graph).contains("Umbenennen oder Löschen"))
+        #expect(TourStep.addUp.text(.german, in: .graph).contains("Summieren"))
+        #expect(TourStep.allFrom.text(.german, in: .graph).contains("Alle"))
+        #expect(TourStep.select.text(.english, in: .graph) == "Tap to select several payments and move, rename or link them at once.")
+        #expect(TourStep.select.text(.german, in: .graph)
                 == "Tippe hier, um mehrere Buchungen auszuwählen und auf einmal zu verschieben, umzubenennen oder zu verknüpfen.")
-        #expect(TourStep.importFiles.text(.english) == "Files from your bank, receipts and cash come in here.")
-        #expect(TourStep.quickSort.text(.english)
+        #expect(TourStep.importFiles.text(.english, in: .graph) == "Files from your bank, receipts and cash come in here.")
+        #expect(TourStep.quickSort.text(.english, in: .graph)
                 == "What an import leaves Not sorted, you go through here name by name. One tap sorts all of a name's payments.")
-        #expect(TourStep.quickSort.text(.german)
+        #expect(TourStep.quickSort.text(.german, in: .graph)
                 == "Was nach einem Import nicht sortiert ist, gehst du hier Name für Name durch. Einmal tippen sortiert alle Buchungen eines Namens.")
-        #expect(TourStep.dashboardSettings.text(.german, showingGraph: true).contains("Diagramm"))
-        #expect(TourStep.dashboardSettings.text(.german, showingGraph: false) == "Hier summierst du gleiche Namen in jeder Liste.")
+        #expect(TourStep.month.text(.english, in: .numbers) == "Tap a month: its numbers show above.")
+        #expect(TourStep.cards.text(.german, in: .numbers) == "Tippe auf Ausgaben: der Monat nach Kategorien.")
+        for layout in DashboardLayout.allCases {
+            #expect(TourStep.dashboardSettings.text(.english, in: layout).contains("hold an empty spot on the start screen"))
+            #expect(TourStep.dashboardSettings.text(.german, in: layout).contains("leere Stelle gedrückt"))
+        }
     }
 
     /// The tour scrolls to a control only as far as it takes to show it above the card, and not at all when it shows
@@ -497,6 +589,10 @@ struct TourTests {
         // Above the top (scrolled past), or taller than the shown part: its top at the top.
         #expect(TourScrollPlace(frame: CGRect(x: 0, y: -40, width: 300, height: 60), height: 600).scrollAnchor != nil)
         #expect(TourScrollPlace(frame: CGRect(x: 0, y: 500, width: 300, height: 500), height: 600).scrollAnchor?.y == 0)
+        // With the accessibility text sizes the card is higher: only the upper half shows.
+        #expect(TourScrollPlace.shownPart(at: .xxxLarge) == 0.6 && TourScrollPlace.shownPart(at: .accessibility1) == 0.5)
+        let large = TourScrollPlace(frame: CGRect(x: 0, y: 280, width: 300, height: 60), height: 600, shownPart: 0.5)
+        #expect(abs(try #require(large.scrollAnchor).y * (600 - 60) + 60 - 300) < 0.001)
     }
 
     /// Adding up in the tour (brief 59): its lists offer it, on choices of its own in memory; the person's are never
@@ -532,7 +628,8 @@ struct TourTests {
         let before = try await person.ledger.export(on: Self.now)
 
         let parent = Self.parent()
-        let tour = Self.model(in: parent)
+        let layout = try #require(DashboardLayout.allCases.first { TourStep.steps(in: $0).contains(step) })
+        let tour = Self.model(in: parent, layout: layout)
         await tour.start(at: step)
         #expect(tour.step == step)
         let world = try #require(tour.world)
@@ -557,7 +654,7 @@ struct TourTests {
     @Test func endingWhileTheStoreIsMadeDeletesIt() async throws {
         let parent = Self.parent()
         var tour: TourModel?
-        let model = TourModel {
+        let model = TourModel(layout: .numbers) {
             tour?.end()                                         // "End tour" while the store is being filled
             return try await TourWorld.make(in: parent, now: Self.now, makeEngine: { try PhoneTest.engine() })
         }

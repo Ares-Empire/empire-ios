@@ -58,8 +58,8 @@ passed), **Link** / **Verknüpfen** in the bar, muted until it can. A change ope
 the city ("€128.00 · €64.00 back" / "128,00 € · 64,00 € zurück"; "€64.00 · pays back Ferienwohnung Fiktivsee" / "64,00 €
 · zahlt … zurück", "… 2 expenses"), up to two lines; on a day's page after the category. Summed rows add "· €64.00
 back" (money in: "· €64.00 not income") to their days. A name that counts nothing keeps its own side (`PaymentNameGroup.spends`:
-the name's page, its "All from" line); the search writes "0.00" for it. **The tour**: step 11 of 23, after the
-switch (`TourStep.payback`): the trip's page, its section ringed, "Paid back by someone? If you like, link the payment
+the name's page, its "All from" line); the search writes "0.00" for it. **The tour**: `TourStep.payback`, after the
+switch: the trip's page, its section ringed, "Paid back by someone? If you like, link the payment
 here: then only your share counts." / "Hat dir jemand etwas zurückgezahlt? Wenn du magst, verknüpfe die Buchung hier:
 Dann zählt nur dein Anteil."; Next goes on. DEBUG (with `-samplePhone`, the trip and Max Mustermann in last month's
 Not sorted, `-sampleIncome` for the payment in): `-openPayback` (the window; `-paybackSearch <text>`, `-paybackPick

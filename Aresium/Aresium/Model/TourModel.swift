@@ -2,40 +2,56 @@ import Foundation
 import Observation
 import os
 
-// The tour (briefs 24, 25, 42, 59, 77, 82, 99, 203 and 229): the real dashboard on a made-up store of its own, twenty-three
-// steps (twenty-two while the graph is hidden in Settings), each pointing at one real control with one short sentence; it goes on
-// when the person does the thing or taps Next. One walk through what Aresium does (brief 59 (owner, 2026-10-31):
-// "explains everything and is coherent"): the start screen, its average and fixed costs, its graph and its search,
-// a category, a payment and what can be done with it (money paid back too, brief 203), selecting several payments, a list's swipe and adding up, then Settings' places in their real order,
-// the import button, going through what an import left Not sorted (brief 99), done. Everything the tour shows and
-// changes is in `TourWorld`, a store in a temporary folder that is deleted when the tour ends: the person's own store,
-// categories, learned shops, names and choices of adding up are never opened by it. Its Settings also point at Own
-// names, Messages, the Lock, the Dashboard's switches and Contact & support, which in the tour only go on: no lock is
-// set, no message planned and nothing is sent. The look is `Screens/TourScreens.swift`.
+// The tour: the real dashboard on a made-up store of its own, in the layout in use when it starts (brief 390). Each step
+// points at one real control with one short sentence and goes on when the person does the thing or taps Next. One walk
+// through what Aresium does (brief 59 (owner, 2026-10-31): "explains everything and is coherent"): the start screen, its
+// average and fixed costs, its graph and its search, a category, a payment and what can be done with it, selecting several
+// payments, a list's swipe and adding up, then Settings' places in their real order, the import button, going through what an
+// import left Not sorted, done. Only the steps up to the category depend on the layout; where they lead is asked of
+// `DashboardLayout`, as on the screens.
+// Everything the tour shows and changes is in `TourWorld`, a store in a temporary folder that is deleted when the tour ends:
+// the person's own store, categories, learned shops, names and choices of adding up are never opened by it. Its Settings also
+// point at Own names, Messages, the Lock, the Dashboard's rows and Contact & support, which in the tour only go on: no lock
+// is set, no message planned, no layout chosen and nothing is sent. The look is `Screens/TourScreens.swift`.
 
-/// The tour's steps, in order. The raw value names a step (DEBUG `-tour <n>`); the card counts the steps a tour shows.
+/// Every step, in the order of all layouts. The raw value names a step (DEBUG `-tour <n>`); the card counts the steps a tour
+/// shows (`steps(in:)`).
 nonisolated enum TourStep: Int, CaseIterable, Sendable {
-    case welcome = 1, income, overview, fixedCosts, graph, search, category, payment, rename, switchCategory, payback,
-         select, addUp, sumIcon, allFrom, categories, messages, lock, dashboardSettings, contact, importFiles, quickSort, done
+    case welcome = 1, income, month, overview, fixedCosts, graph, search, cards, category, payment, rename, switchCategory,
+         payback, select, addUp, sumIcon, allFrom, categories, messages, lock, dashboardSettings, contact, importFiles,
+         quickSort, done
 
-    /// The steps a tour shows: all of them, but the graph's only while the dashboard shows the graph (Settings →
-    /// Dashboard → Graph, `GraphSetting`); without the graph that step would point at nothing.
-    static func steps(showingGraph: Bool) -> [TourStep] {
-        showingGraph ? allCases : allCases.filter { $0 != .graph }
+    /// The steps a tour in this layout shows: those whose control is on its screens.
+    static func steps(in layout: DashboardLayout) -> [TourStep] {
+        allCases.filter { step in
+            switch step {
+            case .income: layout.start == .pages
+            case .month, .cards: layout.start == .numbers
+            case .graph: layout.showsGraph(.overview)
+            default: true
+            }
+        }
     }
 
-    /// The card's sentence. `showingGraph`: whether the tour shows the graph; without it no card mentions it.
-    func text(_ language: AppLanguage = .current, showingGraph: Bool = true) -> String {
+    /// The card's sentence. It promises only what the layout's screens do.
+    func text(_ language: AppLanguage = .current, in layout: DashboardLayout) -> String {
         switch self {
         case .welcome: language.string("This is Aresium with made-up sample data.")
-        case .income: language.string("Swipe sideways: your income.")
+        case .income:
+            layout.head(.current) == .dots ? language.string("Swipe sideways: your income.")
+                                           : language.string("Swipe sideways or tap Income: your income by category.")
+        case .month: language.string("Tap a month: its numbers show above.")
         case .overview: language.string("Overview shows all months.")
         case .fixedCosts:
             language.string("Your average month and its fixed costs. Tap to see rent, subscriptions and insurance, and when each is due.")
         case .graph:
-            language.string("Hold the graph and slide to read each month. A tap opens the month, or the day where it shows days.")
+            // A month's page shows its days only where it has a graph.
+            layout.showsGraph(.current)
+                ? language.string("Hold the graph and slide to read each month. A tap opens the month, or the day where it shows days.")
+                : language.string("Hold the graph and slide to read each month. A tap opens the month.")
         case .search: language.string("Search a name, your own or the bank's. A tap shows all its payments.")
-        case .category: language.string("Tap a category: its payments this month.")
+        case .cards: language.string("Tap Expenses: the month by category.")
+        case .category: language.string("Tap a category: the month's payments.")
         case .payment: language.string("Every payment in detail.")
         case .rename: language.string("Tap the name to rename it, for this payment or all from this shop.")
         case .switchCategory: language.string("Sorted wrong? Tap the category. If asked, choose whether Aresium remembers the shop.")
@@ -51,8 +67,7 @@ nonisolated enum TourStep: Int, CaseIterable, Sendable {
         case .messages: language.string("Reminders to import and a review of each month, made on this iPhone.")
         case .lock: language.string("Protect Aresium with Face ID or a code of your own.")
         case .dashboardSettings:
-            showingGraph ? language.string("Here you switch the graph, its moving away as you scroll, and adding up in every list.")
-                         : language.string("Here you add up same names in every list.")
+            language.string("Choose the layout here, or hold an empty spot on the start screen. You can also add up same names in every list.")
         case .contact: language.string("Questions, ideas, problems? Write to us here.")
         case .importFiles: language.string("Files from your bank, receipts and cash come in here.")
         case .quickSort:
@@ -71,12 +86,18 @@ nonisolated enum TourStep: Int, CaseIterable, Sendable {
 
 /// The real controls the tour points at; each marks itself with `.tourAnchor(_:)`.
 nonisolated enum TourTarget: Hashable, Sendable {
-    case pageDots, range, graph, importButton, settings
+    case graph, importButton, settings
+    /// What turns the start screen's pages: the Expenses/Income dots, or the three numbers.
+    case sides
+    /// The way to Overview: the start screen's switch, or its link.
+    case overview
+    /// A month's row on the start screen of Numbers, by its key, and its card Expenses (brief 390).
+    case month(String), expensesCard
     /// The start screen's search, the magnifying glass in its header (brief 77).
     case search
     /// Overview's line under the total: the average month and the fixed part (brief 229).
     case averageLine
-    /// A category's row on the start screen, by the name the dashboard shows.
+    /// A category's row on the pages of categories, by the name the dashboard shows.
     case category(String)
     /// A payment's row in a month's list, by its id.
     case payment(String)
@@ -115,13 +136,11 @@ final class TourModel {
 
     private(set) var phase = Phase.preparing
     private(set) var step = TourStep.welcome
-    /// Whether the tour's dashboard shows the graph: the person's setting when the tour starts (their Settings cannot
-    /// be opened during it), so the screens and the steps agree.
-    let showsGraph: Bool
-    /// Whether that graph moves away while its list scrolls (Settings → Dashboard, `GraphMotionSetting`, brief 56): the
-    /// person's setting when the tour starts, as the graph's.
+    /// The layout of the tour's dashboard: the one in use when it starts, which its screens and its steps follow.
+    let layout: DashboardLayout
+    /// "Graph moves away when scrolling" (`GraphMotionSetting`), as it was when the tour started.
     let graphMoves: Bool
-    /// The steps this tour shows, in order (`TourStep.steps`).
+    /// The steps this tour shows, in order (`TourStep.steps(in:)`).
     let steps: [TourStep]
     /// Where the tour's dashboard is: its pushed screens, Current or Overview, the page, the open payment.
     private(set) var place = DashboardPlace()
@@ -136,11 +155,11 @@ final class TourModel {
     @ObservationIgnored private let makeWorld: () async throws -> TourWorld
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "tour")
 
-    init(showsGraph: Bool = GraphSetting.isShown(), graphMoves: Bool = GraphMotionSetting.moves(),
+    init(layout: DashboardLayout, graphMoves: Bool = GraphMotionSetting.moves(),
          makeWorld: @escaping () async throws -> TourWorld = { try await TourWorld.make() }) {
-        self.showsGraph = showsGraph
+        self.layout = layout
         self.graphMoves = graphMoves
-        self.steps = TourStep.steps(showingGraph: showsGraph)
+        self.steps = TourStep.steps(in: layout)
         self.makeWorld = makeWorld
     }
 
@@ -149,7 +168,7 @@ final class TourModel {
     var number: Int { (steps.firstIndex(of: step) ?? 0) + 1 }
 
     /// The current card's sentence.
-    var text: String { step.text(showingGraph: showsGraph) }
+    var text: String { step.text(in: layout) }
 
     /// The step after the current one; nil at the last.
     var nextStep: TourStep? {
@@ -171,6 +190,7 @@ final class TourModel {
             world.dashboard.onRecategorised = { [weak self] in self?.paymentRecategorised() }
             world.dashboard.onRenamed = { [weak self] in self?.paymentRenamed() }
             world.dashboard.sums.onChange = { [weak self] in self?.sumsChanged() }
+            world.dashboard.onMonthPicked = { [weak self] in self?.monthPicked() }
             phase = .running
             go(to: steps.first { $0.rawValue >= first.rawValue } ?? .welcome)
         } catch {
@@ -199,7 +219,7 @@ final class TourModel {
 
     // MARK: what the person does
 
-    /// The tour's dashboard moved (a swipe, Current/Overview, a category, a payment or a name's page opened, Back).
+    /// The tour's dashboard moved (a swipe, Overview, a month, a category, a payment or a name's page opened, Back).
     /// Doing what the step asks moves on. The graph's step asks nothing (a tap on a month may open its page there, on a
     /// day a day's), nor the search's (the search and the names it opens are free to try there): Next goes on.
     func update(_ new: DashboardPlace) {
@@ -209,7 +229,8 @@ final class TourModel {
         let done: Bool
         switch step {
         case .income: done = new.side == .income && old.side != .income
-        case .overview: done = !new.current && old.current
+        case .overview: done = scope(of: new) == .overview && scope(of: old) != .overview
+        case .cards: done = new.path.count > old.path.count && new.path.last?.monthPage != nil
         case .category: done = new.path.count > old.path.count && new.path.last?.month != nil
         case .payment: done = new.payment != nil && old.payment == nil
         case .allFrom: done = new.path.count > old.path.count && new.path.last?.isNamePage == true
@@ -218,6 +239,11 @@ final class TourModel {
         default: done = false
         }
         if done { next() }
+    }
+
+    /// A month was chosen for the start screen (a row of Numbers' months).
+    func monthPicked() {
+        if phase == .running && step == .month { next() }
     }
 
     /// The gear: the tour's Settings.
@@ -277,13 +303,16 @@ final class TourModel {
         guard phase == .running else { return nil }
         switch step {
         case .welcome, .done: return nil
-        case .income: return .pageDots
-        case .overview: return .range
+        case .income: return .sides
+        case .month: return monthRow.map { .month($0) }
+        case .overview: return .overview
         // On the fixed costs page and the names it opens, nothing: free to try until Next, as at Search.
-        case .fixedCosts: return place.path.isEmpty && !place.current && place.side == .expenses ? .averageLine : nil
-        case .graph: return .graph
+        case .fixedCosts: return scope(of: place) == .overview && side == .expenses ? .averageLine : nil
+        // Overview's graph, and that of a month it opens; a month's page without one, nothing: free to try until Next.
+        case .graph: return scope(of: place).map(layout.showsGraph) == true ? .graph : nil
         // The magnifying glass on the start screen; on the search's page and the names it opens, nothing: free to try.
         case .search: return place.path.isEmpty ? .search : nil
+        case .cards: return place.path.isEmpty ? .expensesCard : nil
         case .category: return firstCategory.map { .category($0) }
         case .payment: return firstPayment.map { .payment($0.id) }
         case .rename: return place.payment != nil ? .paymentName : firstPayment.map { .payment($0.id) }
@@ -318,11 +347,32 @@ final class TourModel {
     /// (`TourStep.swipesRows`) on the row the ring is on (the veil keeps the other rows' touches off).
     var rowShortcuts: Bool { !holdsTheScreen || step.swipesRows }
 
+    /// What the pages of categories on top of a place count: the start screen's, a month's page or Overview's; nil on every
+    /// other screen, the start screen of Numbers included.
+    private func scope(of place: DashboardPlace) -> DashboardScope? {
+        guard let page = place.path.last else {
+            return layout.start == .pages ? DashboardScope(current: place.current) : nil
+        }
+        if let month = page.monthPage { return .month(month) }
+        return page.overview ? .overview : nil
+    }
+
+    /// The side those pages show: the start screen's, or the one a page opened on (it turns only where the tour points at
+    /// nothing).
+    private var side: DashboardSide { place.path.last?.side ?? place.side }
+
+    /// The month step's row: the newest month that is over and isn't the one shown above already.
+    private var monthRow: String? {
+        guard place.path.isEmpty, let dashboard = world?.dashboard, let months = dashboard.resultMonths else { return nil }
+        let rows = months.years.flatMap(\.rows).filter { $0.month != dashboard.currentMonth?.key }
+        return (rows.first { !$0.running } ?? rows.first)?.month
+    }
+
     /// The category row the category step points at: the tour's first category when the page shows it, else the
     /// page's first row.
     private var firstCategory: String? {
-        guard let dashboard = world?.dashboard else { return nil }
-        let rows = dashboard.rows(side: place.side, current: place.current)
+        guard let dashboard = world?.dashboard, let scope = scope(of: place) else { return nil }
+        let rows = dashboard.rows(side: side, scope: scope)
         if let preferred = world?.firstCategory, rows.contains(where: { $0.category.name == preferred }) { return preferred }
         return rows.first?.category.name
     }
@@ -393,29 +443,14 @@ final class TourModel {
         // Selecting (brief 82) ends with its step: the next step points at a row, the gear or another page.
         place.selection = nil
         switch step {
-        case .welcome, .done, .importFiles: toStart()
-        case .income:
-            toStart()
-            place.side = .expenses
+        case .welcome, .month, .search, .cards, .importFiles, .done: toStart()
+        // This month's expenses, also when the person looked at Overview or at income before.
+        case .income, .category: showPages(.current)
         case .overview:
             toStart()
             place.current = true
-        case .fixedCosts:
-            // The line describes spending, even when the swipe before Overview left the income side showing.
-            toStart()
-            place.current = false
-            place.side = .expenses
-        case .graph:
-            // Overview's months: the ones a hold reads and a tap opens.
-            toStart()
-            place.current = false
-        case .search:
-            // The start screen, as the graph left it: its header has the search.
-            toStart()
-        case .category:
-            toStart()
-            place.current = true
-            place.side = .expenses
+        // Overview's line and its months: the ones a hold on the graph reads and a tap opens.
+        case .fixedCosts, .graph: showPages(.overview)
         case .payment:
             closeSheets()
             showList()
@@ -439,8 +474,7 @@ final class TourModel {
             place.payment = nil
         case .quickSort:
             // This month's Not sorted list, with the card at its top.
-            toStart()
-            showNotSorted()
+            showMonthList(CategoryName.uncategorised)
         case .messages, .lock, .dashboardSettings, .contact:
             // The tour's Settings, open on its rows (the category picker closes).
             showsGuide = false
@@ -464,27 +498,33 @@ final class TourModel {
         place.quickSort = nil
     }
 
-    /// Not sorted's month list of this month (brief 99), as a tap on Not sorted in Current opens it.
-    private func showNotSorted() {
-        guard let dashboard = world?.dashboard, let month = dashboard.currentMonth?.key else { return }
-        place.current = true
+    /// The expenses by category of the month shown or of Overview: on the start screen, or on the page that its card or its
+    /// link opens, where it has none itself.
+    private func showPages(_ scope: DashboardScope) {
+        toStart()
         place.side = .expenses
-        place.path = [dashboard.route(category: CategoryName.uncategorised, side: .expenses, scope: .month(month))]
+        switch layout.start {
+        case .pages:
+            place.current = scope.isMonth
+        case .numbers:
+            guard scope.isMonth else { return place.path = [.overview()] }
+            guard let month = world?.dashboard.currentMonth?.key else { return }
+            place.path = [DashboardRoute(monthPage: month, side: .expenses)]
+        }
+    }
+
+    /// A category's payments in the month shown, over the page whose row opens them.
+    private func showMonthList(_ category: String?) {
+        showPages(.current)
+        guard let dashboard = world?.dashboard, let category = category ?? firstCategory else { return }
+        place.path.append(dashboard.route(category: category, side: .expenses, scope: .current))
     }
 
     /// A category's month list on top of the stack: the one shown, or the one a page shown was opened from (back to
-    /// it), else this month's of the tour's first category.
+    /// it), else the month's of the tour's first category.
     private func showList() {
-        if let index = place.path.lastIndex(where: \.isCategoryList) {
-            if index < place.path.count - 1 { place.path.removeSubrange((index + 1)...) }
-            return
-        }
-        guard let dashboard = world?.dashboard else { return }
-        place.payment = nil
-        place.current = true
-        place.side = .expenses
-        guard let category = firstCategory, let month = dashboard.currentMonth?.key else { return }
-        place.path = [dashboard.route(category: category, side: .expenses, scope: .month(month))]
+        guard let index = place.path.lastIndex(where: \.isCategoryList) else { return showMonthList(nil) }
+        if index < place.path.count - 1 { place.path.removeSubrange((index + 1)...) }
     }
 }
 

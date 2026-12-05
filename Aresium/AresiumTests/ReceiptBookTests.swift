@@ -197,6 +197,44 @@ struct ReceiptBookTests {
         #expect(joined?.state == .joined)
     }
 
+    /// The bank took €20 more, asked; then a statement has the payment with the receipt's amount. The question has gone, and an
+    /// answer to it, given all the same, changes nothing: neither the receipt nor a payment's category.
+    @Test(arguments: [true, false])
+    func anAnswerNeverOverwritesAMatchMadeMeanwhile(joins: Bool) async throws {
+        let phone = try await phone()
+        _ = try await phone.saveReceipt(draft())
+        _ = try await phone.importFiles([PhoneTest.vrBank([("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -4765)])])
+        let question = try #require(phone.receiptQuestions.first)
+        let offered = try #require(question.options.first?.payment)
+        _ = try await phone.importFiles([PhoneTest.vrBank([("27.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -2765)])])
+        #expect(phone.receiptQuestions.isEmpty, "answered by the import")
+        let exact = try #require(try await phone.ledger.payments().first { $0.amountValue == -27.65 })
+        #expect(try await phone.receipt(question.receipt.id)?.paymentID == exact.id && exact.category == "groceries")
+
+        #expect(try await phone.answer(question, with: joins ? offered.id : nil), "it belongs to a payment")
+        let receipt = try await phone.receipt(question.receipt.id)
+        #expect(receipt?.paymentID == exact.id && receipt?.declined == [])
+        #expect(try await phone.ledger.payments() == [offered, exact], "as they were")
+    }
+
+    /// Two receipts asked about the same two payments: the one the first took is no longer the second's to take.
+    @Test func anAnswerNeverTakesAnotherReceiptsPayment() async throws {
+        let phone = try await phone()
+        _ = try await phone.saveReceipt(draft())
+        _ = try await phone.saveReceipt(draft())
+        _ = try await phone.importFiles([PhoneTest.vrBank([("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -2765),
+                                                           ("27.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -2765)])])
+        let questions = phone.receiptQuestions
+        try #require(questions.count == 2 && questions.allSatisfy { $0.options.count == 2 })
+        let (taken, free) = (questions[0].options[0].payment.id, questions[0].options[1].payment.id)
+        try await phone.answer(questions[0], with: taken)
+        #expect(try await phone.answer(questions[1], with: taken) == false)
+        #expect(try await phone.receipt(questions[0].id)?.paymentID == taken)
+        #expect(try await phone.receipt(questions[1].id)?.state == .waiting)
+        try await phone.answer(questions[1], with: free)
+        #expect(try await phone.receipt(questions[1].id)?.paymentID == free)
+    }
+
     // MARK: cash
 
     /// A cash receipt counts in its category and takes its amount out of the withdrawal before it: the withdrawal's
