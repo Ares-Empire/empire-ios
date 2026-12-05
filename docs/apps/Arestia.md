@@ -356,6 +356,15 @@ Measured 2026-11-28 and 2026-11-29 on the owner's iPhone, on mobile data unless 
 - Removing the passcode needs a spare iPhone. The after-locking window still needs measurements at
   different delays.
 
+### Build 7 uploaded 2026-12-05 02:52
+
+**Build 7 uploaded 2026-12-05 02:52** from `cefe879` (PRs #20 and #21, briefs 379c and 379d with their fix rounds). It shows
+flatd 1.8's hall corner light: Home has a row for a dimmable light with a brightness slider and a link to its Motion screen.
+The Motion screen holds the "motion turns the light on" switch and what applies now. It also has the schedule's phases on a
+24-hour bar and the sensor's readings. A phase sets times, brightness, how long the light stays on, and "only when dark".
+Tested on the iPhone simulator against the fake flatd; not yet used on the owner's iPhone against the real box. The known
+limits are in PR #21's description. The upload waited until the Mac's screen was unlocked (02:50), so Xcode kept its Apple account.
+
 ### Build 6 uploaded 2026-12-04 12:41
 
 **Build 6 uploaded 2026-12-04 12:41** from `73df286` (app code as reviewed in `8f07810`; only a test file changed since). It keeps
