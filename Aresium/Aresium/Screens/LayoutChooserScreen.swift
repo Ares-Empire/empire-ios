@@ -32,6 +32,8 @@ struct LayoutChooserScreen<Card: View>: View {
         let goal: CGFloat
         /// How far the finger had gone when it was taken for a swipe, so the row doesn't jump by it.
         let slack: CGFloat
+        /// It may still be a tap that trembles: the row rested, and the finger never went further than one does.
+        var isTap: Bool
     }
 
     var body: some View {
@@ -52,7 +54,6 @@ struct LayoutChooserScreen<Card: View>: View {
             .frame(width: screen.width, height: screen.height)
             .contentShape(Rectangle())
             .gesture(drag(row))
-            .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap(at: $0.location, row: row) })
             .ignoresSafeArea()
         }
         .modifier(ChooserOpacity(chooser: chooser))
@@ -111,28 +112,45 @@ struct LayoutChooserScreen<Card: View>: View {
 
     // MARK: the finger
 
+    /// Swipes and taps in one gesture, so a touch is never both: a tap gesture of its own also takes a short flick, and the card
+    /// flicked away would be used.
     private func drag(_ row: CardRow?) -> some Gesture {
-        DragGesture(minimumDistance: 5, coordinateSpace: .global)
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($touched) { _, touched, _ in touched = true }
             .onChanged { value in
                 guard let row, chooser.phase == .choosing else { return }
-                let start = finger ?? FingerStart(position: chooser.shown, goal: chooser.position, slack: value.translation.width)
+                let way = hypot(value.translation.width, value.translation.height)
+                guard finger != nil || way >= CardRow.moves else { return }
+                var start = finger ?? FingerStart(position: chooser.shown, goal: chooser.position, slack: value.translation.width,
+                                                  isTap: chooser.rests)
+                if way >= CardRow.trembles { start.isTap = false }
                 finger = start
                 chooser.move(to: row.position(from: start.position, draggedBy: value.translation.width - start.slack))
             }
             .onEnded { value in
-                guard let row, let start = finger else { return }
+                guard let row else { return }
+                guard let start = finger else {
+                    tap(at: value.startLocation, row: row)
+                    return
+                }
                 finger = nil
                 guard chooser.phase == .choosing else { return }
+                if start.isTap {
+                    if !tap(at: value.startLocation, row: row) { turn(to: chooser.middle) }
+                    return
+                }
                 let place = chooser.position, speed = value.velocity.width
                 let goal = CGFloat(row.rest(at: place, velocity: speed, start: start.position, goal: start.goal))
                 withAnimation(ChooserMotion.snap(from: place, to: goal, speed: -speed / row.pitch)) { chooser.move(to: goal) }
             }
     }
 
-    private func tap(at point: CGPoint, row: CardRow?) {
-        guard let row, let layout = chooser.card(at: point, in: row) else { return }
+    /// - Returns: whether it met a card.
+    @discardableResult
+    private func tap(at point: CGPoint, row: CardRow) -> Bool {
+        guard let layout = chooser.card(at: point, in: row) else { return false }
         if layout == chooser.middle { useMiddle() } else { turn(to: layout) }
+        return true
     }
 
     /// Another card to the middle, by a tap on it or VoiceOver's swipe up and down.

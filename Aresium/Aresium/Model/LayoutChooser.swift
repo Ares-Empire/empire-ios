@@ -68,10 +68,13 @@ final class LayoutChooser: Identifiable {
     /// The way into the row is over.
     func stand() { if phase == .choosing { standsInRow = true } }
 
-    /// The card a tap at `point` meets. Only while they rest in their row (to a few points): in a motion it may be meant for
-    /// one that is elsewhere by now.
+    /// No motion is under way (to a few points).
+    var rests: Bool { standsInRow && abs(shown - position) < 0.04 }
+
+    /// The card a tap at `point` meets. Only while they rest in their row: in a motion it may be meant for one that is
+    /// elsewhere by now.
     func card(at point: CGPoint, in row: CardRow) -> DashboardLayout? {
-        guard standsInRow, abs(shown - position) < 0.04 else { return nil }
+        guard rests else { return nil }
         return row.card(at: point, position: position).map { DashboardLayout.allCases[$0] }
     }
 
@@ -130,8 +133,9 @@ nonisolated struct CardRow: Equatable {
     /// How little turns the row (owner, 2026-12-05): a light flick, in cards a second, or a quarter of the way to the next card.
     static let flick: CGFloat = 0.4
     static let enough: CGFloat = 0.25
-    /// A finger that only taps moves a little too, and fast (points): never a flick.
-    static let tremble: CGFloat = 8
+    /// How far a finger goes before the row goes with it, and how far one may go that only taps (points).
+    static let moves: CGFloat = 5
+    static let trembles: CGFloat = 10
 
     /// A card in the row: what it shows of the screen, and how small.
     var window: CGFloat { screen.height - top - bottom }
@@ -186,7 +190,7 @@ nonisolated struct CardRow: Equatable {
     /// when the finger took it at `start`; so two quick flicks are two cards. Without one, `enough` of the way to a card is.
     func rest(at position: CGFloat, velocity: CGFloat, start: CGFloat, goal: CGFloat) -> Int {
         let speed = -velocity / pitch, way = position - start
-        guard abs(speed) > Self.flick, abs(way) * pitch > Self.tremble else {
+        guard abs(speed) > Self.flick else {
             if way == 0 { return Self.nearest(to: position) }
             return Self.nearest(to: way > 0 ? (position + 1 - Self.enough).rounded(.down)
                                             : (position - 1 + Self.enough).rounded(.up))

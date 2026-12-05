@@ -68,7 +68,6 @@ struct LayoutChooserTests {
         #expect(rest(1.8, 0, from: 2) == 2 && rest(1.7, 0, from: 2) == 1 && rest(0.7, 0, from: 2) == 0, "the same way back")
         #expect(rest(0.4, 0, from: 0.4, goal: 1) == 0 && rest(0.6, 0, from: 0.6, goal: 1) == 1, "only held: the nearest")
         #expect(rest(0.1, 0.5, from: 0) == 1 && rest(1.9, -0.5, from: 2) == 1, "a light flick goes on")
-        #expect(rest(0.02, 3, from: 0) == 0 && rest(1.98, -3, from: 2) == 2, "a tap that trembles doesn't")
         #expect(rest(0.1, 3, from: 0) == 1 && rest(1.9, -3, from: 2) == 1, "a short flick goes on")
         #expect(rest(0.1, 30, from: 0) == 1, "however fast, by one")
         #expect(rest(0.4, 3, from: 0.3, goal: 1) == 2, "a second flick while the row still moves is a second card")

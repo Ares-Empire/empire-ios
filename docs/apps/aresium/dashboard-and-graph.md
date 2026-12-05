@@ -36,7 +36,8 @@ screen shows Current and expenses, without a page or a chosen month. Cancel keep
   at, `CardRow` (pure) where each card stands. The card in use stands as the start screen does, also as far scrolled
   (`StartScroll`).
 - **A swipe is light** (owner, 2026-12-05): a quarter of the way or a gentle flick turns to the next card (`CardRow.rest`), and the
-  row glides in without snapping (`ChooserMotion.snap`). `CADisableMinimumFrameDurationOnPhone` in Info.plist lets the app's own
+  row glides in without snapping (`ChooserMotion.snap`). Swipes and taps are one gesture: as two, a short flick also used the
+  card. `CADisableMinimumFrameDurationOnPhone` in Info.plist lets the app's own
   motions use a 120 Hz display.
 - **It has a window of its own** (`Screens/LayoutChooserWindow.swift`), above the start screen and Settings, below the app
   switcher's cover and the lock: it is there and gone within a frame, with nothing sliding, and Settings closes unseen under
