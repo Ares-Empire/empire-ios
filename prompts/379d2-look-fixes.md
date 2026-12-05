@@ -1,6 +1,6 @@
 # 379d2: Arestia motion screens, review fixes
 
-Status: running (2026-12-05)
+Status: merged (2026-12-05; fix check NOT SAFE on one residual, fixed in 379d3, targeted fix check SAFE)
 Branch: `claude/379d-motion-look` (same worktree, on top of `611107e`) · Model: a fresh Claude agent on Opus (the
 findings are in the look's own code: the bar, its taps, its labels) · Fix check: one fresh Codex reviewer
 
