@@ -1,125 +1,173 @@
-# 396: Aresium, the import list: every import can be deleted or left out
+# 396: Aresium, the import list: every import can be deleted
 
-Status: draft, design before a council (not to be built yet)
-Branch: `codex/396-aresium-import-list` · Worktree: `../empire-ios-396-import-list` · Model: chosen after the council
+Status: draft v2 after the council (`docs/reviews/2026-12-06-aresium-import-list.md`); waits for the owner on leaving out
+as an update and on the same-day, same-amount limit
+Branch: `codex/396-aresium-import-list` · Worktree: `../empire-ios-396-import-list` · Model: chosen at the start
 Review: full review (deletes data, new store version)
 
 ## Goal
 
-Today one wrong import (the wrong file, the wrong account, a file of someone else's) can only be undone by deleting all
-of Aresium's data. After this brief, Settings lists every import: when, which file, which account, how many payments were
-new and how many were already there. Any import can be **deleted** (its payments go, except those another kept import
-also has) or **left out** of the numbers (everything stays, nothing of it counts). The owner's idea (2026-12-05). It goes
-into 1.0 because it can only record imports made after it ships.
+Today one wrong import (the wrong file, the wrong account, someone else's file) can only be undone by deleting all of
+Aresium's data. After this brief, Settings lists every import: when, which file, which account, what it brought. Any
+import can be **deleted**: its payments go, except those another import also has. The owner's idea (2026-12-05). It goes
+into 1.0 because it can only record imports made after it ships. **Leaving an import out of the numbers** (the idea's
+second half) comes as an update: this brief records what it will need.
 
 ## Read first
 
-- `AGENTS.md`, `CLAUDE.md`, `docs/apps/Aresium.md`, `docs/apps/aresium/storage-and-engine.md` (store versions, export)
+- `AGENTS.md`, `CLAUDE.md`, `docs/apps/Aresium.md`, `docs/apps/aresium/storage-and-engine.md` (store versions, export),
+  the council record `docs/reviews/2026-12-06-aresium-import-list.md`
 - `PhoneLedger.swift`: `add` (the "already there" check: key match, then the bank fallback by day, cents and currency,
-  `BankBookingGroup`), `export`, `restore`, `unjoin`, `forgetPaidFrom`, `deleteReceipt`, `hasPayments`
-- `PhoneBackend.swift`: `importFiles`, `load`, `restore`; `PhoneStore.swift`: `LedgerSchemaV8`, `LedgerMigrationPlan`,
+  `BankBookingGroup`), `export`, `restore`, `unjoin`, `forgetPaidFrom`, `deleteReceipt`, `applySort`
+- `PhoneBackend.swift`: `importFiles`, `load` and `refreshAfterSortingIfNeeded` (brief 395), `restore`;
+  `ImportStore.swift`: `importBatch`, `attempted`, Retry; `PhoneStore.swift`: `LedgerSchemaV8`, `LedgerMigrationPlan`,
   `LedgerSchemaCurrent`; `LedgerExport.swift`: schema 10, `decode`, `validate`
-- `PaybackLedger.swift` (`linkedPayments`, `removeTransferPaybacks`), `PhoneFixedCostMarks.swift` (`FixedCostExclusion`
-  anchors), `BatchLedger.swift` (`batchSnapshot`, `undoBatch`), `PhonePickerWork.swift` (`cachedDashboard`, `sort`)
+- `PaybackLedger.swift`, `Paybacks.swift`, `PhoneFixedCostMarks.swift`, `EngineFixedCosts.swift` (a mark's id contains
+  its anchor), `BatchLedger.swift` (the batch token: ledger identity and revision), `PhonePickerWork.swift` (`sort`,
+  `cachedDashboard`), `DashboardStore.swift` (publishing to the widget), `PhoneCash.swift`, `PhoneReceipts.swift`
+  (`matchWaitingReceipts`), `TransactionDetailStore.swift`
 - `PhoneScreens.swift`: `PhoneSettingsSection`, "Your data on this iPhone"
 
 ## Facts (checked 2026-12-06)
 
 - Payments don't record their import; the file name is stored nowhere. `ImportFile` holds name and data only.
 - A payment in two overlapping files is stored once: key `account␟source␟externalId`, and for bank files a fallback that
-  matches a stored payment of that account by day, cents and currency. The fallback only counts the match; it does not
-  say which stored payment matched.
-- `add` saves once per file. Sorting and receipt joining save separately after it.
-- There is no way to delete a single bank payment today. Things that point at a payment id: `Receipt.paymentID`,
-  `Receipt.declined`, `Receipt.paidFrom`, payback links (`paybackData`, both directions), `FixedCostExclusion.anchor`
-  (checked in the export's `validate`), batch undo snapshots. Not keyed by payment id: learned rules, shop names,
-  payment names (per merchant), category sums, the widget, messages (account ids and dates only).
-- Payments are read with `payments()` in about 35 places (ledger, paybacks, messages, batches, names, receipts).
+  matches a stored payment of that account by day, cents and currency. The fallback only counts; it can't tell which
+  stored payment a row is, and it can be wrong (the council's Café/Books case).
+- `add` saves once per file; sorting and receipt matching save separately after it.
+- No single bank payment can be deleted today. Things that point at a payment id: `Receipt.paymentID`,
+  `Receipt.declined`, `Receipt.paidFrom` (a withdrawal or a cash-received entry), payback links (`paybackData`),
+  `FixedCostExclusion.anchor` (checked by `validate`), batch undo tokens. Not keyed by payment id: learned rules, shop
+  names, payment names, category sums, the widget, messages.
 
 ## Design
 
 ### 1. Store version V9
 
-- New model `ImportRecord`: `id` (UUID, unique), `account` (the `Account.id`), `fileName` (String, nil for earlier
-  imports), `importedAt` (Date), `earlier` (Bool), `counted` (Bool, default true), `newCount`, `alreadyCount` (what the
-  file brought at the time; shown in the list).
-- `Payment` gains `importIDs: [UUID]` (default empty): every import that contained it.
+- New model `ImportRecord`: `id` (UUID, unique), `account` (the `Account.id`), `fileName` (nil for earlier imports),
+  `importedAt`, `earlier` (Bool), `newCount`, `alreadyCount` (what the file brought when imported).
+- `Payment` gains `importIDs: [UUID]` (imports that contain it by key) and `possibleImportIDs: [UUID]` (imports whose
+  row matched it only by the bank fallback). Both default to empty.
+- New model `PendingFollowUp`: `id`, `kind` (sort; or sort and match receipts for an import's new payments),
+  `importID` (optional), `createdAt`. Saved in the same save as the change it follows; deleted by the worker that did it.
 - V9 is a full copy of the models plus these (the repo's rule), with a lightweight stage from V8.
 
 ### 2. Recording an import
 
-- `add` takes the file's name and creates the record in the same save as the file's new payments. New payments get the
-  record's id; every stored payment the file had already gets it added as well.
-- For that, the "already there" check names the stored payment it matched. A key match gives it. The bank fallback
-  takes, within each (account, day, cents, currency) group, stored payments the file's keys don't match, in stored order
-  (`sequence`), each at most once per file. The counts stay exactly as they are today.
+- `ImportStore` gives every queued file an attempt id; Retry of the same attempt keeps it, a new file selection gets a
+  new one. `add` takes the file's name and that id.
+- `add` creates the record (id = the attempt id) in the same save as the file's new payments, plus a `PendingFollowUp`
+  for the sort and receipt matching after it. If a record with that id exists already (a Retry after the save got
+  through), it adds memberships to it and keeps its counts.
+- New payments and key matches get the record's id in `importIDs`. A row matched by the bank fallback puts the record's
+  id into `possibleImportIDs` of **every** stored candidate of its (account, day, cents, currency) group that the file's
+  keys don't match. Counts stay exactly as they are today.
 - A file of which no row could be read makes no record. A file whose every row was already there makes one (0 new).
 - PayPal files the same, with the PayPal account.
 
 ### 3. Earlier imports
 
-At every open of the store (in `load`, before the sort) and after a restore: each payment with no import joins its
-account's "Earlier imports" record (found or made, `earlier = true`, `importedAt` = the open's time). Idempotent, one save;
-it does nothing once every payment has an import. The list shows it as "Earlier imports" with the date range of its
-payments.
+When the store opens (first thing in `load`) and inside the restore's save: each payment with no import of either kind
+joins its account's "Earlier imports" record (found or made, `earlier = true`) in `importIDs`. Idempotent, one save. The
+list pins it to the end with the date range of its bookings.
 
-### 4. Counting
+### 4. Deleting
 
-- A payment counts while at least one of its imports is counted.
-- Left-out payments are as if they were not there for everything the person sees: numbers, months, lists, search, the
-  graph, the widget, messages, fixed costs, paybacks and own-transfer pairing, receipt matching. They stay in the store
-  with everything done on them, and come back as they were when the import counts again.
-- Structure, so no reader is missed: `payments()` goes away. The ledger has `allPayments()` (the store as it is: the
-  "already there" check, export, restore, delete, batch snapshots) and `countedPayments()` (everything else). Every
-  current call site picks one, and the brief's final message lists each with the reason. When nothing is left out,
-  `countedPayments()` costs nothing extra.
-- Leaving out or counting again re-sorts and reloads like a batch change.
+- `deletionPlan(import)` (may await the engine) returns, with the batch token it was made at:
+  - payments that go: no other import has them, by key or possibly;
+  - payments that stay because another import has them by key;
+  - payments that stay only because another import possibly has them (same account, day and amount);
+  - what goes with those deleted: categories set by hand, own names, joined receipts (they wait again), payback links,
+    fixed-cost marks (dropped);
+  - payments in other imports whose category changes when sorted without the deleted ones (a dry run of the sort).
+- `deleteImport(import, plan)` refuses when the token changed (the screen makes a new plan and asks again); it checks
+  again after any await. Otherwise in **one save**: the import's id leaves `importIDs` and `possibleImportIDs` of every
+  payment; payments with neither left are deleted; receipts joined to them are unjoined (no `unjoin` save; the receipt
+  keeps its own category); deleted ids leave every receipt's `declined`; `paidFrom` naming them is cleared; payback
+  links to them are removed from every surviving payment; fixed-cost marks anchored on them are dropped; an account
+  with no payments left goes with its earlier record; the record goes; a `PendingFollowUp` for a sort is saved.
+- After the save: the sort runs (never the general receipt matcher), then refresh, dashboard and widget; the follow-up is
+  deleted. A failing sort leaves it due (brief 395's path) and the deletion still counts as done.
+- Learned rules, shop names and payment names stay. No undo: the confirmation says what goes.
 
-### 5. Deleting
+### 5. Writes that must not bring deleted ids back
 
-- Two steps in the ledger. `deletionPlan(import)` says what would happen: payments that go (only this import has them),
-  payments that stay (another import has them), and what the person did on those that go (categories set by hand, own
-  names, joined receipts, payback links, fixed-cost marks), with the store's revision.
-- `deleteImport(import, plan)` refuses if the revision changed (the screen makes a new plan and asks again). Otherwise, in
-  one save: the import's id leaves every payment; payments left with no import are deleted, and with them: a joined
-  receipt is unjoined as `unjoin` does (it waits again and takes back the category it gave), `paidFrom` is forgotten
-  (`forgetPaidFrom`), payback links on other payments that point at them are removed, fixed-cost exclusions anchored on
-  them move to another payment of the same key or go; the record goes; an account with no payments left goes, with its
-  earlier record. Then the backend sorts, refreshes, reloads the dashboard and the widget.
-- Learned rules, shop names and payment names (per merchant) stay.
-- No undo: the confirmation says what goes. Importing the file again brings the payments back, not what was done on them.
+- The ledger refuses a cash entry whose `paidFrom` is neither a stored payment nor a stored cash-received entry (insert,
+  edit, assignment), so a stale draft can't write a deleted id.
+- Writes to `declined` drop ids that are not stored payments; receipt questions whose payment is gone are retired.
+- Selections and batch changes drop or refuse ids that are no longer stored instead of failing with `invalidSelection`.
 
-### 6. Export and restore
+### 6. Sorting and the dashboard after a change
 
-Export schema 11: an `imports` list (the record's fields) and `importIDs` per payment. `validate`: every id a payment
-names is listed and of the same account; nothing listed twice. Older schemas restore without imports, and section 3 then
-makes the earlier records.
+- `sort` takes the batch token with its snapshot; `applySort` refuses when it moved, and `sort` tries again with a new
+  snapshot, at most three times in all. When it gives up, the import or deletion is still reported as done and its
+  follow-up stays due.
+- A dashboard built from an older revision is not published (to the screen or the widget) after a newer change.
+- `load` runs the pending follow-ups after brief 395's sort, each through the same no-lockout path.
 
-### 7. Screens (structure here; the look is Claude's, after the data)
+### 7. Export and restore
 
-- Settings → Your data on this iPhone → **Imports**, next to Receipts. Newest first: date and time, file name (or
-  "Earlier imports" with its date range), account, "23 new · 12 already there", a mark when left out.
-- An import's page: the same facts, a switch "Count in the numbers", and "Delete import…".
-- Delete asks with the plan, for example: "23 payments are deleted. 12 stay, because another import has them too. Also
-  gone: categories you chose on 3 of them, 1 name. 1 receipt waits for its payment again." Delete (destructive), Cancel.
+Export schema 11: an `imports` list (the record's fields) and `importIDs` and `possibleImportIDs` per payment.
+`validate`: every payment has at least one import; every id a payment names is listed, unique, of the payment's account;
+every record's account exists. Follow-ups are not exported. Older schemas restore without imports; section 3 makes the
+earlier records inside the restore's save.
+
+### 8. Screens (structure here; the look is Claude's, after the data)
+
+- Settings → Your data on this iPhone → **Imports**, next to Receipts. Newest first, "Earlier imports" last. A row: date
+  and time, file name, account, the bookings' date range, and "When imported: 23 new · 12 already there".
+- An import's page: the same facts and "Delete import…".
+- The confirmation shows the live plan in a few lines, for example: "23 payments are deleted. 12 stay, because another
+  import has them. 2 stay because another file has a payment on the same day with the same amount. Also gone: categories
+  you chose on 3 of them, 1 name. 1 receipt waits for its payment again. 4 payments in other imports are sorted again."
+  Plus: the file itself stays where it is; importing it again brings the payments back, not what you did on them. For
+  "Earlier imports": that this can remove years of bookings of this account. When nothing would be deleted: only the
+  entry in the list goes. Delete (destructive), Cancel.
+- Open screens after a deletion: a payment page whose payment is gone closes; a receipt page reloads (it waits again);
+  selections drop deleted ids; pending undo offers for the store's old revision go.
 
 ## Settled: do not re-open
 
-- The owner's idea: a list of imports, delete or leave out (2026-12-05). It replaces a plain undo of the last import.
-- A payment stays and counts while a kept, counted import has it; deleting removes only payments no other import has.
+- The owner's idea: a list of imports, any import can be deleted (2026-12-05). It replaces a plain undo of the last import.
+- A payment stays while another import has it, by key or possibly; deleting removes only payments no other import has.
 - Older payments: one "Earlier imports" entry per account.
+- Leaving out comes as an update after 1.0, built on a single read boundary (council 2026-12-06). Pending the owner's OK.
+- Known limit, pending the owner's OK: a payment matched only by day and amount stays when one of the files is deleted,
+  and the confirmation says how many.
 - Deleting data gets a full review.
 
-## Questions for the council
+## Out of scope
 
-1. Is the membership right as `Payment.importIDs`, or should it be a join model or a list on the record? Think of size,
-   migration, export, and an import that runs while a deletion is planned.
-2. The bank fallback's attribution: can picking "the next stored payment of the group" ever attach an import to the wrong
-   payment in a way that a later deletion then removes or keeps wrongly?
-3. Is every reference to a payment covered when one is deleted? Is anything left that a later export's `validate` would
-   refuse?
-4. Leaving out: is "as if not there" for every reader right, and is the `allPayments` / `countedPayments` split the
-   structure that keeps it right? Which readers are unclear (paybacks between a counted and a left-out payment, receipts
-   joined to a left-out payment, own transfers across accounts, sorting)?
-5. What is the smallest version that still gives the owner a way out of a wrong import in 1.0? Is leaving out worth its
-   cost in 1.0, or should it come as an update?
+- Leaving out, a single read boundary, deleting a single payment.
+- Better duplicate detection for bank files of different formats.
+- The look of the screens (Claude, next step).
+
+## API
+
+None.
+
+## Done when
+
+- `bash scripts/test-unit.sh Aresium` passes, with tests that fail on today's code for the reason they name:
+  1. a populated V8 store on disk (made by the V8 schema in the test) opens as V9 with every payment in its account's
+     earlier record;
+  2. Café/Books: deleting the first file keeps both payments and the plan says why;
+  3. overlap: two files share payments; deleting either keeps the shared ones, deleting both removes them;
+  4. one fixture with every kind of reference (a joined receipt, `declined`, `paidFrom` on a withdrawal and on a
+     cash-received entry, paybacks in both directions, a fixed-cost anchor): after deleting, the export validates and
+     restores, and the plan named each;
+  5. a stale plan (an import, a sort or a batch change in between) is refused;
+  6. an interruption after the import's save, then Retry, then one deletion removes everything;
+  7. a crash between a deletion's save and its sort: the next `load` sorts; the receipt matcher doesn't rejoin the
+     receipt that waits;
+  8. deleting a PayPal file re-sorts the bank's PayPal lines, and the plan counted them;
+  9. a stale sort result is not applied after a deletion; a stale dashboard isn't published;
+  10. a cash entry with a deleted `paidFrom` is refused; one paid from a cash-received entry is accepted;
+  11. schema 11 round trip; a schema 10 export restores with earlier records; malformed memberships are refused.
+- `python3 scripts/strings.py check` says 0 problems.
+- On your simulator: the list, an import's page and the confirmation, in German, as `build/396-*.png` (structure only).
+
+## Final message
+
+As in `AGENTS.md`: files changed, the exact build and test summary lines, what is missing or doubtful. Also list every
+place that deletes or rewrites a payment id after your change, and why each is safe.
