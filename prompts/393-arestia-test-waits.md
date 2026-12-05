@@ -1,6 +1,6 @@
 # 393: Arestia's tests wait for conditions, not fixed sleeps
 
-Status: draft
+Status: running (Codex gpt-6.2-sol high on personal, mac-capacity OK 2026-12-05 21:5x)
 Branch: `codex/393-arestia-test-waits` · Worktree: `../empire-ios-393-arestia-test-waits` · Model: `gpt-6.2-sol`, effort
 `high` (a bounded change across 11 test files that needs a judgment per sleep about what the test waits for; Astra's
 extra depth isn't needed for it and would use the weekly allowance about 3× faster)
