@@ -245,7 +245,7 @@ struct RenameStoreTests {
         })
         clock.advance(by: .seconds(5))
         #expect(await eventually { reloads.count == before + 1 })          // the Blind control shows the name
-        // A device flatd does not list here is no news.
+        // Check that a rename event for an unknown device does not add it.
         events.send(.device(Device(id: "fan:elsewhere", kind: .fan, label: "Somewhere"), source: "api"))
         try await Task.sleep(for: .milliseconds(50))
         #expect(store.device("fan:elsewhere") == nil)
@@ -295,6 +295,7 @@ struct RenameStoreTests {
         editor.text = DeviceNames.typed("Desk")
         editor.text = DeviceNames.typed(" Kitchen fan ")
         editor.save(in: store)
+        // Check that none of the untouched or reverted edits sends a PATCH.
         try await Task.sleep(for: .milliseconds(100))
         #expect(transport.sent.allSatisfy { $0.httpMethod != "PATCH" })
         #expect(store.device("fan:fan_1")?.label == "Kitchen fan")
@@ -416,11 +417,11 @@ struct RenameStoreTests {
 
     @Test func aRetiredStoreForgetsWhatWasOnItsWay() async throws {
         let (store, transport, _, _) = try await liveStore()
-        transport.answer("PATCH /api/devices/fan:fan_1", body: named(Flat.fan(1), "Desk fan", default: "Fan 1"),
-                         delay: .milliseconds(150))
+        transport.answer("PATCH /api/devices/fan:fan_1", body: named(Flat.fan(1), "Desk fan", default: "Fan 1"))
         store.rename("fan:fan_1", to: "Desk fan")
         store.retire()
         #expect(store.renaming.isEmpty)
+        // Check that the queued rename does not repopulate the retired store.
         try await Task.sleep(for: .milliseconds(250))
         #expect(store.devices.isEmpty)
     }

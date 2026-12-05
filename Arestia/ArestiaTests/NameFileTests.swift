@@ -209,15 +209,19 @@ struct NameFileTests {
         let connection = Flat.connection()
         let transport = FakeTransport()
         await connection.remember(try Flat.devices([Flat.fan(1), Flat.rollo(1)]), for: Flat.id)
-        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1), Flat.rollo(1, position: 100)]],
-                         delay: .milliseconds(300))
+        let reply = AsyncStep()
+        defer { reply.release() }
+        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1), Flat.rollo(1, position: 100)]]) {
+            await reply.wait()
+        }
         let actions = FlatActions(reach: FlatdReach(connection: connection, transport: transport, rediscover: { [] }))
         let chosen = SavedDevice.id(for: "rollo:blind_1", of: Flat.id)
         let control = Task { try await actions.rolloControl(chosen) }
         let fans = Task { try await actions.fans() }
-        try await Task.sleep(for: .milliseconds(100))
+        try #require(await eventually { transport.sent.filter { $0.url?.path() == "/api/devices" }.count == 2 })
         await connection.rememberName(of: try Flat.decode(Device.self, named(Flat.rollo(1), "Kitchen blind")), for: Flat.id)
         await connection.rememberName(of: try Flat.decode(Device.self, named(Flat.fan(1), "Desk fan")), for: Flat.id)
+        reply.release()
         #expect(try await control.value == .blind(name: "Kitchen blind", isOpen: false))
         #expect(try await fans.value.map(\.label) == ["Desk fan"])
         #expect(labels(connection) == ["Desk fan", "Kitchen blind"])

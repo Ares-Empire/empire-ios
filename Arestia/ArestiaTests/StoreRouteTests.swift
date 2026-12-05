@@ -260,8 +260,9 @@ struct StoreRouteTests {
         #expect(!flat.store.hasSnapshot)
         #expect(flat.events.sent.count == 7)
         let paths = flat.transport.requests(to: flat.away).compactMap { $0.url?.path() }
-        #expect(paths.filter { $0 == "/api/health" }.count == 7)
-        #expect(paths.filter { $0 == "/api/scenes" }.count == 7)
+        let requests = Comment(rawValue: "Away request paths: \(paths)")
+        #expect(paths.filter { $0 == "/api/health" }.count == 7, requests)
+        #expect(paths.filter { $0 == "/api/scenes" }.count == 7, requests)
     }
 
     @Test func repeatedClosesJustAfterSnapshotBackOffInTheFirstMinute() async throws {

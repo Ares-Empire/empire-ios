@@ -22,7 +22,8 @@ struct KeychainHiccupTests {
     /// Keychain answers (it used to stop for good).
     @Test func aKeychainHiccupDoesNotStopTheLiveConnection() async throws {
         let (connection, keys) = try flakyConnection()
-        let (store, transport, events, _) = Flat.store(connection: connection)
+        let clock = RouteClock()
+        let (store, transport, events, _) = Flat.store(connection: connection, loopClock: clock.clock)
         transport.answer("GET /api/scenes", body: ["scenes": []])
         store.start()
         #expect(await eventually { events.isOpen })
@@ -31,9 +32,13 @@ struct KeychainHiccupTests {
         keys.failsToRead = true
         events.end(FlatdError.unreachable)
         #expect(await eventually { store.link != .live })
-        try await Task.sleep(for: .milliseconds(1500))                 // at least one reading failed meanwhile
+        try #require(await eventually { clock.sleepers(after: .seconds(1)) == 1 })
+        clock.advance(by: .seconds(1))
+        // The retry tried the unreadable Keychain and entered its next pause.
+        try #require(await eventually { clock.sleepers(after: .seconds(2)) == 1 })
         #expect(!store.isRetired && store.pairingID == Flat.id && store.devices.count == 4)
         keys.failsToRead = false
+        clock.advance(by: .seconds(2))
         #expect(await eventually({ events.isOpen }, timeout: .seconds(6)))
         events.send(try Flat.snapshot())
         #expect(await eventually { store.link == .live })
@@ -99,18 +104,27 @@ struct FlatPageLoadingTests {
     /// shown ("Pair again" over a working pairing).
     @Test func anOldKeysRefusalAfterANewLoadIsNotShown() async throws {
         let (store, transport, _, _) = Flat.store()
-        transport.answer("GET /viewer", status: 401, body: ["error": "wrong token"], delay: .milliseconds(200))
+        let oldReply = AsyncStep(), newReply = AsyncStep()
+        defer {
+            oldReply.release()
+            newReply.release()
+        }
+        transport.answer("GET /viewer", status: 401, body: ["error": "wrong token"]) { await oldReply.wait() }
         let page = FlatPage()
-        let coordinator = FlatWebView.Coordinator(store: store, page: page)
+        let cache = ViewerPageCache(folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        let coordinator = FlatWebView.Coordinator(store: store, page: page, cache: cache)
+        defer { coordinator.retire() }
         let webView = WKWebView()
         coordinator.webView = webView
         coordinator.load("0-0")
-        try await Task.sleep(for: .milliseconds(50))                    // the old key's fetch is out
-        transport.answer("GET /viewer", body: ["page": "made up"], delay: .seconds(5))   // the new key's fetch, slow
+        try #require(await eventually { oldReply.entered })
+        transport.answer("GET /viewer", body: ["page": "made up"]) { await newReply.wait() }
         coordinator.load("0-1")                                         // what `store.credentials` changing does
+        try #require(await eventually { newReply.entered })
+        oldReply.release()
+        // Check that the old refusal stays hidden while the new fetch is still pending.
         try await Task.sleep(for: .milliseconds(500))
         #expect(page.problem == nil)
-        coordinator.retire()
         _ = webView
     }
 
@@ -128,8 +142,9 @@ struct FlatPageLoadingTests {
 
 @MainActor
 struct LiveAfterBackgroundTests {
-    func liveStore() async throws -> (FlatStore, FakeTransport, FakeEvents) {
-        let (store, transport, events, _) = Flat.store()
+    func liveStore(loopClock: Deadline.Clock = .continuous,
+                   events: FakeEvents = FakeEvents()) async throws -> (FlatStore, FakeTransport, FakeEvents) {
+        let (store, transport, events, _) = Flat.store(events: events, loopClock: loopClock)
         transport.answer("GET /api/scenes", body: ["scenes": []])
         store.start()
         #expect(await eventually { events.isOpen })
@@ -154,12 +169,19 @@ struct LiveAfterBackgroundTests {
 
     /// The stream cut while open: "Reconnecting" at once, not "Live" through the quick retry.
     @Test func aCutStreamIsReconnectingAtOnce() async throws {
-        let (store, transport, events) = try await liveStore()
+        // The stream's age is measured on the same clock, so a stalled runner can't make this cut count as a healthy
+        // stream's end (which retries at once instead of pausing).
+        let clock = RouteClock()
+        let (store, transport, events) = try await liveStore(loopClock: clock.clock, events: FakeEvents(clock: clock.clock))
+        defer { store.stop() }
         transport.answer("GET /api/health", fails: true)
         events.end(FlatdError.unreachable)
-        #expect(await eventually({ store.link != .live }, timeout: .milliseconds(300)))
+        // "At once" = already in the 1 s pause the store takes after a cut so soon after its snapshot, before the
+        // retry; not within a real-time window (300 ms raced slow GitHub runners). A store that showed "Live" through
+        // that pause still fails here (the B393 review's finding on the lead's first try).
+        try #require(await eventually { clock.sleepers(after: .seconds(1)) == 1 })
+        #expect(store.link != .live)
         #expect(store.isReconnecting || store.link == .offline)
-        store.stop()
     }
 }
 
@@ -285,7 +307,7 @@ struct CookingFailureTests {
         #expect(store.offer?.message == "Cooking was started outside the app. Didn't answer: Fan 2.")
         let kept = try #require(connection.trouble(mode: "cooking", active: true, pairing: Flat.id))
         #expect(connection.hasSaid(kept))
-        // Said once: the next snapshot says nothing again.
+        // Check that the next snapshot produces no second offer.
         store.offer = nil
         events.send(try Flat.snapshot(cookingActive: true))
         try await Task.sleep(for: .milliseconds(100))

@@ -87,19 +87,27 @@ struct BlindOrderTests {
     /// Stop never arrives before the movement it stops.
     @Test func aBlindsCommandsArriveInOrderAndStopSupersedesWaitingOnes() async throws {
         let (store, transport, _) = try await liveStore()
-        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 40),
-                         delay: .milliseconds(200))
+        let movement = AsyncStep()
+        defer {
+            movement.release()
+            store.stop()
+        }
+        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 40)) {
+            await movement.wait()
+        }
         store.setRollo("rollo:blind_2", position: 40)
-        try await Task.sleep(for: .milliseconds(50))                   // the first position is out
+        try #require(await eventually { movement.entered })
         store.setRollo("rollo:blind_2", position: 85)
         store.moveRollo("rollo:blind_2", .stop)
+        // Check that neither queued command is sent while flatd holds the first reply.
         try await Task.sleep(for: .milliseconds(80))
-        #expect(blindCommands(transport) == ["position 40"])           // Stop waits for the movement before it
+        #expect(blindCommands(transport) == ["position 40"])
+        movement.release()
         #expect(await eventually({ blindCommands(transport).count == 2 }, timeout: .seconds(3)))
+        // Check that no superseded movement follows Stop.
         try await Task.sleep(for: .milliseconds(300))
         #expect(blindCommands(transport) == ["position 40", "stop"])
         #expect(store.pending["rollo:blind_2"] == nil)
-        store.stop()
     }
 
     /// Positions given and then Stop before any went out: only Stop is sent (nothing was moving yet).
@@ -110,6 +118,7 @@ struct BlindOrderTests {
         store.setRollo("rollo:blind_2", position: 85)
         store.moveRollo("rollo:blind_2", .stop)
         #expect(await eventually { !blindCommands(transport).isEmpty })
+        // Check that no superseded movement follows Stop.
         try await Task.sleep(for: .milliseconds(200))
         #expect(blindCommands(transport) == ["stop"])
         #expect(store.pending["rollo:blind_2"] == nil)
@@ -190,11 +199,14 @@ struct GatedStartTests {
     @Test func aRenewalOfAForgottenFlatAsksNothingWithTheKey() async throws {
         let connection = Flat.connection()
         let (store, transport, _, _) = Flat.store(connection: connection)
-        transport.answer("GET /api/health", body: ["ok": true, "version": "1.2.0-test"], delay: .milliseconds(200))
+        let health = AsyncStep()
+        defer { health.release() }
+        transport.answer("GET /api/health", body: ["ok": true, "version": "1.2.0-test"]) { await health.wait() }
         transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]])
         let renewal = Task { await store.connect(to: Flat.base, token: Flat.renewedKey, pin: Flat.pin) }
-        try await Task.sleep(for: .milliseconds(50))
+        try #require(await eventually { health.entered })
         try await connection.forgetSavedPairing()
+        health.release()
         #expect(await renewal.value == .notPaired)
         #expect(transport.sent.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == nil })
     }
@@ -202,14 +214,21 @@ struct GatedStartTests {
     /// The event stream (the key in its header) opens only inside the gate.
     @Test func theStreamDoesNotOpenForAForgottenFlat() async throws {
         let connection = Flat.connection()
-        let (store, transport, events, _) = Flat.store(connection: connection)
-        transport.answer("GET /api/scenes", body: ["scenes": []], delay: .milliseconds(200))
+        let clock = RouteClock()
+        let (store, transport, events, _) = Flat.store(connection: connection, loopClock: clock.clock)
+        let scenes = AsyncStep()
+        defer {
+            scenes.release()
+            store.stop()
+        }
+        transport.answer("GET /api/scenes", body: ["scenes": []]) { await scenes.wait() }
         store.start()
-        try await Task.sleep(for: .milliseconds(80))                   // the scenes are on their way
+        try #require(await eventually { scenes.entered })
         try await connection.forgetSavedPairing()
-        try await Task.sleep(for: .milliseconds(400))
+        scenes.release()
+        // The loop finishes this attempt and waits to retry without opening a stream.
+        try #require(await eventually { clock.sleepers(after: .seconds(1)) == 1 })
         #expect(events.requests.isEmpty)
-        store.stop()
     }
 }
 
@@ -269,6 +288,7 @@ struct CookingTroubleTests {
         events.send(try Flat.snapshot(cookingActive: false))
         #expect(await eventually { store.link == .live })
         try? await connection.note(ModeTrouble(pairing: Flat.id, mode: "cooking", active: true, names: ["Fan 2"], at: .now))
+        // Check that the saved trouble stays quiet until the matching mode event arrives.
         try await Task.sleep(for: .milliseconds(100))
         #expect(store.offer == nil)                                     // cooking is still off here: not yet
         events.send(.mode(FlatMode(id: "cooking", label: "Cooking", active: true, since: .now)))
