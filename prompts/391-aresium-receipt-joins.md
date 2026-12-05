@@ -1,6 +1,6 @@
 # 391: Aresium, a receipt joins only the payment it still fits
 
-Status: built, in review
+Status: merged as PR23 (2026-12-05)
 Branch: `codex/391-aresium-receipt-joins` · Worktree: `../empire-ios-391-receipt-joins` · Model: `gpt-6.2-sol`, effort `high` (data rules with races and their tests, a clear end; Astra would cost about 3× the allowance)
 Review: one fresh Claude reviewer
 
