@@ -35,10 +35,16 @@ screen shows Current and expenses, without a page or a chosen month. Cancel keep
   from what is used and a frame of a motion lays nothing out. `LayoutChooser` holds the row's place and how near it is looked
   at, `CardRow` (pure) where each card stands. The card in use stands as the start screen does, also as far scrolled
   (`StartScroll`).
-- **A swipe is light** (owner, 2026-12-05): a quarter of the way or a gentle flick turns to the next card (`CardRow.rest`), and the
-  row glides in without snapping (`ChooserMotion.snap`). Swipes and taps are one gesture: as two, a short flick also used the
-  card. `CADisableMinimumFrameDurationOnPhone` in Info.plist lets the app's own
-  motions use a 120 Hz display.
+- **The row is the system's scrolling** (brief 392, owner, 2026-12-05): a horizontal `ScrollView` with
+  `.viewAligned(limitBehavior: .alwaysByOne)`, one card a swipe however hard the flick, as the lock screen's wallpapers; it
+  follows the finger, rests and bounces as UIKit does, and nothing of ours sets a speed, threshold or spring. It spans the
+  screen, so the cards at the sides take swipes and taps too (`.paging` on a scroll view one card wide did not). A card's tap
+  is a tap gesture in it, which a swipe cancels; a tap on a side card scrolls it to the middle. The dots, words, button and
+  VoiceOver follow the scroll position (`LayoutChooser.position`); scrolling evaluates no card's body. Opening and leaving
+  scale the whole row (`CardRow.lift`); leaving, the row drifts to the card it leaves for in the same motion, from where its
+  scroll view comes to rest: a glide isn't stopped (taken elsewhere mid-glide, the scroll view went back to the card it came
+  from). Each card is drawn back by what its frame loses to whole pixels, so the screen that takes over doesn't shift.
+  `CADisableMinimumFrameDurationOnPhone` in Info.plist lets the app's own motions use a 120 Hz display.
 - **It has a window of its own** (`Screens/LayoutChooserWindow.swift`), above the start screen and Settings, below the app
   switcher's cover and the lock: it is there and gone within a frame, with nothing sliding, and Settings closes unseen under
   it. As a cover over Settings it went first and left Settings standing there for two seconds.
