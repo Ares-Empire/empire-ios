@@ -1,6 +1,6 @@
 # 392: Aresium, the layout chooser scrolls as the system does
 
-Status: running (Claude Opus agent, 2026-12-05)
+Status: merged as PR25 (2026-12-05)
 Branch: `claude/392-chooser-scrolls` · Worktree: `../empire-ios-392-chooser-scrolls` · Model: Claude Opus (a Claude agent; this is
 the look and feel of a screen, which is Claude's in this repo; Opus because the brief is tight and the result is checked by touch)
 
