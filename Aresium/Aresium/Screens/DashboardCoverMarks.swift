@@ -11,13 +11,16 @@ final class AppWindows {
     fileprivate let askers = NSHashTable<AskerMark>.weakObjects()
 
     /// One is open, still closes, or was asked for and isn't there yet (`asksForWindow`). iOS opens no other then: asked for, it
-    /// never comes, and stays asked for. SwiftUI has run a window's `onDismiss` by the time UIKit lets go of it (measured: a
+    /// may never come, and stays asked for. SwiftUI has run a window's `onDismiss` by the time UIKit lets go of it (measured: a
     /// button, a swipe down, UIKit's own), so what that opens is there before this is false.
     var areOpen: Bool {
         let isThere = first != nil
         return askers.allObjects.contains { $0.expectsWindow(isThere: isThere) } || isThere
     }
     private var first: UIViewController? { screen?.window?.rootViewController?.presentedViewController }
+
+    /// Once none is open: asks again for what never came because another window did (`asksForWindow`). False if there is nothing.
+    func askAgain() -> Bool { askers.allObjects.contains { $0.asksAgain() } }
 
     /// Closes the window that is open if it is the only one and says that it holds nothing (`makesWay`); `done` once it has
     /// gone, or at once when there is none or it stays.
@@ -43,37 +46,69 @@ extension View {
     /// hold something.
     func makesWay(_ holdsNothing: Bool = true) -> some View { modifier(MakesWay(holdsNothing: holdsNothing)) }
 
-    /// On a page that opens windows, with the values that show them: from the tap to the window in UIKit a tenth of a second goes
-    /// by, in which nothing else may ask for the screen. A page that is gone asks for nothing, whatever its values still say.
-    func asksForWindow(_ isAsking: @escaping () -> Bool) -> some View { modifier(AsksForWindow(isAsking: isAsking)) }
+    /// On a page that opens windows, with the ids of what its values show (nil for none): from the tap to the window in UIKit a
+    /// tenth of a second goes by, in which nothing else may ask for the screen. A page that is gone asks for nothing, whatever its
+    /// values still say. `again` is for what must not be lost (`AppWindows.askAgain`): it makes a new request of the same.
+    func asksForWindow(_ asked: @escaping () -> [AnyHashable?], again: (() -> Void)? = nil) -> some View {
+        modifier(AsksForWindow(asked: asked, again: again))
+    }
 }
 
 private struct AsksForWindow: ViewModifier {
-    let isAsking: () -> Bool
+    let asked: () -> [AnyHashable?]
+    let again: (() -> Void)?
     @Environment(\.dashboardCover) private var cover
 
     func body(content: Content) -> some View {
         content.background {
             if let cover {
-                WindowMark<AskerMark>(made: { cover.windows.askers.add($0) }, updated: { $0.isAsking = isAsking })
+                WindowMark<AskerMark>(made: { cover.windows.askers.add($0) }, updated: { $0.update(asked, again) })
             }
         }
     }
 }
 
 private final class AskerMark: UIView {
-    /// Set anew whenever the page changes.
-    var isAsking: () -> Bool = { false } { didSet { if !isAsking() { since = nil } } }
-    /// When it was first seen asking without a window.
+    private var asked: () -> [AnyHashable?] = { [] }
+    private var again: (() -> Void)?
+    /// What it asked for when last looked at, and when that was first seen without a window.
+    private var last: [AnyHashable?] = []
     private var since: ContinuousClock.Instant?
+    /// A window was there, and something is still asked for: that one was another's, as a window takes its own value with it.
+    private var sawAnother = false
 
-    /// Only for a second: a sheet asked for while the file picker is on its way is refused by UIKit, and SwiftUI leaves its value
-    /// set. It isn't coming then, and holds nothing back.
+    /// Whenever the page changes.
+    func update(_ asked: @escaping () -> [AnyHashable?], _ again: (() -> Void)?) {
+        (self.asked, self.again) = (asked, again)
+        _ = isAsking()
+    }
+
+    private func isAsking() -> Bool {
+        let now = window == nil ? [] : asked()
+        if now != last { (last, since) = (now, nil) }
+        let isAsking = now.contains { $0 != nil }
+        if !isAsking { sawAnother = false }
+        return isAsking
+    }
+
+    /// Only for a second: what UIKit refused isn't coming, though SwiftUI leaves its value set, and holds nothing back.
     func expectsWindow(isThere: Bool) -> Bool {
-        guard window != nil, isAsking(), !isThere else { since = nil; return false }
+        guard isAsking() else { return false }
+        if isThere {
+            (since, sawAnother) = (nil, true)
+            return false
+        }
         let now = ContinuousClock.now, start = since ?? now
         since = start
         return now - start < .seconds(1)
+    }
+
+    /// Not without another window in between: then it is only slow (the file picker takes seconds at times).
+    func asksAgain() -> Bool {
+        guard let again, isAsking(), sawAnother else { return false }
+        sawAnother = false
+        again()
+        return true
     }
 }
 

@@ -1,6 +1,7 @@
 import SwiftUI
 import Testing
 import UIKit
+import UniformTypeIdentifiers
 @testable import Aresium
 
 /// A link, a message's tap or an import link while a window is open, in the app's real screen with its real windows (brief 390,
@@ -317,6 +318,81 @@ struct CoverSheetTests {
         #expect(app.cover.windows.areOpen, "asked for anew, it counts anew")
     }
 
+    enum Refused: CaseIterable { case fileCheck, categories, receipt, filePicker }
+
+    /// Another window comes just as the app asks for one itself, and UIKit refuses that one: its question while a file picker is
+    /// on its way, its file picker while a page's window is. It comes once the other is closed, by itself and once, and holds
+    /// nothing back after it.
+    @Test(arguments: Refused.allCases)
+    func whatTheAppAskedForInVainIsAskedForAgain(refused: Refused) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let screen = try #require(app.window.rootViewController)
+        if refused == .filePicker {
+            app.cover.place.path = [DashboardRoute(category: "", side: .expenses, month: "2026-10", cash: true)]
+            try await app.tap("Add spending")
+            app.receive(.importData)
+        } else {
+            screen.present(UIViewController(), animated: false)                         // until the question waits for its turn
+            switch refused {
+            case .fileCheck: await app.models.imports.receive([try file(PhoneTest.fixture("unknown-fiktivbank.csv"))])
+            case .categories: app.cover.place.choosesCategories = true
+            default:
+                try await saveReceipt(in: app)
+                await app.models.imports.receive([try file([("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -4_765)])])
+            }
+            try await app.wait("the question") {
+                !app.models.imports.isBusy && (app.models.imports.layoutRequest != nil || app.cover.place.choosesCategories
+                    || !app.phone.receiptQuestions.isEmpty)
+            }
+            screen.dismiss(animated: false)
+            screen.present(UIDocumentPickerViewController(forOpeningContentTypes: [.json]), animated: true)
+        }
+        func picker() -> UIDocumentPickerViewController? { app.windows.first as? UIDocumentPickerViewController }
+        try await app.wait("the other window") { app.windows.count == 1 && app.rests }
+        #expect((picker() == nil) == (refused == .filePicker) && app.cover.link == nil)
+        screen.dismiss(animated: true)
+        try await app.wait("its end") { app.windows.isEmpty }
+        try await app.wait("what the app asked for") { app.windows.count == 1 && app.rests }
+        #expect((picker() != nil) == (refused == .filePicker))
+        switch refused {
+        case .fileCheck: try await app.tap("Cancel")
+        case .categories: try await app.tap("Done")
+        case .receipt: try await app.tap("Later")
+        case .filePicker:
+            picker()?.delegate?.documentPickerWasCancelled?(try #require(picker()))
+            screen.dismiss(animated: true)
+        }
+        try await app.wait("its end") { app.windows.isEmpty }
+        try await Task.sleep(for: .milliseconds(1_500))
+        #expect(app.windows.isEmpty && app.models.imports.layoutRequest == nil && app.phone.receiptQuestions.isEmpty, "once")
+        app.receive(.category("Groceries"))
+        try await expectFollowed(.category("Groceries"), in: app)
+    }
+
+    /// The file picker takes seconds at times: without another window in between, it is on its way.
+    @Test func whatIsOnlySlowIsNotAskedForAgain() async throws {
+        let cover = DashboardCover(layout: LayoutChoice(.numbers))
+        var again = 0
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        let screen = UIHostingController(rootView: Color.clear.readsWindows(cover.windows)
+            .asksForWindow({ ["slow"] }, again: { again += 1 }).environment(\.dashboardCover, cover))
+        window.rootViewController = screen
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(cover.windows.areOpen)
+        try await Task.sleep(for: .milliseconds(1_100))
+        #expect(!cover.windows.areOpen && !cover.windows.askAgain() && again == 0)
+
+        screen.present(UIViewController(), animated: false)
+        #expect(cover.windows.areOpen)
+        await withCheckedContinuation { done in screen.dismiss(animated: false) { done.resume() } }
+        #expect(cover.windows.areOpen, "the way is clear: it may still come")
+        try await Task.sleep(for: .milliseconds(1_100))
+        #expect(!cover.windows.areOpen && cover.windows.askAgain() && !cover.windows.askAgain() && again == 1)
+    }
+
     // MARK: the slot
 
     @Test func theNewestLinkWins() async throws {
@@ -376,9 +452,11 @@ struct CoverSheetTests {
 
     // MARK: the windows the app opens by itself
 
-    private func file(_ rows: [(String, String, String, Int)]) throws -> URL {
+    private func file(_ rows: [(String, String, String, Int)]) throws -> URL { try file(PhoneTest.vrBank(rows)) }
+
+    private func file(_ file: ImportFile) throws -> URL {
         let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).csv")
-        try PhoneTest.vrBank(rows).data.write(to: url)
+        try file.data.write(to: url)
         return url
     }
 

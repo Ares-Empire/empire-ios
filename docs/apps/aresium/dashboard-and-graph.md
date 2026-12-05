@@ -47,14 +47,15 @@ the newest wins, and nothing on the dashboard changes before it is followed.
   changed, a receipt's page, the quick sort while no name waits and nothing is being saved. Every other window is the person's
   to close, so a new window stays unless it gets the mark.
 - The link is followed once the way is clear (`ContentView.takeTurn`): no window open or closing, the app unlocked, the store
-  open, the dashboard built, no tour. UIKit is asked each time whether a window is open, and the pages that show a day's page, a
-  payment's page or the quick sort whether one was asked for and isn't there yet (`AppWindows`, `asksForWindow`). That counts
-  for a second: one asked for while the file picker is on its way never comes, and its value stays set. Nothing else is
-  remembered.
+  open, the dashboard built, no tour. UIKit is asked each time whether a window is open, and who opens one whether it was asked
+  for and isn't there yet (`AppWindows`, `asksForWindow`): the app itself, and the pages that show a day's page, a payment's page
+  or the quick sort. That counts for a second: UIKit refuses a window while another comes, and its value stays set.
   What a window opens as it closes ("All from") gives way to a link that waits.
 - The slot is emptied when a tour starts, the store closes, the data is deleted or the app goes to the background.
 - The windows the app opens by itself (an import's file check, the categories, a receipt's question) take their turn the same
-  way, after the slot and one at a time. One that is open stays until it is answered.
+  way, after the slot and one at a time. One that is open stays until it is answered. One that UIKit refused, or the import's
+  file picker, is asked for again once the window that came in its place has gone. The refused sheet needs another id then:
+  SwiftUI never shows it under the old one, nor any other sheet until then.
 - A shared file makes way the same way and is then received at once.
 
 DEBUG: `-layout numbers|categories|graph` (in memory; the other launch arguments show the same page in each layout),

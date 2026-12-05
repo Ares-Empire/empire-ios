@@ -52,6 +52,8 @@ struct ContentView: View {
     @State private var receipts: ReceiptCaptureModel
     /// The window the app opened by itself, until it is answered (`takeTurn`).
     @State private var ownWindow: OwnWindow?
+    /// How often it was asked for again (`askAgain`), part of its id: what UIKit refused SwiftUI never shows under the old one.
+    @State private var asks = 0
     /// Import → Add cash (brief 33): the window for a hand entry, while it is open.
     @State private var cashEntry: CashEntryModel?
     @State private var restoringExport = false
@@ -75,6 +77,12 @@ struct ContentView: View {
             case let .receipt(question): question.id
             }
         }
+    }
+
+    private struct AskedWindow: Identifiable {
+        let window: OwnWindow
+        let ask: Int
+        var id: String { "\(window.id) \(ask)" }
     }
 
     /// These models also serve work started by the previous view tree after an in-app language change.
@@ -411,9 +419,10 @@ struct ContentView: View {
             .sheet(isPresented: $showsGuide, onDismiss: importPickedInGuide) {
                 BankGuideSheet(importing: guideImport { showsGuide = false }, outbox: outbox)
             }
-            .sheet(item: Binding(get: { openOwnWindow }, set: { if $0 == nil { ownWindowClosed() } })) { window in
+            .sheet(item: Binding(get: { openOwnWindow.map { AskedWindow(window: $0, ask: asks) } },
+                                 set: { if $0 == nil { ownWindowClosed() } })) { asked in
                 if let phone = holder.phone {
-                    switch window {
+                    switch asked.window {
                     case let .fileCheck(request):
                         FileCheckSheet(model: FileCheckModel(request: request, phone: phone, imports: imports), palette: palette)
                     case .categories:
@@ -471,6 +480,7 @@ struct ContentView: View {
         .onChange(of: openOwnWindow == nil) { _, answered in if answered { ownWindow = nil } }
         .background { LockWindowReader(lockWindow: lockWindow) }
         .readsWindows(cover.windows)
+        .asksForWindow({ askedWindows }, again: askAgain)
         .environment(\.dashboardCover, cover)
         .task { store.installMessages(lock: lock, active: messagesActive) }
         .task { handOverForgotCode() }
@@ -523,16 +533,32 @@ struct ContentView: View {
         }
     }
 
-    private var somethingWaits: Bool { cover.link != nil || nextOwnWindow != nil }
+    /// Also while the window the app opened by itself or the file picker is asked for: another may come in its place.
+    private var somethingWaits: Bool { cover.link != nil || nextOwnWindow != nil || openOwnWindow != nil || picksFiles }
 
     /// What waits for the screen comes one at a time and once no window is left: iOS opens none over another or while one
-    /// still closes. First where something from outside leads, then what the app asks by itself.
+    /// still closes. First where something from outside leads, then what was asked for and never came, then what the app asks
+    /// by itself.
     private func takeTurn() {
-        guard holder.state == .open, !lock.isLocked, tour == nil || tour?.phase == .ended, !windowOpen,
+        guard holder.state == .open, !lock.isLocked, tour == nil || tour?.phase == .ended, cover.chooser == nil,
               !cover.windows.areOpen else { return }
         // A month needs the first dashboard, and holds nothing back until there is one.
-        guard let link = cover.link, link == .importData || store.dashboard != nil else { return ownWindow = nextOwnWindow }
-        if cover.follow(in: store) == .importData { picksFiles = true }
+        if let link = cover.link, link == .importData || store.dashboard != nil {
+            if cover.follow(in: store) == .importData { picksFiles = true }
+        } else if !cover.windows.askAgain(), let next = nextOwnWindow {
+            ownWindow = next
+        }
+    }
+
+    /// What was asked for and never came, as another window did: the file picker over the slot, as it has to be taken back first,
+    /// the window the app opened by itself as a new one.
+    private func askAgain() {
+        if picksFiles {
+            picksFiles = false
+            cover.receive(.importData, in: store)
+        } else if openOwnWindow != nil {
+            asks += 1
+        }
     }
 
     /// The one way in for files from outside Aresium (the share sheet's and AirDrop's Inbox copies, a drop's copies):
@@ -687,9 +713,12 @@ struct ContentView: View {
     }
 
     /// A window of the app's is open or asked for (the dashboard's own windows aside, which `AppWindows` sees).
-    private var windowOpen: Bool {
-        cover.showsSettings || showsGuide || picksFiles || restoringExport || openOwnWindow != nil || receipts.reading != nil
-            || receipts.scanning || receipts.pickingPhoto || cashEntry != nil || cover.chooser != nil
+    private var windowOpen: Bool { askedWindows.contains { $0 != nil } || cover.chooser != nil }
+
+    /// The app's windows that are open or asked for, each in its place (`asksForWindow`). The chooser has a window of its own.
+    private var askedWindows: [AnyHashable?] {
+        [cover.showsSettings, showsGuide, picksFiles, restoringExport, receipts.reading != nil, receipts.scanning,
+         receipts.pickingPhoto, cashEntry != nil].map { $0 ? true : nil } + [openOwnWindow.map { AskedWindow(window: $0, ask: asks).id }]
     }
 
     /// The quick sort's offer after an import (brief 99), in the result's place before the messages' offer: "34 payments

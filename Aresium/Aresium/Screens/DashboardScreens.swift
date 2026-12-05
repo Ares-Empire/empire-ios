@@ -259,7 +259,7 @@ struct DashboardStack<Top: View, Root: View>: View {
         .sheet(item: $place.quickSort) { flow in
             QuickSortSheet(flow: flow, palette: palette)
         }
-        .asksForWindow { place.day != nil || place.quickSort != nil }
+        .asksForWindow { [place.day?.id, place.quickSort?.id] }
     }
 
     /// A month's page or Overview's.
