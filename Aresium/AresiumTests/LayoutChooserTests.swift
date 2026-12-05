@@ -3,8 +3,8 @@ import Testing
 import UIKit
 @testable import Aresium
 
-/// Brief 390, the chooser: where its cards stand, what a finger does to the row, what is put in use, and what its cards show.
-/// Made-up payments.
+/// Brief 390, the chooser: where its cards stand, how its scroll view lays them out (brief 392), what is put in use, and what
+/// its cards show. Made-up payments.
 @MainActor
 struct LayoutChooserTests {
     /// An iPhone 17, with the room the chooser's words leave.
@@ -50,54 +50,97 @@ struct LayoutChooserTests {
         }
     }
 
-    // MARK: the finger
+    // MARK: the scroll view (brief 392)
 
-    @Test func theRowFollowsTheFingerAndResistsPastItsEnds() {
-        #expect(abs(row.position(from: 0, draggedBy: -row.pitch) - 1) < 0.001, "a card's width is a card")
-        #expect(abs(row.position(from: 2, draggedBy: row.pitch / 2) - 1.5) < 0.001)
-        let first = row.position(from: 0, draggedBy: 100), second = row.position(from: 0, draggedBy: 200)
-        #expect(first < 0 && first > -100 / row.pitch && second < first && second > 2 * first, "ever less")
-        #expect(row.position(from: 0, draggedBy: 10_000) > -1 && row.position(from: 2, draggedBy: -10_000) < 3)
-    }
-
-    @Test func liftedItGoesOnAfterAQuarterOfTheWayOrALightFlick() {
-        func rest(_ position: CGFloat, _ speed: CGFloat, from start: CGFloat, goal: CGFloat? = nil) -> Int {
-            row.rest(at: position, velocity: -speed * row.pitch, start: start, goal: goal ?? start)
+    /// The scroll view's offset and the row's place are one: at a card's offset that card stands in the middle.
+    @Test func theScrollViewsOffsetIsTheRowsPlace() {
+        for position in [0, 0.3, 1, 1.5, 2, -0.2, 2.4] as [CGFloat] {
+            #expect(abs(row.position(at: row.offset(at: position)) - position) < 0.000_1)
         }
-        #expect(rest(0.2, 0, from: 0) == 0 && rest(0.3, 0, from: 0) == 1 && rest(1.3, 0.2, from: 1) == 2)
-        #expect(rest(1.8, 0, from: 2) == 2 && rest(1.7, 0, from: 2) == 1 && rest(0.7, 0, from: 2) == 0, "the same way back")
-        #expect(rest(0.4, 0, from: 0.4, goal: 1) == 0 && rest(0.6, 0, from: 0.6, goal: 1) == 1, "only held: the nearest")
-        #expect(rest(0.1, 0.5, from: 0) == 1 && rest(1.9, -0.5, from: 2) == 1, "a light flick goes on")
-        #expect(rest(0.1, 3, from: 0) == 1 && rest(1.9, -3, from: 2) == 1, "a short flick goes on")
-        #expect(rest(0.1, 30, from: 0) == 1, "however fast, by one")
-        #expect(rest(0.4, 3, from: 0.3, goal: 1) == 2, "a second flick while the row still moves is a second card")
-        #expect(rest(0.6, -3, from: 0) == 0, "flicked back: not on to the next")
-        #expect(rest(-0.1, -3, from: 0) == 0 && rest(2.1, 3, from: 2) == 2, "the ends are the ends")
+        #expect(abs(row.offset(at: 0) + row.margin) < 0.001, "the first card stands in the middle with the margin before it")
+        #expect(abs(row.offset(at: 1) - row.offset(at: 0) - row.pitch) < 0.001, "a card's width and a gap are a card")
+        for index in 0..<CardRow.count {
+            // A card's frame in the content (which starts after the margin), less the offset, is where it is on the screen.
+            let left = CGFloat(index) * row.pitch - row.offset(at: CGFloat(index))
+            #expect(abs(left + row.card.width / 2 - 201) < 0.001)
+        }
+        #expect(abs(2 * row.margin + row.card.width - 402) < 0.001)
     }
 
-    @Test func aTapFindsItsCard() {
-        #expect(row.card(at: CGPoint(x: 201, y: 400), position: 1) == 1)
-        #expect(row.card(at: CGPoint(x: 395, y: 400), position: 1) == 2 && row.card(at: CGPoint(x: 5, y: 400), position: 1) == 0)
-        #expect(row.card(at: CGPoint(x: 5, y: 400), position: 0) == nil, "nothing before the first")
-        #expect(row.card(at: CGPoint(x: 201, y: 700), position: 1) == nil && row.card(at: CGPoint(x: 201, y: 90), position: 1) == nil)
+    /// The scroll view lays each card out in its frame, and the start screen lies in it as the row's pose says.
+    @Test func aCardInItsFrameIsWhereTheRowPutsIt() {
+        for index in 0..<CardRow.count {
+            for position in [0, 0.4, 1, 2] as [CGFloat] {
+                let frame = CGPoint(x: CGFloat(index) * row.pitch - row.offset(at: position), y: row.scrollFrame.minY)
+                let laidOut = row.placing(row.inCard).concatenating(CGAffineTransform(translationX: frame.x, y: frame.y))
+                expectSame(laidOut, row.placing(row.pose(index, position: position, zoom: 1)))
+            }
+        }
+        #expect(row.inCard.cut == row.pose(0, position: 0, zoom: 1).cut)
+        #expect(abs(row.scrollFrame.midY - 395) < 0.001 && row.scrollFrame.width == 402 && row.scrollFrame.height == row.card.height)
     }
 
-    /// A tap counts only while the cards rest: the card at the side is no longer there, or not yet, in a motion.
-    @Test func aTapCountsOnlyWhileTheCardsRest() {
+    /// Opening and leaving scale the whole row: at any zoom it is the row at 1, scaled about the middle and moved up or down,
+    /// with only each card's cut and corners changed. So the card in use is the start screen at 0. Leaving, the row drifts
+    /// from where its scroll view stands, as if that had moved on.
+    @Test func theZoomScalesTheWholeRow() {
+        for zoom in stride(from: 0.0, through: 1.0, by: 0.125) {
+            for index in 0..<CardRow.count {
+                for position in [0, 0.6, 1, 2] as [CGFloat] {
+                    for drift in [0, 0.4, -1.3] as [CGFloat] {
+                        let laidOut = row.placing(row.pose(index, position: position, zoom: 1))
+                        let pose = row.pose(index, position: position + drift, zoom: zoom)
+                        expectSame(laidOut.concatenating(row.lift(zoom: zoom, drift: drift)), row.placing(pose))
+                        #expect(pose.cut == row.cut(zoom: zoom) && pose.radius == row.radius(zoom: zoom))
+                    }
+                }
+            }
+        }
+        #expect(row.lift(zoom: 1).isIdentity)
+        expectSame(row.placing(row.pose(1, position: 1, zoom: 0)), .identity)
+    }
+
+    /// Cancel after a swipe, or "Use" while the row still glides: the drift brings that card to the middle, from where the
+    /// scroll view stands or, while it moves, from where its glide ends.
+    @Test func leavingDriftsToTheCardLeftFor() {
         let chooser = LayoutChooser(origin: .start, inUse: .numbers)
-        let middle = CGPoint(x: 201, y: 400), side = CGPoint(x: 395, y: 400)
-        chooser.begin()
-        #expect(chooser.card(at: middle, in: row) == nil && chooser.card(at: side, in: row) == nil, "still opening")
-        chooser.stand()
-        #expect(chooser.card(at: middle, in: row) == .numbers && chooser.card(at: side, in: row) == .categories)
-        chooser.move(to: 1)                                     // the tap on the one at the side, and at once another
-        for shown in [0, 0.1, 0.5, 0.95] {
-            chooser.shown = shown
-            #expect(chooser.card(at: middle, in: row) == nil && chooser.card(at: side, in: row) == nil)
+        chooser.move(to: 1.3)
+        #expect(abs(chooser.drift(to: .numbers, resting: 2) + 1.3) < 0.000_1, "standing, from where it stands")
+        #expect(abs(chooser.drift(to: .graph, resting: nil) - 0.7) < 0.000_1)
+        chooser.scrolling = true
+        #expect(abs(chooser.drift(to: .numbers, resting: 0.9998) + 0.9998) < 0.000_1, "gliding, from where the glide ends")
+        #expect(abs(chooser.drift(to: .graph, resting: nil) - 0.7) < 0.000_1, "without a card it goes to, from where it is")
+        #expect(chooser.drift == 0, "only while it leaves")
+    }
+
+    /// UIKit leaves the scroll view on whole pixels: on a 3x screen the first card rests at an offset of -71.667, not -71.757,
+    /// which the simulator reported as the position 0.000_325_5 (brief 392). Leaving mid-glide drifts from there.
+    @Test func itRestsOnWholePixels() {
+        for card in 0..<CardRow.count {
+            let resting = row.resting(at: CGFloat(card), pixels: 3), pixel = row.offset(at: resting) * 3
+            #expect(abs(pixel - pixel.rounded()) < 0.001 && abs(resting - CGFloat(card)) * row.pitch <= 1.0 / 6 + 0.001)
         }
-        chooser.shown = 1
-        #expect(chooser.card(at: middle, in: row) == .categories && chooser.card(at: side, in: row) == .graph)
-        #expect(chooser.leave(with: .categories) && chooser.card(at: middle, in: row) == nil, "on its way out")
+        // With the largest cards, as the simulator's iPhone (402 points wide) had them.
+        let largest = CardRow(screen: row.screen, top: 62, bottom: 34, room: CGRect(x: 0, y: 100, width: 402, height: 700))
+        #expect(largest.scale == CardRow.largest && abs(largest.resting(at: 0, pixels: 3) - 0.000_325_5) < 0.000_001)
+    }
+
+    /// The scroll view and the cards in it are drawn from whole pixels; a card's start screen is drawn back by what its frame
+    /// lost to them, so that grown into the screen it doesn't shift when the screen itself takes over.
+    @Test func aCardIsDrawnBackFromWholePixels() {
+        for index in 0..<CardRow.count {
+            let back = row.unrounded(index, pixels: 3)
+            let x = (CGFloat(index) * row.pitch - back.width) * 3, y = (row.scrollFrame.minY - back.height) * 3
+            #expect(abs(x - x.rounded()) < 0.001 && abs(y - y.rounded()) < 0.001, "where the frame is drawn")
+            #expect(abs(back.width) <= 1.0 / 6 + 0.001 && abs(back.height) <= 1.0 / 6 + 0.001, "half a pixel at most")
+        }
+        #expect(row.unrounded(0, pixels: 3).width == 0)
+    }
+
+    private func expectSame(_ one: CGAffineTransform, _ other: CGAffineTransform,
+                            sourceLocation: SourceLocation = #_sourceLocation) {
+        let pairs = [(one.a, other.a), (one.b, other.b), (one.c, other.c), (one.d, other.d), (one.tx, other.tx), (one.ty, other.ty)]
+        #expect(pairs.allSatisfy { abs($0 - $1) < 0.001 }, "\(one) is not \(other)", sourceLocation: sourceLocation)
     }
 
     // MARK: choosing

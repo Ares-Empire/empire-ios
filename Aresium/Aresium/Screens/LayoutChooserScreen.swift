@@ -4,8 +4,9 @@ import UIKit
 // The chooser of the dashboard's layouts (brief 390): what it is and how it moves is `Model/LayoutChooser.swift`.
 //
 // The cards are the start screens themselves at their full size, shrunk as they are drawn, so they can't differ from what is
-// used. A card's content is laid out once; a finger and the motions only move, shrink and crop it (`CardPose`), and nothing in
-// it is drawn again. The card of the layout in use stands exactly as the start screen under it (its side, month and how far it
+// used. A card's content is laid out once; the row is a horizontal scroll view of the system's (brief 392), which moves the
+// cards' layers as a finger does, and opening and leaving scale the whole row (`RowZoom`): nothing in a card is drawn again
+// while it scrolls. The card of the layout in use stands exactly as the start screen under it (its side, month and how far it
 // is scrolled), so over it nothing is seen to appear or go.
 
 struct LayoutChooserScreen<Card: View>: View {
@@ -19,22 +20,12 @@ struct LayoutChooserScreen<Card: View>: View {
     @ViewBuilder let card: (DashboardLayout) -> Card
     /// The room for the cards between the words, on the screen.
     @State private var room: CGRect?
-    @State private var finger: FingerStart?
-    /// Falls also when the system takes the touch away, which ends a swipe without saying so.
-    @GestureState private var touched = false
+    /// The row as it was last laid out, for the scroll view's offsets.
+    @State private var placed: CardRow?
     /// Reduce Motion: the layout put in use, fading in at full size.
     @State private var taken: DashboardLayout?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private struct FingerStart {
-        /// The row on the screen as the finger took it, and the card it was at or on its way to.
-        let position: CGFloat
-        let goal: CGFloat
-        /// How far the finger had gone when it was taken for a swipe, so the row doesn't jump by it.
-        let slack: CGFloat
-        /// It may still be a tap that trembles: the row rested, and the finger never went further than one does.
-        var isTap: Bool
-    }
+    @Environment(\.displayScale) private var pixels
 
     var body: some View {
         GeometryReader { geometry in
@@ -45,25 +36,17 @@ struct LayoutChooserScreen<Card: View>: View {
                 palette.chooserBackdrop
                 controls.padding(.top, insets.top).padding(.bottom, insets.bottom)
                 if let row {
-                    ForEach(Array(DashboardLayout.allCases.enumerated()), id: \.element) { index, layout in
-                        PlacedCard(chooser: chooser, index: index, row: row, palette: palette, content: whole(layout, row: row))
-                    }
+                    cards(row)
                     if let taken { whole(taken, row: row).transition(.opacity) }
                 }
             }
             .frame(width: screen.width, height: screen.height)
-            .contentShape(Rectangle())
-            .gesture(drag(row))
             .ignoresSafeArea()
+            .onChange(of: row, initial: true) { _, row in placed = row }
         }
         .modifier(ChooserOpacity(chooser: chooser))
         .foregroundStyle(palette.ink)
         .accessibilityAction(.escape, cancel)
-        .onChange(of: touched) { _, touched in
-            guard !touched, finger != nil else { return }
-            finger = nil
-            turn(to: chooser.middle)
-        }
         .task { await open() }
     }
 
@@ -75,6 +58,44 @@ struct LayoutChooserScreen<Card: View>: View {
             .scrollIndicators(.hidden)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    // MARK: the row
+
+    /// The cards in a scroll view of the system's: it follows the finger, comes to rest at a card, one a swipe however hard
+    /// the flick, and bounces at both ends, as the wallpapers on the iPhone's lock screen (owner, 2026-12-05). It covers the
+    /// whole row, the cards at the sides too, and tells taps from swipes itself: a swipe cancels a card's tap.
+    private func cards(_ row: CardRow) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: CardRow.gap) {
+                ForEach(DashboardLayout.allCases) { layout in
+                    whole(layout, row: row)
+                        .modifier(CardZoom(chooser: chooser, row: row, layout: layout, palette: palette))
+                        // A tap, not a button: a button also takes a finger that moved up or down over the card and was
+                        // lifted there, as the row doesn't scroll that way. A tap fails once the finger moves.
+                        .contentShape(Rectangle())
+                        .onTapGesture { tap(layout) }
+                        .id(layout)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollPosition(Bindable(chooser).scroll, anchor: .center)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+        .contentMargins(.horizontal, row.margin, for: .scrollContent)
+        .scrollIndicators(.hidden)
+        // The cards' shadows, and their strips above and below as they grow into the screen.
+        .scrollClipDisabled()
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            row.position(at: geometry.contentOffset.x)
+        } action: { _, position in
+            chooser.move(to: position)
+        }
+        .onScrollPhaseChange { _, phase in chooser.scrolling = phase.isScrolling }
+        .accessibilityHidden(true)                  // VoiceOver adjusts the cards as one (`SpokenCards`)
+        .frame(width: row.scrollFrame.width, height: row.scrollFrame.height)
+        .position(x: row.scrollFrame.midX, y: row.scrollFrame.midY)
+        .modifier(RowZoom(chooser: chooser, row: row))
     }
 
     // MARK: the words
@@ -110,53 +131,19 @@ struct LayoutChooserScreen<Card: View>: View {
         .modifier(FadesWithZoom(chooser: chooser))
     }
 
-    // MARK: the finger
+    // MARK: taps
 
-    /// Swipes and taps in one gesture, so a touch is never both: a tap gesture of its own also takes a short flick, and the card
-    /// flicked away would be used.
-    private func drag(_ row: CardRow?) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .updating($touched) { _, touched, _ in touched = true }
-            .onChanged { value in
-                guard let row, chooser.phase == .choosing else { return }
-                let way = hypot(value.translation.width, value.translation.height)
-                guard finger != nil || way >= CardRow.moves else { return }
-                var start = finger ?? FingerStart(position: chooser.shown, goal: chooser.position, slack: value.translation.width,
-                                                  isTap: chooser.rests)
-                if way >= CardRow.trembles { start.isTap = false }
-                finger = start
-                chooser.move(to: row.position(from: start.position, draggedBy: value.translation.width - start.slack))
-            }
-            .onEnded { value in
-                guard let row else { return }
-                guard let start = finger else {
-                    tap(at: value.startLocation, row: row)
-                    return
-                }
-                finger = nil
-                guard chooser.phase == .choosing else { return }
-                if start.isTap {
-                    if !tap(at: value.startLocation, row: row) { turn(to: chooser.middle) }
-                    return
-                }
-                let place = chooser.position, speed = value.velocity.width
-                let goal = CGFloat(row.rest(at: place, velocity: speed, start: start.position, goal: start.goal))
-                withAnimation(ChooserMotion.snap(from: place, to: goal, speed: -speed / row.pitch)) { chooser.move(to: goal) }
-            }
-    }
-
-    /// - Returns: whether it met a card.
-    @discardableResult
-    private func tap(at point: CGPoint, row: CardRow) -> Bool {
-        guard let layout = chooser.card(at: point, in: row) else { return false }
+    /// A tap on a card: the one in the middle is used, one at a side comes to the middle. Not while the row is still growing
+    /// out of the screen, nor on its way out.
+    private func tap(_ layout: DashboardLayout) {
+        guard chooser.standsInRow else { return }
         if layout == chooser.middle { useMiddle() } else { turn(to: layout) }
-        return true
     }
 
     /// Another card to the middle, by a tap on it or VoiceOver's swipe up and down.
     private func turn(to layout: DashboardLayout) {
         guard chooser.phase == .choosing else { return }
-        withAnimation(reduceMotion ? nil : ChooserMotion.turn) { chooser.move(to: LayoutChooser.place(of: layout)) }
+        withAnimation(reduceMotion ? nil : ChooserMotion.turn) { chooser.scroll.scrollTo(id: layout, anchor: .center) }
     }
 
     // MARK: opening and leaving
@@ -167,7 +154,10 @@ struct LayoutChooserScreen<Card: View>: View {
         await ChooserMotion.settle()
         guard chooser.phase == .preparing else { return }              // something from outside came first
         #if DEBUG
-        if chooser.showsFrozen() { return }
+        if chooser.showsFrozen() {
+            if let placed { chooser.scroll.scrollTo(x: placed.offset(at: chooser.position)) }
+            return
+        }
         #endif
         if chooser.origin == .start, !reduceMotion {
             chooser.zoom = 0
@@ -186,10 +176,7 @@ struct LayoutChooserScreen<Card: View>: View {
     private func cancel() {
         guard chooser.leave() else { return }
         if chooser.origin == .start, !reduceMotion {
-            withAnimation(ChooserMotion.near) {
-                chooser.move(to: LayoutChooser.place(of: chooser.inUse))
-                chooser.zoom = 0
-            } completion: { close() }
+            grow(into: chooser.inUse) { close() }
         } else {
             withAnimation(ChooserMotion.fade) { chooser.opacity = 0 } completion: { close() }
         }
@@ -206,11 +193,19 @@ struct LayoutChooserScreen<Card: View>: View {
         } else if reduceMotion {
             withAnimation(ChooserMotion.fade) { taken = layout } completion: { finish() }
         } else {
-            withAnimation(ChooserMotion.near) {
-                chooser.move(to: LayoutChooser.place(of: layout))
-                chooser.zoom = 0
-            } completion: { finish() }
+            grow(into: layout) { finish() }
         }
+    }
+
+    /// The row grows until `layout`'s card is the screen, coming to it in the same motion: it drifts from where its scroll view
+    /// comes to rest, which goes on gliding if it still does (to the card it has said, `scroll`).
+    private func grow(into layout: DashboardLayout, then end: @escaping () -> Void) {
+        let glide = chooser.scroll.viewID(type: DashboardLayout.self)
+        let resting = glide.flatMap { glide in placed?.resting(at: LayoutChooser.place(of: glide), pixels: pixels) }
+        withAnimation(ChooserMotion.near) {
+            chooser.drift = chooser.drift(to: layout, resting: resting)
+            chooser.zoom = 0
+        } completion: { end() }
     }
 
     private func finish() {
@@ -234,16 +229,8 @@ enum ChooserMotion {
     /// The words and the button as another card comes to the middle.
     static let words = Animation.easeOut(duration: 0.16)
 
-    /// To rest at a card, at first as fast as the finger left it (in cards a second), then ever slower: it glides in and
-    /// doesn't snap (owner, 2026-12-05). Any faster at first, and a hard flick would swing past the card.
-    static func snap(from position: CGFloat, to goal: CGFloat, speed: CGFloat) -> Animation {
-        let way = goal - position
-        let relative = abs(way) < 0.01 ? 0 : min(max(speed / way, 0), 14)
-        return slowed(.interpolatingSpring(stiffness: 115, damping: 20.5, initialVelocity: relative))
-    }
-
-    /// A spring ends where it is nearly there, by the size of what it moves: the row's numbers are so small (0…2) that its
-    /// last step would be seen. Larger, they end within a tenth of a point.
+    /// A spring ends where it is nearly there, by the size of what it moves: the zoom (0…1) and the drift (in cards) are so
+    /// small that its last step would be seen. Larger, they end within a tenth of a point.
     nonisolated static let fine: CGFloat = 1000
 
     /// Two frames: what was just laid out has measured itself and is on the screen.
@@ -260,38 +247,35 @@ enum ChooserMotion {
 
 // MARK: - the cards
 
-/// A card where the chooser's two numbers put it. It alone reads them, so its content is not looked at again while they change.
-private struct PlacedCard<Content: View>: View {
+/// A card in the row: its start screen shrunk into the card's frame, cut and rounded as near as the row is looked at. Only this
+/// reads the zoom, and nothing reads where the row is scrolled: neither moves the start screen's own views.
+private struct CardZoom: ViewModifier {
     let chooser: LayoutChooser
-    let index: Int
     let row: CardRow
+    let layout: DashboardLayout
     let palette: Palette
-    let content: Content
+    @Environment(\.displayScale) private var pixels
 
-    var body: some View {
-        content.modifier(CardPose(chooser: chooser, index: index, row: row, position: chooser.position, zoom: chooser.zoom,
-                                  palette: palette))
+    func body(content: Content) -> some View {
+        let unrounded = row.unrounded(Int(LayoutChooser.place(of: layout)), pixels: pixels)
+        content.modifier(CardWindowing(row: row, zoom: chooser.zoom, unrounded: unrounded, palette: palette))
     }
 }
 
-private struct CardPose: ViewModifier, Animatable {
-    let chooser: LayoutChooser
-    let index: Int
+private struct CardWindowing: ViewModifier, Animatable {
     let row: CardRow
-    var position: CGFloat
     var zoom: CGFloat
+    let unrounded: CGSize
     let palette: Palette
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(position * ChooserMotion.fine, zoom * ChooserMotion.fine) }
-        set { (position, zoom) = (newValue.first / ChooserMotion.fine, newValue.second / ChooserMotion.fine) }
+    var animatableData: CGFloat {
+        get { zoom * ChooserMotion.fine }
+        set { zoom = newValue / ChooserMotion.fine }
     }
 
     func body(content: Content) -> some View {
-        let pose = row.pose(index, position: position, zoom: zoom)
-        let window = CardWindow(cut: pose.cut, radius: pose.radius)
+        let window = CardWindow(cut: row.cut(zoom: zoom), radius: row.radius(zoom: zoom))
         let edge = min(1, max(0, zoom * 4)), point = 1 / row.scale
-        let _ = chooser.shown = position
         content
             .clipShape(window)
             // The shadow is the surface's own, under the card: never one around the content (CLAUDE.md → The look).
@@ -300,23 +284,47 @@ private struct CardPose: ViewModifier, Animatable {
                     .opacity(edge)
             }
             .overlay { window.strokeBorder(palette.chooserEdge, lineWidth: point).opacity(edge) }
-            .modifier(CardPlace(pose: pose).ignoredByLayout())
-            .allowsHitTesting(false)                // the swipe and the taps are the chooser's (its cards lie over the words)
+            .modifier(CardPlace(placing: row.placing(row.inCard)
+                .concatenating(CGAffineTransform(translationX: unrounded.width, y: unrounded.height))).ignoredByLayout())
+            .frame(width: row.card.width, height: row.card.height, alignment: .topLeading)
+    }
+}
+
+/// The row as near as it is looked at: at 1 as the scroll view lays it out, nearer scaled about the screen's middle and moved
+/// up or down (`CardRow.lift`). The scroll view takes no finger while the chooser opens or leaves, but a glide goes on to its
+/// card (`grow`).
+private struct RowZoom: ViewModifier {
+    let chooser: LayoutChooser
+    let row: CardRow
+
+    func body(content: Content) -> some View {
+        content.modifier(RowLift(row: row, zoom: chooser.zoom, drift: chooser.drift)).allowsHitTesting(chooser.phase == .choosing)
+    }
+}
+
+private struct RowLift: ViewModifier, Animatable {
+    let row: CardRow
+    var zoom: CGFloat
+    var drift: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(zoom * ChooserMotion.fine, drift * ChooserMotion.fine) }
+        set { (zoom, drift) = (newValue.first / ChooserMotion.fine, newValue.second / ChooserMotion.fine) }
+    }
+
+    func body(content: Content) -> some View {
+        content.modifier(CardPlace(placing: row.lift(zoom: zoom, drift: drift)).ignoredByLayout())
     }
 }
 
 /// Moves and shrinks what is drawn, and only that: to its content the card stays where the start screen is, so a frame of a
 /// motion lays nothing out (the lists and the safe area would look where they are with each one).
 nonisolated private struct CardPlace: GeometryEffect {
-    let pose: CardRow.Pose
+    let placing: CGAffineTransform
 
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        let middle = CGPoint(x: size.width / 2, y: (pose.cut.top + size.height - pose.cut.bottom) / 2)
-        return ProjectionTransform(CGAffineTransform(a: pose.scale, b: 0, c: 0, d: pose.scale,
-                                                     tx: pose.center.x - middle.x * pose.scale,
-                                                     ty: pose.center.y - middle.y * pose.scale))
-    }
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(placing) }
 }
+
 
 /// The part of a start screen its card shows.
 nonisolated private struct CardWindow: InsettableShape {
@@ -374,14 +382,10 @@ private struct ChooserWords: View {
         .accessibilityHidden(true)
     }
 
-    private struct Dots: View, Animatable {
-        var position: CGFloat
+    /// With the row as it scrolls.
+    private struct Dots: View {
+        let position: CGFloat
         let palette: Palette
-
-        var animatableData: CGFloat {
-            get { position * ChooserMotion.fine }
-            set { position = newValue / ChooserMotion.fine }
-        }
 
         var body: some View {
             HStack(spacing: 9) {
