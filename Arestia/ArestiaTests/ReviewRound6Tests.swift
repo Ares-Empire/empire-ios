@@ -57,11 +57,14 @@ struct ForgetGateTests {
     /// A Shortcut whose request went out before Forget gets no answer of the forgotten flat as its own.
     @Test func aResultOfAForgottenFlatIsDropped() async throws {
         let connection = Flat.connection()
-        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]], delay: .milliseconds(200))
+        let reply = AsyncStep()
+        defer { reply.release() }
+        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]]) { await reply.wait() }
         let reach = FlatdReach(connection: connection, transport: transport, rediscover: { [] })
         let reading = Task { try await reach.run { try await $0.devices() } }
-        try await Task.sleep(for: .milliseconds(80))
+        try #require(await eventually { reply.entered })
         try await connection.forgetSavedPairing()
+        reply.release()
         await #expect(throws: FlatdError.notPaired) { _ = try await reading.value }
     }
 }
@@ -82,12 +85,16 @@ struct SessionEndTests {
         let connection = Flat.connection()
         let (session, transport, _, _) = Flat.session(connection: connection)
         let store = try #require(session.store)
-        transport.answer("GET /api/health", body: ["ok": true, "version": "1.2.0-test"], delay: .milliseconds(200))
+        let health = AsyncStep()
+        defer { health.release() }
+        transport.answer("GET /api/health", body: ["ok": true, "version": "1.2.0-test"]) { await health.wait() }
         transport.answer("POST /api/devices/fan:fan_1", body: Flat.fan(1, on: true))
         store.setFan("fan:fan_1", on: true)
-        try await Task.sleep(for: .milliseconds(50))
+        try #require(await eventually { health.entered })
         session.end()
         #expect(store.isRetired)
+        health.release()
+        // Check that no queued POST escapes after the health check is released.
         try await Task.sleep(for: .milliseconds(300))
         #expect(transport.bodies(for: "POST /api/devices/fan:fan_1").isEmpty)
     }
@@ -135,36 +142,55 @@ struct OverlappingDragTests {
     /// Two drags out at once: the first one's movement and answer never clear the second's "Sending".
     @Test func anOlderDragNeverClearsANewerOne() async throws {
         let (store, transport, events) = try await liveStore()
-        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 40),
-                         delay: .milliseconds(150))
+        let first = AsyncStep(), second = AsyncStep()
+        defer {
+            first.release()
+            second.release()
+            store.stop()
+        }
+        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 40)) {
+            await first.wait()
+        }
         store.setRollo("rollo:blind_2", position: 40)
-        try await Task.sleep(for: .milliseconds(30))                  // the first request is out
-        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 85),
-                         delay: .milliseconds(500))
+        try #require(await eventually { first.entered })
+        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 85)) {
+            await second.wait()
+        }
         store.setRollo("rollo:blind_2", position: 85)
         // The first one's movement in the stream, then its answer: the second is still being sent.
         events.send(.state(id: "rollo:blind_2", state: DeviceState(fields: ["moving": .string("down"),
                                                                             "target": .number(40)]), source: "device"))
-        try await Task.sleep(for: .milliseconds(250))
+        try #require(await eventually { store.device("rollo:blind_2")?.state.target == 40 })
+        first.release()
+        try #require(await eventually { second.entered })
         #expect(store.pending["rollo:blind_2"] == 85)
+        second.release()
         #expect(await eventually { store.pending["rollo:blind_2"] == nil })
-        store.stop()
     }
 
     /// The same position asked twice: the first answer does not clear the second request.
     @Test func anOlderAnswerToTheSamePositionLeavesTheNewerPending() async throws {
         let (store, transport, _) = try await liveStore()
-        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 85),
-                         delay: .milliseconds(100))
+        let first = AsyncStep(), second = AsyncStep()
+        defer {
+            first.release()
+            second.release()
+            store.stop()
+        }
+        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 85)) {
+            await first.wait()
+        }
         store.setRollo("rollo:blind_2", position: 85)
-        try await Task.sleep(for: .milliseconds(30))
-        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 85),
-                         delay: .milliseconds(500))
+        try #require(await eventually { first.entered })
+        transport.answer("POST /api/devices/rollo:blind_2", body: Flat.rollo(2, moving: "down", target: 85)) {
+            await second.wait()
+        }
         store.setRollo("rollo:blind_2", position: 85)
-        try await Task.sleep(for: .milliseconds(250))
+        first.release()
+        try #require(await eventually { second.entered })
         #expect(store.pending["rollo:blind_2"] == 85)
+        second.release()
         #expect(await eventually { store.pending["rollo:blind_2"] == nil })
-        store.stop()
     }
 }
 

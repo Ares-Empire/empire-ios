@@ -146,11 +146,13 @@ struct OneFlatTests {
     @Test func aRefusalDuringASlowAttemptLeavesConnectUsable() async throws {
         let connection = Flat.connection()
         let (store, transport, _, _) = Flat.store(connection: connection)
-        transport.answer("GET /api/health", body: Flats.health, delay: .milliseconds(300))
+        let health = AsyncStep()
+        defer { health.release() }
+        transport.answer("GET /api/health", body: Flats.health) { await health.wait() }
         let model = ConnectModel(candidates: { [] })
         let fresh = try #require(model.take(#"{"url":"\#(Flat.base)","token":"\#(Flat.renewedKey)","spki_sha256":"\#(Flat.pin.hex)"}"#))
         let slow = Task { await model.connect(fresh, store: store) }
-        try await Task.sleep(for: .milliseconds(50))
+        try #require(await eventually { health.entered })
         slow.cancel()                                                   // what scanning another code does
         let foreign = try #require(model.take(Flats.codeB))
         #expect(await model.connect(foreign, store: store) == false)
@@ -166,7 +168,9 @@ struct OneFlatTests {
         let connection = Flat.connection()
         let (store, transport, _, _) = Flat.store(connection: connection)
         let hint = URL(string: "https://192.0.2.20:8788")!
-        transport.answer("GET 192.0.2.20/api/health", body: Flats.health, delay: .milliseconds(300))
+        let health = AsyncStep()
+        defer { health.release() }
+        transport.answer("GET 192.0.2.20/api/health", body: Flats.health) { await health.wait() }
         transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]])
         transport.answer("GET /api/scenes", body: ["scenes": []])
         Flats.answerB(transport)
@@ -174,9 +178,10 @@ struct OneFlatTests {
         // A fresh code of the paired flatd (a new key): it connects at once.
         let fresh = try #require(model.take(#"{"url":"\#(hint)","token":"\#(Flat.renewedKey)","spki_sha256":"\#(Flat.pin.hex)"}"#))
         let attempt = Task { await model.connect(fresh, store: store) }
-        try await Task.sleep(for: .milliseconds(50))
+        try #require(await eventually { health.entered })
         // Meanwhile another flat's code is scanned: shown, and refused when it is tried.
         let foreign = try #require(model.take(Flats.codeB))
+        health.release()
         #expect(await attempt.value)
         #expect(connection.pairing?.pin == Flat.pin && connection.token == Flat.renewedKey)
         #expect(connection.pairing?.id == Flat.id && store.pairingID == Flat.id)
@@ -298,13 +303,16 @@ struct OneFlatTests {
         let (store, transport, _, _) = Flat.store(connection: connection)
         transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]])
         transport.answer("GET /api/scenes", body: ["scenes": []])
-        transport.answer("POST /api/devices/fan:fan_1", status: 401, body: ["error": "wrong token"],
-                         delay: .milliseconds(300))
+        let refusal = AsyncStep()
+        defer { refusal.release() }
+        transport.answer("POST /api/devices/fan:fan_1", status: 401, body: ["error": "wrong token"]) {
+            await refusal.wait()
+        }
         store.setFan("fan:fan_1", on: true)
-        try await Task.sleep(for: .milliseconds(100))
+        try #require(await eventually { refusal.entered })
         #expect(await store.connect(to: Flat.base, token: Flat.renewedKey, pin: Flat.pin) == nil)
+        refusal.release()
         #expect(await eventually { !store.isWorking("power:fan:fan_1") })
-        try await Task.sleep(for: .milliseconds(300))
         #expect(store.link != .refused)
         store.stop()
     }

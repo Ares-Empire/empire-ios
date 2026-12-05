@@ -307,15 +307,18 @@ struct RediscoveryTests {
         // The production path (`FlatActions.setFans`): the fans' list is on its way when the flat is forgotten and
         // another one paired (with the same key, even). Nothing is switched, and the old list's names are not kept.
         let connection = Flat.connection()
-        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]], delay: .milliseconds(300))
+        let reply = AsyncStep()
+        defer { reply.release() }
+        transport.answer("GET /api/devices", body: ["devices": [Flat.fan(1)]]) { await reply.wait() }
         transport.answer("POST /api/devices/fan:fan_1", body: Flat.fan(1, on: true))
         let reach = FlatdReach(connection: connection, transport: transport, rediscover: { [] })
         let old = FlatdClient(Flat.pairing(), transport: transport)
         let switching = Task { try await FlatActions(reach: reach).setFans(on: true) }
-        try await Task.sleep(for: .milliseconds(100))
+        try #require(await eventually { reply.entered })
         try await connection.forgetSavedPairing()
         let other = FlatdPairing(baseURL: Flat.base, token: Flat.key, pin: MadeUpCertificates.pinB)
         #expect(try connection.pairNew(other))
+        reply.release()
         await #expect(throws: FlatdError.notPaired) { try await switching.value }
         #expect(transport.bodies(for: "POST /api/devices/fan:fan_1").isEmpty)
         #expect(!connection.isCurrent(old))

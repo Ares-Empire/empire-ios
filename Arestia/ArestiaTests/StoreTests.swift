@@ -56,6 +56,7 @@ struct StoreTests {
         #expect(await eventually { store.isCooking })
         events.send(.state(id: "fan:unknown", state: DeviceState(fields: ["on": .bool(true)]), source: "api"))
         events.send(.other)
+        // Check that neither event adds a device.
         try await Task.sleep(for: .milliseconds(50))
         #expect(store.devices.count == 4)
         store.stop()
@@ -186,7 +187,7 @@ struct StoreTests {
         #expect(transport.bodies(for: "POST /api/devices/rollo:blind_2").first?["command"] as? String == "down")
         store.unlisten(token)
         events.send(.state(id: "fan:fan_1", state: DeviceState(fields: ["on": .bool(false)]), source: "device"))
-        try await Task.sleep(for: .milliseconds(50))
+        try #require(await eventually { store.device("fan:fan_1")?.state.on == false })
         #expect(heard.count == 2)
         store.stop()
     }

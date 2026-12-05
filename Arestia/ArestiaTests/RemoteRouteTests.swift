@@ -169,6 +169,7 @@ struct RemoteRouteTests {
         #expect(stall.entered)
         #expect(start.duration(to: ContinuousClock().now) < .milliseconds(1500))
         stall.release()
+        // Check that the abandoned policy lookup cannot send an away request once released.
         try await Task.sleep(for: .milliseconds(100))
         #expect(flat.transport.requests(to: away).isEmpty)
     }
@@ -905,6 +906,7 @@ struct RemoteEnrollmentTests {
             newerReply.wait()
         }
         let refresh = RemoteEnrollment.signal(snapshot: pairing, at: pairing.baseURL, connection: connection, transport: transport)
+        // Check that the queued refresh neither reads nor sends while the earlier commit is held.
         try await Task.sleep(for: .milliseconds(150))
         #expect(reads.withLock { $0 } == before)
         #expect(transport.sent.count == 1)
@@ -996,6 +998,7 @@ struct RemoteEnrollmentTests {
         try #require(await eventually { stall.entered })
         let refresh = RemoteEnrollment.signal(snapshot: pairing, at: pairing.baseURL, connection: connection, transport: transport)
         try #require(await eventually { cancelled.withLock { $0 } })
+        // Check that cancellation alone starts neither a new read nor a request while the old read is held.
         try await Task.sleep(for: .milliseconds(150))
         #expect(reads.withLock { $0 } == 2)
         #expect(transport.sent.isEmpty)
@@ -1038,6 +1041,7 @@ struct RemoteEnrollmentTests {
         // The newer reply has committed before the server completes the old request.
         oldReply.release()
         try #require(await eventually { replies.withLock { $0 } == [2, 1] })
+        // Check that the late reply does not restore enrollment.
         try await Task.sleep(for: .milliseconds(100))
         #expect(store.connection.pairing?.remote == nil)
     }
@@ -2195,6 +2199,7 @@ struct ForgetDispatchTests {
         }
         try #require(await eventually { stall.entered })
         if cancel { forget.cancel() } else { clock.advance(.seconds(3601)) }
+        // Check that cancellation or expiry does not return while the admitted deletion is still held.
         try await Task.sleep(for: .milliseconds(100))
         #expect(returned.count == 0)
         #expect(session.isForgetting)

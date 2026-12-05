@@ -143,6 +143,7 @@ struct StoreReviewTests {
         let token = try #require(store.listen { heard.append($0) })
         events.send(.mode(FlatMode(id: "cooking", label: "Cooking", active: true)))
         #expect(await eventually { store.isCooking })
+        // Check that no duplicate notification arrives after the mode was applied.
         try await Task.sleep(for: .milliseconds(50))
         #expect(heard.count == 1)
         store.unlisten(token)
@@ -188,11 +189,16 @@ struct StoreReviewTests {
         #expect(await eventually { events.isOpen })
         events.send(try Flat.snapshot())
         #expect(await eventually { store.link == .live })
-        transport.answer("POST /api/devices/fan:fan_2", status: 401, body: ["error": "wrong token"],
-                         delay: .milliseconds(100))
+        let refusal = AsyncStep()
+        defer { refusal.release() }
+        transport.answer("POST /api/devices/fan:fan_2", status: 401, body: ["error": "wrong token"]) {
+            await refusal.wait()
+        }
         store.setFan("fan:fan_2", on: true)
-        try await Task.sleep(for: .milliseconds(20))
+        try #require(await eventually { refusal.entered })
         #expect(await session.forget())
+        refusal.release()
+        // Give the late refusal a window in which it must leave the retired store alone.
         try await Task.sleep(for: .milliseconds(200))
         #expect(store.link == .notSetUp && store.isRetired)   // not .refused from the old pairing's answer
         #expect(store.working.isEmpty && session.store?.link == .notSetUp)
@@ -242,12 +248,18 @@ struct StoreReviewTests {
         let (store, transport, events, _) = try await liveStore()
         var active = Flat.cooking
         active["active"] = true
-        transport.answer("POST /api/modes/cooking", body: active.merging(["failed": [:]]) { $1 },
-                         delay: .milliseconds(400))
+        let reply = AsyncStep()
+        defer { reply.release() }
+        transport.answer("POST /api/modes/cooking", body: active.merging(["failed": [:]]) { $1 }) {
+            await reply.wait()
+        }
         store.setMode("cooking", active: true)
-        try await Task.sleep(for: .milliseconds(150))
-        // While the slow answer to Start cooking is out, the stream says cooking ended (Claude ended it, say).
+        try #require(await eventually { reply.entered })
+        // While flatd holds the Start cooking reply, the stream reports that cooking ended.
+        let before = store.lastSeen
         events.send(.mode(FlatMode(id: "cooking", label: "Cooking", active: false)))
+        try #require(await eventually { store.lastSeen != before })
+        reply.release()
         #expect(await eventually { !store.isWorking("mode:cooking") })
         #expect(!store.isCooking)        // the stream's newer word stands
         store.stop()
