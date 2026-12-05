@@ -177,7 +177,7 @@ final class PhoneBackend {
         } catch {
             if error is CancellationError || error as? LedgerError == .ended { throw error }
             try checkActive()
-            Self.storageLog.error("the store sort stays due: \(String(describing: error), privacy: .private)")
+            Self.storageLog.error("the store sort stays due: \(String(describing: type(of: error)), privacy: .public) \(String(describing: error), privacy: .private)")
         }
         try await refresh()
         try checkActive()
