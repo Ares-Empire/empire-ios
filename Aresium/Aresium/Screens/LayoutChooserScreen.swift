@@ -112,7 +112,7 @@ struct LayoutChooserScreen<Card: View>: View {
     // MARK: the finger
 
     private func drag(_ row: CardRow?) -> some Gesture {
-        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+        DragGesture(minimumDistance: 5, coordinateSpace: .global)
             .updating($touched) { _, touched, _ in touched = true }
             .onChanged { value in
                 guard let row, chooser.phase == .choosing else { return }
@@ -211,16 +211,17 @@ enum ChooserMotion {
     /// From the screen into the row: a little livelier than the way back, which ends exactly on the screen.
     static var away: Animation { slowed(.spring(duration: 0.5, bounce: 0.14)) }
     static var near: Animation { slowed(.timingCurve(0.3, 0.68, 0.06, 1, duration: 0.42)) }
-    static var turn: Animation { slowed(.spring(duration: 0.4, bounce: 0.1)) }
+    static var turn: Animation { slowed(.spring(duration: 0.55, bounce: 0.06)) }
     static var fade: Animation { slowed(.easeOut(duration: 0.22)) }
     /// The words and the button as another card comes to the middle.
     static let words = Animation.easeOut(duration: 0.16)
 
-    /// To rest at a card, at first as fast as the finger left it (in cards a second).
+    /// To rest at a card, at first as fast as the finger left it (in cards a second), then ever slower: it glides in and
+    /// doesn't snap (owner, 2026-12-05). Any faster at first, and a hard flick would swing past the card.
     static func snap(from position: CGFloat, to goal: CGFloat, speed: CGFloat) -> Animation {
         let way = goal - position
-        let relative = abs(way) < 0.01 ? 0 : min(max(speed / way, 0), 24)
-        return slowed(.interpolatingSpring(stiffness: 210, damping: 27, initialVelocity: relative))
+        let relative = abs(way) < 0.01 ? 0 : min(max(speed / way, 0), 14)
+        return slowed(.interpolatingSpring(stiffness: 115, damping: 20.5, initialVelocity: relative))
     }
 
     /// A spring ends where it is nearly there, by the size of what it moves: the row's numbers are so small (0…2) that its

@@ -35,6 +35,9 @@ screen shows Current and expenses, without a page or a chosen month. Cancel keep
   from what is used and a frame of a motion lays nothing out. `LayoutChooser` holds the row's place and how near it is looked
   at, `CardRow` (pure) where each card stands. The card in use stands as the start screen does, also as far scrolled
   (`StartScroll`).
+- **A swipe is light** (owner, 2026-12-05): a quarter of the way or a gentle flick turns to the next card (`CardRow.rest`), and the
+  row glides in without snapping (`ChooserMotion.snap`). `CADisableMinimumFrameDurationOnPhone` in Info.plist lets the app's own
+  motions use a 120 Hz display.
 - **It has a window of its own** (`Screens/LayoutChooserWindow.swift`), above the start screen and Settings, below the app
   switcher's cover and the lock: it is there and gone within a frame, with nothing sliding, and Settings closes unseen under
   it. As a cover over Settings it went first and left Settings standing there for two seconds.
