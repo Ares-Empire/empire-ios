@@ -345,7 +345,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@, Ergebnis %2$@"
+            "value" : "%1$@, Summe %2$@"
           }
         },
         "en" : {
@@ -6042,7 +6042,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ergebnis"
+            "value" : "Summe"
           }
         }
       }
@@ -6052,7 +6052,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ergebnis %@"
+            "value" : "Summe %@"
           }
         }
       }
@@ -6062,7 +6062,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ergebnis bisher"
+            "value" : "Summe bisher"
           }
         }
       }
@@ -6072,7 +6072,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ergebnis bisher %@"
+            "value" : "Summe bisher %@"
           }
         }
       }
@@ -6082,7 +6082,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ergebnis bis %@"
+            "value" : "Summe bis %@"
           }
         }
       }

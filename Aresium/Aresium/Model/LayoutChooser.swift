@@ -68,10 +68,13 @@ final class LayoutChooser: Identifiable {
     /// The way into the row is over.
     func stand() { if phase == .choosing { standsInRow = true } }
 
-    /// The card a tap at `point` meets. Only while they rest in their row (to a few points): in a motion it may be meant for
-    /// one that is elsewhere by now.
+    /// No motion is under way (to a few points).
+    var rests: Bool { standsInRow && abs(shown - position) < 0.04 }
+
+    /// The card a tap at `point` meets. Only while they rest in their row: in a motion it may be meant for one that is
+    /// elsewhere by now.
     func card(at point: CGPoint, in row: CardRow) -> DashboardLayout? {
-        guard standsInRow, abs(shown - position) < 0.02 else { return nil }
+        guard rests else { return nil }
         return row.card(at: point, position: position).map { DashboardLayout.allCases[$0] }
     }
 
@@ -127,6 +130,12 @@ nonisolated struct CardRow: Equatable {
     static let largest: CGFloat = 0.643
     static let gap: CGFloat = 19
     static let radius: CGFloat = 35
+    /// How little turns the row (owner, 2026-12-05): a light flick, in cards a second, or a quarter of the way to the next card.
+    static let flick: CGFloat = 0.4
+    static let enough: CGFloat = 0.25
+    /// How far a finger goes before the row goes with it, and how far one may go that only taps (points).
+    static let moves: CGFloat = 5
+    static let trembles: CGFloat = 10
 
     /// A card in the row: what it shows of the screen, and how small.
     var window: CGFloat { screen.height - top - bottom }
@@ -178,12 +187,16 @@ nonisolated struct CardRow: Equatable {
 
     /// The card the row comes to rest at once the finger lifts with a sideways speed (points a second, right is positive).
     /// A flick goes on to the next card in its direction, counted from `goal`, the card the row stood at or was on its way to
-    /// when the finger took it at `start`; so two quick flicks are two cards. Without one it is the nearest card.
+    /// when the finger took it at `start`; so two quick flicks are two cards. Without one, `enough` of the way to a card is.
     func rest(at position: CGFloat, velocity: CGFloat, start: CGFloat, goal: CGFloat) -> Int {
-        let speed = -velocity / pitch
-        guard abs(speed) > 0.9 else { return Self.nearest(to: position) }
+        let speed = -velocity / pitch, way = position - start
+        guard abs(speed) > Self.flick else {
+            if way == 0 { return Self.nearest(to: position) }
+            return Self.nearest(to: way > 0 ? (position + 1 - Self.enough).rounded(.down)
+                                            : (position - 1 + Self.enough).rounded(.up))
+        }
         // Back again before lifting: to the card on that side of the finger.
-        let onward = (position - start) * speed > 0
+        let onward = way * speed > 0
         if speed > 0 { return Self.nearest(to: onward ? max(position.rounded(.up), goal + 1) : position.rounded(.up)) }
         return Self.nearest(to: onward ? min(position.rounded(.down), goal - 1) : position.rounded(.down))
     }

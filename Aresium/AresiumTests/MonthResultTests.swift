@@ -14,17 +14,17 @@ struct MonthResultTests {
         let result = try #require(MonthResult(totals(2_664, 1_767), soFar: false))
         #expect(result.oneLine(from: .expenses, language: .english) == "€2,664 received · Result +€897")
         #expect(result.oneLine(from: .income, language: .english) == "€1,767 spent · Result +€897")
-        #expect(result.oneLine(from: .expenses, language: .german) == "2.664\u{a0}€ erhalten · Ergebnis +897\u{a0}€")
-        #expect(result.oneLine(from: .income, language: .german) == "1.767\u{a0}€ ausgegeben · Ergebnis +897\u{a0}€")
+        #expect(result.oneLine(from: .expenses, language: .german) == "2.664\u{a0}€ erhalten · Summe +897\u{a0}€")
+        #expect(result.oneLine(from: .income, language: .german) == "1.767\u{a0}€ ausgegeben · Summe +897\u{a0}€")
     }
 
     @Test func aLossARunningMonthAndNothingLeft() throws {
         let loss = try #require(MonthResult(totals(1_200, 1_515), soFar: true))
         #expect(loss.result(language: .english) == "Result so far −€315")
-        #expect(loss.result(language: .german) == "Ergebnis bisher −315\u{a0}€")
+        #expect(loss.result(language: .german) == "Summe bisher −315\u{a0}€")
         let even = try #require(MonthResult(totals(80, 80), soFar: false))
         #expect(even.result(language: .english) == "Result €0")
-        #expect(even.result(language: .german) == "Ergebnis 0\u{a0}€")
+        #expect(even.result(language: .german) == "Summe 0\u{a0}€")
         #expect(MonthResult(totals(80.3, 80), soFar: false)?.result(language: .english) == "Result €0")
         #expect(MonthResult(totals(0, 12.5), soFar: false)?.oneLine(from: .expenses, language: .english)
                 == "€0 received · Result −€13")

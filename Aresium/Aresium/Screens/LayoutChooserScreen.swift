@@ -32,6 +32,8 @@ struct LayoutChooserScreen<Card: View>: View {
         let goal: CGFloat
         /// How far the finger had gone when it was taken for a swipe, so the row doesn't jump by it.
         let slack: CGFloat
+        /// It may still be a tap that trembles: the row rested, and the finger never went further than one does.
+        var isTap: Bool
     }
 
     var body: some View {
@@ -52,7 +54,6 @@ struct LayoutChooserScreen<Card: View>: View {
             .frame(width: screen.width, height: screen.height)
             .contentShape(Rectangle())
             .gesture(drag(row))
-            .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap(at: $0.location, row: row) })
             .ignoresSafeArea()
         }
         .modifier(ChooserOpacity(chooser: chooser))
@@ -111,28 +112,45 @@ struct LayoutChooserScreen<Card: View>: View {
 
     // MARK: the finger
 
+    /// Swipes and taps in one gesture, so a touch is never both: a tap gesture of its own also takes a short flick, and the card
+    /// flicked away would be used.
     private func drag(_ row: CardRow?) -> some Gesture {
-        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($touched) { _, touched, _ in touched = true }
             .onChanged { value in
                 guard let row, chooser.phase == .choosing else { return }
-                let start = finger ?? FingerStart(position: chooser.shown, goal: chooser.position, slack: value.translation.width)
+                let way = hypot(value.translation.width, value.translation.height)
+                guard finger != nil || way >= CardRow.moves else { return }
+                var start = finger ?? FingerStart(position: chooser.shown, goal: chooser.position, slack: value.translation.width,
+                                                  isTap: chooser.rests)
+                if way >= CardRow.trembles { start.isTap = false }
                 finger = start
                 chooser.move(to: row.position(from: start.position, draggedBy: value.translation.width - start.slack))
             }
             .onEnded { value in
-                guard let row, let start = finger else { return }
+                guard let row else { return }
+                guard let start = finger else {
+                    tap(at: value.startLocation, row: row)
+                    return
+                }
                 finger = nil
                 guard chooser.phase == .choosing else { return }
+                if start.isTap {
+                    if !tap(at: value.startLocation, row: row) { turn(to: chooser.middle) }
+                    return
+                }
                 let place = chooser.position, speed = value.velocity.width
                 let goal = CGFloat(row.rest(at: place, velocity: speed, start: start.position, goal: start.goal))
                 withAnimation(ChooserMotion.snap(from: place, to: goal, speed: -speed / row.pitch)) { chooser.move(to: goal) }
             }
     }
 
-    private func tap(at point: CGPoint, row: CardRow?) {
-        guard let row, let layout = chooser.card(at: point, in: row) else { return }
+    /// - Returns: whether it met a card.
+    @discardableResult
+    private func tap(at point: CGPoint, row: CardRow) -> Bool {
+        guard let layout = chooser.card(at: point, in: row) else { return false }
         if layout == chooser.middle { useMiddle() } else { turn(to: layout) }
+        return true
     }
 
     /// Another card to the middle, by a tap on it or VoiceOver's swipe up and down.
@@ -211,16 +229,17 @@ enum ChooserMotion {
     /// From the screen into the row: a little livelier than the way back, which ends exactly on the screen.
     static var away: Animation { slowed(.spring(duration: 0.5, bounce: 0.14)) }
     static var near: Animation { slowed(.timingCurve(0.3, 0.68, 0.06, 1, duration: 0.42)) }
-    static var turn: Animation { slowed(.spring(duration: 0.4, bounce: 0.1)) }
+    static var turn: Animation { slowed(.spring(duration: 0.55, bounce: 0.06)) }
     static var fade: Animation { slowed(.easeOut(duration: 0.22)) }
     /// The words and the button as another card comes to the middle.
     static let words = Animation.easeOut(duration: 0.16)
 
-    /// To rest at a card, at first as fast as the finger left it (in cards a second).
+    /// To rest at a card, at first as fast as the finger left it (in cards a second), then ever slower: it glides in and
+    /// doesn't snap (owner, 2026-12-05). Any faster at first, and a hard flick would swing past the card.
     static func snap(from position: CGFloat, to goal: CGFloat, speed: CGFloat) -> Animation {
         let way = goal - position
-        let relative = abs(way) < 0.01 ? 0 : min(max(speed / way, 0), 24)
-        return slowed(.interpolatingSpring(stiffness: 210, damping: 27, initialVelocity: relative))
+        let relative = abs(way) < 0.01 ? 0 : min(max(speed / way, 0), 14)
+        return slowed(.interpolatingSpring(stiffness: 115, damping: 20.5, initialVelocity: relative))
     }
 
     /// A spring ends where it is nearly there, by the size of what it moves: the row's numbers are so small (0…2) that its

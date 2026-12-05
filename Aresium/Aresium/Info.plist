@@ -88,6 +88,9 @@
 	<!-- The team prefix of Aresium’s lock Keychain group. -->
 	<key>AppIdentifierPrefix</key>
 	<string>$(AppIdentifierPrefix)</string>
+	<!-- The app's own motions may use a 120 Hz display fully, as Apple's scrolling does. -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<!-- Only standard HTTPS: exempt, so App Store Connect stops asking about encryption on every build. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

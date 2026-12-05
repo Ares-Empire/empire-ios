@@ -60,11 +60,14 @@ struct LayoutChooserTests {
         #expect(row.position(from: 0, draggedBy: 10_000) > -1 && row.position(from: 2, draggedBy: -10_000) < 3)
     }
 
-    @Test func liftedItRestsAtTheNearestCardOrTheNextOneOfAFlick() {
+    @Test func liftedItGoesOnAfterAQuarterOfTheWayOrALightFlick() {
         func rest(_ position: CGFloat, _ speed: CGFloat, from start: CGFloat, goal: CGFloat? = nil) -> Int {
             row.rest(at: position, velocity: -speed * row.pitch, start: start, goal: goal ?? start)
         }
-        #expect(rest(0.4, 0, from: 0) == 0 && rest(0.6, 0, from: 0) == 1 && rest(1.45, 0.2, from: 1) == 1)
+        #expect(rest(0.2, 0, from: 0) == 0 && rest(0.3, 0, from: 0) == 1 && rest(1.3, 0.2, from: 1) == 2)
+        #expect(rest(1.8, 0, from: 2) == 2 && rest(1.7, 0, from: 2) == 1 && rest(0.7, 0, from: 2) == 0, "the same way back")
+        #expect(rest(0.4, 0, from: 0.4, goal: 1) == 0 && rest(0.6, 0, from: 0.6, goal: 1) == 1, "only held: the nearest")
+        #expect(rest(0.1, 0.5, from: 0) == 1 && rest(1.9, -0.5, from: 2) == 1, "a light flick goes on")
         #expect(rest(0.1, 3, from: 0) == 1 && rest(1.9, -3, from: 2) == 1, "a short flick goes on")
         #expect(rest(0.1, 30, from: 0) == 1, "however fast, by one")
         #expect(rest(0.4, 3, from: 0.3, goal: 1) == 2, "a second flick while the row still moves is a second card")

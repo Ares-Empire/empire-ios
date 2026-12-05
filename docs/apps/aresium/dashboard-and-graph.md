@@ -35,6 +35,10 @@ screen shows Current and expenses, without a page or a chosen month. Cancel keep
   from what is used and a frame of a motion lays nothing out. `LayoutChooser` holds the row's place and how near it is looked
   at, `CardRow` (pure) where each card stands. The card in use stands as the start screen does, also as far scrolled
   (`StartScroll`).
+- **A swipe is light** (owner, 2026-12-05): a quarter of the way or a gentle flick turns to the next card (`CardRow.rest`), and the
+  row glides in without snapping (`ChooserMotion.snap`). Swipes and taps are one gesture: as two, a short flick also used the
+  card. `CADisableMinimumFrameDurationOnPhone` in Info.plist lets the app's own
+  motions use a 120 Hz display.
 - **It has a window of its own** (`Screens/LayoutChooserWindow.swift`), above the start screen and Settings, below the app
   switcher's cover and the lock: it is there and gone within a frame, with nothing sliding, and Settings closes unseen under
   it. As a cover over Settings it went first and left Settings standing there for two seconds.
@@ -91,7 +95,7 @@ total, graph, average or fixed cost has them. `Model/NotCounted.swift` takes a m
 **The result line** (brief 387; `Model/MonthResult.swift`, `Screens/MonthResultLine.swift`): in Graph, under a
 month's heading on Current and a month's page, never on Overview: "€2,664 received · Result +€897" on Expenses, "€1,767
 spent · Result +€897" on Income (the other layouts show the result as a number of its own). The other side's total, then
-income minus expenses from the engine's exact totals, so Not counted is in neither. A month still running says "Result so far" / "Ergebnis bisher" (`Month.partial`). The second ink, no red or
+income minus expenses from the engine's exact totals, so Not counted is in neither. A month still running says "Result so far" / "Summe bisher" (`Month.partial`). The second ink, no red or
 green, no arrow and no tap: it is a sum, not a judgement, and it leads nowhere.
 - The result is rounded by itself (`Money.signedTotal`: "+€897", "−€230", "€0"), so it can be a euro off the two
   rounded totals. Rounding it from them would instead be wrong by up to a euro against the month.
