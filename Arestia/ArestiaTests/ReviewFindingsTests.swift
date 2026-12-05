@@ -228,7 +228,9 @@ struct StoreReviewTests {
         // The stream drops; during its quick retry the address it was live at no longer counts.
         transport.answer("GET /api/health", status: 404, body: [:])
         events.end(FlatdError.unreachable)
-        try await Task.sleep(for: .milliseconds(50))
+        // Waits for the store to leave the live address, not a fixed 50 ms: a slow GitHub runner (2026-12-04 23:11)
+        // sent the command before the store had noticed the stream's end.
+        try #require(await eventually { store.link != .live })
         let before = transport.sent.count
         store.setFan("fan:fan_1", on: true)
         #expect(await eventually { !store.isWorking("power:fan:fan_1") })
