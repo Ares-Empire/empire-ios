@@ -142,8 +142,8 @@ struct FlatPageLoadingTests {
 
 @MainActor
 struct LiveAfterBackgroundTests {
-    func liveStore() async throws -> (FlatStore, FakeTransport, FakeEvents) {
-        let (store, transport, events, _) = Flat.store()
+    func liveStore(loopClock: Deadline.Clock = .continuous) async throws -> (FlatStore, FakeTransport, FakeEvents) {
+        let (store, transport, events, _) = Flat.store(loopClock: loopClock)
         transport.answer("GET /api/scenes", body: ["scenes": []])
         store.start()
         #expect(await eventually { events.isOpen })
@@ -168,17 +168,16 @@ struct LiveAfterBackgroundTests {
 
     /// The stream cut while open: "Reconnecting" at once, not "Live" through the quick retry.
     @Test func aCutStreamIsReconnectingAtOnce() async throws {
-        let (store, transport, events) = try await liveStore()
-        // "At once" = already while the quick retry's health check is out, not within a real-time window (300 ms
-        // raced slow GitHub runners). A store that stayed "Live" through the retry still fails here.
-        let health = AsyncStep()
-        defer { health.release() }
-        transport.answer("GET /api/health", fails: true) { await health.wait() }
+        let clock = RouteClock()
+        let (store, transport, events) = try await liveStore(loopClock: clock.clock)
+        transport.answer("GET /api/health", fails: true)
         events.end(FlatdError.unreachable)
-        try #require(await eventually { health.entered })
+        // "At once" = already in the 1 s pause the store takes after a cut so soon after its snapshot, before the
+        // retry; not within a real-time window (300 ms raced slow GitHub runners). A store that showed "Live" through
+        // that pause still fails here (the B393 review's finding on the lead's first try).
+        try #require(await eventually { clock.sleepers(after: .seconds(1)) == 1 })
         #expect(store.link != .live)
         #expect(store.isReconnecting || store.link == .offline)
-        health.release()
         store.stop()
     }
 }
