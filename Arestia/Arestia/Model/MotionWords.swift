@@ -95,28 +95,46 @@ enum MotionWords {
         guard motion.enabled, motion.activePhase?.motion != false else {
             return language.string("Off · motion off")
         }
-        if let until = motion.now?.until {
-            let time = clock(until, timeZone: timeZone, language: language)
-            if motion.activePhase != nil { return language.string("Off · motion until \(time)") }
-            if motion.now?.phase == nil { return language.string("Off · motion from \(time)") }
+        if motion.activePhase != nil, let until = motion.now?.until {
+            return language.string("Off · motion until \(clock(until, timeZone: timeZone, language: language))")
+        }
+        if motion.now?.phase == nil, let start = motionResumes(motion, timeZone: timeZone) {
+            return language.string("Off · motion from \(clock(start, timeZone: timeZone, language: language))")
         }
         return language.string("Off")
     }
 
+    /// When motion next switches the light on, where that is known: between phases, or in a phase in which motion does
+    /// nothing, `now.until` is only the next boundary, so it counts only when the phase that starts then (in the plan of
+    /// that day: tomorrow's past midnight) has motion on. nil while motion is off altogether, inside a phase with motion,
+    /// in a phase the app can't find, or when nothing with motion starts at `now.until`.
+    static func motionResumes(_ light: MotionLight, timeZone: TimeZone = .current) -> Date? {
+        guard light.enabled, light.activePhase?.motion != true, let until = light.now?.until,
+              let mode = light.schedule.mode else { return nil }
+        // flatd names a phase the shown schedule doesn't have: what comes next is unknown.
+        if light.activePhase == nil, light.now?.phase != nil { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let starting = minuteOfDay(until, calendar: calendar)
+        let phases = light.schedule.plans[todayPlan(mode, now: until, calendar: calendar)] ?? []
+        return phases.contains { minute($0.from) == starting && $0.motion } ? until : nil
+    }
+
     /// The value on Home's Motion link, in a few words: "Night until 06:00"; "Off until 17:00" between phases or in a
-    /// phase without motion; "Off" while motion is switched off; "Problem" while flatd can't use its settings. nil when
-    /// there is nothing short to say (no phases, or a phase the app can't find).
+    /// phase without motion, when a phase with motion starts then (`motionResumes`), else "Off"; "Off" while motion is
+    /// switched off; "Problem" while flatd can't use its settings. nil when there is nothing short to say (no phases, or
+    /// a phase the app can't find).
     static func linkValue(_ light: MotionLight, timeZone: TimeZone = .current,
                           language: AppLanguage = .current) -> String? {
         guard light.error == nil else { return language.string("Problem") }
         guard light.enabled else { return language.string("Off") }
-        let until = light.now?.until.map { clock($0, timeZone: timeZone, language: language) }
-        if let phase = light.activePhase {
-            guard let until else { return phase.motion ? phase.name : language.string("Off") }
-            return phase.motion ? language.string("\(phase.name) until \(until)") : language.string("Off until \(until)")
+        if let phase = light.activePhase, phase.motion {
+            guard let until = light.now?.until else { return phase.name }
+            return language.string("\(phase.name) until \(clock(until, timeZone: timeZone, language: language))")
         }
-        if light.now?.phase == nil, let until { return language.string("Off until \(until)") }
-        return nil
+        if light.activePhase == nil, light.now?.phase != nil || light.now?.until == nil { return nil }
+        guard let start = motionResumes(light, timeZone: timeZone) else { return language.string("Off") }
+        return language.string("Off until \(clock(start, timeZone: timeZone, language: language))")
     }
 
     /// The Now card's big line: the phase's name, or where the plan stands without one.
@@ -126,22 +144,25 @@ enum MotionWords {
         return language.string("Between phases")
     }
 
-    /// Under the Now card's big line between phases: until when motion does nothing.
+    /// Under the Now card's big line between phases: until when motion does nothing, only when a phase with motion starts
+    /// then (`motionResumes`); nil otherwise, and always while motion is switched off.
     static func nowWait(_ light: MotionLight, timeZone: TimeZone = .current,
                         language: AppLanguage = .current) -> String? {
-        guard light.activePhase == nil, light.now?.phase == nil, let until = light.now?.until else { return nil }
-        return language.string("Motion does nothing until \(clock(until, timeZone: timeZone, language: language))")
+        guard light.activePhase == nil, light.now?.phase == nil,
+              let start = motionResumes(light, timeZone: timeZone) else { return nil }
+        return language.string("Motion does nothing until \(clock(start, timeZone: timeZone, language: language))")
     }
 
-    /// A phase in one line, for VoiceOver and the Now card: "Evening · 17:00–21:00 · 10 % · stays on for 30 s", or
-    /// "Night · 21:00–06:00 · Motion off" for a phase in which motion does nothing.
+    /// A phase in one line, for VoiceOver and the Now card: "Evening · 17:00–21:00 · 10 % · stays on for 30 s · only when
+    /// dark", or "Night · 21:00–06:00 · Motion off" for a phase in which motion does nothing.
     static func phaseSummary(_ phase: Phase, language: AppLanguage = .current) -> String {
         guard phase.motion else {
             return [phase.name, period(phase), language.string("Motion off")].joined(separator: " · ")
         }
         let brightness = FlatWords.percent(phase.brightness)
         let stayOn = stayOnName(phase.stayOn, language: language)
-        return language.string("\(phase.name) · \(period(phase)) · \(brightness) · stays on for \(stayOn)")
+        let summary = language.string("\(phase.name) · \(period(phase)) · \(brightness) · stays on for \(stayOn)")
+        return phase.onlyWhenDark ? summary + " · " + language.string("only when dark") : summary
     }
 
     static func holder(_ light: MotionLight, language: AppLanguage = .current) -> String {
@@ -157,8 +178,8 @@ enum MotionWords {
                         language: AppLanguage = .current) -> String {
         if let phase = light.activePhase { return phaseSummary(phase, language: language) }
         if light.now?.phase != nil { return language.string("Current phase unknown") }
-        guard let until = light.now?.until else { return language.string("Between phases") }
-        let time = clock(until, timeZone: timeZone, language: language)
+        guard let start = motionResumes(light, timeZone: timeZone) else { return language.string("Between phases") }
+        let time = clock(start, timeZone: timeZone, language: language)
         return language.string("Between phases: motion does nothing until \(time)")
     }
 
@@ -223,25 +244,74 @@ enum MotionWords {
         return language.string("\(seconds) s")
     }
 
-    /// One piece of the 24-hour bar, in minutes of the day. A phase that crosses midnight runs to the end of the bar, and
-    /// its morning part (00:00 to its end) is a piece of its own at the start, `carriesOver`: drawn quieter, it belongs
-    /// to the night before.
+    /// One piece of the 24-hour bar, in minutes of the day, and the phase it draws (`plan` and `phase`, its index there).
+    /// A phase of the bar's own plan that crosses midnight runs to the end of the bar. A morning part (`carriesOver`,
+    /// 00:00 to its end, drawn quieter) is a phase the day before started, from that day's plan: a phase belongs to the
+    /// day it starts on.
     struct Segment: Identifiable, Equatable {
+        let plan: String
         let phase: Int
         let start: Int
         let end: Int
         var carriesOver = false
+        /// A phase crossing midnight whose morning is not on this bar: where it ends the next day ("06:00").
+        var endsNextDay: String? = nil
 
-        var id: String { carriesOver ? "\(phase)-morning" : "\(phase)" }
+        var id: String { "\(plan)/\(phase)" + (carriesOver ? "/morning" : "") }
     }
 
-    static func segments(_ phases: [Phase]) -> [Segment] {
-        phases.enumerated().flatMap { index, phase -> [Segment] in
-            guard let start = minute(phase.from), let end = minute(phase.to), start != end else { return [] }
-            guard end < start else { return [Segment(phase: index, start: start, end: end)] }
-            let evening = Segment(phase: index, start: start, end: 1440)
-            return end == 0 ? [evening] : [evening, Segment(phase: index, start: 0, end: end, carriesOver: true)]
+    /// The pieces of `plan`'s bar in the order of the day: first the morning parts of the previous day's crossing phases
+    /// (`morningPlan`), then the plan's own phases. A broken or empty phase has no piece. flatd checks each day against
+    /// the previous day's crossing phases, so a morning part never lies over a phase of the day's own.
+    static func segments(_ schedule: Schedule, plan: String) -> [Segment] {
+        let before = morningPlan(before: plan, mode: schedule.mode)
+        let mornings = before.map { previous in
+            (schedule.plans[previous] ?? []).enumerated().compactMap { index, phase -> Segment? in
+                guard let start = minute(phase.from), let end = minute(phase.to), 0 < end, end < start else { return nil }
+                return Segment(plan: previous, phase: index, start: 0, end: end, carriesOver: true)
+            }
+        } ?? []
+        let own = (schedule.plans[plan] ?? []).enumerated().compactMap { index, phase -> Segment? in
+            guard let start = minute(phase.from), let end = minute(phase.to), start != end else { return nil }
+            guard end < start else { return Segment(plan: plan, phase: index, start: start, end: end) }
+            // Its morning is on this bar only when the next day has the same plan (every day); ending at 00:00 has none.
+            let label = end == 0 || before == plan ? nil : phase.to
+            return Segment(plan: plan, phase: index, start: start, end: 1440, endsNextDay: label)
         }
+        return (mornings + own).sorted {
+            ($0.start, $0.end, $0.carriesOver ? 0 : 1) < ($1.start, $1.end, $1.carriesOver ? 0 : 1)
+        }
+    }
+
+    /// The plan whose crossing phases fill the morning of `plan`'s day: the same plan every day, the day before in each
+    /// day's own plan (Monday's morning is Sunday's night). nil for weekdays & weekend, whose bars stand for days with
+    /// different nights before them (Monday follows the weekend, Saturday a weekday), and for a mode the app doesn't know.
+    static func morningPlan(before plan: String, mode: Schedule.Mode?) -> String? {
+        switch mode {
+        case .everyDay?:
+            return plan == "every_day" ? plan : nil
+        case .eachDay?:
+            guard let index = Schedule.days.firstIndex(of: plan) else { return nil }
+            return Schedule.days[(index + 6) % 7]
+        case .weekdaysWeekend?, nil:
+            return nil
+        }
+    }
+
+    /// The 24-hour bar for VoiceOver in one line: its pieces in order with their times, a morning part as "until 06:00,
+    /// from the night before", and "Now:" before the piece the mark of now is in.
+    static func barSummary(_ segments: [Segment], in schedule: Schedule, nowMinute: Int?,
+                           language: AppLanguage = .current) -> String {
+        let pieces = segments.compactMap { segment -> String? in
+            guard let phase = schedule.phase(plan: segment.plan, index: segment.phase) else { return nil }
+            let piece = segment.carriesOver
+                ? language.string("\(phase.name), until \(phase.to), from the night before")
+                : phase.name + ", " + period(phase)
+            guard let nowMinute, segment.start <= nowMinute, nowMinute < segment.end else { return piece }
+            return language.string("Now: \(piece)")
+        }
+        guard !pieces.isEmpty else { return language.string("No phases") }
+        return pieces.joined(separator: ". ")
     }
 
     /// The plan that holds today in this mode ("tue", "weekdays", "every_day"), in the phone's calendar.
@@ -251,13 +321,20 @@ enum MotionWords {
         return mode.plan(for: day)
     }
 
-    /// The plan whose bar shows the mark of now, and which the Motion screen opens on: the one flatd says holds the
-    /// current phase (at 00:40 on a Saturday that is Friday's night, drawn as the morning part of Friday's bar), else
-    /// today's. nil when neither is among `keys` (a read-only schedule).
-    static func nowPlan(_ light: MotionLight, keys: [String], mode: Schedule.Mode?, now: Date,
-                        calendar: Calendar = .current) -> String? {
+    /// The plan the Motion screen shows: the day picked, else today's (so it follows the clock past midnight), else the
+    /// first of `keys`. nil without plans.
+    static func shownPlan(chosen: String?, keys: [String], mode: Schedule.Mode?, now: Date,
+                          calendar: Calendar = .current) -> String? {
         let today = mode.map { todayPlan($0, now: now, calendar: calendar) }
-        return [light.now?.plan, today].compactMap { $0 }.first { keys.contains($0) }
+        return [chosen, today].compactMap { $0 }.first { keys.contains($0) } ?? keys.first
+    }
+
+    /// Where the mark of now goes on `plan`'s bar: the minute of the day when `plan` holds today, nil on another day's
+    /// bar. From the same moment as `shownPlan`, so at 00:00 the mark moves to the new day's bar by the clock alone. A
+    /// night that started yesterday still runs in the morning part of today's bar, as on the Now card.
+    static func nowMinute(on plan: String, mode: Schedule.Mode?, now: Date, calendar: Calendar = .current) -> Int? {
+        guard let mode, todayPlan(mode, now: now, calendar: calendar) == plan else { return nil }
+        return minuteOfDay(now, calendar: calendar)
     }
 
     /// The minute of the day for the bar's mark of now.

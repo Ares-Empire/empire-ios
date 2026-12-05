@@ -143,6 +143,22 @@
         }
       }
     },
+    "%@, until %@, from the night before" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, bis %@, vom Vortag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, until %2$@, from the night before"
+          }
+        }
+      }
+    },
     "%@: A field is missing or invalid." : {
       "localizations" : {
         "de" : {
@@ -355,6 +371,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 Std."
+          }
+        }
+      }
+    },
+    "24 hours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 Stunden"
           }
         }
       }
@@ -1299,6 +1325,16 @@
         }
       }
     },
+    "No phases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Phasen"
+          }
+        }
+      }
+    },
     "Not connected" : {
       "localizations" : {
         "de" : {
@@ -1335,6 +1371,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jetzt"
+          }
+        }
+      }
+    },
+    "Now: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt: %@"
           }
         }
       }
@@ -2075,6 +2121,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "QR-Code von flatd"
+          }
+        }
+      }
+    },
+    "only when dark" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur bei Dunkelheit"
           }
         }
       }

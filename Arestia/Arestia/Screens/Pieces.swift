@@ -22,7 +22,7 @@ struct ArestiaHeader<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 10) {
             if let back {
-                GlassIconButton(symbol: "chevron.left", label: String(localized: "Back"), action: back)
+                HeaderBackButton(action: back)
             } else {
                 ArestiaMark(size: 38)
                     .frame(width: 42, height: 42).accessibilityHidden(true)
@@ -44,6 +44,24 @@ struct ArestiaHeader<Trailing: View>: View {
             .padding(.horizontal, 104)
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+    }
+}
+
+/// The header's back arrow: the shared 42 pt glass button as its face, inside a 44 pt tap area (CLAUDE.md → The look).
+/// The face takes no touches of its own, so the whole area is one button with one name for VoiceOver.
+private struct HeaderBackButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            GlassIconButton(symbol: "chevron.left", label: "", action: {})
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Back"))
     }
 }
 
@@ -149,11 +167,13 @@ struct PowerButton: View {
     }
 }
 
-/// A button that gives a little as it is pressed.
+/// A button that gives a little as it is pressed; under Reduce Motion it only dims.
 struct PressedScale: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }

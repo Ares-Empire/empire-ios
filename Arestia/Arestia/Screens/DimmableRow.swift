@@ -147,6 +147,8 @@ struct BrightnessSlider: View {
                                   set: { brightness = MotionWords.brightness(at: $0) }),
                    onEditingChanged: onEditingChanged)
                 .tint(AppAccent.arestia.color)
+                // The track is thin; the slider keeps a 44 pt tall area to grab.
+                .frame(minHeight: 44)
                 .accessibilityLabel(Text("Brightness"))
                 .accessibilityValue(Text(verbatim: FlatWords.percent(brightness)))
                 .accessibilityAdjustableAction { direction in step(direction == .increment ? 1 : -1) }

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// One phase of a motion light's schedule, in the app's sheet style (the wall, glass cards, Cancel and Save in the bar).
+/// One phase of a motion light's schedule, in the app's sheet style (the wall, glass cards, Cancel and Save in the bar;
+/// at the accessibility text sizes the title heads the content, where it wraps).
 /// flatd's problems with a save stand above the fields in the issue colour, as sentences. Then the name; From and To side
 /// by side (one under the other at the largest text sizes); whether motion turns the light on, the brightness (the same
 /// slider as Home's), how long it stays on after motion ends, and only when dark; Show on the wall, which lights the wall
@@ -18,6 +19,7 @@ struct PhaseSheet: View {
     private var lightID: String? { store.motionLight(id)?.light }
     private var light: Device? { lightID.flatMap { store.device($0) } }
     private var saving: Bool { store.isWorkingOnMotion(id) }
+    private var title: Text { editor.index == nil ? Text("New phase") : Text("Edit phase") }
 
     private var canPreview: Bool {
         guard let lightID, let light else { return false }
@@ -36,6 +38,13 @@ struct PhaseSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if typeSize.isAccessibilitySize {
+                        // Between Cancel and Save the title would be cut ("Phase…"); here it wraps.
+                        title.font(AppFont.text(24, weight: .bold)).foregroundStyle(Ink.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.horizontal, 4).padding(.top, 6)
+                    }
                     if changedElsewhere || !problems.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             if changedElsewhere { WarningLine(text: String(localized: "Changed elsewhere")) }
@@ -54,8 +63,9 @@ struct PhaseSheet: View {
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background { ProvinceWall(accent: .arestia) }
-            // Short words: the title sits between Cancel and Save, and German's long ones were cut there.
-            .navigationTitle(editor.index == nil ? Text("New phase") : Text("Edit phase"))
+            // Short words: the title sits between Cancel and Save, and German's long ones were cut there. At the
+            // accessibility sizes it heads the content instead.
+            .navigationTitle(typeSize.isAccessibilitySize ? Text(verbatim: "") : title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

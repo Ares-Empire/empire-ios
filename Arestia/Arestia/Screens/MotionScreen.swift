@@ -119,12 +119,19 @@ struct MotionScreen: View {
 
     // MARK: the schedule
 
-    @ViewBuilder private func scheduleCard(_ light: MotionLight) -> some View {
+    /// The schedule under one clock tick a minute: the day shown (unless one was picked) and the mark of now come from
+    /// the same moment, so at 00:00 both move to the new day without word from flatd.
+    private func scheduleCard(_ light: MotionLight) -> some View {
+        TimelineView(.everyMinute) { context in
+            scheduleCard(light, now: context.date)
+        }
+    }
+
+    @ViewBuilder private func scheduleCard(_ light: MotionLight, now: Date) -> some View {
         let schedule = conversion?.schedule ?? light.schedule
         let editable = light.schedule.isEditable && light.revision != nil
         let keys = schedule.isEditable ? (schedule.mode?.planKeys ?? []) : schedule.plans.keys.sorted()
-        let current = MotionWords.nowPlan(light, keys: keys, mode: schedule.mode, now: .now)
-        let plan = [selectedPlan, current].compactMap { $0 }.first { keys.contains($0) } ?? keys.first
+        let plan = MotionWords.shownPlan(chosen: selectedPlan, keys: keys, mode: schedule.mode, now: now)
         let busy = store.isWorkingOnMotion(id) || confirmingMode
 
         VStack(spacing: 0) {
@@ -140,8 +147,12 @@ struct MotionScreen: View {
                     if keys.count > 1 {
                         dayPicker(keys, chosen: plan)
                     }
-                    PhaseBar(phases: phases, showsNow: plan == current,
-                             open: editable ? { index in edit(light, plan: plan, index: index) } : nil)
+                    // A morning part opens its phase in the plan of the day before.
+                    PhaseBar(schedule: schedule, plan: plan,
+                             nowMinute: MotionWords.nowMinute(on: plan, mode: schedule.mode, now: now),
+                             open: editable ? { segment in
+                                 edit(light, plan: segment.plan, index: segment.phase)
+                             } : nil)
                         .disabled(busy)
                 }
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
@@ -416,86 +427,103 @@ private struct PhaseRow: View {
 }
 
 /// The 24-hour bar of one plan: hour marks at 0, 6, 12, 18 and 24; each phase a segment in the ember (one in which
-/// motion does nothing in a quiet grey), its name inside where it fits; a phase crossing midnight runs to 24 and its
-/// morning part starts the bar in a quieter, dashed tone, as it belongs to the night before; a mark for now on the plan
-/// that holds now (`MotionWords.nowPlan`: a night that started yesterday is in yesterday's bar). Tapping a segment
-/// opens its phase. Hidden from VoiceOver: the phase rows below say the same and open the same.
+/// motion does nothing in a quiet grey), its name inside where it fits; a phase crossing midnight runs to 24. The
+/// morning before the first phase belongs to the night before (`MotionWords.segments`): the previous day's crossing
+/// phases start the bar in a quieter, dashed tone (every day: the plan's own; each day: the day before's). Where the
+/// night's morning is not on this bar (weekdays & weekend, each day), "→ 06:00" under the bar's end says where it ends.
+/// The mark of now sits on today's bar (`nowMinute`). Tapping a segment opens its phase, a morning part the one in the
+/// day before's plan; each tap area stays clear of its neighbours (`PhaseBarLayout`). VoiceOver reads the bar as one
+/// summary; the phase rows below open the phases.
 private struct PhaseBar: View {
-    let phases: [MotionLight.Phase]
-    let showsNow: Bool
-    let open: ((Int) -> Void)?
+    let schedule: MotionLight.Schedule
+    let plan: String
+    /// The minute of now when this bar is today's, else nil.
+    let nowMinute: Int?
+    let open: ((MotionWords.Segment) -> Void)?
 
     private static let height: CGFloat = 44
-    private static let inset: CGFloat = 4
 
     var body: some View {
-        let segments = MotionWords.segments(phases)
+        let segments = MotionWords.segments(schedule, plan: plan)
+        let inset = PhaseBarLayout.inset
         VStack(spacing: 6) {
             GeometryReader { box in
                 let width = box.size.width
+                let spans = segments.map { PhaseBarLayout.visible(start: $0.start, end: $0.end, width: width) }
+                let hits = PhaseBarLayout.hitSpans(spans, width: width)
                 let track = RoundedRectangle(cornerRadius: 11, style: .continuous)
                 ZStack(alignment: .topLeading) {
                     track.fill(Ink.field)
                     track.strokeBorder(Ink.edge, lineWidth: 1)
                     ForEach([6, 12, 18], id: \.self) { hour in
-                        Rectangle().fill(Ink.line).frame(width: 1, height: Self.height - 2 * Self.inset)
-                            .offset(x: width * CGFloat(hour) / 24 - 0.5, y: Self.inset)
+                        Rectangle().fill(Ink.line).frame(width: 1, height: Self.height - 2 * inset)
+                            .offset(x: width * CGFloat(hour) / 24 - 0.5, y: inset)
                     }
-                    ForEach(segments) { segment in
-                        piece(segment, width: width)
+                    ForEach(Array(segments.enumerated()), id: \.element.id) { index, segment in
+                        piece(segment, visible: spans[index], hit: hits[index])
                     }
-                    if showsNow {
-                        TimelineView(.periodic(from: .now, by: 60)) { context in
-                            NowMark(height: Self.height)
-                                .offset(x: width * CGFloat(MotionWords.minuteOfDay(context.date)) / 1440 - NowMark.width / 2,
-                                        y: -NowMark.overhang)
-                        }
-                        .allowsHitTesting(false)
+                    if let nowMinute {
+                        NowMark(height: Self.height)
+                            .offset(x: width * CGFloat(nowMinute) / 1440 - NowMark.width / 2, y: -NowMark.overhang)
+                            .allowsHitTesting(false)
                     }
                 }
             }
             .frame(height: Self.height)
             HourMarks()
+            if let segment = segments.first(where: { $0.endsNextDay != nil }), let end = segment.endsNextDay {
+                Text(verbatim: "→ " + end).font(AppFont.number(10.5, weight: .semibold))
+                    .foregroundStyle(tone(segment))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.top, -3)
+            }
         }
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("24 hours"))
+        .accessibilityValue(Text(verbatim: MotionWords.barSummary(segments, in: schedule, nowMinute: nowMinute)))
     }
 
-    private func piece(_ segment: MotionWords.Segment, width: CGFloat) -> some View {
-        let phase = phases[segment.phase]
-        let gap: CGFloat = 1.5
-        let left = width * CGFloat(segment.start) / 1440 + (segment.start == 0 ? Self.inset : gap)
-        let right = width * CGFloat(segment.end) / 1440 - (segment.end == 1440 ? Self.inset : gap)
-        let visible = max(3, right - left)
-        // A narrow phase still takes a tap of 44 pt, centred on it.
-        let hit = max(visible, 44)
-        let tone = phase.motion ? AppAccent.arestia.color : Ink.secondary
+    private func phase(_ segment: MotionWords.Segment) -> MotionLight.Phase? {
+        schedule.phase(plan: segment.plan, index: segment.phase)
+    }
+
+    private func tone(_ segment: MotionWords.Segment) -> Color {
+        phase(segment)?.motion == false ? Ink.secondary : AppAccent.arestia.color
+    }
+
+    /// One segment: drawn in its span, answering taps in its hit span (which holds the drawn one).
+    private func piece(_ segment: MotionWords.Segment, visible: PhaseBarLayout.Span,
+                       hit: PhaseBarLayout.Span) -> some View {
+        let name = phase(segment)?.name ?? ""
+        let tone = tone(segment)
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         // The phase itself solid in its tone; its morning part a faint tint with a dashed edge.
-        let solid = !segment.carriesOver && phase.motion
+        let solid = !segment.carriesOver && phase(segment)?.motion == true
         let fill = solid ? tone : tone.opacity(segment.carriesOver ? 0.12 : 0.16)
         let ink = solid ? AppAccent.onColor : tone
         let stroke = segment.carriesOver ? StrokeStyle(lineWidth: 1, dash: [3, 2.5]) : StrokeStyle(lineWidth: 1)
-        return Button { open?(segment.phase) } label: {
+        return Button { open?(segment) } label: {
             shape.fill(Ink.background)
                 .overlay(shape.fill(fill))
                 .overlay(shape.strokeBorder(solid ? .clear : tone.opacity(0.55), style: stroke))
                 .overlay {
                     // The name only where it fits whole.
                     ViewThatFits(in: .horizontal) {
-                        Text(verbatim: phase.name).font(AppFont.text(11.5, weight: .semibold)).lineLimit(1)
+                        Text(verbatim: name).font(AppFont.text(11.5, weight: .semibold)).lineLimit(1)
                             .foregroundStyle(ink)
                             .padding(.horizontal, 3)
                         Color.clear.frame(width: 0, height: 0)
                     }
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
-                .frame(width: visible, height: Self.height - 2 * Self.inset)
-                .frame(width: hit, height: Self.height)
+                .frame(width: visible.width, height: Self.height - 2 * PhaseBarLayout.inset)
+                .offset(x: visible.lower - hit.lower)
+                .frame(width: hit.width, height: Self.height, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressedScale())
         .disabled(open == nil)
-        .offset(x: left + visible / 2 - hit / 2)
+        .offset(x: hit.lower)
     }
 }
 
