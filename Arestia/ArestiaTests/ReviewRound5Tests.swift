@@ -142,8 +142,9 @@ struct FlatPageLoadingTests {
 
 @MainActor
 struct LiveAfterBackgroundTests {
-    func liveStore(loopClock: Deadline.Clock = .continuous) async throws -> (FlatStore, FakeTransport, FakeEvents) {
-        let (store, transport, events, _) = Flat.store(loopClock: loopClock)
+    func liveStore(loopClock: Deadline.Clock = .continuous,
+                   events: FakeEvents = FakeEvents()) async throws -> (FlatStore, FakeTransport, FakeEvents) {
+        let (store, transport, events, _) = Flat.store(events: events, loopClock: loopClock)
         transport.answer("GET /api/scenes", body: ["scenes": []])
         store.start()
         #expect(await eventually { events.isOpen })
@@ -168,8 +169,11 @@ struct LiveAfterBackgroundTests {
 
     /// The stream cut while open: "Reconnecting" at once, not "Live" through the quick retry.
     @Test func aCutStreamIsReconnectingAtOnce() async throws {
+        // The stream's age is measured on the same clock, so a stalled runner can't make this cut count as a healthy
+        // stream's end (which retries at once instead of pausing).
         let clock = RouteClock()
-        let (store, transport, events) = try await liveStore(loopClock: clock.clock)
+        let (store, transport, events) = try await liveStore(loopClock: clock.clock, events: FakeEvents(clock: clock.clock))
+        defer { store.stop() }
         transport.answer("GET /api/health", fails: true)
         events.end(FlatdError.unreachable)
         // "At once" = already in the 1 s pause the store takes after a cut so soon after its snapshot, before the
@@ -178,7 +182,6 @@ struct LiveAfterBackgroundTests {
         try #require(await eventually { clock.sleepers(after: .seconds(1)) == 1 })
         #expect(store.link != .live)
         #expect(store.isReconnecting || store.link == .offline)
-        store.stop()
     }
 }
 
