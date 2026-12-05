@@ -201,16 +201,16 @@ struct ResultMonthsTests {
         #expect(ResultWording.month(october, language: .english) == "October so far")
         #expect(ResultWording.month(october, language: .german) == "Oktober bisher")
         #expect(ResultWording.caption(running: false, lastPayment: "2026-10-11", language: .english) == "Result")
-        #expect(ResultWording.caption(running: false, lastPayment: nil, language: .german) == "Ergebnis")
+        #expect(ResultWording.caption(running: false, lastPayment: nil, language: .german) == "Summe")
         #expect(ResultWording.caption(running: true, lastPayment: "2026-10-11", language: .english) == "Result until 11 October")
-        #expect(ResultWording.caption(running: true, lastPayment: "2026-10-11", language: .german) == "Ergebnis bis 11. Oktober")
-        #expect(ResultWording.caption(running: true, lastPayment: nil, language: .german) == "Ergebnis bisher")
+        #expect(ResultWording.caption(running: true, lastPayment: "2026-10-11", language: .german) == "Summe bis 11. Oktober")
+        #expect(ResultWording.caption(running: true, lastPayment: nil, language: .german) == "Summe bisher")
         // VoiceOver.
         let gain = try #require(store.result(.month("2026-09"))), loss = try #require(store.result(.month("2026-10")))
         #expect(ResultWording.spoken(september, result: gain, language: .english) == "September, result plus €513")
-        #expect(ResultWording.spoken(september, result: gain, language: .german) == "September, Ergebnis plus 513\u{a0}€")
+        #expect(ResultWording.spoken(september, result: gain, language: .german) == "September, Summe plus 513\u{a0}€")
         #expect(ResultWording.spoken(october, result: loss, language: .english) == "October so far, result minus €315")
-        #expect(ResultWording.spoken(october, result: loss, language: .german) == "Oktober bisher, Ergebnis minus 315\u{a0}€")
+        #expect(ResultWording.spoken(october, result: loss, language: .german) == "Oktober bisher, Summe minus 315\u{a0}€")
         #expect(ResultWording.spoken(0.2, language: .english) == "€0")
     }
 }

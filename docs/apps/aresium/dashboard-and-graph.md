@@ -91,7 +91,7 @@ total, graph, average or fixed cost has them. `Model/NotCounted.swift` takes a m
 **The result line** (brief 387; `Model/MonthResult.swift`, `Screens/MonthResultLine.swift`): in Graph, under a
 month's heading on Current and a month's page, never on Overview: "€2,664 received · Result +€897" on Expenses, "€1,767
 spent · Result +€897" on Income (the other layouts show the result as a number of its own). The other side's total, then
-income minus expenses from the engine's exact totals, so Not counted is in neither. A month still running says "Result so far" / "Ergebnis bisher" (`Month.partial`). The second ink, no red or
+income minus expenses from the engine's exact totals, so Not counted is in neither. A month still running says "Result so far" / "Summe bisher" (`Month.partial`). The second ink, no red or
 green, no arrow and no tap: it is a sum, not a judgement, and it leads nowhere.
 - The result is rounded by itself (`Money.signedTotal`: "+€897", "−€230", "€0"), so it can be a euro off the two
   rounded totals. Rounding it from them would instead be wrong by up to a euro against the month.

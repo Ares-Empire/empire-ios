@@ -160,8 +160,8 @@ class RunnerTests(unittest.TestCase):
 
     def test_a_months_row_and_the_number_above_are_compared_by_month_and_signed_result(self):
         for label, expected in [('October, result plus €1,513', 1513), ('October 2026, Result, plus €1,513', 1513),
-                                ('Oktober, Ergebnis plus 1.513\xa0€', 1513), ('Oktober 2026, Ergebnis, plus 1.513\xa0€', 1513),
-                                ('October, result minus €315', -315), ('Oktober 2026, Ergebnis, minus 315 €', -315),
+                                ('Oktober, Summe plus 1.513\xa0€', 1513), ('Oktober 2026, Summe, plus 1.513\xa0€', 1513),
+                                ('October, result minus €315', -315), ('Oktober 2026, Summe, minus 315 €', -315),
                                 ('December so far, Result until 3 December, plus €8', 8), ('October, result €0', 0)]:
             with self.subTest(label=label):
                 self.assertEqual(signed_result(label), expected)

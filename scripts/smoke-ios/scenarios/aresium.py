@@ -35,7 +35,7 @@ def run(r):
 
 def signed_result(label):
     """The whole euros a month's row and the number above end with, as spoken: "October, result plus €1,513" and
-    "Oktober 2026, Ergebnis, plus 1.513 €" are both 1513, with minus −1513; "€0" has no sign."""
+    "Oktober 2026, Summe, plus 1.513 €" are both 1513, with minus −1513; "€0" has no sign."""
     sign, amount = re.search(r'(plus|minus)?\s*€?([\d.,]+)\s*€?$', label).groups()
     return int(re.sub(r'[.,]', '', amount)) * (-1 if sign == 'minus' else 1)
 
