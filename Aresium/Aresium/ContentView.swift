@@ -74,7 +74,7 @@ struct ContentView: View {
             switch self {
             case let .fileCheck(request): request.id.uuidString
             case .categories: "categories"
-            case let .receipt(question): question.id
+            case let .receipt(question): question.presentationID.uuidString
             }
         }
     }
@@ -106,7 +106,7 @@ struct ContentView: View {
             }
             // A kept receipt has a line in the import result and a fresh dashboard.
             receipts.saved = { [imports] line in
-                imports.show(line, success: true)
+                imports.showReceiptResult(line)
                 await dashboard.reloadAfterTransactionChange()
             }
         }
@@ -433,8 +433,9 @@ struct ContentView: View {
                         }
                         .presentationBackground(Ink.background)
                     case let .receipt(question):
-                        ReceiptQuestionSheet(question: question, phone: phone, palette: palette) {
-                            await store.reloadAfterTransactionChange()
+                        ReceiptQuestionSheet(question: question, phone: phone, palette: palette) { result in
+                            if case .refused(_, nil) = result { imports.showReceiptResult(result.line) }
+                            if result.question == nil { await store.reloadAfterTransactionChange() }
                         }
                     }
                 }
@@ -785,6 +786,9 @@ struct ContentView: View {
             if arguments.contains("-sampleCash") { try await PhoneSample.addCash(phone) }
             if arguments.contains("-sampleShopReceipt") { try await PhoneSample.addShopReceipt(phone) }
             if arguments.contains("-sampleImportQuestion") { try await PhoneSample.addImportQuestions(phone) }
+            if LaunchArguments.value("-sampleReceiptRefusal") == "list" {
+                try await startReceiptRefusalSample(phone, inList: true)
+            }
             await holder.showFixed(phone, storage: storage)
             // Settings → Messages and the offer on the sample (brief 46): a pretend model; nothing reaches iOS.
             store.installSampleMessages()
@@ -853,7 +857,9 @@ struct ContentView: View {
            let change = ShopNames.change(read: ReceiptSample.shop, saved: name) {
             try? await phone.ledger.apply(change)
         }
-        if arguments.contains("-sampleReceiptQuestion") {
+        if LaunchArguments.value("-sampleReceiptRefusal") == "question" {
+            try? await startReceiptRefusalSample(phone, inList: false)
+        } else if arguments.contains("-sampleReceiptQuestion") {
             try? await PhoneSample.addQuestionPayments(phone)
             receipts.read([ReceiptPage(image: ReceiptSample.image())])
             await receipts.finished()
@@ -867,6 +873,36 @@ struct ContentView: View {
             receipts.read([ReceiptPage(image: ReceiptSample.unsureImage())])
         } else if arguments.contains("-sampleReceiptBlank") {
             receipts.read([ReceiptPage(image: ReceiptSample.blankImage())])
+        }
+    }
+
+    /// `-sampleReceiptRefusal question|list`: another receipt takes the first of two matching payments.
+    private func startReceiptRefusalSample(_ phone: PhoneBackend, inList: Bool) async throws {
+        try await PhoneSample.addQuestionPayments(phone)
+        let draft = ReceiptDraft(date: "2026-10-26", shop: "MUSTERMARKT LINDE", total: 27.65, currency: "EUR",
+                                 method: .card, category: "groceries", categorySource: .starter, rows: [], from: "text")
+        if inList {
+            guard case .question(let question) = try await phone.saveReceipt(draft),
+                  let first = question.options.first else { return }
+            phone.beforeWork = { [weak phone] work in
+                guard work == .joinReceipt, let phone else { return }
+                phone.beforeWork = nil
+                let other = draft.receipt()
+                try await phone.ledger.addReceipt(other)
+                _ = try await phone.ledger.applyReceiptChoice(other, paymentID: first.id)
+            }
+        } else {
+            receipts.read([ReceiptPage(image: ReceiptSample.image())])
+            await receipts.finished()
+            guard case .checking(let check)? = receipts.reading?.phase else { return }
+            check.method = .card
+            await receipts.save(check)
+            guard case .asking(let question)? = receipts.reading?.phase,
+                  let first = question.options.first else { return }
+            let other = draft.receipt()
+            try await phone.ledger.addReceipt(other)
+            try await phone.join(receipt: other, to: first.id)
+            await receipts.answer(question, with: first.id)
         }
     }
 

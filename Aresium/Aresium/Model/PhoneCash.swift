@@ -41,10 +41,7 @@ extension PhoneBackend {
 
     /// Paid from on a cash receipt's or spent entry's page: a withdrawal or received entry, or nil (automatic).
     func setPaidFrom(_ receiptID: String, to source: String?) async throws {
-        guard var receipt = try await ledger.receipt(receiptID) else { throw LedgerError.receiptNotFound }
-        guard receipt.method == .cash, receipt.direction == .out else { return }
-        receipt.paidFrom = source
-        try await ledger.updateReceipt(receipt)
+        try await ledger.setReceiptPaidFrom(receiptID, to: source)
         try await refresh()
     }
 }

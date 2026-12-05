@@ -105,9 +105,10 @@ final class ReceiptCaptureModel {
         guard let phone = phone() else { return }
         problem = nil
         do {
-            let joined = try await phone.answer(question, with: paymentID)
+            let result = try await phone.answer(question, with: paymentID)
             guard !phone.isEnded else { return }
-            await finish(ReceiptWording.answered(joined: joined))
+            if let next = result.question { reading?.phase = .asking(next) }
+            else { await finish(result.line) }
         } catch {
             problem = error.ledgerFailureMessage
         }

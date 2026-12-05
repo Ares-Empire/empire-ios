@@ -111,7 +111,8 @@ final class ReceiptPageModel: Identifiable {
     private(set) var payment: LedgerPayment?
     private(set) var choices: [ReceiptCheckModel.Choice] = []
     /// "Join with a payment…": the payments offered (nil until asked for).
-    private(set) var joinOptions: [ReceiptOption]?
+    private(set) var joinList: ReceiptQuestion?
+    private(set) var notice: String?
     /// The work under way (nil: none).
     private(set) var working: Work?
     var isWorking: Bool { working != nil }
@@ -120,6 +121,8 @@ final class ReceiptPageModel: Identifiable {
     private(set) var isDeleted = false
     /// Edit's sheet while it is open.
     private(set) var editing: Editing?
+    /// Edit was opened from a payment list or detail and needs a receipt page to show its result.
+    private(set) var showsEditResult = false
     @ObservationIgnored private let changed: () async -> Void
 
     init(id: String, phone: PhoneBackend, changed: @escaping () async -> Void) {
@@ -188,14 +191,52 @@ final class ReceiptPageModel: Identifiable {
         await work(.category) { try await self.phone.setReceiptCategory(self.id, to: category) }
     }
 
-    func loadJoinOptions() async {
-        do { joinOptions = try await phone.joinOptions(for: id) }
-        catch { problem = error.ledgerFailureMessage }
+    /// False when the receipt no longer waits and the list should close.
+    func loadJoinOptions() async -> Bool {
+        joinList = nil
+        notice = nil
+        problem = nil
+        do {
+            joinList = try await phone.joinOptions(for: id)
+            if joinList == nil { await load() }
+            return joinList != nil
+        } catch {
+            problem = error.ledgerFailureMessage
+            return true
+        }
     }
 
-    func join(_ paymentID: String) async {
-        await work(.join(paymentID)) { try await self.phone.join(receipt: self.id, to: paymentID) }
-        joinOptions = nil
+    /// True when the list should close.
+    func join(_ paymentID: String) async -> Bool {
+        guard !isWorking, let list = joinList, list.options.contains(where: { $0.id == paymentID }) else { return false }
+        working = .join(paymentID)
+        notice = nil
+        problem = nil
+        defer { working = nil }
+        #if DEBUG
+        await DebugLaunch.holdWork()
+        #endif
+        do {
+            let choice = try await phone.join(receipt: list.receipt, to: paymentID)
+            if case .refused(let reason) = choice {
+                if var next = try await phone.joinOptions(for: id) {
+                    next.refusal = reason
+                    joinList = next
+                    await load()
+                    return false
+                }
+                await load()
+                notice = ReceiptWording.refused(reason, hasOptions: false)
+            } else {
+                await changed()
+                await load()
+            }
+            joinList = nil
+            return true
+        } catch {
+            problem = error.ledgerFailureMessage
+            return false
+        }
     }
 
     func unjoin() async {
@@ -213,6 +254,7 @@ final class ReceiptPageModel: Identifiable {
     func beginEdit() async {
         guard editing == nil, !isWorking else { return }
         working = .edit
+        notice = nil
         problem = nil
         defer { working = nil }
         do {
@@ -252,8 +294,18 @@ final class ReceiptPageModel: Identifiable {
     func answerEdit(_ question: ReceiptQuestion, with paymentID: String?) async {
         problem = nil
         do {
-            try await phone.answer(question, with: paymentID)
-            await finishEdit()
+            let result = try await phone.answer(question, with: paymentID)
+            if let next = result.question {
+                editing?.phase = .asking(next)
+            } else if case .refused = result {
+                await changed()
+                await load()
+                notice = result.line
+                showsEditResult = true
+                editing = nil
+            } else {
+                await finishEdit()
+            }
         } catch {
             problem = error.ledgerFailureMessage
         }
@@ -286,6 +338,7 @@ final class ReceiptPageModel: Identifiable {
     private func work(_ kind: Work, reload: Bool = true, _ change: @escaping () async throws -> Void) async {
         guard !isWorking else { return }
         working = kind
+        notice = nil
         problem = nil
         defer { working = nil }
         #if DEBUG

@@ -349,10 +349,14 @@ private struct PaymentListSheets: ViewModifier {
                    onDismiss: { menu.changing = nil; windowClosed() }) {
                 if let changing = menu.changing { RecategoriseSheet(window: changing, palette: palette) }
             }
-            .sheet(isPresented: Binding(get: { menu.receiptEdit?.editing != nil },
-                                        set: { if !$0 { menu.receiptEdit?.endEdit() } }),
+            .sheet(isPresented: Binding(get: {
+                menu.receiptEdit.map { $0.editing != nil || $0.showsEditResult } ?? false
+            }, set: { if !$0 { menu.receiptEdit?.endEdit() } }),
                    onDismiss: { menu.receiptEdit = nil; windowClosed() }) {
-                if let receiptEdit = menu.receiptEdit { ReceiptEditSheet(page: receiptEdit, palette: palette) }
+                if let page = menu.receiptEdit {
+                    if page.showsEditResult { ReceiptPageSheet(model: page, palette: palette) }
+                    else { ReceiptEditSheet(page: page, palette: palette) }
+                }
             }
             .sheet(item: $selection, onDismiss: pageClosed) { transaction in
                 PaymentPageSheet(transaction: transaction, store: store, palette: palette, namePage: namePage,

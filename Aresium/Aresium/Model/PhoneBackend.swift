@@ -134,6 +134,9 @@ final class PhoneBackend {
     /// "Is this the same payment?" for waiting card receipts, found after a bank import (`matchWaitingReceipts`): asked
     /// once each, after the category picker when both are due (ContentView presents them).
     var receiptQuestions: [ReceiptQuestion] = []
+    /// A write that invalidates questions can finish while an offer is being assembled.
+    @ObservationIgnored var receiptQuestionRevision = 0
+    @ObservationIgnored var answeringReceiptQuestions: Set<UUID> = []
 
     static let learnedVersionKey = "aresium.phone.learnedEngineVersion"
     /// The app's own sorting besides the engine's: raised when a change here sorts stored payments differently, so they
@@ -212,8 +215,9 @@ final class PhoneBackend {
     // MARK: AresiumBackend
 
     #if DEBUG
-    enum Work: Equatable { case dashboard, detail, change, importFiles, restore, saveReceipt }
+    enum Work: Equatable { case dashboard, detail, change, importFiles, restore, saveReceipt, updateReceipt, answerReceipt, refreshReceiptAnswer, joinReceipt }
     @ObservationIgnored var beforeWork: ((Work) async throws -> Void)?
+    @ObservationIgnored var beforeReceiptJoin: ((LedgerReceipt, String) async throws -> Void)?
     @ObservationIgnored var beforeSort: (() async throws -> Void)?
     #endif
 

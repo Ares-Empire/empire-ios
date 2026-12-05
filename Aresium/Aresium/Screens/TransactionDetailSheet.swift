@@ -133,6 +133,14 @@ private struct PaymentDetailPage: View {
         .tourCard()
         .navigationTitle("Payment").navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
+        .sheet(isPresented: Binding(get: {
+            store.receiptEditor.map { $0.editing != nil || $0.showsEditResult } ?? false
+        }, set: { if !$0 { store.closeReceiptEditor() } })) {
+            if let page = store.receiptEditor {
+                if page.showsEditResult { ReceiptPageSheet(model: page, palette: palette) }
+                else { ReceiptEditSheet(page: page, palette: palette) }
+            }
+        }
         .sheet(isPresented: $store.showsRecategorisation) {
             RecategoriseSheet(window: store, palette: palette)
         }
@@ -597,10 +605,7 @@ private struct PaymentDetailPage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 20)
-        .sheet(isPresented: Binding(get: { store.receiptEditor?.editing != nil },
-                                    set: { if !$0 { store.receiptEditor?.endEdit() } })) {
-            if let editor = store.receiptEditor { ReceiptEditSheet(page: editor, palette: palette) }
-        }
+
     }
 
     /// One row of the page, in order: the category, the other categories it is also in, the account, then the plain rows.

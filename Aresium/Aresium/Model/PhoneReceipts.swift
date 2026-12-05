@@ -53,7 +53,37 @@ nonisolated struct ReceiptOption: Identifiable, Equatable, Sendable {
 nonisolated struct ReceiptQuestion: Identifiable, Equatable, Sendable {
     let receipt: LedgerReceipt
     let options: [ReceiptOption]
+    var presentationID = UUID()
+    var refusal: ReceiptRefusal?
     var id: String { receipt.id }
+}
+
+nonisolated enum ReceiptRefusal: Equatable, Sendable {
+    case joined, changed, taken
+}
+
+nonisolated enum ReceiptChoice: Equatable, Sendable {
+    case joined(LedgerPayment, gaveCategory: Bool)
+    case alreadyJoined, declined
+    case refused(ReceiptRefusal)
+}
+
+nonisolated enum ReceiptAnswer: Equatable, Sendable {
+    case joined, declined
+    case refused(ReceiptRefusal, ReceiptQuestion?)
+
+    var question: ReceiptQuestion? {
+        if case .refused(_, let question) = self { return question }
+        return nil
+    }
+
+    var line: String {
+        switch self {
+        case .joined: ReceiptWording.answered(joined: true)
+        case .declined: ReceiptWording.answered(joined: false)
+        case .refused(let reason, let question): ReceiptWording.refused(reason, hasOptions: question != nil)
+        }
+    }
 }
 
 /// What saving a receipt led to.
@@ -69,6 +99,8 @@ nonisolated enum ReceiptSaved: Equatable, Sendable {
     case cash
     /// A saved receipt corrected without matching it again (its shop, category or euro amount changed).
     case updated
+    /// The receipt was deleted while it was being matched.
+    case removed
 }
 
 /// What matching the waiting card receipts after a bank import did.
@@ -107,9 +139,9 @@ extension PhoneBackend {
         let learning = try await learnShop(of: receipt, category: draft.categorySource == .manual ? receipt.category : nil)
         try await ledger.addReceipt(receipt, learning: learning)
         if let change = ShopNames.change(read: receipt.shopAsRead, saved: receipt.shop) { try await ledger.apply(change) }
-        let saved = try await matchSaved(receipt)
+        let matched = try await matchSaved(receipt.id)
         try await refresh()
-        return saved
+        return try await ledger.receiptSaved(receipt.id, matched: matched)
     }
 
     /// Keeps a saved receipt's corrected values (Edit on its page, brief 33). A new total, date, currency or card or cash
@@ -119,28 +151,24 @@ extension PhoneBackend {
     func updateReceipt(_ id: String, with draft: ReceiptDraft) async throws -> ReceiptSaved {
         guard let before = try await ledger.receipt(id) else { throw LedgerError.receiptNotFound }
         var after = draft.receipt(id: id, created: before.created)
-        after.time = draft.date == before.date ? before.time : nil
-        after.rows = before.rows
-        after.from = before.from
-        after.shopAsRead = before.shopAsRead
         after.direction = before.direction
         after.kind = before.kind
-        let again = ReceiptEdit.matchesAgain(before, after)
-        after.paymentID = again ? nil : before.paymentID
-        after.declined = again ? [] : before.declined
-        // Card money comes from the bank, so it is paid from nothing in the wallet.
-        after.paidFrom = after.method == .cash ? before.paidFrom : nil
         let teaching = draft.categorySource == .manual && after.category != before.category ? after.category : nil
         let learning = try await learnShop(of: after, category: teaching)
-        try await ledger.updateReceipt(after, learning: learning)
-        if after.shop != before.shop, let change = ShopNames.change(read: after.shopAsRead, saved: after.shop) {
+        #if DEBUG
+        try await beforeWork?(.updateReceipt)
+        #endif
+        let replaced = try await ledger.updateReceipt(after, learning: learning)
+        let again = ReceiptEdit.matchesAgain(replaced, after)
+        if again { retireReceiptQuestions(for: replaced) }
+        if after.shop != replaced.shop, let change = ShopNames.change(read: replaced.shopAsRead, saved: after.shop) {
             try await ledger.apply(change)
         }
         // A payment left without the category it had from the receipt is sorted again with the others not sorted.
-        if before.paymentID != nil, after.paymentID == nil || after.category == nil { try await sort() }
-        let saved = again ? try await matchSaved(after) : ReceiptSaved.updated
+        if replaced.paymentID != nil, again || after.category == nil { try await sort() }
+        let matched = again ? try await matchSaved(id) : .updated
         try await refresh()
-        return saved
+        return try await ledger.receiptSaved(id, matched: matched)
     }
 
     /// The name the person gave a shop read as `read` before (`ShopNames`), if they corrected it.
@@ -161,39 +189,90 @@ extension PhoneBackend {
                                                 engine: engine, catalog: list.catalog)
     }
 
-    private func matchSaved(_ receipt: LedgerReceipt) async throws -> ReceiptSaved {
-        guard receipt.method == .card else { return .cash }
-        let match = try await match(receipt, declined: receipt.declined)
-        if let exact = match.exact, let payment = try await ledger.payment(exact) {
-            let gave = try await ledger.join(receipt.id, to: exact)
-            return .joined(payment, gaveCategory: gave)
+    /// One exact match may join automatically. A refused write starts over with a fresh receipt and payments.
+    private func matchSaved(_ id: String) async throws -> ReceiptSaved {
+        for _ in 0..<3 {
+            let revision = receiptQuestionRevision
+            guard let receipt = try await ledger.receipt(id), receipt.state == .waiting else { break }
+            let match = try await match(receipt, declined: receipt.declined)
+            if let exact = match.exact {
+                #if DEBUG
+                try await beforeReceiptJoin?(receipt, exact)
+                #endif
+                let choice = try await ledger.applyReceiptChoice(receipt, paymentID: exact, automatically: true)
+                if case .joined(let payment, let gaveCategory) = choice {
+                    retireReceiptQuestions(for: receipt)
+                    return .joined(payment, gaveCategory: gaveCategory)
+                }
+            } else if let options = try await options(for: receipt, match: match), revision == receiptQuestionRevision {
+                return options.isEmpty ? .waiting : .question(ReceiptQuestion(receipt: receipt, options: options))
+            }
         }
-        let options = try await options(for: match.candidates)
-        return options.isEmpty ? .waiting : .question(ReceiptQuestion(receipt: receipt, options: options))
+        return .waiting
     }
 
-    /// "Is this the same payment?" answered: a payment joins; nil ("None of these") leaves the receipt waiting and never
-    /// offers those payments for it again. The ledger applies it only if it still holds (`PhoneLedger.answer`).
-    /// - Returns: whether the receipt belongs to a payment now.
+    /// A refusal can offer a new choice, including the engine's exact payment. It never joins by itself here.
     @discardableResult
-    func answer(_ question: ReceiptQuestion, with paymentID: String?) async throws -> Bool {
-        receiptQuestions.removeAll { $0.id == question.id }
-        let joined = try await ledger.answer(question.receipt.id, with: paymentID, of: question.options.map(\.payment.id))
-        try await refresh()
-        return joined
+    func answer(_ question: ReceiptQuestion, with paymentID: String?) async throws -> ReceiptAnswer {
+        // Keep the open sheet available for a replacement while its answer is being checked.
+        answeringReceiptQuestions.insert(question.presentationID)
+        defer { answeringReceiptQuestions.remove(question.presentationID) }
+        #if DEBUG
+        try await beforeWork?(.answerReceipt)
+        #endif
+        let choice = try await ledger.applyReceiptChoice(question.receipt, paymentID: paymentID,
+                                                         declining: question.options.map(\.id))
+        switch choice {
+        case .refused(let reason):
+            var next: ReceiptQuestion?
+            if reason != .joined, var offer = try await receiptOffer(question.id, byHand: false), !offer.options.isEmpty {
+                offer.presentationID = question.presentationID
+                offer.refusal = reason
+                next = offer
+            }
+            if let index = receiptQuestions.firstIndex(where: { $0.presentationID == question.presentationID }) {
+                if let next { receiptQuestions[index] = next }
+                else { receiptQuestions.remove(at: index) }
+            }
+            return .refused(reason, next)
+        case .joined, .alreadyJoined, .declined:
+            #if DEBUG
+            try await beforeWork?(.refreshReceiptAnswer)
+            #endif
+            try await refresh()
+            dismissQuestion(question)
+            retireReceiptQuestions(for: question.receipt)
+            return choice == .declined ? .declined : .joined
+        }
     }
 
     /// The question about a receipt was closed without an answer: it is not asked again for this import.
     func dismissQuestion(_ question: ReceiptQuestion) {
-        receiptQuestions.removeAll { $0.id == question.id }
+        receiptQuestions.removeAll { $0.presentationID == question.presentationID }
     }
 
-    /// Joins by hand (the receipt's page).
+    private func retireReceiptQuestions(for receipt: LedgerReceipt) {
+        receiptQuestionRevision += 1
+        receiptQuestions.removeAll {
+            $0.id == receipt.id && !answeringReceiptQuestions.contains($0.presentationID)
+                && !ReceiptEdit.matchesAgain($0.receipt, receipt)
+        }
+    }
+
+    /// Joins by hand using the receipt the list was loaded for.
     @discardableResult
-    func join(receipt receiptID: String, to paymentID: String) async throws -> Bool {
-        let gave = try await ledger.join(receiptID, to: paymentID)
-        try await refresh()
-        return gave
+    func join(receipt: LedgerReceipt, to paymentID: String) async throws -> ReceiptChoice {
+        #if DEBUG
+        try await beforeWork?(.joinReceipt)
+        #endif
+        let choice = try await ledger.applyReceiptChoice(receipt, paymentID: paymentID)
+        switch choice {
+        case .joined, .alreadyJoined:
+            retireReceiptQuestions(for: receipt)
+            try await refresh()
+        case .refused, .declined: break
+        }
+        return choice
     }
 
     /// Unjoins by hand: the receipt waits again; a category its payment took from it goes, and the payment is sorted
@@ -207,6 +286,8 @@ extension PhoneBackend {
     /// Deletes a receipt: unjoined first (as above), and the cash it covered is uncovered.
     func deleteReceipt(_ receiptID: String) async throws {
         try await ledger.deleteReceipt(receiptID)
+        receiptQuestionRevision += 1
+        receiptQuestions.removeAll { $0.id == receiptID && !answeringReceiptQuestions.contains($0.presentationID) }
         try await sort()
         try await refresh()
     }
@@ -222,23 +303,21 @@ extension PhoneBackend {
 
     /// The payments "Join with a payment…" offers: the engine's (exact first, then its candidates); when it has none,
     /// the money going out from the receipt's day to 7 days later that no other receipt has, nearest day first.
-    func joinOptions(for receiptID: String) async throws -> [ReceiptOption] {
-        guard let receipt = try await ledger.receipt(receiptID) else { throw LedgerError.receiptNotFound }
-        let match = try await match(receipt, declined: [])
-        var options = try await options(for: match.candidates)
-        if let exact = match.exact, let payment = try await ledger.payment(exact) {
-            options.insert(ReceiptOption(payment: payment, candidate: nil), at: 0)
+    func joinOptions(for receiptID: String) async throws -> ReceiptQuestion? {
+        try await receiptOffer(receiptID, byHand: true)
+    }
+
+    private func receiptOffer(_ id: String, byHand: Bool) async throws -> ReceiptQuestion? {
+        for _ in 0..<3 {
+            let revision = receiptQuestionRevision
+            guard let receipt = try await ledger.receipt(id), receipt.state == .waiting else { return nil }
+            let match = try await match(receipt, declined: byHand ? [] : receipt.declined)
+            if let options = try await options(for: receipt, match: match, byHand: byHand),
+               revision == receiptQuestionRevision {
+                return ReceiptQuestion(receipt: receipt, options: options)
+            }
         }
-        guard options.isEmpty else { return options }
-        let taken = try await ledger.takenPayments(besides: receiptID)
-        guard let day = ReceiptDay.date(receipt.date) else { return [] }
-        return try await ledger.payments().compactMap { payment -> (Int, ReceiptOption)? in
-            guard payment.amountValue < 0, !taken.contains(payment.id), let booked = ReceiptDay.date(payment.bookingDate),
-                  let days = ReceiptDay.calendar.dateComponents([.day], from: day, to: booked).day, (0...7).contains(days)
-            else { return nil }
-            return (days, ReceiptOption(payment: payment, candidate: nil))
-        }
-        .sorted { $0.0 < $1.0 }.map(\.1)
+        return nil
     }
 
     /// Before saving (the check window): whether the stored payments hold a match for these values, exact or asked
@@ -252,23 +331,20 @@ extension PhoneBackend {
 
     // MARK: after a bank import
 
-    /// Every card receipt waiting for its bank payment is matched again: one exact match joins by itself; candidates
-    /// are asked once after the import (`receiptQuestions`). A question left from before goes once its receipt has joined.
+    /// Matches the receipts that were waiting when the import began this round.
     func matchWaitingReceipts() async throws -> ReceiptMatchRound {
         var round = ReceiptMatchRound()
         for receipt in try await ledger.receipts() where receipt.state == .waiting {
-            let match = try await match(receipt, declined: receipt.declined)
-            if let exact = match.exact {
-                try await ledger.join(receipt.id, to: exact)
-                receiptQuestions.removeAll { $0.id == receipt.id }
-                round.joined[receipt.id] = exact
-            } else {
-                let options = try await options(for: match.candidates)
-                if !options.isEmpty { round.questions.append(ReceiptQuestion(receipt: receipt, options: options)) }
+            switch try await matchSaved(receipt.id) {
+            case .joined(let payment, _):
+                round.joined[receipt.id] = payment.id
+            case .question(let question):
+                round.questions.append(question)
+                if !receiptQuestions.contains(where: { $0.id == question.id }) {
+                    receiptQuestions.append(question)
+                }
+            default: break
             }
-        }
-        for question in round.questions where !receiptQuestions.contains(where: { $0.id == question.id }) {
-            receiptQuestions.append(question)
         }
         return round
     }
@@ -287,14 +363,26 @@ extension PhoneBackend {
                                              payments: payments, taken: taken.sorted())
     }
 
-    private func options(for candidates: [ReceiptCandidate]) async throws -> [ReceiptOption] {
-        var options: [ReceiptOption] = []
-        for candidate in candidates {
-            if let payment = try await ledger.payment(candidate.id) {
-                options.append(ReceiptOption(payment: payment, candidate: candidate))
-            }
+    private func options(for receipt: LedgerReceipt, match: ReceiptMatch, byHand: Bool = false) async throws -> [ReceiptOption]? {
+        let ids = match.candidates.map(\.id) + (match.exact.map { [$0] } ?? [])
+        guard let available = try await ledger.availableReceiptPayments(receipt, byHand: byHand,
+                                                                        ids: byHand ? nil : ids) else { return nil }
+        if !ids.isEmpty, available.isEmpty { return nil }
+        let payments = Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) })
+        var options = match.candidates.compactMap { candidate in
+            payments[candidate.id].map { ReceiptOption(payment: $0, candidate: candidate) }
         }
-        return options
+        if let exact = match.exact, let payment = payments[exact] {
+            options.insert(ReceiptOption(payment: payment, candidate: nil), at: 0)
+        }
+        guard byHand, options.isEmpty, let day = ReceiptDay.date(receipt.date) else { return options }
+        return available.compactMap { payment -> (Int, ReceiptOption)? in
+            guard payment.amountValue < 0, let booked = ReceiptDay.date(payment.bookingDate),
+                  let days = ReceiptDay.calendar.dateComponents([.day], from: day, to: booked).day, (0...7).contains(days)
+            else { return nil }
+            return (days, ReceiptOption(payment: payment, candidate: nil))
+        }
+        .sorted { $0.0 < $1.0 }.map(\.1)
     }
 
     /// Teaches Aresium the receipt's shop (`learn`, as a Switch does with a payment's merchant).
@@ -364,6 +452,17 @@ nonisolated enum ReceiptWording {
         case .joined: language.string("Receipt saved. It belongs to a bank payment and counts once.")
         case .waiting, .question: language.string("Receipt saved. It waits for the bank statement.")
         case .cash, .updated: language.string("Receipt saved.")
+        case .removed: language.string("This receipt is no longer on this iPhone.")
+        }
+    }
+
+    static func refused(_ reason: ReceiptRefusal, hasOptions: Bool, language: AppLanguage = .current) -> String {
+        switch (reason, hasOptions) {
+        case (.taken, true): language.string("That payment belongs to another receipt now. Choose another one.")
+        case (.taken, false): language.string("That payment belongs to another receipt now. Nothing was joined.")
+        case (.changed, true): language.string("This receipt was changed in the meantime. These payments fit it now.")
+        case (.changed, false): language.string("This receipt was changed in the meantime. Nothing was joined.")
+        case (.joined, _): language.string("This receipt already belongs to a bank payment. Nothing was changed.")
         }
     }
 

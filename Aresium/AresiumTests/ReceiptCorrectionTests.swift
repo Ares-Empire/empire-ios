@@ -317,9 +317,8 @@ struct ReceiptCorrectionTests {
 
         // Schema 3's values are kept.
         let withdrawal = try #require(try await ledger.payments().first { $0.counterparty == "Geldautomat Fiktivbank" })
-        var cash = try #require(receipts.first { $0.shop == "Cafe Fiktiva" })
-        cash.paidFrom = withdrawal.id
-        try await ledger.updateReceipt(cash)
+        let cash = try #require(receipts.first { $0.shop == "Cafe Fiktiva" })
+        try await ledger.setReceiptPaidFrom(cash.id, to: withdrawal.id)
         try await ledger.addReceipt(LedgerReceipt(id: "gift", date: "2026-10-20", time: nil, shop: "Fictional gift",
                                                   total: "50.00", currency: "EUR", euroAmount: nil, method: .cash,
                                                   category: nil, categorySource: .none, rows: [], from: "text",

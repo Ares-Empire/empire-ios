@@ -33,21 +33,29 @@ amount", "Paid in another currency"; "None of these" declines them and it waits)
 statement", counted on its own meanwhile, `provisional`). After every bank import (`PhoneBackend.importFiles` →
 `matchWaitingReceipts`) the waiting card receipts are matched again: exact ones join (the result line adds "· 1
 receipt joined"), candidates queue in `PhoneBackend.receiptQuestions` and ContentView asks them once each after the
-import's windows and the category picker (`ReceiptQuestionSheet`; closing it lets the receipt wait). A question whose
-receipt an import joins goes, also an open one, and an answer changes something only while the receipt waits and the
-payment is free (`PhoneLedger.answer` checks both). A saved
-receipt's line goes to the import's result banner. **Cash** counts in its category and is taken out of the
-withdrawals before it by the engine: the withdrawal's category shows a "Covered by receipts" row (`coveredBy`), which
-opens those receipts. A card receipt in another currency waits outside the dashboard until joined (Settings → Receipts
-shows it). **Pages:** a receipt row in a payment list (a clock mark and "Waiting for the bank statement" or "Paid in
-cash") opens the receipt's page (`Screens/ReceiptPageView.swift`, `ReceiptPageModel`: shop, amount, the day written
-out, Paid by and where it stands, Category with Change (learns the shop), the bank payment with Unjoin or Join with a
-payment… (the engine's candidates, else money out from the receipt's day to a week later), "As on the receipt",
-Delete receipt: unjoins, a category its payment took from it goes, the cash is uncovered). A joined payment's page has
-a Receipt section (shop, day, the rows folded, Unjoin). Settings → Your data → Receipts lists them newest first with
+import's windows and the category picker (`ReceiptQuestionSheet`; closing it lets the receipt wait). The ledger checks
+and writes every join in one step. The receipt must still be waiting for the same purchase (total, date, currency and
+card or cash), and the bank payment must exist and be free. Automatic matching also checks that the payment was never
+declined for this purchase and retries a refused match up to three attempts in all. The ledger checks the same receipt
+conditions before taking “None of these.” A join, deletion or edit that changes the purchase removes its queued
+question. A refused answer shows the available matches again without joining by itself, or shows the reason where the
+sheet normally reports its result. An error keeps the question open. A saved receipt's line goes to the import's result
+banner. **Cash** counts in its category and is taken out of the withdrawals before it by the engine. The withdrawal's
+category shows a "Covered by receipts" row (`coveredBy`), which opens those receipts. A card receipt in another currency
+waits outside the dashboard until joined (Settings → Receipts shows it). **Pages:** a receipt row in a payment list
+(a clock mark and "Waiting for the bank statement" or "Paid in cash") opens the receipt's page
+(`Screens/ReceiptPageView.swift`, `ReceiptPageModel`). It shows the shop, amount, day, how it was paid, where it
+stands, Category with Change (learns the shop), and the bank payment with Unjoin. Join with a payment… is offered while
+the receipt waits and shows the engine's candidates or, if there are none, money out from the receipt's day to a week
+later. After a refusal, the list reloads with the reason. If the receipt no longer waits, the list closes and its page
+shows the reason. The page also has "As on the receipt" and Delete receipt. Deleting takes back the category the receipt
+gave its bank payment and uncovers its cash. A joined payment's page has a Receipt section (shop, day, the rows folded,
+Unjoin). Settings → Your data → Receipts lists them newest first with
 where each stands. The tour's import step: "Files from your bank, receipts and cash come in here." (brief 59); the tour never
 opens the camera or reads anything. Launch arguments (DEBUG, with `-samplePhone`/`-samplePhoneEmpty`):
-`-sampleReceipt` (the made-up receipt, `ReceiptSample`, read through Vision and the engine: the check window, all
+`-sampleReceiptRefusal question|list` (another receipt takes the first offered payment). For the list, open the sample
+receipt in Settings → Receipts with `-openSheet settings -openReceipts`, choose Join with a payment… and tap the
+first payment. Other launches are `-sampleReceipt` (the made-up receipt, `ReceiptSample`, read through Vision and the engine: the check window, all
 read but the shop; `-sampleReceiptShop REWE` prints a chain the shop list knows: all sure), `-sampleReceiptUnsure` (a café receipt without code, payment line or total word),
 `-sampleReceiptBlank` (nothing read), `-sampleReceiptQuestion` (saved with two payments of its amount and one €20
 more: the question), `-sampleReceipts` (kept receipts: waiting in Groceries, cash after the month's withdrawal, one
@@ -74,7 +82,8 @@ you saved it.", one section, nothing marked; `ReceiptCheckModel(editing:)`, `Rec
 (`ReceiptEdit.matchesAgain`; said above Save while it was joined or is card: "Aresium looks for its bank payment again
 when you save.") unjoins it (its payment loses a category it had from the receipt and is sorted again), forgets the
 payments declined for it and matches it again as on Save (exact joins, candidates asked in the same sheet, none
-waits); a new shop, category or euro amount only updates (a joined payment that took its category from the receipt
+waits). The ledger uses the receipt's current payment, declines and Paid from when applying the edit. A new shop,
+category or euro amount only updates (a joined payment that took its category from the receipt
 follows the new one). **Learning** (`Model/ReceiptCorrections.swift`): a shop name the person changed (on Save or
 later) is remembered for the shop as read (`ShopNames.key`: lower case, letters and digits only; kept as
 `StoredShopName`, the receipt keeps `shopAsRead`), so the next receipt read the same way shows it, in the read

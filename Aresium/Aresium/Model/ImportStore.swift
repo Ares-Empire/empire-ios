@@ -135,6 +135,11 @@ final class ImportStore {
 
     func showSampleUnavailable() { show("Not available with sample data", success: false) }
 
+    func showReceiptResult(_ line: String) {
+        show(line, success: true)
+        UIAccessibility.post(notification: .announcement, argument: line)
+    }
+
     func show(_ message: String, success: Bool, files: [String] = [], share: BankFormatCard? = nil,
               results: [PhoneImportResult] = [], pdfNames: [String] = []) {
         bannerTask?.cancel()

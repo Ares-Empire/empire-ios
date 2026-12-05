@@ -677,6 +677,8 @@ actor PhoneLedger: ModelActor {
     }
 
     func addReceipt(_ receipt: LedgerReceipt, learning: ReceiptLearning? = nil) throws {
+        var receipt = receipt
+        receipt.paymentID = nil
         try saveReceiptChanges(learning: learning) {
             modelContext.insert(StoredReceipt(receipt))
         }
@@ -687,26 +689,77 @@ actor PhoneLedger: ModelActor {
         Set(try fetch(FetchDescriptor<StoredReceipt>()).compactMap { $0.id == receiptID ? nil : $0.paymentID })
     }
 
-    /// Joins a receipt to its bank payment. A payment not sorted takes the receipt's category (source `receipt`).
-    /// - Returns: whether the payment took the receipt's category.
-    @discardableResult
-    func join(_ receiptID: String, to paymentID: String) throws -> Bool {
-        guard let receipt = try storedReceipt(receiptID) else { throw LedgerError.receiptNotFound }
-        guard let payment = try storedPayment(paymentID) else { throw LedgerError.notFound }
-        receipt.paymentID = paymentID
-        receipt.declined.removeAll { $0 == paymentID }
-        var gave = false
+    /// Checks the purchase and takes the answer on the ledger's executor in a single turn.
+    func applyReceiptChoice(_ asMatched: LedgerReceipt, paymentID: String?, declining: [String] = [],
+                            automatically: Bool = false) throws -> ReceiptChoice {
+        guard let receipt = try storedReceipt(asMatched.id) else { return .refused(.changed) }
+        let now = Self.value(receipt)
+        if now.state == .joined {
+            if !automatically, let paymentID, now.paymentID == paymentID, try storedPayment(paymentID) != nil {
+                return .alreadyJoined
+            }
+            return .refused(.joined)
+        }
+        guard now.state == .waiting, !ReceiptEdit.matchesAgain(asMatched, now) else { return .refused(.changed) }
+        guard let paymentID else {
+            try saveReceiptChanges(learning: nil) {
+                for id in declining where !receipt.declined.contains(id) { receipt.declined.append(id) }
+            }
+            return .declined
+        }
+        guard let payment = try storedPayment(paymentID), try self.receipt(joinedTo: paymentID) == nil,
+              !automatically || !now.declined.contains(paymentID) else { return .refused(.taken) }
+
+        let gaveCategory: Bool
         // A transfer carries no link of money paid back, and the person moved nothing here: a linked payment stays.
         if payment.category == nil, let category = receipt.category,
            try !transferCategoryIDs.contains(category)
                || !Self.linkedPayments(try fetch(FetchDescriptor<StoredPayment>())).contains(paymentID) {
-            payment.category = category
-            payment.categorySource = CategorySource.receipt.rawValue
-            payment.extraCategories.removeAll { $0 == category }
-            gave = true
+            gaveCategory = true
+        } else {
+            gaveCategory = false
         }
-        try saveChanges()
-        return gave
+        try saveReceiptChanges(learning: nil) {
+            receipt.paymentID = paymentID
+            receipt.declined.removeAll { $0 == paymentID }
+            if gaveCategory, let category = receipt.category {
+                payment.category = category
+                payment.categorySource = CategorySource.receipt.rawValue
+                payment.extraCategories.removeAll { $0 == category }
+            }
+        }
+        return .joined(Self.value(payment), gaveCategory: gaveCategory)
+    }
+
+    /// The payments still available after the engine worked on this purchase.
+    func availableReceiptPayments(_ asMatched: LedgerReceipt, byHand: Bool, ids: [String]?) throws -> [LedgerPayment]? {
+        guard let now = try receipt(asMatched.id), now.state == .waiting,
+              !ReceiptEdit.matchesAgain(asMatched, now) else { return nil }
+        let taken = try takenPayments(besides: now.id).union(byHand ? [] : now.declined)
+        if let ids {
+            return try ids.filter { !taken.contains($0) }.compactMap { try payment($0) }
+        }
+        return try payments().filter { !taken.contains($0.id) }
+    }
+
+    /// The save result follows the store even if someone else joined the receipt while matching was under way.
+    func receiptSaved(_ id: String, matched: ReceiptSaved) throws -> ReceiptSaved {
+        guard let receipt = try self.receipt(id) else { return .removed }
+        if matched == .updated { return .updated }
+        if let paymentID = receipt.paymentID, let payment = try self.payment(paymentID) {
+            if case .joined(let joined, let gave) = matched, joined.id == paymentID {
+                return .joined(payment, gaveCategory: gave)
+            }
+            return .joined(payment, gaveCategory: false)
+        }
+        if receipt.method == .cash { return .cash }
+        if case .question(let question) = matched, !ReceiptEdit.matchesAgain(question.receipt, receipt),
+           let available = try self.availableReceiptPayments(receipt, byHand: false, ids: question.options.map(\.id)) {
+            let ids = Set(available.map(\.id))
+            let options = question.options.filter { ids.contains($0.id) }
+            if !options.isEmpty { return .question(ReceiptQuestion(receipt: receipt, options: options)) }
+        }
+        return .waiting
     }
 
     /// Unjoins a receipt: it waits for its bank payment again, and a category the payment took from it goes (the
@@ -719,29 +772,6 @@ actor PhoneLedger: ModelActor {
         }
         receipt.paymentID = nil
         try saveChanges()
-    }
-
-    /// "None of these": the person said these payments are not the receipt's.
-    func decline(_ paymentIDs: [String], for receiptID: String) throws {
-        guard let receipt = try storedReceipt(receiptID) else { throw LedgerError.receiptNotFound }
-        for id in paymentIDs where !receipt.declined.contains(id) { receipt.declined.append(id) }
-        try saveChanges()
-    }
-
-    /// An answer to "Is this the same payment?": the payment joins, or with nil those `offered` are declined. Only while the
-    /// receipt still waits and the payment is free: an import or another answer may have come since it was asked, and then
-    /// nothing changes.
-    /// - Returns: whether the receipt belongs to a payment now.
-    func answer(_ receiptID: String, with paymentID: String?, of offered: [String]) throws -> Bool {
-        guard let receipt = try receipt(receiptID) else { throw LedgerError.receiptNotFound }
-        guard receipt.state == .waiting else { return receipt.state == .joined }
-        guard let paymentID else {
-            try decline(offered, for: receiptID)
-            return false
-        }
-        guard try !takenPayments(besides: receiptID).contains(paymentID) else { return false }
-        try join(receiptID, to: paymentID)
-        return true
     }
 
     /// Deletes a receipt or cash entry: its payment, if joined, loses a category it took from it; the cash it covered is
@@ -773,16 +803,20 @@ actor PhoneLedger: ModelActor {
         }
     }
 
-    /// A receipt corrected after saving (brief 33): its values as the person confirmed them now. When it leaves the
-    /// payment it was joined to (`value.paymentID` differs), that payment loses a category it took from the receipt
-    /// (sorted again with the others not sorted); while it stays joined, such a payment follows the receipt's new
-    /// category.
-    func updateReceipt(_ value: LedgerReceipt, learning: ReceiptLearning? = nil) throws {
+    /// Applies corrections to the receipt as stored now. A changed purchase leaves its bank payment and starts over.
+    @discardableResult
+    func updateReceipt(_ value: LedgerReceipt, learning: ReceiptLearning? = nil) throws -> LedgerReceipt {
+        guard let receipt = try storedReceipt(value.id) else { throw LedgerError.receiptNotFound }
+        let before = Self.value(receipt)
+        let again = ReceiptEdit.matchesAgain(before, value)
         try saveReceiptChanges(learning: learning) {
-            guard let receipt = try storedReceipt(value.id) else { throw LedgerError.receiptNotFound }
-            if let joined = receipt.paymentID, joined != value.paymentID { takeBackCategory(of: joined) }
+            if again {
+                if let joined = receipt.paymentID { takeBackCategory(of: joined) }
+                receipt.paymentID = nil
+                receipt.declined = []
+            }
             receipt.date = value.date
-            receipt.time = value.time
+            receipt.time = value.date == before.date ? before.time : nil
             receipt.shop = value.shop
             receipt.total = value.total
             receipt.currency = value.currency
@@ -790,15 +824,22 @@ actor PhoneLedger: ModelActor {
             receipt.method = value.method.rawValue
             receipt.category = value.category
             receipt.categorySource = (value.category == nil ? CategorySource.none : value.categorySource).rawValue
-            receipt.paymentID = value.paymentID
-            receipt.declined = value.declined
             receipt.direction = value.direction.rawValue
-            receipt.kind = value.kind.rawValue
-            receipt.paidFrom = value.paidFrom
-            receipt.shopAsRead = value.shopAsRead
+            if value.method != .cash {
+                receipt.paidFrom = nil
+            } else if before.kind == .manual {
+                receipt.paidFrom = value.paidFrom
+            }
             followCategory(of: receipt)
             try removeTransferPaybacks()
         }
+        return before
+    }
+
+    func setReceiptPaidFrom(_ id: String, to source: String?) throws {
+        guard let receipt = try storedReceipt(id) else { throw LedgerError.receiptNotFound }
+        guard receipt.method == ReceiptMethod.cash.rawValue, receipt.direction == ReceiptDirection.out.rawValue else { return }
+        try saveReceiptChanges(learning: nil) { receipt.paidFrom = source }
     }
 
     private func saveReceiptChanges(learning: ReceiptLearning?, change: () throws -> Void) throws {

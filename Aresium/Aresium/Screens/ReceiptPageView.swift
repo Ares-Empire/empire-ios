@@ -32,6 +32,7 @@ struct ReceiptPageView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                if let notice = model.notice { ReceiptFeedback(line: notice).padding(.bottom, 14) }
                 if let receipt = model.receipt { page(receipt) }
                 else if let problem = model.problem { FormProblem(text: problem) }
                 else { ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(30) }
@@ -342,11 +343,12 @@ struct ReceiptJoinList: View {
             VStack(alignment: .leading, spacing: 0) {
                 FormNote(text: String(localized: "Payments from the receipt's day to a week later. Tap the one this receipt belongs to."))
                     .padding(.top, 16)
-                if let options = model.joinOptions {
-                    if options.isEmpty {
+                if let list = model.joinList {
+                    let options = list.options
+                    if options.isEmpty, list.refusal == nil {
                         Text("No bank payment fits yet. The receipt waits for the bank statement.")
                             .font(AppFont.text(14)).foregroundStyle(Ink.secondary).padding(.top, 22).padding(.horizontal, 4)
-                    } else {
+                    } else if !options.isEmpty {
                         let same = options.filter { $0.candidate?.why == .severalSame }.count
                         SettingsSection(String(localized: "Bank payments")) {
                             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
@@ -354,8 +356,7 @@ struct ReceiptJoinList: View {
                                 let tapped = model.working == .join(option.payment.id)
                                 Button {
                                     Task {
-                                        await model.join(option.payment.id)
-                                        if model.problem == nil { dismiss() }
+                                        if await model.join(option.payment.id) { dismiss() }
                                     }
                                 } label: {
                                     VStack(alignment: .leading, spacing: 0) {
@@ -374,16 +375,28 @@ struct ReceiptJoinList: View {
                         }
                         .padding(.top, 22)
                     }
-                } else {
+                } else if model.problem == nil {
                     ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(30)
                 }
-                if let problem = model.problem { FormProblem(text: problem).padding(.top, 12) }
             }
             .padding(.horizontal, 18).padding(.bottom, 24)
         }
         .background { Ink.background.ignoresSafeArea() }
         .navigationTitle(Text("Join with a payment")).navigationBarTitleDisplayMode(.inline)
-        .task { await model.loadJoinOptions() }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let feedback {
+                ReceiptFeedback(line: feedback)
+                    .padding(.horizontal, 18).padding(.vertical, 10)
+                    .background(Ink.background)
+            }
+        }
+        .task { if !(await model.loadJoinOptions()) { dismiss() } }
+    }
+
+    private var feedback: String? {
+        model.problem ?? model.joinList.flatMap { list in
+            list.refusal.map { ReceiptWording.refused($0, hasOptions: !list.options.isEmpty) }
+        }
     }
 }
 

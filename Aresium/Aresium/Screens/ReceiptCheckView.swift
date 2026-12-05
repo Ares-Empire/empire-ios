@@ -302,6 +302,17 @@ struct ReceiptTextDisclosure: View {
 /// what differs, and "None of these" (it declines them and waits for the bank statement). Later, in the top-left
 /// corner (brief 40), puts the question off as a swipe down does: the receipt waits and nothing is declined. While an
 /// answer is kept, the tapped row or button shows the spinner and the others are greyed.
+struct ReceiptFeedback: View {
+    let line: String
+
+    var body: some View {
+        FormProblem(text: line)
+            .onChange(of: line, initial: true) { _, line in
+                AccessibilityNotification.Announcement(line).post()
+            }
+    }
+}
+
 struct ReceiptQuestionView: View {
     let question: ReceiptQuestion
     let palette: Palette
@@ -347,7 +358,6 @@ struct ReceiptQuestionView: View {
                     }
                 }
                 .padding(.top, 22)
-                if let problem { FormProblem(text: problem).padding(.top, 12) }
                 Button {
                     Task { await choose(nil) }
                 } label: {
@@ -361,6 +371,14 @@ struct ReceiptQuestionView: View {
             }
             .padding(.horizontal, 18).padding(.bottom, 24)
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let feedback {
+                ReceiptFeedback(line: feedback)
+                    .padding(.horizontal, 18).padding(.vertical, 10)
+                    .background(Ink.background)
+            }
+        }
+        .interactiveDismissDisabled(answering != nil)
         .scrollIndicators(.hidden)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -386,6 +404,10 @@ struct ReceiptQuestionView: View {
     #if DEBUG
     private static var tappedLater = false
     #endif
+
+    private var feedback: String? {
+        problem ?? question.refusal.map { ReceiptWording.refused($0, hasOptions: true) }
+    }
 
     /// How many of the payments have the receipt's exact amount.
     private var sameAmount: Int { question.options.filter { $0.candidate?.why == .severalSame }.count }
@@ -442,16 +464,18 @@ struct ReceiptQuestionSheet: View {
     let phone: PhoneBackend
     let palette: Palette
     /// After an answer: the dashboard is built again.
-    let changed: () async -> Void
+    let answered: (ReceiptAnswer) async -> Void
     @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            ReceiptQuestionView(question: question, palette: palette, problem: problem, answer: { paymentID in
+            let shown = phone.receiptQuestions.first { $0.presentationID == question.presentationID } ?? question
+            ReceiptQuestionView(question: shown, palette: palette, problem: problem, answer: { paymentID in
+                problem = nil
                 do {
-                    try await phone.answer(question, with: paymentID)
-                    await changed()
+                    let result = try await phone.answer(shown, with: paymentID)
+                    await answered(result)
                 } catch {
                     problem = error.ledgerFailureMessage
                 }
