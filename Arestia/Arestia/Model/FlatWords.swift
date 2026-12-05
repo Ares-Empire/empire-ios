@@ -193,10 +193,15 @@ enum FlatWords {
 
     /// "Last seen 18:40" for state that is no longer live.
     static func lastSeen(_ date: Date, now: Date, language: AppLanguage = .current) -> String {
+        language.string("Last seen \(moment(date, now: now, language: language))")
+    }
+
+    /// A moment that has passed: its time when it was today ("18:40"), else with its date as well.
+    static func moment(_ date: Date, now: Date, language: AppLanguage = .current) -> String {
         let sameDay = Calendar.current.isDate(date, inSameDayAs: now)
         let style = sameDay ? Date.FormatStyle(date: .omitted, time: .shortened, locale: language.locale)
             : Date.FormatStyle(date: .abbreviated, time: .shortened, locale: language.locale)
-        return language.string("Last seen \(date.formatted(style))")
+        return date.formatted(style)
     }
 }
 

@@ -182,6 +182,24 @@ validation problems beside the draft, and reloads after a revision conflict. Sch
 plan key are read-only. The sensor card reads battery, light level, last seen and signal from flatd and warns under
 20 percent battery. The fake flatd supplies a corridor dimmer and motion light for simulator work.
 
+The look (B379d): the dimmable row is a switch row (name, status in the ember while on, power button); while on, the
+slider in the ember between round 44 pt − and + buttons, the percent in JetBrains Mono; a quiet Motion well at the
+bottom says what the motion light does now ("Night until 06:00", "Off until 17:00", "Off") and pushes the Motion
+screen. That screen has the app's header with a back arrow (the system's back swipe stays, `backSwipe()`) and glass
+cards under small-capitals headings: the switch; Now (the phase in big type, its times, brightness and stay-on, who
+holds the light); Schedule (the mode as a menu, the day as segments, the 24-hour bar, the phase rows, Add phase);
+Sensor (readings with symbols; offline shows only the last seen time and the battery marked "Last known"). The bar
+marks 0, 6, 12, 18, 24; a phase crossing midnight runs to 24 and its morning part starts the bar dashed and fainter; a
+tap on a segment opens its phase. Now is marked on the plan flatd says holds the current phase (`now.plan`: at 00:40 on
+a Saturday, Friday's night, in its morning part), else today's, and the screen opens on that plan. The phase sheet:
+flatd's problems above the fields, the
+name, From and To wheels side by side (stacked at accessibility sizes), the switches, the same slider, the stay-on
+capsules with the note, Show on the wall as an outlined button (disabled with its reason while the light is on),
+Delete at the bottom. The mode change asks in an alert whose Save is a plain button in ink. Warnings and problems use
+`StatusTone.issueColor` (`WarningLine`), not `FormProblem`'s ink, which is too close to the ember. DEBUG launch
+arguments with `-openMotion <id>`: `-openPhase <plan>:<index>`, `-changeMode <mode>` (the confirmation), `-showPlan
+<plan>`, `-scrollToEnd` (the sensor card).
+
 ### Remote enrollment and controls (B357, P7a)
 
 A live home snapshot queues `GET /api/remote` with the stream's pairing identity, even if the store's

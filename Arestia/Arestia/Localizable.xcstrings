@@ -37,16 +37,6 @@
         }
       }
     },
-    "%@ ends at %@ the next day" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ endet am nächsten Tag um %@"
-          }
-        }
-      }
-    },
     "%@ going down" : {
       "localizations" : {
         "de" : {
@@ -123,6 +113,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ offen"
+          }
+        }
+      }
+    },
+    "%@ until %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bis %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ until %2$@"
           }
         }
       }
@@ -443,22 +449,22 @@
         }
       }
     },
-    "Arestia may not use the local network. Allow it in iOS Settings → Privacy → Local Network." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arestia darf das lokale Netzwerk nicht nutzen. Erlaube es in den iOS-Einstellungen → Datenschutz → Lokales Netzwerk."
-          }
-        }
-      }
-    },
     "Arestia keeps trying by itself." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arestia versucht es von selbst weiter."
+          }
+        }
+      }
+    },
+    "Arestia may not use the local network. Allow it in iOS Settings → Privacy → Local Network." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arestia darf das lokale Netzwerk nicht nutzen. Erlaube es in den iOS-Einstellungen → Datenschutz → Lokales Netzwerk."
           }
         }
       }
@@ -499,6 +505,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unterwegs"
+          }
+        }
+      }
+    },
+    "Back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück"
           }
         }
       }
@@ -858,7 +874,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Phase bearbeiten"
+            "value" : "Phase ändern"
           }
         }
       }
@@ -1063,6 +1079,16 @@
         }
       }
     },
+    "Last known" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt bekannt"
+          }
+        }
+      }
+    },
     "Last seen" : {
       "localizations" : {
         "de" : {
@@ -1108,7 +1134,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Umgebungslicht"
+            "value" : "Licht"
           }
         }
       }
@@ -1183,12 +1209,32 @@
         }
       }
     },
+    "Motion does nothing until %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewegung schaltet erst ab %@"
+          }
+        }
+      }
+    },
     "Motion light unavailable" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bewegungslicht nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Motion off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewegung aus"
           }
         }
       }
@@ -1219,6 +1265,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name"
+          }
+        }
+      }
+    },
+    "New phase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Phase"
           }
         }
       }
@@ -1289,6 +1345,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus"
+          }
+        }
+      }
+    },
+    "Off until %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus bis %@"
           }
         }
       }
@@ -1433,6 +1499,16 @@
         }
       }
     },
+    "Only while the light is off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur solange das Licht aus ist"
+          }
+        }
+      }
+    },
     "Open" : {
       "localizations" : {
         "de" : {
@@ -1513,12 +1589,12 @@
         }
       }
     },
-    "Reconnecting…" : {
+    "Problem" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verbindet neu …"
+            "value" : "Problem"
           }
         }
       }
@@ -1539,6 +1615,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bereit"
+          }
+        }
+      }
+    },
+    "Reconnecting…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindet neu …"
           }
         }
       }

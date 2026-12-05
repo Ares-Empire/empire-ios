@@ -432,9 +432,111 @@ struct MotionLightTests {
         #expect(MotionWords.stayOnChoices(including: 30) == [0, 15, 30, 60, 120, 300, 600])
         #expect(MotionWords.stayOnChoices(including: 45) == [0, 15, 30, 45, 60, 120, 300, 600])
         #expect(MotionWords.stayOnName(180, language: .english) == "180 s")
+        // A phase crossing midnight runs to 24, and its morning part starts the bar as a piece of its own.
         #expect(MotionWords.segments([evening, night]) == [
-            .init(id: 0, start: 1020, end: 1260, endLabel: nil),
-            .init(id: 1, start: 1260, end: 1440, endLabel: "06:00"),
+            .init(phase: 0, start: 1020, end: 1260),
+            .init(phase: 1, start: 1260, end: 1440),
+            .init(phase: 1, start: 0, end: 360, carriesOver: true),
         ])
+        // Ending at midnight has no morning part; a broken or empty phase has no piece, and the others keep their index.
+        var late = night
+        late.to = "00:00"
+        var broken = evening
+        broken.from = "25:00"
+        var empty = evening
+        empty.to = empty.from
+        #expect(MotionWords.segments([broken, late, empty, evening]) == [
+            .init(phase: 1, start: 1260, end: 1440),
+            .init(phase: 3, start: 1020, end: 1260),
+        ])
+        let pieces = MotionWords.segments([evening, night])
+        #expect(Set(pieces.map(\.id)).count == pieces.count)
+    }
+
+    @Test func todayPlanAndTheMinuteOfTheDayFollowThePhonesCalendar() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        // 2026-12-07 is a Monday; 2026-12-13 a Sunday.
+        let monday = try #require(FlatdDate.parse("2026-12-07T02:30:00Z"))
+        let saturday = try #require(FlatdDate.parse("2026-12-12T23:59:00Z"))
+        let sunday = try #require(FlatdDate.parse("2026-12-13T12:00:00Z"))
+        #expect(MotionWords.todayPlan(.eachDay, now: monday, calendar: calendar) == "mon")
+        #expect(MotionWords.todayPlan(.eachDay, now: saturday, calendar: calendar) == "sat")
+        #expect(MotionWords.todayPlan(.eachDay, now: sunday, calendar: calendar) == "sun")
+        #expect(MotionWords.todayPlan(.weekdaysWeekend, now: monday, calendar: calendar) == "weekdays")
+        #expect(MotionWords.todayPlan(.weekdaysWeekend, now: sunday, calendar: calendar) == "weekend")
+        #expect(MotionWords.todayPlan(.everyDay, now: sunday, calendar: calendar) == "every_day")
+        #expect(MotionWords.minuteOfDay(monday, calendar: calendar) == 150)
+        #expect(MotionWords.minuteOfDay(saturday, calendar: calendar) == 1439)
+    }
+
+    @Test func nowIsMarkedOnThePlanThatHoldsTheCurrentPhase() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let saturdayNight = try #require(FlatdDate.parse("2026-12-12T00:40:00Z"))
+        let days = MotionLight.Schedule.Mode.eachDay.planKeys
+        let schedule = MotionLight.Schedule(mode: .eachDay, plans: Dictionary(uniqueKeysWithValues: days.map { ($0, [night]) }))
+        // Friday's night still runs at 00:40 on Saturday: the mark goes on Friday's bar, in its morning part.
+        var fridaysNight = try motion(schedule: schedule)
+        fridaysNight["now"] = ["plan": "fri", "phase": 0, "until": "2026-12-12T06:00:00Z"]
+        let held = try Flat.decode(MotionLight.self, fridaysNight)
+        #expect(MotionWords.nowPlan(held, keys: days, mode: .eachDay, now: saturdayNight, calendar: calendar) == "fri")
+        // Between phases: today's plan.
+        let between = try Flat.decode(MotionLight.self, motion(schedule: schedule, active: false))
+        #expect(MotionWords.nowPlan(between, keys: days, mode: .eachDay, now: saturdayNight, calendar: calendar) == "sat")
+        // A plan flatd names that the shown schedule doesn't have (a mode change being asked): today's in the new mode.
+        let everyDay = try Flat.decode(MotionLight.self, motion())
+        #expect(MotionWords.nowPlan(everyDay, keys: ["weekdays", "weekend"], mode: .weekdaysWeekend, now: saturdayNight,
+                                    calendar: calendar) == "weekend")
+        #expect(MotionWords.nowPlan(everyDay, keys: [], mode: nil, now: saturdayNight, calendar: calendar) == nil)
+    }
+
+    @Test func homesMotionLinkSaysWhatTheMotionLightDoesNow() throws {
+        func link(_ object: [String: Any], _ language: AppLanguage = .english) throws -> String? {
+            MotionWords.linkValue(try Flat.decode(MotionLight.self, object), timeZone: .gmt, language: language)
+        }
+        #expect(try link(motion()) == "Evening until 21:00")
+        #expect(try link(motion(), .german) == "Evening bis 21:00")
+        #expect(try link(motion(active: false)) == "Off until 17:00")
+        #expect(try link(motion(active: false), .german) == "Aus bis 17:00")
+        #expect(try link(motion(enabled: false)) == "Off")
+        #expect(try link(motion(enabled: false), .german) == "Aus")
+        var quiet = evening
+        quiet.motion = false
+        let withoutMotion = MotionLight.Schedule(mode: .everyDay, plans: ["every_day": [quiet, night]])
+        #expect(try link(motion(schedule: withoutMotion)) == "Off until 21:00")
+        #expect(try link(motion(schedule: withoutMotion), .german) == "Aus bis 21:00")
+        var broken = try motion()
+        broken["error"] = "The stored schedule could not be read"
+        #expect(try link(broken) == "Problem")
+        var unknown = try motion()
+        unknown["now"] = ["plan": "every_day", "phase": 5, "until": "2026-12-01T21:00:00Z"]
+        #expect(try link(unknown) == nil)
+    }
+
+    @Test func nowCardsTitleWaitAndPhaseSummary() throws {
+        let active = try Flat.decode(MotionLight.self, motion())
+        let between = try Flat.decode(MotionLight.self, motion(active: false))
+        #expect(MotionWords.nowTitle(active, language: .english) == "Evening")
+        #expect(MotionWords.nowWait(active, timeZone: .gmt, language: .english) == nil)
+        #expect(MotionWords.nowTitle(between, language: .english) == "Between phases")
+        #expect(MotionWords.nowTitle(between, language: .german) == "Zwischen Phasen")
+        #expect(MotionWords.nowWait(between, timeZone: .gmt, language: .english) == "Motion does nothing until 17:00")
+        #expect(MotionWords.nowWait(between, timeZone: .gmt, language: .german) == "Bewegung schaltet erst ab 17:00")
+        var quiet = night
+        quiet.motion = false
+        #expect(MotionWords.phaseSummary(evening, language: .english) == "Evening · 17:00–21:00 · 10\u{202F}% · stays on for 30 s")
+        #expect(MotionWords.phaseSummary(quiet, language: .english) == "Night · 21:00–06:00 · Motion off")
+        #expect(MotionWords.phaseSummary(quiet, language: .german) == "Night · 21:00–06:00 · Bewegung aus")
+    }
+
+    @Test func aPastMomentShowsItsDateOnlyBeforeToday() throws {
+        let now = try #require(FlatdDate.parse("2026-12-05T12:00:00Z"))
+        let earlier = now.addingTimeInterval(-3600)
+        let today = FlatWords.moment(earlier, now: now, language: .english)
+        #expect(!today.isEmpty)
+        #expect(FlatWords.lastSeen(earlier, now: now, language: .english) == "Last seen " + today)
+        let days = FlatWords.moment(now.addingTimeInterval(-3 * 86400), now: now, language: .english)
+        #expect(days.count > today.count)
     }
 }
