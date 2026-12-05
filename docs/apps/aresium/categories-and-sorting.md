@@ -67,7 +67,8 @@ restored; `isChosen` still means an entry in the store, which Savings only gets 
   without Savings: Settings, the picker's line, the question on Done and the offer after the first import use them.
 - Neither is ever an extra category (Add asks, receipts, a batch). An extra from before stays and can be taken off.
 - **After the update** `PhoneBackend.load` sorts once (`sortingRevision`, its own key in the defaults, remembered only
-  after the sort). Purchases waiting as Not sorted move to Savings, so past months' expenses can go down. `manual`,
+  after a successful sort). If sorting fails, the app opens with the stored payment categories and tries again at every
+  launch until it succeeds. Purchases waiting as Not sorted move to Savings, so past months' expenses can go down. `manual`,
   `single` and `receipt` stay as the person set them.
 - **Money paid back:** an automatic sort keeps a linked payment out of Savings & investing and non-structural transfers
   (`PhoneLedger.linkedPayments`). A bank payment also keeps its link when joining a receipt in either transfer category.
@@ -81,8 +82,7 @@ Known limits:
 - A link ends when the PayPal file shows that the bank line for a purchase was an own transfer, and when a second
   account's file or an unticked category makes the payment one.
 - Removing a link leaves the payment in its category until the next sort.
-- If the sort after an update always failed on the stored payments, the app would not open until the next update. The
-  data stays intact.
+- A sort that never returns holds up the open.
 - An extra category on a payment in a transfer category comes off only after the payment is moved out. It counts
   nowhere meanwhile.
 - "Can only be chosen with Switch" stands above the tiles, out of sight for someone who scrolled down to New category.

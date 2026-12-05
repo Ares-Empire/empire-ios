@@ -30,6 +30,9 @@ final class PhoneStoreHolder {
     /// Results from before deletion must never change the new store's state, even on failure.
     @ObservationIgnored let storeGeneration = StoreWorkGeneration()
     @ObservationIgnored private var fixed = false
+    #if DEBUG
+    @ObservationIgnored var configureOpeningBackend: ((PhoneBackend) -> Void)?
+    #endif
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "storage")
 
     init(dashboard: DashboardStore, imports: ImportStore? = nil, outbox: BankOutbox? = nil,
@@ -85,6 +88,9 @@ final class PhoneStoreHolder {
                 }
                 let backend = PhoneBackend(ledger: ledger, engine: engine, defaults: defaults)
                 openingBackend = backend
+                #if DEBUG
+                configureOpeningBackend?(backend)
+                #endif
                 try await backend.load()
                 return backend
             }

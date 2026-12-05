@@ -147,6 +147,7 @@ final class PhoneBackend {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private(set) var isEnded = false
     @ObservationIgnored private let engineVersion: () throws -> String
+    private static let storageLog = Logger(subsystem: "de.ares-empire.aresium", category: "storage")
 
     init(ledger: PhoneLedger, engine: AresiumEngine, defaults: UserDefaults = .standard,
          engineVersion: @escaping () throws -> String = PhoneBackend.bundledEngineVersion) {
@@ -166,8 +167,20 @@ final class PhoneBackend {
         let catalog = try await engine.catalog()
         self.catalog = catalog
         await ledger.configurePaybacks(catalog: catalog)
-        try await sortIfNeeded()
+        try await refreshAfterSortingIfNeeded()
+    }
+
+    private func refreshAfterSortingIfNeeded() async throws {
+        try checkActive()
+        do {
+            try await sortIfNeeded()
+        } catch {
+            if error is CancellationError || error as? LedgerError == .ended { throw error }
+            try checkActive()
+            Self.storageLog.error("the store sort stays due: \(String(describing: error), privacy: .private)")
+        }
         try await refresh()
+        try checkActive()
     }
 
     private func sortIfNeeded() async throws {
@@ -179,13 +192,14 @@ final class PhoneBackend {
         if rebuild { try await ledger.rebuildMerchantRules(engine: engine) }
         try await sort()
         // A launch or restore cut short leaves the unfinished sort due at the next launch.
-        if rebuild { try remember(version, for: Self.learnedVersionKey) }
-        if due { try remember(Self.sortingRevision, for: Self.sortingRevisionKey) }
+        try checkActive()
+        if rebuild { defaults.set(version, forKey: Self.learnedVersionKey) }
+        if due { defaults.set(Self.sortingRevision, forKey: Self.sortingRevisionKey) }
     }
 
-    private func remember(_ value: Any, for key: String) throws {
+    private func checkActive() throws {
         guard !isEnded else { throw LedgerError.ended }
-        defaults.set(value, forKey: key)
+        try Task.checkCancellation()
     }
 
     /// The bundle revision, rather than the engine API's version (which can stay the same across key changes).
@@ -552,11 +566,11 @@ final class PhoneBackend {
                                                     today: today(), receipts: export.receipts))
             guard checked.paybacksIgnored?.isEmpty != false else { throw LedgerError.invalidExport("ignored payback") }
         }
+        try checkActive()
         defaults.removeObject(forKey: Self.learnedVersionKey)
         defaults.removeObject(forKey: Self.sortingRevisionKey)
         try await ledger.restore(export, catalog: catalog)
-        try await sortIfNeeded()
-        try await refresh()
+        try await refreshAfterSortingIfNeeded()
     }
 
     private func catalogValue() async throws -> CategoryCatalog {
