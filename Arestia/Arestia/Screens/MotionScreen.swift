@@ -449,7 +449,7 @@ private struct PhaseBar: View {
         VStack(spacing: 6) {
             GeometryReader { box in
                 let width = box.size.width
-                let spans = segments.map { PhaseBarLayout.visible(start: $0.start, end: $0.end, width: width) }
+                let spans = PhaseBarLayout.drawn(segments.map { ($0.start, $0.end) }, width: width)
                 let hits = PhaseBarLayout.hitSpans(spans, width: width)
                 let track = RoundedRectangle(cornerRadius: 11, style: .continuous)
                 ZStack(alignment: .topLeading) {

@@ -30,6 +30,24 @@ enum PhaseBarLayout {
         return Span(lower: middle - minimumVisible / 2, upper: middle + minimumVisible / 2)
     }
 
+    /// The drawn spans of pieces given in the order of the day (`(start, end)` minutes): `visible` for each, then kept
+    /// inside the bar and apart from each other. Pieces of a minute or two, widened to `minimumVisible`, could otherwise
+    /// reach into a neighbour (22:00–00:01 before 00:01–00:02), and a tap there would open the neighbour. Where two
+    /// meet, the overlap is split at its middle.
+    static func drawn(_ pieces: [(start: Int, end: Int)], width: CGFloat) -> [Span] {
+        var spans = pieces.map { visible(start: $0.start, end: $0.end, width: width) }
+        for index in spans.indices {
+            spans[index].lower = max(spans[index].lower, 0)
+            spans[index].upper = min(spans[index].upper, width)
+        }
+        for index in spans.indices.dropFirst() where spans[index - 1].upper > spans[index].lower {
+            let middle = (spans[index - 1].upper + spans[index].lower) / 2
+            spans[index - 1].upper = max(spans[index - 1].lower, middle)
+            spans[index].lower = min(spans[index].upper, max(middle, spans[index - 1].upper))
+        }
+        return spans
+    }
+
     /// Each piece's tap area, for drawn spans in the order of the day: the span itself, widened to `minimumHit` around
     /// its middle only into free space. Between two pieces the free space is split at its midpoint, so a tap never
     /// opens a neighbour, and nothing reaches past the bar's ends. A piece whose share stays under `minimumHit` (short

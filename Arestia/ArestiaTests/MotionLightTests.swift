@@ -693,6 +693,24 @@ struct MotionLightTests {
             #expect(tapped(crowded[index].center, crowdedHits) == index)
             if index > 0 { #expect(crowdedHits[index - 1].upper <= crowdedHits[index].lower + 0.001) }
         }
+        // Pieces of a minute (the fix check's case: Sunday 22:00–00:01 shown as Monday's morning part, then Monday
+        // 00:01–00:02): widened to stay visible they would overlap. Drawn apart and inside the bar, and every tap area
+        // holds its own drawn span, so what is drawn under the finger is what opens.
+        for pieces in [[(0, 1), (1, 2)], [(0, 1), (1, 2), (2, 3), (1439, 1440)], [(600, 601), (601, 602), (602, 900)]] {
+            let drawn = PhaseBarLayout.drawn(pieces.map { (start: $0.0, end: $0.1) }, width: width)
+            let drawnHits = PhaseBarLayout.hitSpans(drawn, width: width)
+            for index in drawn.indices {
+                #expect(drawn[index].lower >= 0 && drawn[index].upper <= width)
+                #expect(drawn[index].lower <= drawn[index].upper)
+                if index > 0 { #expect(drawn[index - 1].upper <= drawn[index].lower) }
+                #expect(drawnHits[index].lower <= drawn[index].lower && drawn[index].upper <= drawnHits[index].upper)
+                if drawn[index].width > 0 { #expect(tapped(drawn[index].center, drawnHits) == index) }
+            }
+        }
+        // Longer pieces are drawn exactly as `visible` draws them.
+        let ordinary = [(0, 60), (80, 200), (1320, 1440)]
+        #expect(PhaseBarLayout.drawn(ordinary.map { (start: $0.0, end: $0.1) }, width: width)
+                == ordinary.map { PhaseBarLayout.visible(start: $0.0, end: $0.1, width: width) })
         // Overlapping spans (a refused schedule shown during a mode change) never give a negative width.
         let overlapping = [PhaseBarLayout.visible(start: 0, end: 360, width: width),
                            PhaseBarLayout.visible(start: 60, end: 180, width: width)]
