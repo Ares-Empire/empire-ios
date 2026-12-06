@@ -9,6 +9,31 @@ struct ImportHistoryTests {
     private let day = "2026-10-01"
     private let iban = "DE02120300000000202051"
 
+    @Test func importTitlesUseTheLocalDayAndTimesWhenItIsShared() throws {
+        let timeZone = try #require(TimeZone(identifier: "Europe/Berlin"))
+        func imported(_ instant: String, earlier: Bool = false) throws -> LedgerImport {
+            let date = try #require(ISO8601DateFormatter().date(from: instant))
+            return LedgerImport(id: UUID(), account: "fictional-bank", fileName: "fictional.csv", importedAt: date,
+                                earlier: earlier, newCount: 1, alreadyCount: 0, markedCount: 0)
+        }
+        let first = try imported("2026-11-13T23:15:00Z")
+        let second = try imported("2026-11-14T16:52:00Z")
+        let tomorrow = try imported("2026-11-14T23:30:00Z")
+        let earlier = try imported("2026-11-14T16:52:00Z", earlier: true)
+        func title(_ record: LedgerImport, in records: [LedgerImport], _ language: AppLanguage) -> String {
+            let days = ImportPresentation.sharedDays(records, timeZone: timeZone)
+            return ImportPresentation.title(record, sharedDays: days, language: language, timeZone: timeZone)
+        }
+
+        #expect(title(second, in: [second, tomorrow, earlier], .english) == "Import 14 Nov 2026")
+        #expect(title(second, in: [second, tomorrow, earlier], .german) == "Import 14. Nov. 2026")
+        #expect(title(first, in: [first, second, tomorrow, earlier], .english) == "Import 14 Nov 2026, 00:15")
+        #expect(title(second, in: [first, second, tomorrow, earlier], .english) == "Import 14 Nov 2026, 17:52")
+        #expect(title(second, in: [first, second, tomorrow, earlier], .german) == "Import 14. Nov. 2026, 17:52")
+        #expect(title(earlier, in: [first, second, tomorrow, earlier], .english) == "Earlier imports")
+        #expect(title(earlier, in: [first, second, tomorrow, earlier], .german) == "Frühere Importe")
+    }
+
     private func payment(_ id: String, account: String? = nil, amount: String = "-20.00",
                          imports: [UUID]? = nil, sequence: Int = 1) -> LedgerPayment {
         let accountID = account ?? self.account.id

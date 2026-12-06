@@ -7,7 +7,7 @@ struct ThreeNumbersHead: View {
     let palette: Palette
     let scope: DashboardScope
     @Binding var side: DashboardSide
-    /// Where the pager under it stands (nil: the pages turn only with a tap).
+    /// Where the pager under it stands (nil when only one page is laid out in a layout preview).
     let turn: PageTurn?
     /// The head in view: where it scrolls with the lists, each page has one.
     let shown: Bool

@@ -3,6 +3,27 @@ import SwiftUI
 import Testing
 @testable import Aresium
 
+struct PushedPageSwipeTests {
+    @Test func thePanTakesHorizontalSwipesExceptTheFirstPagesBackSwipe() {
+        #expect(PushedPageSwipe.begins(dx: -20, dy: 3, second: false))
+        #expect(!PushedPageSwipe.begins(dx: 20, dy: 3, second: false))
+        #expect(PushedPageSwipe.begins(dx: 20, dy: -3, second: true))
+        #expect(PushedPageSwipe.begins(dx: -20, dy: -3, second: true), "a left swipe on page two cannot tap through")
+        #expect(!PushedPageSwipe.begins(dx: -3, dy: 20, second: false))
+        #expect(!PushedPageSwipe.begins(dx: 3, dy: -20, second: true))
+    }
+
+    @Test func theDragStaysBetweenPagesAndSettlesInItsProjectedDirection() {
+        #expect(PushedPageSwipe.offset(-450, width: 400, second: false) == -400)
+        #expect(PushedPageSwipe.offset(-20, width: 400, second: true) == 0)
+        #expect(PushedPageSwipe.turns(-150, velocity: 0, width: 400, second: false))
+        #expect(PushedPageSwipe.turns(60, velocity: 550, width: 400, second: true))
+        #expect(!PushedPageSwipe.turns(60, velocity: 0, width: 400, second: true))
+        #expect(!PushedPageSwipe.turns(150, velocity: -550, width: 400, second: true))
+        #expect(!PushedPageSwipe.turns(-150, velocity: 2500, width: 400, second: true))
+    }
+}
+
 // Brief 56: reading a graph by sliding over it (the nearest point and the chip), a month's page opened from Overview's
 // graph (its rows, totals and chart from the store), the route to it, and the setting that lets the graph move away.
 

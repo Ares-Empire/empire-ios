@@ -23,7 +23,7 @@ Part of Aresium's notes; start at `docs/apps/Aresium.md` (its decisions in force
   until the app goes to the background), a card opens the month's page on its side. The running month is quiet and has no
   bar. All bars share one scale and one line, gains to the right, losses to the left.
 - **The three numbers** (`Screens/ThreeNumbers.swift`): Income and Expenses turn the list below, Result is only a number. On
-  a month's page only a tap turns it, as a swipe right goes back there. In Categories the month's name on Current is a menu
+  a month's page a tap or a swipe turns it. In Categories the month's name on Current is a menu
   of all months, as no graph leads to an older one.
 - Every number is `DashboardStore.result(_:)` or `totals(_:)`; no view adds up.
 
@@ -294,11 +294,10 @@ the debug log category `graph` records each point read (the real-touch check rea
 month while one is shown, `.overview`, `.month`): `totals(_:)`, `rows(side:scope:)`, `startChart(side:scope:)`,
 `rangeLabel(_:)`, `route(category:side:scope:)`, `cashRoute(_:)`, `cashUnaccounted(_:)`, `monthPage(atChartIndex:side:)`;
 the older `current:` forms call them. Its categories open that month's payments, its Cash row that month's Cash page.
-Its Expenses and Income turn only with the dots or the three numbers (they slide; `DashboardPages(swipesPages: false)`): it is a pushed
-page, so a swipe right goes back from either side, as on every pushed page (with the pager there, a swipe right on
-Expenses only bounced; real touches, brief 56: middle swipe back 4 of 4, edge swipe at 400 pt/s 5 of 5; a synthetic
-1500 pt/s flick from x = 2 right after a push was lost 3 to 4 of 5 there, on a category's page and on main alike). A
-sideways swipe to the left that starts on a category row there opens that row (seen once; the row's button takes it).
+Overview and a month's page share the same pager (brief 400). The left-edge swipe goes back on either side. Away
+from the edge a right swipe on the first page goes back, and a swipe toward the other page turns to it. The page pan
+yields at the left edge, and UIKit's content pop waits for the page pan's direction decision. The header's
+dots and three numbers still turn the pages with a tap, and selection suspends both the pop and the page pan until Done.
 DEBUG `-openMonthPage <YYYY-MM>` (with `-samplePhone`) opens it at launch.
 
 ## The graph moves away
