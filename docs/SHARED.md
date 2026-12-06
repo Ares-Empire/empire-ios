@@ -36,7 +36,9 @@ call it free). Set as `DEVELOPMENT_TEAM` at project level in every project and i
 Development signing is automatic: Xcode made the Apple Development certificate on this Mac. App Store builds are
 signed with the Mac's own Apple Distribution certificate (the owner made it on 2026-12-06; it runs to 2027-12-06,
 then he makes a new one the same way: Xcode → Settings → Accounts → the team → Manage Certificates → + → Apple
-Distribution) and App Store profiles that `scripts/store-profiles.py` finds or makes per bundle id. Apple's
+Distribution; the first signing with a new certificate asks for the Mac's password once: "Immer erlauben" lets
+codesign use its key from then on, also with the screen locked) and App Store profiles that
+`scripts/store-profiles.py` finds or makes per bundle id. Apple's
 cloud-managed certificate needs Xcode's account or an Admin key; ours is App Manager. The owner's iPhone 17 (Developer Mode on) is
 registered: Apple issues no profile while a team has no device,
 so `xcodebuild archive` failed until it was. All five apps (and both widgets) are registered with Apple: the other four by
