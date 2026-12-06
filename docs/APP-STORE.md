@@ -17,7 +17,7 @@ filled the placeholders.
   | Bundle | Collected (App Functionality, no tracking) | Required-reason APIs |
   |---|---|---|
   | Ares Empire | Email Address, Name, User ID, Device ID, Customer Support | UserDefaults `CA92.1` (language), `1C8F.1` (App Group) |
-  | Aresium | Other User Content (unlinked); Contact & support not declared (optional-disclosure exception, brief 402: App Privacy below) | UserDefaults `CA92.1` (theme, language), `1C8F.1`; File timestamp `C617.1` (moving an older per-account store over, brief 22) |
+  | Aresium | Email Address, Name, Customer Support (Contact & support; left off the App Store label under the optional-disclosure exception, brief 402: App Privacy below), Other User Content (unlinked) | UserDefaults `CA92.1` (theme, language), `1C8F.1`; File timestamp `C617.1` (moving an older per-account store over, brief 22) |
   | Aresium widget | none (reads the app's saved figures) | UserDefaults `1C8F.1` (the app's language) |
   | Arestemis | Email Address, Name, User ID, Device ID, Search History, Other User Content, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
   | Aresus | Email Address, Name, User ID, Device ID, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
@@ -69,7 +69,8 @@ Why these and not others:
 - **Not collected:** location
   (Arestemis's places are where to search, not where the phone is; IP addresses are not used for location),
   diagnostics (no crash or analytics SDK), contacts, photos, purchases, browsing history.
-- **Aresium's Contact & support: not declared** (brief 402, owner, 2026-12-06). Without a login the form sends the
+- **Aresium's Contact & support: left off the App Store label** (brief 402, owner, 2026-12-06), but listed in the
+  privacy manifest, which lists every data type the app sends and the server keeps. Without a login the form sends the
   person's name, the email to answer to, the message, the app and iOS version and the language to the account
   server's `contact` collection, which keeps them. Apple lets an app leave such data off the label when it meets
   every condition of the optional-disclosure exception
