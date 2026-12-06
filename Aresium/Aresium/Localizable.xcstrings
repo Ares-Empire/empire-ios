@@ -3593,22 +3593,6 @@
         }
       }
     },
-    "From %@, %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus %1$@, %2$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "From %1$@, %2$@"
-          }
-        }
-      }
-    },
     "From %lld names" : {
       "localizations" : {
         "de" : {
@@ -3935,6 +3919,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importieren"
+          }
+        }
+      }
+    },
+    "Import %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import %@"
+          }
+        }
+      }
+    },
+    "Import %@, %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import %@, %@"
           }
         }
       }
@@ -8939,16 +8943,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importdetails"
-          }
-        }
-      }
-    },
-    "Imported file" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importierte Datei"
           }
         }
       }

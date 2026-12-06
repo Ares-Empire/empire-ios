@@ -110,6 +110,39 @@ struct BackSwipeTests {
         }
     }
 
+    // MARK: the pushed pages' pan (brief 400)
+
+    @Test(.timeLimit(.minutes(1))) func thePagesPanLeavesTheBackSwipesTheirs() async throws {
+        let probe = Probe()
+        let shown = try await Shown(probe)
+        defer { shown.close() }
+        probe.path = [1]
+        let navigation = try await shown.navigation(screens: 2)
+        // The pan as Overview and a month's page put it on their pages, here on the pushed screen's own view.
+        let screen = try #require(navigation.topViewController?.view)
+        let pan = PushedPageRecognizer()
+        screen.addGestureRecognizer(pan)
+        defer { screen.removeGestureRecognizer(pan) }
+        let edge = try #require(navigation.interactivePopGestureRecognizer)
+        let content = try #require(navigation.interactiveContentPopGestureRecognizer)
+
+        // The pan finds the stack it is on, and waits for the edge swipe; the swipe from anywhere waits for the pan.
+        #expect(pan.shouldRequireFailure(of: edge), "the edge swipe wins: the pan begins only once it has failed")
+        #expect(pan.shouldBeRequiredToFail(by: content), "the swipe from anywhere waits for the pan's decision")
+        #expect(!pan.shouldRequireFailure(of: content))
+        #expect(!pan.shouldBeRequiredToFail(by: edge))
+        #expect(Self.begins(edge) && Self.begins(content), "both back swipes stay on")
+
+        // What the pan decides: a touch within 20 pt of the left edge is the back swipe's; away from it, a right swipe
+        // on the first page is left to the swipe from anywhere (back), on the second it turns the page.
+        #expect(PushedPageSwipe.leavesToBackSwipe(startX: 0))
+        #expect(PushedPageSwipe.leavesToBackSwipe(startX: 20))
+        #expect(!PushedPageSwipe.leavesToBackSwipe(startX: 21))
+        #expect(!PushedPageSwipe.begins(dx: 30, dy: 2, second: false), "the first page: a right swipe goes back")
+        #expect(PushedPageSwipe.begins(dx: 30, dy: 2, second: true), "the second page: a right swipe turns")
+        #expect(PushedPageSwipe.begins(dx: -30, dy: 2, second: false), "the first page: a left swipe turns")
+    }
+
     // MARK: the tour
 
     @Test func theTourTurnsItOffWhileItHoldsTheScreen() async throws {

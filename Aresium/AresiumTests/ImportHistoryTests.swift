@@ -9,6 +9,97 @@ struct ImportHistoryTests {
     private let day = "2026-10-01"
     private let iban = "DE02120300000000202051"
 
+    // MARK: names (brief 400)
+
+    private static let berlin = TimeZone(identifier: "Europe/Berlin")!
+
+    private func imported(_ instant: String, earlier: Bool = false, id: UUID = UUID()) throws -> LedgerImport {
+        let date = try #require(ISO8601DateFormatter().date(from: instant))
+        return LedgerImport(id: id, account: account.id, fileName: "fictional.csv", importedAt: date,
+                            earlier: earlier, newCount: 1, alreadyCount: 0, markedCount: 0)
+    }
+
+    private func titles(_ records: [LedgerImport], in history: [LedgerImport]? = nil,
+                        _ language: AppLanguage = .english) -> [String] {
+        let names = ImportNames(history ?? records, timeZone: Self.berlin)
+        return records.map { names.title($0, language: language) }
+    }
+
+    @Test func importTitlesUseTheLocalDayAndTimesWhenItIsShared() throws {
+        let first = try imported("2026-11-13T23:15:00Z")
+        let second = try imported("2026-11-14T16:52:00Z")
+        let tomorrow = try imported("2026-11-14T23:30:00Z")
+        let earlier = try imported("2026-11-14T16:52:00Z", earlier: true)
+        let all = [first, second, tomorrow, earlier]
+
+        #expect(titles([second], in: [second, tomorrow, earlier]) == ["Import 14 Nov 2026"])
+        #expect(titles([second], in: [second, tomorrow, earlier], .german) == ["Import 14. Nov. 2026"])
+        #expect(titles([first, second], in: all) == ["Import 14 Nov 2026, 00:15", "Import 14 Nov 2026, 17:52"])
+        #expect(titles([second], in: all, .german) == ["Import 14. Nov. 2026, 17:52"])
+        #expect(titles([tomorrow], in: all) == ["Import 15 Nov 2026"], "alone on its day in Berlin")
+        #expect(titles([earlier], in: all) == ["Earlier imports"])
+        #expect(titles([earlier], in: all, .german) == ["Frühere Importe"])
+    }
+
+    @Test func importsInTheSameMinuteAreNumberedInTheOrderTheyCameIn() throws {
+        // Four files shared at once (brief 204), seconds apart; the history lists the newest first.
+        let shared = try ["22:08:01", "22:08:07", "22:08:13", "22:08:19"].map { try imported("2026-12-06T\($0)+01:00") }
+        let later = try imported("2026-12-06T22:09:02+01:00")
+        let history = [later] + shared.reversed()
+
+        #expect(titles(shared, in: history) == ["Import 6 Dec 2026, 22:08", "Import 6 Dec 2026, 22:08 (2)",
+                                                "Import 6 Dec 2026, 22:08 (3)", "Import 6 Dec 2026, 22:08 (4)"])
+        #expect(titles(shared, in: history, .german) == ["Import 6. Dez. 2026, 22:08", "Import 6. Dez. 2026, 22:08 (2)",
+                                                         "Import 6. Dez. 2026, 22:08 (3)", "Import 6. Dez. 2026, 22:08 (4)"])
+        #expect(titles([later], in: history) == ["Import 6 Dec 2026, 22:09"], "the next minute has a name of its own")
+        #expect(Set(titles(history, in: history)).count == history.count, "every import has its own name")
+
+        // Three at once; once the first is deleted, the other two are named as a pair.
+        let three = Array(shared.prefix(3))
+        #expect(titles(three) == ["Import 6 Dec 2026, 22:08", "Import 6 Dec 2026, 22:08 (2)", "Import 6 Dec 2026, 22:08 (3)"])
+        #expect(titles(Array(three.dropFirst())) == ["Import 6 Dec 2026, 22:08", "Import 6 Dec 2026, 22:08 (2)"])
+
+        // Two at the very same instant: in the order of their ids, whatever order the history lists them in.
+        let a = try imported("2026-12-06T22:08:01+01:00", id: UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!)
+        let b = try imported("2026-12-06T22:08:01+01:00", id: UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!)
+        #expect(titles([a, b], in: [b, a]) == ["Import 6 Dec 2026, 22:08", "Import 6 Dec 2026, 22:08 (2)"])
+        #expect(titles([a, b], in: [a, b]) == ["Import 6 Dec 2026, 22:08", "Import 6 Dec 2026, 22:08 (2)"])
+    }
+
+    @Test func aCollisionIsTheSameLocalMinuteAcrossMidnight() throws {
+        // 23:59 and 00:00 in Berlin: two days there, though one day in UTC.
+        let before = try imported("2026-12-06T22:59:50Z")
+        let first = try imported("2026-12-06T23:00:10Z")
+        let second = try imported("2026-12-06T23:00:40Z")
+        #expect(titles([before, first, second]) == ["Import 6 Dec 2026", "Import 7 Dec 2026, 00:00",
+                                                    "Import 7 Dec 2026, 00:00 (2)"])
+        // Two neighbouring minutes on one Berlin day are no collision.
+        let late = try imported("2026-12-06T22:30:00Z")
+        let later = try imported("2026-12-06T22:31:00Z")
+        #expect(titles([late, later]) == ["Import 6 Dec 2026, 23:30", "Import 6 Dec 2026, 23:31"])
+        // The hour that repeats when the clocks go back (Berlin, 25 Oct 2026): 02:30 twice is one name, told apart.
+        let summer = try imported("2026-10-25T00:30:00Z")
+        let winter = try imported("2026-10-25T01:30:00Z")
+        #expect(titles([summer, winter]) == ["Import 25 Oct 2026, 02:30", "Import 25 Oct 2026, 02:30 (2)"])
+    }
+
+    @Test func theCheckNamesAPaymentsImportByItsName() throws {
+        let single = try imported("2026-11-14T16:52:00Z")
+        let earlier = try imported("2026-11-14T16:52:00Z", earlier: true)
+        var names = ImportNames([single, earlier], timeZone: Self.berlin)
+        #expect(ImportPresentation.source(single, names: names, language: .english) == "From Import 14 Nov 2026")
+        #expect(ImportPresentation.source(single, names: names, language: .german) == "Aus Import 14. Nov. 2026")
+        #expect(ImportPresentation.source(earlier, names: names, language: .english) == "From earlier imports")
+        #expect(ImportPresentation.source(earlier, names: names, language: .german) == "Aus früheren Importen")
+        #expect(ImportPresentation.source(nil, names: names, language: .english) == nil)
+
+        let twin = try imported("2026-11-14T16:52:30Z")
+        names = ImportNames([twin, single, earlier], timeZone: Self.berlin)
+        #expect(ImportPresentation.source(single, names: names, language: .english) == "From Import 14 Nov 2026, 17:52")
+        #expect(ImportPresentation.source(twin, names: names, language: .english) == "From Import 14 Nov 2026, 17:52 (2)")
+        #expect(ImportPresentation.source(twin, names: names, language: .german) == "Aus Import 14. Nov. 2026, 17:52 (2)")
+    }
+
     private func payment(_ id: String, account: String? = nil, amount: String = "-20.00",
                          imports: [UUID]? = nil, sequence: Int = 1) -> LedgerPayment {
         let accountID = account ?? self.account.id

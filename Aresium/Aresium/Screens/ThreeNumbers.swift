@@ -7,7 +7,7 @@ struct ThreeNumbersHead: View {
     let palette: Palette
     let scope: DashboardScope
     @Binding var side: DashboardSide
-    /// Where the pager under it stands (nil: the pages turn only with a tap).
+    /// Where the pager under it stands (nil when only one page is laid out in a layout preview).
     let turn: PageTurn?
     /// The head in view: where it scrolls with the lists, each page has one.
     let shown: Bool
@@ -141,6 +141,7 @@ struct ThreeNumbers: View {
 /// nothing else again.
 @MainActor @Observable
 final class PageTurn {
+    /// nil: the line stands under the side shown, and moves with it (the pushed pages but while a finger drags them).
     var position: CGFloat?
 
     /// Read from a page in view; nil for one a page's width away.

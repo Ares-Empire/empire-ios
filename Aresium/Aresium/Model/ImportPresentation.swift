@@ -1,17 +1,74 @@
 import Foundation
 import Observation
 
-nonisolated enum ImportPresentation {
-    static func title(_ record: LedgerImport, language: AppLanguage = .current) -> String {
+/// The names of the imports in one history (brief 400): the day each came in, "Import 14 Nov 2026"; on a day with more
+/// than one import each carries its time as well, "Import 14 Nov 2026, 17:52"; imports in the same minute, which would
+/// still share a name, are told apart in the order they came in: the first keeps the name, the next are "… (2)",
+/// "… (3)". Made from the whole history at once, so the list, an import's page and the check name each import alike.
+/// Days and minutes are the iPhone's own (`timeZone`), as the names show them.
+nonisolated struct ImportNames: Sendable {
+    let timeZone: TimeZone
+    /// The days (their start) on which more than one import came in.
+    private let sharedDays: Set<Date>
+    /// The imports after the first in their minute: 2, 3, …
+    private let numbers: [UUID: Int]
+
+    init(_ records: [LedgerImport], timeZone: TimeZone = .current) {
+        self.timeZone = timeZone
+        let calendar = ImportPresentation.calendar(in: timeZone)
+        // In the order they came in; two at the very same instant (not seen) in the order of their ids, so every screen
+        // numbers them alike.
+        let imports = records.filter { !$0.earlier }
+            .sorted { ($0.importedAt, $0.id.uuidString) < ($1.importedAt, $1.id.uuidString) }
+        var perDay: [Date: Int] = [:]
+        var perMinute: [DateComponents: Int] = [:]
+        var numbers: [UUID: Int] = [:]
+        for record in imports {
+            perDay[calendar.startOfDay(for: record.importedAt), default: 0] += 1
+            // A name shows the day and, where the day is shared, the minute: the same minute is the same name (also in
+            // the hour that repeats when the clocks go back).
+            let minute = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: record.importedAt)
+            let count = perMinute[minute, default: 0] + 1
+            perMinute[minute] = count
+            if count > 1 { numbers[record.id] = count }
+        }
+        sharedDays = Set(perDay.filter { $0.value > 1 }.keys)
+        self.numbers = numbers
+    }
+
+    /// "Import 14 Nov 2026" (German "Import 14. Nov. 2026"), "Import 14 Nov 2026, 17:52", "Import 14 Nov 2026, 17:52 (2)",
+    /// or "Earlier imports".
+    func title(_ record: LedgerImport, language: AppLanguage = .current) -> String {
         if record.earlier { return language.string("Earlier imports") }
-        return record.fileName ?? language.string("Imported file")
+        let style = ImportPresentation.dateStyle(language: language, timeZone: timeZone)
+        let day = record.importedAt.formatted(style.day().month(.abbreviated).year())
+        let calendar = ImportPresentation.calendar(in: timeZone)
+        guard sharedDays.contains(calendar.startOfDay(for: record.importedAt)) else {
+            return language.string("Import \(day)")
+        }
+        let time = record.importedAt.formatted(style.hour().minute())
+        let name = language.string("Import \(day), \(time)")
+        return numbers[record.id].map { "\(name) (\($0))" } ?? name
+    }
+}
+
+nonisolated enum ImportPresentation {
+    fileprivate static func calendar(in timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    fileprivate static func dateStyle(language: AppLanguage, timeZone: TimeZone) -> Date.FormatStyle {
+        Date.FormatStyle(locale: language.locale, calendar: calendar(in: timeZone), timeZone: timeZone)
     }
 
     static func date(_ record: LedgerImport, language: AppLanguage = .current) -> String {
-        record.importedAt.formatted(.dateTime.day().month(.abbreviated).year().hour().minute().locale(language.locale))
+        record.importedAt.formatted(dateStyle(language: language, timeZone: .current)
+            .day().month(.abbreviated).year().hour().minute())
     }
 
-    /// "Imported 6 Dec 2026, 05:52": when the file came in (an import's row and page).
+    /// When the file came in, with its exact time (an import's page).
     static func imported(_ record: LedgerImport, language: AppLanguage = .current) -> String {
         language.string("Imported \(date(record, language: language))")
     }
@@ -61,14 +118,12 @@ nonisolated enum ImportPresentation {
         let value: String
     }
 
-    /// Where a payment of the check came from: "From Umsaetze.csv, 6 Dec 2026, 05:52" / "From earlier imports".
-    static func source(_ record: LedgerImport?, language: AppLanguage) -> String? {
+    /// Where a payment of the check came from, by the import's name: "From Import 6 Dec 2026" / "From earlier imports".
+    static func source(_ record: LedgerImport?, names: ImportNames, language: AppLanguage) -> String? {
         guard let record else { return nil }
         if record.earlier { return language.string("From earlier imports") }
-        let name = title(record, language: language)
-        let day = record.importedAt.formatted(.dateTime.day().month(.abbreviated).year().hour().minute()
-            .locale(language.locale))
-        return language.string("From \(name), \(day)")
+        let name = names.title(record, language: language)
+        return language.string("From \(name)")
     }
 
     static func differences(_ fields: Set<ImportBookingEvidence.Field>, language: AppLanguage) -> String {
@@ -194,19 +249,26 @@ final class ImportDetailModel {
     let phone: PhoneBackend
     let id: UUID
     private(set) var entry: ImportListEntry?
+    /// The names of the whole history, as the list gave them.
+    private(set) var names: ImportNames
     private(set) var plan: ImportDeletionPlan?
     private(set) var changedPlan = false
     private(set) var working = false
     private(set) var problem: String?
 
-    init(phone: PhoneBackend, entry: ImportListEntry) {
+    init(phone: PhoneBackend, entry: ImportListEntry, names: ImportNames) {
         self.phone = phone
         id = entry.id
         self.entry = entry
+        self.names = names
     }
 
     func load() async {
-        do { entry = try await phone.ledger.importList().first { $0.id == id } }
+        do {
+            let entries = try await phone.ledger.importList()
+            names = ImportNames(entries.map(\.record))
+            entry = entries.first { $0.id == id }
+        }
         catch { problem = error.ledgerFailureMessage }
     }
 
@@ -251,6 +313,7 @@ final class ImportReviewModel {
     let phone: PhoneBackend
     let importID: UUID?
     private(set) var marks: [ImportMark]?
+    private(set) var names = ImportNames([])
     private(set) var answered = 0
     private(set) var working = false
     private(set) var problem: String?
@@ -261,7 +324,11 @@ final class ImportReviewModel {
     }
 
     func load() async {
-        do { marks = try await phone.ledger.importMarks(in: importID) }
+        do {
+            let review = try await phone.ledger.importReview(in: importID)
+            names = review.names
+            marks = review.marks
+        }
         catch { problem = error.ledgerFailureMessage }
     }
 
@@ -278,5 +345,12 @@ final class ImportReviewModel {
         }
         await load()
         return marks?.isEmpty == true
+    }
+}
+
+private extension PhoneLedger {
+    func importReview(in importID: UUID?) throws -> (marks: [ImportMark], names: ImportNames) {
+        let names = ImportNames(try importRecords())
+        return (try importMarks(in: importID), names)
     }
 }
