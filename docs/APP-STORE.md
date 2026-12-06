@@ -196,7 +196,7 @@ The keywords repeat no word of the name or subtitle (App Store search joins the 
 Left out on purpose: "budget" (Aresium sets no budgets), "Excel" and "PayPal" (brand names; the description may name
 the files it reads).
 
-**Description, en-US** (1,962 of 4,000):
+**Description, en-US** (2,088 of 4,000):
 
 ```text
 Aresium sorts the payments from your bank's file into categories and adds them up. No sign-in, no bank connection: everything stays on your iPhone.
@@ -205,7 +205,7 @@ Your data
 Everything you import or enter is stored only on your iPhone. Aresium has no sign-in and no server that keeps your data, so nobody but you can see it, not even the team behind Aresium. Aresium sends nothing by itself. Something leaves your iPhone only when you send it yourself: a message to support, or the name and column layout of a bank Aresium doesn't know yet. Aresium never sends your payments. Like every app's data, it is part of your iPhone's own backup, if you use one.
 
 Import
-Download your payments from your bank or PayPal and open the file in Aresium, from Files or the share sheet. Aresium reads CSV, CAMT, MT940, Excel and ZIP. "How do I get my file?" shows the steps for common German banks. For a bank Aresium doesn't know yet, it asks whether the first payments look right. Payments that are already there are not added twice.
+Download your payments from your bank or PayPal and open the file in Aresium, from Files or the share sheet. Aresium reads CSV, CAMT, MT940, Excel and ZIP. "How do I get my file?" shows the steps for common German banks. For a bank Aresium doesn't know yet, it asks whether the first payments look right. Payments that are already there are not added twice; when one matches only by day and amount, Aresium asks you. Settings lists every import, and you can delete any of them again.
 
 Categories
 Choose the categories you use, and Aresium sorts your payments into them. Change a payment's category, and Aresium remembers it for that shop.
@@ -229,7 +229,7 @@ Aresium doesn't move money and gives no financial advice.
 Tap Start tour to try it with made-up data.
 ```
 
-**Description, de-DE** (2,236 of 4,000):
+**Description, de-DE** (2,376 of 4,000):
 
 ```text
 Aresium sortiert die Buchungen aus der Datei deiner Bank in Kategorien und rechnet sie zusammen. Ohne Anmeldung, ohne Bankzugang: Alles bleibt auf deinem iPhone.
@@ -238,7 +238,7 @@ Deine Daten
 Alles, was du importierst oder einträgst, liegt nur auf deinem iPhone. Aresium hat keine Anmeldung und keinen Server, der deine Daten speichert. Niemand außer dir kann sie sehen, auch nicht das Team hinter Aresium. Aresium sendet nichts von selbst. Etwas verlässt dein iPhone nur, wenn du es selbst schickst: eine Nachricht an den Support oder den Namen und Spaltenaufbau einer Bank, die Aresium noch nicht kennt. Deine Buchungen schickt Aresium nie. Wie die Daten jeder App sind sie Teil des Backups deines iPhones, wenn du eins nutzt.
 
 Import
-Lade deine Umsätze bei deiner Bank oder bei PayPal herunter und öffne die Datei in Aresium, aus der Dateien-App oder über das Teilen-Menü. Aresium liest CSV, CAMT, MT940, Excel und ZIP. „Wie komme ich an meine Datei?“ zeigt die Schritte für die gängigen deutschen Banken. Kennt Aresium deine Bank noch nicht, fragt es, ob die ersten Buchungen stimmen. Buchungen, die schon da sind, kommen nicht doppelt dazu.
+Lade deine Umsätze bei deiner Bank oder bei PayPal herunter und öffne die Datei in Aresium, aus der Dateien-App oder über das Teilen-Menü. Aresium liest CSV, CAMT, MT940, Excel und ZIP. „Wie komme ich an meine Datei?“ zeigt die Schritte für die gängigen deutschen Banken. Kennt Aresium deine Bank noch nicht, fragt es, ob die ersten Buchungen stimmen. Buchungen, die schon da sind, kommen nicht doppelt dazu; stimmt eine nur in Tag und Betrag überein, fragt Aresium dich. In den Einstellungen siehst du jeden Import und kannst jeden wieder löschen.
 
 Kategorien
 Wähl die Kategorien, die du brauchst, und Aresium sortiert deine Buchungen hinein. Änderst du die Kategorie einer Buchung, merkt Aresium sich das für dieses Geschäft.
@@ -262,8 +262,8 @@ Aresium überweist kein Geld und gibt keine Finanzberatung.
 Mit „Tour starten“ probierst du es mit erfundenen Daten aus.
 ```
 
-Every feature named is in 1.0. Not named: the import list (brief 396, not built yet; add a line once it ships), leaving
-an import out, the accounts page.
+Every feature named is in 1.0. The import list is named in Import (brief 396, merged 2026-12-06). Not named: leaving an import out, the accounts
+page.
 
 **Category:** Finance (primary), no secondary.
 
