@@ -18,7 +18,7 @@ struct PaybackTests {
     private func setup(_ payments: [LedgerPayment], engine: AresiumEngine? = nil) async throws -> (PhoneBackend, DashboardStore) {
         let phone = try await PhoneCountingTests.backend(engine: engine)
         let chosen = ["other", "groceries", "savings-investing", "salary", "cash"].enumerated().map { ChosenCategory(id: $0.element, order: $0.offset) }
-        try await phone.ledger.restore(LedgerExport(exported: "2026-10-30",
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-10-30",
             accounts: [LedgerAccount(id: "fictional-paybacks", name: "Fictional Bank")], payments: payments,
             categories: chosen, learned: [], layouts: []), catalog: #require(phone.catalog))
         try await phone.refresh()
@@ -278,10 +278,11 @@ struct PaybackTests {
         #expect(try await copy.export().payments == before.payments)
         try await clean(copy)
         _ = try await phone.importFiles([file])
-        #expect(try await phone.export().payments == before.payments)
+        let repeated = try await phone.export()
+        #expect(repeated.beforeImportHistory(schema: 10).payments == before.beforeImportHistory(schema: 10).payments)
+        #expect(repeated.payments.allSatisfy { $0.importIDs?.count == 2 })
         try await clean(phone)
-        var six = before
-        six.schema = 6
+        var six = before.beforeImportHistory(schema: 6)
         for index in six.payments.indices { six.payments[index].paysBack = nil }
         let old = try LedgerExport.decode(six.encoded())
         let restored = try await PhoneCountingTests.backend()
@@ -352,7 +353,7 @@ struct PaybackTests {
         try FileManager.default.createDirectory(at: storage.directory, withIntermediateDirectories: true)
         var oldPayment = payment("out", "-120.00")
         oldPayment.raw = .null
-        try await Task.detached {
+        try await Task.detached { [oldPayment] in
             let schema = Schema(versionedSchema: LedgerSchemaV6.self)
             let config = ModelConfiguration("Aresium", schema: schema, url: storage.storeURL, cloudKitDatabase: .none)
             let container = try ModelContainer(for: schema, configurations: config)
@@ -363,7 +364,9 @@ struct PaybackTests {
             try context.save()
         }.value
         let ledger = try await Task.detached { try storage.open() }.value
-        #expect(try await ledger.payment("out") == oldPayment)
+        let opened = try await ledger.export()
+        #expect(opened.beforeImportHistory(schema: 6).payments == [oldPayment])
+        #expect(opened.payments.first?.importIDs == [])
         let phone = PhoneBackend(ledger: ledger, engine: try await AresiumEngine.bundledForPhone(), defaults: PhoneTest.defaults())
         try await phone.load()
         _ = try await phone.importFiles([PhoneTest.vrBank([("11.10.2026", "Robin Example", "Half of trip", 6000)])])

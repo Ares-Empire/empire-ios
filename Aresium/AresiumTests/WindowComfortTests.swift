@@ -171,7 +171,12 @@ struct WindowComfortTests {
         #expect(stored.state == .waiting && stored.declined.isEmpty)
 
         _ = try await phone.importFiles([PhoneTest.vrBank([("29.10.2026", "FIKTIV KIOSK", "Kartenzahlung", -150)])])
-        #expect(phone.receiptQuestions.map(\.id).contains(first.id), "asked again after the next import")
+        #expect(!phone.receiptQuestions.map(\.id).contains(first.id), "an unrelated import leaves it waiting")
+        let shop = try #require(stored.shop)
+        let cents = Int((stored.totalValue * 100).rounded())
+        _ = try await phone.importFiles([PhoneTest.vrBank([("29.10.2026", shop, "Kartenzahlung", -cents)])])
+        #expect(phone.receiptQuestions.map(\.id).contains(first.id), "a new candidate makes the question relevant again")
+
     }
 
     /// Edit receipt's question: Later ends Edit; the corrected values stay, the receipt waits, nothing is declined.

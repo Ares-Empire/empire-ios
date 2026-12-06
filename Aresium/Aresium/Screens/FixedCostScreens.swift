@@ -88,6 +88,7 @@ struct FixedCostsScreen: View {
             }
         }
         .undoBar($undo, accent: nil)
+        .onChange(of: store.phone?.importEdit) { undo = nil }
     }
 
     @ViewBuilder private var content: some View {

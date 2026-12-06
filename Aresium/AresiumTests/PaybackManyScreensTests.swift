@@ -25,7 +25,7 @@ struct PaybackManyScreensTests {
         let chosen = ["other", "eating-out", "parents-family", "savings-investing"].enumerated().map {
             ChosenCategory(id: $0.element, order: $0.offset)
         }
-        try await phone.ledger.restore(LedgerExport(exported: "2026-10-30",
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-10-30",
             accounts: [LedgerAccount(id: "fictional-many", name: "Fictional Bank")], payments: payments,
             categories: chosen, learned: [], layouts: []), catalog: #require(phone.catalog))
         try await phone.refresh()

@@ -106,3 +106,20 @@ final class PhoneWork {
 
     func count(_ work: PhoneBackend.Work) -> Int { calls.filter { $0 == work }.count }
 }
+
+extension LedgerExport {
+    /// Gives a fixture the fields available before import history, preserving earlier features for their own tests.
+    func beforeImportHistory(schema: Int) -> LedgerExport {
+        var old = self
+        old.schema = schema
+        old.imports = []
+        for index in old.payments.indices {
+            old.payments[index].importIDs = nil
+            old.payments[index].keyImports = nil
+            old.payments[index].primaryKey = nil
+            old.payments[index].bankBalance = nil
+            old.payments[index].checkAgainst = nil
+        }
+        return old
+    }
+}

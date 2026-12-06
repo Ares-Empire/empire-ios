@@ -434,8 +434,8 @@ struct PaymentNamesTests {
         #expect(try await restored.ledger.payments() == export.payments)
         #expect(try await restored.ledger.paymentNames() == export.nameRules)
         #expect(try await restored.renameInfo(id: payment.id).ownName == "Birthday")
-        var three = try JSONSerialization.jsonObject(with: export.encoded()) as! [String: Any]
-        three["schema"] = 3
+        var three = try JSONSerialization.jsonObject(with: export.beforeImportHistory(schema: 3).encoded()) as! [String: Any]
+        three.removeValue(forKey: "imports")
         three.removeValue(forKey: "nameRules")
         three["payments"] = (three["payments"] as! [[String: Any]]).map { $0.filter { $0.key != "ownName" } }
         let old = try await self.phone()
@@ -523,7 +523,9 @@ struct PaymentNamesTests {
         try await Task.detached { try Self.writeVersionThree(before, storage: storage) }.value
         let ledger = try await Task.detached { try storage.open() }.value
         let after = try await ledger.export()
-        #expect(after.accounts == before.accounts && after.payments == before.payments)
+        #expect(after.accounts == before.accounts)
+        #expect(after.beforeImportHistory(schema: 3).payments == before.beforeImportHistory(schema: 3).payments)
+        #expect(after.payments.allSatisfy { $0.importIDs == [] })
         #expect(after.receipts == before.receipts && after.learned == before.learned)
         #expect(after.layouts == before.layouts && after.shopNames == before.shopNames)
         #expect(after.categories.map(\.id) == before.categories.map(\.id))

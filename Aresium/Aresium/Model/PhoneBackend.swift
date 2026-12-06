@@ -34,6 +34,8 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     let name: String
     var added = 0
     var already = 0
+    var marked = 0
+    var deleted = false
     var sorted = 0
     var waiting = 0
     var account: String?
@@ -54,11 +56,21 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     /// Waiting card receipts that joined one of this file's payments.
     var receiptsJoined = 0
 
-    var failed: Bool { error != nil }
+    var failed: Bool { error != nil || deleted }
+
+    mutating func record(_ counts: AddedPayments, account id: String) {
+        added = counts.added
+        already = counts.already
+        marked = counts.marked
+        newIDs = counts.newIDs
+        account = counts.accountName
+        accountID = id
+    }
 
     var displayMessage: String { displayMessage(language: .current) }
 
     func displayMessage(language: AppLanguage) -> String {
+        if deleted { return language.string("\(name): This import has been deleted.") }
         if let error { return "\(name): \(error.description(language: language))" }
         if layoutGuess != nil { return language.string("\(name): check its columns") }
         return language.string("\(name): \(added) new · \(already) already there")
@@ -137,6 +149,8 @@ final class PhoneBackend {
     /// A write that invalidates questions can finish while an offer is being assembled.
     @ObservationIgnored var receiptQuestionRevision = 0
     @ObservationIgnored var answeringReceiptQuestions: Set<UUID> = []
+    @ObservationIgnored private var runningImportWork: Set<UUID> = []
+    private(set) var importEdit: ImportEdit?
 
     static let learnedVersionKey = "aresium.phone.learnedEngineVersion"
     /// The app's own sorting besides the engine's: raised when a change here sorts stored payments differently, so they
@@ -164,10 +178,13 @@ final class PhoneBackend {
 
     /// Reads the engine's categories and the store's numbers; call once after opening.
     func load() async throws {
+        try await ledger.prepareEarlierImports()
         let catalog = try await engine.catalog()
         self.catalog = catalog
         await ledger.configurePaybacks(catalog: catalog)
         try await refreshAfterSortingIfNeeded()
+        _ = try await runImportWork { _ in true }
+        try await refresh()
     }
 
     private func refreshAfterSortingIfNeeded() async throws {
@@ -213,9 +230,17 @@ final class PhoneBackend {
     func refresh() async throws {
         let interval = PickerTiming.begin("refresh")
         defer { interval.end() }
-        let value = try await ledger.summary()
-        guard !isEnded else { throw LedgerError.ended }
-        PickerTiming.measure("summary.publish") { if summary != value { summary = value } }
+        let observer = await ledger.batchObserver()
+        for _ in 0..<3 {
+            let token = observer.token
+            let value = try await ledger.summary()
+            guard !isEnded else { throw LedgerError.ended }
+            let published = observer.publish(at: token) {
+                PickerTiming.measure("summary.publish") { if summary != value { summary = value } }
+            }
+            if published { return }
+        }
+        throw BatchChangeError.changed
     }
 
     /// The person's categories as the screens and the dashboard name them, in the app's language.
@@ -243,7 +268,14 @@ final class PhoneBackend {
     }
 
     private func buildDashboard(language: AppLanguage = .current) async throws -> Dashboard {
-        try await ledger.dashboard(engine: engine, catalog: catalogValue(), language: language, today: today(), preferences: dashboardPreferences)
+        let catalog = try await catalogValue()
+        for _ in 0..<3 {
+            do {
+                return try await ledger.dashboard(engine: engine, catalog: catalog, language: language, today: today(),
+                                                  preferences: dashboardPreferences)
+            } catch BatchChangeError.changed { try checkActive() }
+        }
+        throw BatchChangeError.changed
     }
 
     func transactionDetail(id: String) async throws -> TransactionDetail {
@@ -325,59 +357,109 @@ final class PhoneBackend {
     /// sorts: all payments in one `sortPayments` call (the own-transfer rules look across them), applied to the new
     /// ones and to the ones it affects (`PhoneLedger.applySort`).
     func importFiles(_ files: [ImportFile]) async throws -> [PhoneImportResult] {
+        try await importFiles(attempts: files.map { ImportAttempt(file: $0) })
+    }
+
+    func importFiles(attempts: [ImportAttempt]) async throws -> [PhoneImportResult] {
         #if DEBUG
         try await beforeWork?(.importFiles)
         #endif
         var results: [PhoneImportResult] = []
-        var fresh: [[String]] = []          // per file: its new payment ids
         let layouts = try await ledger.layouts()
         let confirmed = Set(layouts.map(PhoneLedger.layoutID))
-        for file in files {
+        for attempt in attempts {
+            try checkActive()
+            let file = attempt.file
             var result = PhoneImportResult(name: file.name)
             do {
-                let read = try await engine.readBankFile(file.data, layouts: layouts)
-                if let guess = read.needsLayout {
-                    result.layoutGuess = guess
-                    result.readings = await readings(of: file, layouts: layouts)
+                if let (record, added) = try await ledger.recordedImport(attempt.id) {
+                    result.record(added, account: record.account)
                 } else {
-                    let account = AccountKey.account(for: read)
-                    let added = try await ledger.add(read, account: account)
-                    result.accountID = account.id
-                    result.added = added.newIDs.count
-                    result.newIDs = added.newIDs
-                    result.already = added.already
-                    result.account = added.accountName
-                    fresh.append(added.newIDs)
-                    // An unknown bank's file, read with the layout the person confirmed: its format may go to us.
-                    if read.format == "csv", read.bank == nil, let layout = read.layout,
-                       confirmed.contains(PhoneLedger.layoutID(layout)) {
-                        result.bankFormat = await bankFormat(of: layout, read: read)
+                    let read = try await engine.readBankFile(file.data, layouts: layouts)
+                    try checkActive()
+                    if let guess = read.needsLayout {
+                        result.layoutGuess = guess
+                        result.readings = await readings(of: file, layouts: layouts)
+                    } else {
+                        let account = AccountKey.account(for: read)
+                        let added = try await ledger.add(read, account: account, fileName: file.name, attemptID: attempt.id)
+                        if !read.transactions.isEmpty { result.record(added, account: account.id) }
+                        // A file read with a layout the person confirmed may offer to send its format.
+                        if read.format == "csv", read.bank == nil, let layout = read.layout,
+                           confirmed.contains(PhoneLedger.layoutID(layout)) {
+                            result.bankFormat = await bankFormat(of: layout, read: read)
+                        }
                     }
                 }
+            } catch LedgerError.importDeleted {
+                result.deleted = true
             } catch let error as EngineError {
                 result.error = error
             }
-            if fresh.count == results.count { fresh.append([]) }
             results.append(result)
         }
-        let newIDs = Set(fresh.joined())
-        if !newIDs.isEmpty {
-            let sorted = try await sort(fresh: newIDs)
-            for index in results.indices {
-                let ids = fresh[index]
-                results[index].sorted = ids.filter { id in (sorted[id] ?? nil) != nil }.count
-                results[index].waiting = ids.count - results[index].sorted
-            }
-            // Receipts waiting for these payments: an exact match joins now (counted with the file its payment came
-            // from), the others are asked after the import.
-            let round = try await matchWaitingReceipts()
-            for payment in round.joined.values {
-                let index = fresh.firstIndex { $0.contains(payment) } ?? 0
-                if results.indices.contains(index) { results[index].receiptsJoined += 1 }
-            }
+        let attempts = Set(attempts.map(\.id))
+        let round = try await runImportWork { $0.importID.map(attempts.contains) ?? false }
+        results = try await recount(results)
+        for payment in round.joined.values {
+            if let index = results.firstIndex(where: { $0.newIDs.contains(payment) }) { results[index].receiptsJoined += 1 }
         }
         try await refresh()
         return results
+    }
+
+    /// The work is removed only after its sort and receipt round finish. Failure leaves it due across a launch.
+    private func runImportWork(_ includes: (ImportFollowUp) -> Bool) async throws -> ReceiptMatchRound {
+        let due = try await ledger.pendingImportWork().filter { includes($0) && !runningImportWork.contains($0.id) }
+        guard !due.isEmpty else { return ReceiptMatchRound() }
+        let ids = Set(due.map(\.id))
+        runningImportWork.formUnion(ids)
+        defer { runningImportWork.subtract(ids) }
+        do {
+            try checkActive()
+            let fresh = Set(due.filter { $0.kind == .sortAndMatch }.flatMap(\.paymentIDs))
+            try await sort(fresh: fresh)
+            let round = fresh.isEmpty ? ReceiptMatchRound() : try await matchWaitingReceipts(among: fresh)
+            try checkActive()
+            try await ledger.finishImportWork(ids)
+            return round
+        } catch {
+            if error is CancellationError || error as? LedgerError == .ended { throw error }
+            Self.storageLog.error("import follow-up stays due: \(String(describing: error), privacy: .private)")
+            return ReceiptMatchRound()
+        }
+    }
+
+    func deletionPlan(_ id: UUID) async throws -> ImportDeletionPlan {
+        try await ledger.deletionPlan(id, engine: engine, catalog: catalogValue())
+    }
+
+    func deleteImport(_ id: UUID, plan: ImportDeletionPlan) async throws {
+        try checkActive()
+        let removed = try await ledger.deleteImport(id, plan: plan)
+        await finishImportEdit(removing: removed)
+    }
+
+    func answerImportMark(_ id: String, keeping candidate: String?) async throws {
+        try checkActive()
+        let removed = try await ledger.answerImportMark(id, keeping: candidate)
+        await finishImportEdit(removing: removed)
+    }
+
+    private func finishImportEdit(removing removed: Set<String>) async {
+        if !removed.isEmpty {
+            receiptQuestionRevision &+= 1
+            receiptQuestions.removeAll { $0.options.contains { removed.contains($0.id) } }
+        }
+        importEdit = ImportEdit(removed: removed)
+        do {
+            _ = try await runImportWork { $0.kind == .sort }
+        } catch {
+            Self.storageLog.error("import sort stays due: \(String(describing: error), privacy: .private)")
+        }
+        do { try await refresh() } catch {
+            Self.storageLog.error("could not refresh after import edit: \(String(describing: error), privacy: .private)")
+        }
     }
 
     /// No category chosen yet: what an import adds waits as Not sorted, so the category picker follows it.

@@ -11,13 +11,17 @@ struct ImportChoices {
     let choosePhoto: () -> Void
     /// Cash spent or received by hand (brief 33).
     let addCash: () -> Void
+    let paymentsToCheck: Int
+    let review: (() -> Void)?
 
     init(chooseFile: @escaping () -> Void, scanReceipt: @escaping () -> Void, choosePhoto: @escaping () -> Void,
-         addCash: @escaping () -> Void) {
+         addCash: @escaping () -> Void, paymentsToCheck: Int = 0, review: (() -> Void)? = nil) {
         self.chooseFile = chooseFile
         self.scanReceipt = VNDocumentCameraViewController.isSupported ? scanReceipt : nil
         self.choosePhoto = choosePhoto
         self.addCash = addCash
+        self.paymentsToCheck = paymentsToCheck
+        self.review = review
     }
 
     /// The tour: every choice only answers its import step; nothing is picked, scanned, read or entered.
@@ -40,6 +44,12 @@ struct ImportMenu<Label: View>: View {
             }
             Button("Choose receipt photo", systemImage: "photo", action: choices.choosePhoto)
             Button("Add cash", systemImage: "banknote", action: choices.addCash)
+            // Open checks after an import (brief 396): a group of its own under the ways to import.
+            if let review = choices.review, choices.paymentsToCheck > 0 {
+                Section {
+                    Button(ImportPresentation.openChecks(choices.paymentsToCheck), systemImage: "doc.on.doc", action: review)
+                }
+            }
         } label: {
             label()
         }
@@ -154,6 +164,25 @@ private struct ImportToast: View {
             }
             ForEach(Array(banner.files(language: language).enumerated()), id: \.offset) { _, result in
                 Text(result).font(AppFont.text(12)).foregroundStyle(palette.secondary)
+            }
+            // Open checks after an import (brief 396): a line of the result, as its first line (symbol, words), that
+            // leads to the check; set apart by the result's thin line, as the bank card's offer is.
+            if !banner.results.isEmpty, store.paymentsToCheck > 0 {
+                Rectangle().fill(palette.line).frame(height: 1).padding(.vertical, 2)
+                Button(action: store.reviewPayments) {
+                    HStack(spacing: 9) {
+                        Image(systemName: "doc.on.doc").foregroundStyle(palette.secondary).accessibilityHidden(true)
+                        Text(verbatim: ImportPresentation.openChecks(store.paymentsToCheck, language: language))
+                            .font(AppFont.text(13, weight: .semibold)).foregroundStyle(palette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(palette.muted).accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             if !banner.pdfNames.isEmpty {
                 if !banner.isPDFOnly {

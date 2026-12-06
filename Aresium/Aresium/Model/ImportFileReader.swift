@@ -6,6 +6,12 @@ nonisolated struct ImportFile: Sendable, Equatable {
     let data: Data
 }
 
+/// A selection becomes a new attempt. The queue keeps the same identity through Retry and the column check.
+nonisolated struct ImportAttempt: Sendable {
+    let id = UUID()
+    let file: ImportFile
+}
+
 nonisolated enum ImportFileSource: Sendable {
     /// Picked in the file picker: the person's own file, read where it is and never touched.
     case picker

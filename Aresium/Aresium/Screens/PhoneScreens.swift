@@ -694,9 +694,11 @@ struct PhoneSettingsSection: View {
     #if DEBUG
     /// Screenshots: `-openReceipts` opens Receipts at once, `-openCategories` Categories.
     @State private var showsReceipts = LaunchArguments.current.contains("-openReceipts")
+    @State private var showsImports = LaunchArguments.current.contains("-openImports")
     @State private var showsCategories = false
     #else
     @State private var showsReceipts = false
+    @State private var showsImports = false
     @State private var showsCategories = false
     #endif
 
@@ -711,6 +713,11 @@ struct PhoneSettingsSection: View {
                     SettingsDivider()
                     Button { showsReceipts = true } label: {
                         SettingsRow(title: String(localized: "Receipts"), value: String(phone.summary.receipts))
+                    }
+                    .buttonStyle(SettingsRowStyle())
+                    SettingsDivider()
+                    Button { showsImports = true } label: {
+                        SettingsRow(title: String(localized: "Imports"), value: String(phone.summary.imports))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
@@ -765,6 +772,11 @@ struct PhoneSettingsSection: View {
         .navigationDestination(isPresented: $showsReceipts) {
             if let phone = holder.phone {
                 ReceiptListView(phone: phone, palette: palette) { await holder.dashboard.reloadAfterTransactionChange() }
+            }
+        }
+        .navigationDestination(isPresented: $showsImports) {
+            if let phone = holder.phone {
+                ImportHistoryScreen(phone: phone) { await holder.dashboard.reloadAfterTransactionChange() }
             }
         }
         .confirmationDialog(Text("Delete Aresium data on this iPhone?"), isPresented: $confirmsDelete,

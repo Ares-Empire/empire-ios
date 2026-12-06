@@ -34,7 +34,6 @@ extension PhoneBackend {
         guard let before = try await ledger.receipt(id), before.kind == .manual else { throw LedgerError.receiptNotFound }
         let after = draft.receipt(id: id, created: before.created)
         try await ledger.updateReceipt(after)
-        if before.direction == .in, after.direction == .out { try await ledger.forgetPaidFrom(id) }
         try await refresh()
         return after
     }

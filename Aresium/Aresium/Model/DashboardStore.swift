@@ -146,8 +146,12 @@ final class DashboardStore {
     private(set) var phone: PhoneBackend?
     private var fetchGeneration = 0
     private(set) var lastSuccessfulLoad: Date?
+    #if DEBUG
+    @ObservationIgnored var beforePublish: ((Dashboard) async -> Void)?
+    #endif
     /// The person's categories the shown dashboard was built with (`reloadIfCategoriesChanged`).
     @ObservationIgnored private var builtChosen: [ChosenCategory]?
+    @ObservationIgnored private var publishedRevision: (BatchSaveObserver, LedgerRevision)?
     private var foregroundRefreshing = false
     /// Told when a payment's category change is finished: its sheet closed after Switch or Add, the shop question
     /// answered (the tour moves on with it).
@@ -182,6 +186,7 @@ final class DashboardStore {
         fetchGeneration += 1
         isLoading = false
         dashboard = nil
+        publishedRevision = nil
         lastSuccessfulLoad = nil
         error = nil
     }
@@ -198,33 +203,50 @@ final class DashboardStore {
         // Read before building: a category made meanwhile leaves this older, so the next check builds again.
         let chosen = phone?.summary.chosen
         do {
-            let loaded: Dashboard
-            if let sample { loaded = sample }
-            else if let phone { loaded = try await phone.dashboard(language: language) }
-            else { return }
-            guard current() else { return }
-            // Brief 99: what is Not sorted, grouped by name before the dashboard shows.
-            let groups = phone != nil ? await QuickSortCache.build(loaded) : []
-            let marks = try await phone?.ledger.fixedCostMarks() ?? []
-            let engine: AresiumEngine
-            if let phone { engine = phone.engine }
-            else if let averageEngine { engine = averageEngine }
-            else {
-                engine = try await Task.detached(priority: .userInitiated) { try AresiumEngine.bundled() }.value
-                averageEngine = engine
+            let observer = await phone?.ledger.batchObserver()
+            for _ in 0..<3 {
+                let token = observer?.token
+                let loaded: Dashboard
+                if let sample { loaded = sample }
+                else if let phone { loaded = try await phone.dashboard(language: language) }
+                else { return }
+                guard current() else { return }
+                // Brief 99: calculate the Not sorted groups before showing the dashboard.
+                let groups = phone != nil ? await QuickSortCache.build(loaded) : []
+                let marks = try await phone?.ledger.fixedCostMarks() ?? []
+                let engine: AresiumEngine
+                if let phone { engine = phone.engine }
+                else if let averageEngine { engine = averageEngine }
+                else {
+                    engine = try await Task.detached(priority: .userInitiated) { try AresiumEngine.bundled() }.value
+                    averageEngine = engine
+                }
+                let fixed = try await FixedCostsCache.build(loaded, marks: marks, engine: engine,
+                                                            includeFixedCosts: phone != nil)
+                #if DEBUG
+                await beforePublish?(loaded)
+                #endif
+                guard current() else { return }
+                let publish = {
+                    try PickerTiming.measure("dashboard.publish") {
+                        self.dashboard = loaded
+                        self.builtQuickSort = QuickSortCache(revision: self.revision, groups: groups)
+                        self.builtFixedCosts = FixedCostsCache(revision: self.revision, analysis: fixed)
+                        self.builtChosen = chosen
+                        self.lastSuccessfulLoad = .now
+                        try self.widgetPublisher.publish(loaded)
+                    }
+                }
+                if let observer, let token {
+                    guard try observer.publish(at: token, publish) else { continue }
+                    publishedRevision = (observer, token)
+                } else {
+                    try publish()
+                    publishedRevision = nil
+                }
+                messages?.dashboardBuilt(loaded)
+                return
             }
-            let fixed = try await FixedCostsCache.build(loaded, marks: marks, engine: engine,
-                                                        includeFixedCosts: phone != nil)
-            guard current() else { return }
-            try PickerTiming.measure("dashboard.publish") {
-                dashboard = loaded
-                builtQuickSort = QuickSortCache(revision: revision, groups: groups)
-                builtFixedCosts = FixedCostsCache(revision: revision, analysis: fixed)
-                builtChosen = chosen
-                lastSuccessfulLoad = .now
-                try widgetPublisher.publish(loaded)
-            }
-            messages?.dashboardBuilt(loaded)
         } catch {
             guard current() else { return }
             self.error = error.localizedDescription
@@ -234,7 +256,13 @@ final class DashboardStore {
     /// The lock turned off: the widgets get the numbers shown now again (the lock kept none for them).
     func republishWidget() {
         guard let dashboard else { return }
-        do { try widgetPublisher.publish(dashboard) } catch { self.error = error.localizedDescription }
+        do {
+            if let (observer, token) = publishedRevision {
+                _ = try observer.publish(at: token) { try widgetPublisher.publish(dashboard) }
+            } else {
+                try widgetPublisher.publish(dashboard)
+            }
+        } catch { self.error = error.localizedDescription }
     }
 
     func reloadAfterImport() async {
@@ -248,6 +276,7 @@ final class DashboardStore {
         fetchGeneration += 1
         isLoading = false
         dashboard = nil
+        publishedRevision = nil
         messages?.dashboardBuilt(nil)
         lastSuccessfulLoad = nil
         error = nil

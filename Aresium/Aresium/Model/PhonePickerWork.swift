@@ -26,12 +26,62 @@ nonisolated struct PhoneDashboardCache {
 extension PhoneLedger {
     func sort(engine: AresiumEngine, catalog: CategoryCatalog, fresh: Set<String>) async throws -> [String: String?] {
         configurePaybacks(catalog: catalog)
-        let snapshot = try sortingSnapshot()
-        guard !snapshot.ids.isEmpty else { return [:] }
+        for _ in 0..<3 {
+            try Task.checkCancellation()
+            let snapshot = try sortingSnapshot()
+            guard !snapshot.ids.isEmpty else { return [:] }
+            let results = try await sortResults(snapshot, catalog: catalog, engine: engine)
+            try Task.checkCancellation()
+            do {
+                return try applySort(ids: snapshot.ids, results: results, fresh: fresh, token: snapshot.token)
+            } catch BatchChangeError.changed { continue }
+        }
+        throw BatchChangeError.changed
+    }
+
+    private func sortResults(_ snapshot: SortingSnapshot, catalog: CategoryCatalog, engine: AresiumEngine) async throws
+        -> [SortResult] {
         let list = PhoneCategoryList(catalog: catalog, chosen: try chosen())
         let ids = PickerTiming.measure("sort.list") { list.sortingIDs }
-        let results = try await engine.sortPayments(snapshot.payments, categories: ids, learned: snapshot.learned, localPlaces: true)
-        return try applySort(ids: snapshot.ids, results: results, fresh: fresh)
+        return try await engine.sortPayments(snapshot.payments, categories: ids, learned: snapshot.learned, localPlaces: true)
+    }
+
+    func deletionSortChanges(excluding deleted: Set<String>, engine: AresiumEngine, catalog: CategoryCatalog) async throws
+        -> (categories: Int, paybacks: [ImportPaybackRemoval]) {
+        guard !deleted.isEmpty else { return (0, []) }
+        configurePaybacks(catalog: catalog)
+        let snapshot = try sortingSnapshot(excluding: deleted)
+        guard !snapshot.ids.isEmpty else { return (0, []) }
+        let results = try await sortResults(snapshot, catalog: catalog, engine: engine)
+        guard snapshot.token == batchObserver().token else { throw BatchChangeError.changed }
+        guard snapshot.ids.count == results.count else { throw EngineError.invalidAnswer("sort results do not match") }
+        let remaining = try fetch(FetchDescriptor<StoredPayment>()).filter { !deleted.contains($0.id) }
+        let byID = Dictionary(uniqueKeysWithValues: remaining.map { ($0.id, $0) })
+        var linked = Set<String>()
+        for payment in remaining {
+            let links = (payment.paysBack ?? []).filter { !deleted.contains($0.payment) }
+            if !links.isEmpty {
+                linked.insert(payment.id)
+                linked.formUnion(links.map(\.payment))
+            }
+        }
+        var categories = 0
+        var transfers = Set<String>()
+        for (id, result) in zip(snapshot.ids, results) {
+            guard let payment = byID[id] else { continue }
+            let applies = sortSource(for: payment, result: result, fresh: false, linked: linked) != nil
+            let category = applies ? result.categoryId : payment.category
+            if payment.category != category { categories += 1 }
+            if let category, transferCategoryIDs.contains(category) { transfers.insert(id) }
+        }
+        let paybacks = remaining.flatMap { payment in
+            let links = (payment.paysBack ?? []).filter { !deleted.contains($0.payment) }
+            let kept = Set(Self.paybacksOutsideTransfers(links, from: payment.id, transfers: transfers).map(\.payment))
+            return links.filter { !kept.contains($0.payment) }.map {
+                ImportPaybackRemoval(payer: payment.id, expense: $0.payment)
+            }
+        }
+        return (categories, paybacks)
     }
 
     func categoryCounts(engine: AresiumEngine, catalog: CategoryCatalog) async throws -> [String: Int] {
@@ -105,6 +155,7 @@ extension PhoneLedger {
             cachedDashboard = PhoneDashboardCache(revision: revision, today: today, language: language,
                                                    preferences: preferences, engine: ObjectIdentifier(engine), dashboard: dashboard)
         }
+        guard observer.value == revision else { throw BatchChangeError.changed }
         return dashboard
     }
 }

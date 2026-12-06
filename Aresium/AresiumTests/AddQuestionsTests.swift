@@ -26,7 +26,7 @@ struct AddQuestionsTests {
         let chosen = ["groceries", "clothes", "gifts", "hobbies", "household"].enumerated().map {
             ChosenCategory(id: $0.element, order: $0.offset)
         }
-        try await phone.ledger.restore(LedgerExport(exported: "2026-10-30",
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-10-30",
             accounts: [LedgerAccount(id: "fictional-add", name: "Fictional bank")], payments: payments,
             categories: chosen, learned: [], layouts: [], receipts: receipts), catalog: #require(phone.catalog))
         try await phone.refresh()

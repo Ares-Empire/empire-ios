@@ -104,7 +104,11 @@ struct ReceiptJoinTests {
         let phone = try await phone()
         _ = try await phone.saveReceipt(draft())
         let second = ("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -2765)
-        _ = try await phone.importFiles([PhoneTest.vrBank([exact, second])])
+        let attempt = ImportAttempt(file: PhoneTest.vrBank([exact, second]))
+        phone.beforeSort = { throw PhoneWork.Failure() }
+        _ = try await phone.importFiles(attempts: [attempt])
+        phone.beforeSort = nil
+        _ = try await phone.matchWaitingReceipts()
         let question = try #require(phone.receiptQuestions.first)
         let taken = try #require(question.options.first?.id)
         let other = draft().receipt()
@@ -116,9 +120,9 @@ struct ReceiptJoinTests {
             let answer = try await phone.answer(question, with: nil)
             #expect(answer == .declined)
         }
-        let results = try await phone.importFiles([PhoneTest.vrBank([("29.10.2026", "Fiktiver Verein", "Beitrag", -500)])])
+        let results = try await phone.importFiles(attempts: [attempt])
         let updated = try #require(try await phone.receipt(question.id))
-        #expect(results.first?.added == 1 && results.first?.receiptsJoined == 0)
+        #expect(results.first?.added == 2 && results.first?.receiptsJoined == 0)
         #expect(updated.state == .waiting && updated.declined == question.options.map(\.id) && phone.receiptQuestions.isEmpty)
         try await phone.join(receipt: updated, to: available)
         #expect(try await phone.receipt(question.id)?.paymentID == available)

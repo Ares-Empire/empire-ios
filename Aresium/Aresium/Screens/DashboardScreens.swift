@@ -246,6 +246,9 @@ struct DashboardStack<Top: View, Root: View>: View {
                 place.followCategories(PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen))
             }
         }
+        .onChange(of: store.phone?.importEdit) { _, edit in
+            if let edit { place.selection?.ids.subtract(edit.removed) }
+        }
         // A day's page (brief 77): a sheet, so a sideways swipe turns its sides and a swipe down closes it. It opens at
         // medium height: a day has a few rows, and the graph that was tapped stays in view above it.
         .sheet(item: $place.day, onDismiss: dayClosed) { day in
@@ -945,6 +948,7 @@ struct TransactionsScreen: View {
         .sensoryFeedback(.selection, trigger: slideSteps)
         // What an action did (with Undo), or why it could not: above the selection's bar while it shows.
         .undoBar($undo, accent: nil)
+        .onChange(of: store.phone?.importEdit) { undo = nil }
         // Brief 82: the bar at the bottom while selecting, as Mail's toolbar, coming and going with it (brief 200: fading
         // in place; it had come in one frame and sunk out over half a second). It stays at the bottom while the name's
         // alert has the keyboard up.

@@ -130,7 +130,7 @@ struct PhoneStoreTests {
         let ledger = phone.ledger
         let payments = try await ledger.payments()
         let read = try await phone.engine.readBankFile(file.data, layouts: [])
-        let added = try await ledger.add(read, account: LedgerAccount(id: "iban:DE00OTHER", name: "Other"))
+        let added = try await ledger.add(read, account: LedgerAccount(id: "iban:DE00OTHER", name: "Other"), fileName: "other.csv")
         #expect(added.newIDs.count == count && payments.count == count)
         #expect(try await ledger.payments().count == count * 2)
     }

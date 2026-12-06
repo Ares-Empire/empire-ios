@@ -204,8 +204,7 @@ struct SavingsAlwaysThereTests {
         let restored = try await PhoneCountingTests.backend()
         try await restored.restore(try await updated.export().encoded())
         try await holds(restored, "restore")
-        var older = try await updated.export()
-        older.schema = 9
+        var older = try await updated.export().beforeImportHistory(schema: 9)
         for index in older.payments.indices where older.payments[index].category == savings {
             older.payments[index].category = nil
             older.payments[index].categorySource = .none
@@ -317,8 +316,7 @@ struct SavingsAlwaysThereTests {
         _ = try await source.importFiles([PhoneTest.vrBank([
             ("10.10.2026", "Trade Republic Bank GmbH", "Sparplan Weltfonds", -15000)
         ])])
-        var old = try await source.export()
-        old.schema = 9
+        var old = try await source.export().beforeImportHistory(schema: 9)
         old.payments[0].category = nil
         old.payments[0].categorySource = .none
 
@@ -329,7 +327,7 @@ struct SavingsAlwaysThereTests {
         phone.beforeSort = { throw SortFailed() }
         try await phone.restore(old.encoded())
         #expect(phone.summary.payments == 1 && phone.summary.unsorted == 1)
-        #expect(try await phone.ledger.payments() == old.payments)
+        #expect(try await phone.export().beforeImportHistory(schema: 9).payments == old.payments)
         #expect(defaults.object(forKey: PhoneBackend.learnedVersionKey) == nil)
         #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
 
@@ -339,7 +337,7 @@ struct SavingsAlwaysThereTests {
         launch.beforeSort = { throw SortFailed() }
         try await launch.load()
         #expect(launch.summary == phone.summary)
-        #expect(try await launch.ledger.payments() == old.payments)
+        #expect(try await launch.export().beforeImportHistory(schema: 9).payments == old.payments)
         #expect(defaults.object(forKey: PhoneBackend.learnedVersionKey) == nil)
         #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
 
@@ -359,7 +357,7 @@ struct SavingsAlwaysThereTests {
         let shop = try #require(try await phone.ledger.payments().first { $0.category == "groceries" })
         try await phone.ledger.setCategory(shop.id, category: "groceries", extras: [savings], source: .manual)
         let file = try await phone.export()
-        #expect(file.schema == 10 && !file.categories.contains { $0.id == savings })
+        #expect(file.schema == 11 && !file.categories.contains { $0.id == savings })
         #expect(file.payments.contains { $0.category == savings })
         let restored = try await PhoneCountingTests.backend()
         try await restored.restore(file.encoded())

@@ -111,12 +111,12 @@ struct PhoneCountingTests {
     @Test(arguments: [1, 2, 3])
     func sameDayAndAmountMatchOneToOne(incomingCount: Int) async throws {
         let phone = try await Self.backend(chosen: ["groceries"])
-        let csv = bankWithIBAN([("01.10.2026", "REWE", "First purchase", -2000),
-                                ("01.10.2026", "REWE", "Second purchase", -2000)], iban: iban)
+        let csv = bankWithIBAN([("01.10.2026", "REWE North", "First purchase", -2000),
+                                ("01.10.2026", "REWE South", "Second purchase", -2000)], iban: iban)
         _ = try await phone.importFiles([csv])
         let storedIDs = Set(try await phone.ledger.payments().map(\.id))
         let xml = camt(iban: iban, entries: (1...incomingCount).map {
-            camtEntry(day: "2026-10-01", amount: "20.00", text: "Purchase \($0) in another format")
+            camtEntry(day: "2026-10-01", amount: "20.00", name: $0 == 1 ? "REWE North" : $0 == 2 ? "REWE South" : "REWE West", text: $0 == 1 ? "First purchase at the shop" : $0 == 2 ? "Second purchase at the shop" : "Purchase 3 in another format")
         }.joined())
         let result = try #require(try await phone.importFiles([xml]).first)
         #expect(result.error == nil && result.already == min(2, incomingCount))
@@ -132,7 +132,7 @@ struct PhoneCountingTests {
 
     @Test func csvWithMoreDaysOnlyMatchesTheSharedDays() async throws {
         let phone = try await Self.backend(chosen: ["groceries"])
-        let xml = camt(iban: iban, entries: camtEntry(day: "2026-10-02", amount: "20.00"))
+        let xml = camt(iban: iban, entries: camtEntry(day: "2026-10-02", amount: "20.00", text: "Shared purchase"))
         _ = try await phone.importFiles([xml])
         let csv = bankWithIBAN([("01.10.2026", "REWE", "Before", -2000),
                                 ("02.10.2026", "REWE", "Shared", -2000),
@@ -171,12 +171,12 @@ struct PhoneCountingTests {
 
     @Test func differentCentsCurrenciesAndSignsAreNew() async throws {
         let phone = try await Self.backend(chosen: ["groceries"])
-        let csv = bankWithIBAN([("01.10.2026", "REWE", "REWE", -2000)], iban: iban)
+        let csv = bankWithIBAN([("01.10.2026", "REWE", "Weekly groceries", -2000)], iban: iban)
         _ = try await phone.importFiles([csv])
         let entries = camtEntry(day: "2026-10-01", amount: "20.01")
             + camtEntry(day: "2026-10-01", amount: "20.00", currency: "GBP")
             + camtEntry(day: "2026-10-01", amount: "20.00", direction: "CRDT")
-            + camtEntry(day: "2026-10-01", amount: "20.00", text: "Different payment text")
+            + camtEntry(day: "2026-10-01", amount: "20.00", text: "Weekly groceries")
         let result = try #require(try await phone.importFiles([camt(iban: iban, entries: entries)]).first)
         #expect(result.error == nil && result.added == 3 && result.already == 1)
         let payments = try await phone.ledger.payments()
@@ -355,11 +355,11 @@ struct PhoneCountingTests {
     }
 
     private func camtEntry(day: String, amount: String, currency: String = "EUR", direction: String = "DBIT",
-                           text: String = "REWE") -> String {
+                           name: String = "REWE", text: String = "REWE") -> String {
         """
         <Ntry><Amt Ccy="\(currency)">\(amount)</Amt><CdtDbtInd>\(direction)</CdtDbtInd>
         <BookgDt><Dt>\(day)</Dt></BookgDt><ValDt><Dt>\(day)</Dt></ValDt>
-        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>REWE</Nm></Cdtr></RltdPties>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>\(name)</Nm></Cdtr></RltdPties>
         <RmtInf><Ustrd>\(text)</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
         """
     }

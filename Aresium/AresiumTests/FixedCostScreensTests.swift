@@ -214,7 +214,7 @@ struct FixedCostScreensTests {
                           counterparty: "Hausverwaltung Fiktiv", category: "household", categorySource: .manual,
                           extraCategories: [], sequence: $0.offset)
         }
-        try await phone.ledger.restore(LedgerExport(exported: "2026-11-02",
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-11-02",
             accounts: [LedgerAccount(id: account, name: "Fictional Bank")], payments: payments,
             categories: [ChosenCategory(id: "household", order: 0)], learned: [], layouts: []),
             catalog: #require(phone.catalog))

@@ -101,6 +101,11 @@ struct ReceiptPageView: View {
             }
             #endif
         }
+        .onChange(of: model.phone.importEdit) {
+            choosingPayment = false
+            choosingSource = false
+            Task { await model.load() }
+        }
         .onChange(of: model.isDeleted) { _, deleted in if deleted { dismiss() } }
     }
 
@@ -450,6 +455,7 @@ struct ReceiptListView: View {
         .background { Ink.background.ignoresSafeArea() }
         .navigationTitle(only == nil ? Text("Receipts") : Text("Accounted for")).navigationBarTitleDisplayMode(.inline)
         .onAppear { Task { await load() } }          // also back from a page that changed or deleted one
+        .onChange(of: phone.importEdit) { Task { await load() } }
     }
 
     private func load() async {
