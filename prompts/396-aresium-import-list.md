@@ -1,7 +1,7 @@
 # 396: Aresium, the import list: every import can be deleted
 
-Status: draft v3.1: the owner's answers of 2026-12-06 are in (leaving out as an update; a same-day, same-amount match
-with a different text is asked, section 2b); the plan check asked for a council on 2b (blockers applied in v3.1)
+Status: draft v4 after the council on section 2b (`docs/reviews/2026-12-06-aresium-import-list-2b.md`): add and mark;
+ready for the build
 Branch: `codex/396-aresium-import-list` · Worktree: `../empire-ios-396-import-list` · Model: chosen at the start
 Review: full review (deletes data, new store version)
 
@@ -16,7 +16,7 @@ second half) comes as an update: this brief records what it will need.
 ## Read first
 
 - `AGENTS.md`, `CLAUDE.md`, `docs/apps/Aresium.md`, `docs/apps/aresium/storage-and-engine.md` (store versions, export),
-  the council record `docs/reviews/2026-12-06-aresium-import-list.md`
+  the council records `docs/reviews/2026-12-06-aresium-import-list.md` and `…-import-list-2b.md` (section 2b)
 - `PhoneLedger.swift`: `add` (the "already there" check: key match, then the bank fallback by day, cents and currency,
   `BankBookingGroup`), `export`, `restore`, `unjoin`, `forgetPaidFrom`, `deleteReceipt`, `applySort`
 - `PhoneBackend.swift`: `importFiles`, `load` and `refreshAfterSortingIfNeeded` (brief 395), `restore`;
@@ -45,11 +45,11 @@ second half) comes as an update: this brief records what it will need.
 ### 1. Store version V9
 
 - New model `ImportRecord`: `id` (UUID, unique), `account` (the `Account.id`), `fileName` (nil for earlier imports),
-  `importedAt`, `earlier` (Bool), `newCount`, `alreadyCount`, `askedCount` (what the file brought when imported, section
-  2b). New model `ImportQuestion` (section 2b).
-- `Payment` gains `importIDs: [UUID]` (imports that contain it: by key, by the same text, or confirmed by the person)
-  and `possibleImportIDs: [UUID]` (imports whose row the person called the same payment when several candidates were
-  left, section 2b). Both default to empty.
+  `importedAt`, `earlier` (Bool), `newCount`, `alreadyCount`, `markedCount` (what the file brought when imported, section
+  2b). New model `DeletedImport` (the attempt id of a deleted import, section 2b).
+- `Payment` gains `importIDs: [UUID]` (imports that contain it: by key, by alias, by section 2b's match, or by the
+  person's answer), `aliasKeys: [String]` and `checkAgainst: [String]` (section 2b). All default to empty. Every
+  membership names one payment; there are no "possible" memberships.
 - New model `PendingFollowUp`: `id`, `kind` (sort; or sort and match receipts for an import's new payments),
   `importID` (optional), `createdAt`. Saved in the same save as the change it follows; deleted by the worker that did it.
 - V9 is a full copy of the models plus these (the repo's rule), with a lightweight stage from V8.
@@ -63,49 +63,65 @@ second half) comes as an update: this brief records what it will need.
   through), section 2b's Retry rule holds: nothing changes.
 - New payments and key matches get the record's id in `importIDs`. A row matched only by the bank fallback (a stored
   payment of its account with the same day, cents and currency that the file's keys don't match) follows section 2b.
-  Counts stay as they are today, except that rows asked about (2b) count in `askedCount`, not as already there.
+  Counts stay as they are today, except that a row section 2b adds is new (and marked) instead of already there.
 - A file of which no row could be read makes no record. A file whose every row was already there makes one (0 new).
 - PayPal files the same, with the PayPal account.
 
-### 2b. Same day and amount, different text: ask (owner, 2026-12-06)
+### 2b. Same day and amount: match what is clearly the same, add and mark the rest (owner, 2026-12-06; council 2026-12-06)
 
-Today a bank row that matches no key in the store takes one free slot of its `BankBookingGroup` (the account's stored
-bank payments with the same day, rounded cents and currency that no key of the whole file matches; one slot per such
-payment), in file order, and is dropped silently. When the two are different payments (the council's Café/Books case),
-a payment is lost; with two formats of one file, the wrong row can take the slot and a payment is stored twice. The
-groups, their rounding and day cut, bank-only candidates and the whole-file key reservation stay exactly as they are.
-Inside each group, three passes replace "take the next slot":
+Today a bank row that matches no stored key takes one free slot of its `BankBookingGroup` (the account's stored bank
+payments with the same day, rounded cents and currency that no key of the whole file matches), in file order, and is
+dropped silently. When the two are different payments (the Café/Books case) a payment is lost; with two formats of one
+account the wrong row can take the slot and a payment is stored twice. The groups, their rounding and day cut,
+bank-only candidates, the whole-file key reservation and the first-occurrence rule for a key repeated inside the file
+stay exactly as they are. What changes is what happens inside a group. Nothing is ever held back: every readable row is
+either a stored payment or added.
 
-1. **Same text.** Text is the pair (counterparty, payment text) of the row and the stored payment (`counterparty`,
-   `text`), each folded for case, diacritics and whitespace, a missing one read as empty. Equal when both parts are
-   equal and at least one is not empty. A row with the same text as a free candidate takes that candidate (the lowest
-   `sequence` when several are equal): not added, counted as already there, the record's id in that payment's
-   `importIDs`. Candidates taken are no longer free.
-2. **Asked.** Each remaining row, while the group has free slots, takes one slot and becomes an `ImportQuestion` (new
-   model in V9: `id`, `importID`, `account`, the row as the engine read it, `candidateIDs` = the group's candidates no
-   same-text row took, `createdAt`), saved in the same save as the import's payments. Not added yet; counted in the
-   record's `askedCount`.
-3. **New.** Rows left when the slots run out are added as new payments, as today.
+**Aliases.** `Payment` gains `aliasKeys: [String]`: keys of rows that were found to be this payment. They are reserved
+and matched exactly like the payment's own key, over the whole file, before the groups are built. So importing the same
+file again matches by key or alias and never repeats a decision.
 
-The record's counts (`newCount`, `alreadyCount`, `askedCount`) are what the file brought when it was imported. They never
-change afterwards; open questions are shown live beside them. The import's result says "42 new · 3 already there ·
-1 to check" and the question is asked right after the import (section 8): "1 payment has the same day and amount as one
-already stored, but a different text", the file's row beside every live candidate. Answers, each in one save that
-first checks the question still exists:
-- **Different payment, add it**: if a payment with the row's key is stored by now (a later import), the record's id
-  joins its `importIDs`; otherwise the row is added as a new payment with `importIDs` = the record, and a
-  `PendingFollowUp` sorts it and matches receipts.
-- **Same payment**: the row is dropped; the record's id goes into the candidate's `importIDs` (one live candidate) or
-  every live candidate's `possibleImportIDs` (several).
-- **Don't add it** (only when no candidate is left, below): the row is dropped.
-Each answer deletes the question. Later answers nothing; open questions stay on the import's page in the list.
+**Inside a group** (rows without a key or alias match; candidates = the group's stored payments not reserved by the
+file), each candidate taken at most once:
+1. **Same payment, quietly**, when no veto applies and one of these holds, preferring the strongest:
+   (a) both carry the same end-to-end reference (the `EREF:` segment of a CSV text, CAMT's `EndToEndId` where the
+   engine's row keeps it in `raw`; ignore "NOTPROVIDED"; don't change the engine for it), or both carry a balance after
+   booking and they are equal;
+   (b) the counterparty IBANs are equal;
+   (c) after stripping SEPA reference segments (`EREF:`, `MREF:`, `CRED:`, `IBAN:`, `BIC:`, `ABWA:`, `SVWZ:` labels and
+   what follows each up to the next label) and placeholders ("(no description)", "NOTPROVIDED"), and folding (lowercase,
+   no diacritics, letters and digits only), one text contains the other and the shorter has at least 6 characters, or
+   one counterparty name contains the other.
+   **Veto:** both counterparty IBANs present and different, or both counterparty names present and neither folded name
+   contains the other. Ties go to the lowest `sequence`.
+   The row is not added; its key becomes an alias key of that payment; the record's id joins its `importIDs`; it counts
+   as already there.
+2. **Added and marked:** every other row of a group that still has candidates is added as a new payment of the import,
+   with `checkAgainst: [paymentID]` = the candidates no row took. It counts as new, and also in the record's
+   `markedCount`.
+3. Rows of a group without candidates are added as today.
 
-- **Retry:** if the attempt's record exists already, the save got through: `add` changes nothing and returns the
-  record's counts, and the import's follow-up runs if it is still due. Questions are never made twice.
-- **Deletion:** deleting an import deletes its questions. A deletion that removes a question's candidate removes that id
-  from `candidateIDs` in the same save; a question with none left offers Add it / Don't add it. An account stays while
-  any import record of it remains (a question may need it); it goes with its last record. The deletion plan counts
-  questions as nothing to delete.
+**Marks.** A marked payment counts in the totals like any payment. Its import's result says "42 new · 3 already there ·
+1 to check", and the open marks are shown wherever imports happen and on the dashboard until answered (section 8). The
+person sees the new payment beside every candidate still stored, and answers in one save (rolled back on failure):
+- **Different payments, keep both:** the mark is cleared.
+- **Same payment, remove this copy** (the person taps the stored one): refused if one import already contains both as
+  separate rows (both payments' `importIDs` share an id). Otherwise the copy is deleted under section 4's rules for one
+  payment (its receipts unjoined and waiting again, its paybacks and fixed-cost marks dropped; the confirmation says a
+  category or name given to the copy goes); its key and aliases become aliases of the stored payment; its `importIDs`
+  join the stored payment's; every other mark that named the copy names the stored payment instead; the stored payment
+  leaves `checkAgainst` of the other marked payments of the same import (one-to-one); a mark left with no candidate is
+  cleared.
+- **Later:** nothing changes.
+
+The record's counts (`newCount`, `alreadyCount`, `markedCount`) are what the file brought when imported and never
+change ("marked at import"); open marks are counted live.
+
+- **Retry:** if the attempt's record exists, the save got through: `add` changes nothing and returns the record's counts,
+  and a due follow-up runs. A deleted import's attempt id is kept as a tombstone that `add` refuses, and `ImportStore`
+  drops the attempt, so a Retry can't bring a deleted import back.
+- **Every save** of an import, an answer or a deletion rolls the context back when it fails (the restore's pattern), so a
+  failed change is never saved later by another.
 
 ### 3. Earlier imports
 
@@ -116,19 +132,18 @@ list pins it to the end with the date range of its bookings.
 ### 4. Deleting
 
 - `deletionPlan(import)` (may await the engine) returns, with the batch token it was made at:
-  - payments that go: no other import has them, by key or possibly;
-  - payments that stay because another import has them by key;
-  - payments that stay only because another import possibly has them (same account, day and amount);
+  - payments that go: no other import has them;
+  - payments that stay because another import has them;
   - what goes with those deleted: categories set by hand, own names, joined receipts (they wait again), payback links,
     fixed-cost marks (dropped);
   - payments in other imports whose category changes when sorted without the deleted ones (a dry run of the sort).
 - `deleteImport(import, plan)` refuses when the token changed (the screen makes a new plan and asks again); it checks
-  again after any await. Otherwise in **one save**: the import's id leaves `importIDs` and `possibleImportIDs` of every
+  again after any await. Otherwise in **one save**: the import's id leaves `importIDs` of every
   payment; payments with neither left are deleted; receipts joined to them are unjoined (no `unjoin` save; the receipt
   keeps its own category); deleted ids leave every receipt's `declined`; `paidFrom` naming them is cleared; payback
-  links to them are removed from every surviving payment; fixed-cost marks anchored on them are dropped; the record and its
-  questions go; an account then left with no payments and no import record goes too (section 2b); a `PendingFollowUp`
-  for a sort is saved.
+  links to them are removed from every surviving payment; fixed-cost marks anchored on them are dropped; deleted ids leave
+  every `checkAgainst` (a mark left empty is cleared); an account left with no payments goes with its earlier record;
+  the record goes and its attempt id is kept as a tombstone (section 2b); a `PendingFollowUp` for a sort is saved.
 - After the save: the sort runs (never the general receipt matcher), then refresh, dashboard and widget; the follow-up is
   deleted. A failing sort leaves it due (brief 395's path) and the deletion still counts as done.
 - Learned rules, shop names and payment names stay. No undo: the confirmation says what goes.
@@ -150,20 +165,25 @@ list pins it to the end with the date range of its bookings.
 
 ### 7. Export and restore
 
-Export schema 11: an `imports` list (the record's fields, `askedCount` included), the open `questions` (section 2b), and
-`importIDs` and `possibleImportIDs` per payment.
+Export schema 11: an `imports` list (the record's fields), and `importIDs`, `aliasKeys` and `checkAgainst` per payment.
+Tombstones are not exported.
 `validate`: every payment has at least one import; every id a payment names is listed, unique, of the payment's account;
-every record's account exists; every question names a listed import of its account, and its `askedCount` matches.
+every record's account exists; ids are unique; an alias key equals no payment's key and no other alias; `checkAgainst`
+names stored bank payments of the same account and booking group.
 Follow-ups are not exported. Older schemas restore without imports; section 3 makes the
 earlier records inside the restore's save.
 
 ### 8. Screens (structure here; the look is Claude's, after the data)
 
 - Settings → Your data on this iPhone → **Imports**, next to Receipts. Newest first, "Earlier imports" last. A row: date
-  and time, file name, account, the bookings' date range, and "When imported: 23 new · 12 already there · 1 to check".
-- An import's page: the same facts, its open questions (section 2b) and "Delete import…".
-- The question after an import (section 2b): one question at a time with "1 of 3", the stored payment and the file's row
-  side by side (day, amount, counterparty, payment text), the two answers, and Later.
+  and time, file name, account, the bookings' date range, and "When imported: 23 new · 12 already there", with "1 marked at import" when there were marks.
+- An import's page: the same facts, its open marks (section 2b) and "Delete import…".
+- The check after an import (section 2b): "Is this a payment you already have?", subline "Same day and amount, but the
+  name or description differs." One mark at a time with "1 of 3": "In this file" (the new payment) beside "In Aresium ·
+  from <file>, <date>" for every candidate still stored (day, amount, counterparty, payment text, "—" for a missing
+  part); "Different payments, keep both", "Same payment, remove this copy" (on a candidate), Later.
+- Open marks, counted live: on the import result, on the Import screen and on the dashboard ("2 payments to check"),
+  until answered. No bulk answer in 1.0.
 - The confirmation shows the live plan in a few lines, for example: "23 payments are deleted. 12 stay, because another
   import has them. 2 stay because another file has a payment on the same day with the same amount. Also gone: categories
   you chose on 3 of them, 1 name. 1 receipt waits for its payment again. 4 payments in other imports are sorted again."
@@ -176,19 +196,19 @@ earlier records inside the restore's save.
 ## Settled: do not re-open
 
 - The owner's idea: a list of imports, any import can be deleted (2026-12-05). It replaces a plain undo of the last import.
-- A payment stays while another import has it, by key or possibly; deleting removes only payments no other import has.
+- A payment stays while another import has it; deleting removes only payments no other import has.
 - Older payments: one "Earlier imports" entry per account.
 - Leaving out comes as an update after 1.0, built on a single read boundary (council 2026-12-06; owner, 2026-12-06:
   release early, improvements as updates).
-- A row matched only by day and amount is never dropped silently any more: same text joins the payment, a different
-  text is asked (section 2b; owner, 2026-12-06). A payment possibly in two imports (several candidates, answered "Same
-  payment") still stays when one of them is deleted, and the confirmation says how many.
+- A row matched only by day and amount is never dropped silently any more (owner, 2026-12-06). Clearly the same payment
+  joins quietly; the rest is added and marked for the person to check: add and mark, not hold back, and no bulk answer
+  in 1.0 (council 2026-12-06, `docs/reviews/2026-12-06-aresium-import-list-2b.md`).
 - Deleting data gets a full review.
 
 ## Out of scope
 
 - Leaving out, a single read boundary, deleting a single payment.
-- Better duplicate detection for bank files of different formats, beyond section 2b's text comparison.
+- Better duplicate detection for bank files of different formats, beyond section 2b; changes to the engine's readers.
 - The look of the screens (Claude, next step).
 
 ## API
@@ -200,15 +220,16 @@ None.
 - `bash scripts/test-unit.sh Aresium` passes, with tests that fail on today's code for the reason they name:
   1. a populated V8 store on disk (made by the V8 schema in the test) opens as V9 with every payment in its account's
      earlier record;
-  2. Café/Books: the second file's Books row (same day and amount as the stored Café, another text) is asked, not
-     dropped; "Different payment, add it" adds it to the second import; then deleting the first file removes Café and
-     keeps Books. The same row with Café's text (in other case and spacing) joins Café silently;
-  2b. the three passes: a file of another format with Books before Café takes Café by text and adds Books (no
-     question); a different-text row with a free slot is asked; past the slots it is added; a question answered "Same
-     payment" with one and with several candidates; "Different payment, add it" after a later import stored its key
-     joins that payment; a Retry of a saved import makes no second question; a question whose candidates were deleted
-     offers Add it / Don't add it and keeps its account; deleting an import deletes its questions; a question survives
-     export and restore;
+  2. Café/Books: the second file's Books row (same day and amount as the stored Café, another name) is added and
+     marked against Café; "Different payments, keep both" clears it; deleting the first file then removes Café and
+     keeps Books;
+  2b. section 2b: a realistic pair of one account's payments as a VR-style CSV (references in the text, no name on card
+     rows) and as CAMT, imported in both orders with an overlap, marks nothing and stores each payment once; Books
+     before Café in another format takes Café by match and marks nothing; the veto (two different names) marks; "Same
+     payment, remove this copy" moves key, aliases and imports, retargets marks naming the copy, and the same file
+     imported again then matches by alias; the merge is refused when one import has both; a Retry of a saved import
+     changes nothing; a deleted import's Retry is refused; a failing save leaves nothing staged; aliases and marks
+     survive export and restore;
   3. overlap: two files share payments; deleting either keeps the shared ones, deleting both removes them;
   4. one fixture with every kind of reference (a joined receipt, `declined`, `paidFrom` on a withdrawal and on a
      cash-received entry, paybacks in both directions, a fixed-cost anchor): after deleting, the export validates and
@@ -222,7 +243,7 @@ None.
   10. a cash entry with a deleted `paidFrom` is refused; one paid from a cash-received entry is accepted;
   11. schema 11 round trip; a schema 10 export restores with earlier records; malformed memberships are refused.
 - `python3 scripts/strings.py check` says 0 problems.
-- On your simulator: the list, an import's page, the question after an import and the confirmation, in German, as
+- On your simulator: the list, an import's page, the check after an import and the confirmation, in German, as
   `build/396-*.png` (structure only).
 
 ## Final message
