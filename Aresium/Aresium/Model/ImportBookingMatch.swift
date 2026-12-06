@@ -18,18 +18,28 @@ nonisolated struct BankBookingGroup: Hashable {
 }
 
 nonisolated struct ImportBookingEvidence {
-    enum Strength: CaseIterable { case referenceOrBalance, iban, textOrName }
+    enum Strength { case strong, supporting }
+    enum Field: CaseIterable, Hashable, Sendable {
+        case day, amount, counterparty, iban, reference, balance, text
+    }
 
     private static var referenceLabels: Regex<(Substring, Substring)> {
         /\b(EREF|MREF|CRED|IBAN|BIC|ABWA|SVWZ):/.ignoresCase()
     }
     let references: Set<String>
-    let balance: Decimal?
+    let bankBalance: String?
     let iban: String
-    let name: String
-    let text: String
+    let name: [String]
+    let text: [String]
+    private let balance: Decimal?
+    private let textLength: Int
 
-    init(text: String, name: String?, iban: String?, balance: String?, raw: JSONValue?) {
+    private static func isTableField(_ value: JSONValue) -> Bool {
+        if case .string = value { return true }
+        return false
+    }
+
+    init(text: String, name: String?, iban: String?, bankBalance: String?, raw: JSONValue?) {
         let labels = Array(text.matches(of: Self.referenceLabels))
         var references = Self.camtReferences(in: raw)
         for (index, label) in labels.enumerated() where label.1.uppercased() == "EREF" {
@@ -37,34 +47,79 @@ nonisolated struct ImportBookingEvidence {
             if let value = Self.reference(String(text[label.range.upperBound..<end])) { references.insert(value) }
         }
         self.references = references
-        self.balance = balance.flatMap { Decimal(string: $0, locale: Locale(identifier: "en_US_POSIX")) }
+        self.bankBalance = bankBalance
+        balance = bankBalance.flatMap { Decimal(string: $0, locale: Locale(identifier: "en_US_POSIX")) }
         self.iban = (iban ?? "").filter { !$0.isWhitespace }.uppercased()
-        self.name = Self.fold(name ?? "")
+        self.name = Self.words(name ?? "")
         // Reference segments extend to the next label, or to the end of the field.
-        self.text = Self.fold(String(text[..<(labels.first?.range.lowerBound ?? text.endIndex)]))
+        self.text = Self.words(String(text[..<(labels.first?.range.lowerBound ?? text.endIndex)]))
+        textLength = self.text.reduce(0) { $0 + $1.count }
+    }
+
+    init(_ payment: LedgerPayment) {
+        self.init(text: payment.text, name: payment.counterparty, iban: payment.counterpartyIban,
+                  bankBalance: payment.bankBalance ?? Self.bankGivenBalance(payment.balance, raw: payment.raw),
+                  raw: payment.raw)
+    }
+
+    /// The table readers take balances from a column. CAMT and MT940 calculate them from statement totals.
+    /// A ZIP reports its first member's format, so use the booking's raw shape when it identifies the reader.
+    static func bankGivenBalance(_ balance: String?, raw: JSONValue?, format: String? = nil) -> String? {
+        guard let balance else { return nil }
+        if case .object(let fields) = raw {
+            if fields[":61:"] != nil || (fields["Amt"] != nil && (fields["BookgDt"] != nil || fields["ValDt"] != nil)) {
+                return nil
+            }
+            if !fields.isEmpty && fields.values.allSatisfy(isTableField) {
+                return balance
+            }
+        }
+        return format == "csv" ? balance : nil
+    }
+
+    func conflicts(with other: Self) -> [Field] {
+        var fields: [Field] = []
+        if !references.isEmpty, !other.references.isEmpty, references != other.references { fields.append(.reference) }
+        if let balance, let otherBalance = other.balance, balance != otherBalance { fields.append(.balance) }
+        if !iban.isEmpty, !other.iban.isEmpty, iban != other.iban { fields.append(.iban) }
+        if !name.isEmpty, !other.name.isEmpty, !Self.contains(name, other.name) { fields.append(.counterparty) }
+        return fields
     }
 
     func strength(with other: Self) -> Strength? {
-        let sameName = Self.contains(name, other.name)
-        if !iban.isEmpty, !other.iban.isEmpty, iban != other.iban { return nil }
-        if !name.isEmpty, !other.name.isEmpty, !sameName { return nil }
-        if !references.isDisjoint(with: other.references) || (balance != nil && balance == other.balance) {
-            return .referenceOrBalance
+        guard conflicts(with: other).isEmpty else { return nil }
+        if (!references.isEmpty && references == other.references) || (balance != nil && balance == other.balance) {
+            return .strong
         }
-        if !iban.isEmpty, iban == other.iban { return .iban }
-        if sameName || (min(text.count, other.text.count) >= 6 && Self.contains(text, other.text)) { return .textOrName }
+        if (!iban.isEmpty && iban == other.iban) || Self.contains(name, other.name)
+            || (min(textLength, other.textLength) >= 6 && Self.contains(text, other.text)) { return .supporting }
         return nil
     }
 
-    private static func contains(_ a: String, _ b: String) -> Bool {
-        !a.isEmpty && !b.isEmpty && (a.contains(b) || b.contains(a))
+    func differences(from other: Self) -> Set<Field> {
+        var fields = Set<Field>()
+        if name != other.name { fields.insert(.counterparty) }
+        if iban != other.iban { fields.insert(.iban) }
+        if references != other.references { fields.insert(.reference) }
+        if balance != other.balance { fields.insert(.balance) }
+        if text != other.text { fields.insert(.text) }
+        return fields
     }
 
-    private static func fold(_ text: String) -> String {
-        text.replacingOccurrences(of: "(no description)", with: "", options: .caseInsensitive)
-            .replacingOccurrences(of: "NOTPROVIDED", with: "", options: .caseInsensitive)
+    private static func contains(_ a: [String], _ b: [String]) -> Bool {
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        let (long, short) = a.count >= b.count ? (a, b) : (b, a)
+        return (0...(long.count - short.count)).contains { start in
+            long[start..<(start + short.count)].elementsEqual(short)
+        }
+    }
+
+    private static func words(_ text: String) -> [String] {
+        text.replacingOccurrences(of: "(no description)", with: " ", options: .caseInsensitive)
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .filter { $0.isLetter || $0.isNumber }
+            .split { !$0.isLetter && !$0.isNumber }
+            .filter { $0 != "notprovided" }
+            .map(String.init)
     }
 
     private static func reference(_ text: String) -> String? {
@@ -83,11 +138,52 @@ nonisolated struct ImportBookingEvidence {
                 return [child]
             }
         }
-        let refs = values.compactMap { value -> String? in
+        return Set(values.compactMap { value -> String? in
             if case .string(let text) = value { return reference(text) }
             if case .object(let parts) = value, case .string(let text) = parts["#text"] { return reference(text) }
             return nil
+        })
+    }
+}
+
+/// A pair takes a row and a candidate only if both ends have one choice at its evidence level.
+nonisolated enum ImportGroupMatch {
+    private struct Choices {
+        var byRow: [Int: [Int]] = [:]
+        var byCandidate: [Int: Int] = [:]
+
+        mutating func add(row: Int, candidate: Int) {
+            byRow[row, default: []].append(candidate)
+            byCandidate[candidate, default: 0] += 1
         }
-        return Set(refs)
+    }
+
+    static func pairs(rows: [ImportBookingEvidence], candidates: [ImportBookingEvidence]) -> [Int: Int] {
+        var strong = Choices()
+        var supporting = Choices()
+        for row in rows.indices {
+            for candidate in candidates.indices {
+                switch rows[row].strength(with: candidates[candidate]) {
+                case .strong: strong.add(row: row, candidate: candidate)
+                case .supporting: supporting.add(row: row, candidate: candidate)
+                case nil: break
+                }
+            }
+        }
+        var pairs: [Int: Int] = [:]
+        for (row, choices) in strong.byRow where choices.count == 1 && strong.byCandidate[choices[0]] == 1 {
+            pairs[row] = choices[0]
+        }
+        let taken = Set(pairs.values)
+        var free = Choices()
+        for (row, choices) in supporting.byRow where pairs[row] == nil {
+            for candidate in choices where !taken.contains(candidate) { free.add(row: row, candidate: candidate) }
+        }
+        for (row, choices) in free.byRow where choices.count == 1 && free.byCandidate[choices[0]] == 1 {
+            let candidate = choices[0]
+            // Tied stronger evidence remains open for review.
+            if strong.byRow[row] == nil, strong.byCandidate[candidate] == nil { pairs[row] = candidate }
+        }
+        return pairs
     }
 }

@@ -26,11 +26,67 @@ nonisolated enum ImportPresentation {
         count == 1 ? language.string("1 payment to check") : language.string("\(count) payments to check")
     }
 
-    static func candidate(_ record: LedgerImport?, language: AppLanguage = .current) -> String {
-        guard let record else { return language.string("In Aresium") }
+    struct BookingField: Identifiable {
+        let id: ImportBookingEvidence.Field
+        let label: String
+        let value: String
+    }
+
+    static func source(_ record: LedgerImport?, language: AppLanguage) -> String? {
+        guard let record else { return nil }
         let name = title(record, language: language)
-        if record.earlier { return language.string("In Aresium · from \(name)") }
-        return language.string("In Aresium · from \(name), \(date(record, language: language))")
+        return record.earlier ? name : "\(name) · \(date(record, language: language))"
+    }
+
+    static func differences(_ fields: Set<ImportBookingEvidence.Field>, language: AppLanguage) -> String {
+        if fields.isEmpty { return language.string("The booking details shown are the same.") }
+        return ImportBookingEvidence.Field.allCases.filter(fields.contains).map { field in
+            switch field {
+            case .day: language.string("Other day")
+            case .amount: language.string("Other amount")
+            case .counterparty: language.string("Other name")
+            case .iban: language.string("Other IBAN")
+            case .reference: language.string("Other reference")
+            case .balance: language.string("Other balance")
+            case .text: language.string("Other description")
+            }
+        }.joined(separator: " · ")
+    }
+
+    static func conflict(_ fields: [ImportBookingEvidence.Field], language: AppLanguage = .current) -> String {
+        let names = fields.map { label($0, language: language) }.joined(separator: ", ")
+        return language.string("These details disagree: \(names). Keep both payments.")
+    }
+
+    static func fields(_ payment: LedgerPayment, comparing differences: Set<ImportBookingEvidence.Field>,
+                       language: AppLanguage) -> [BookingField] {
+        let evidence = ImportBookingEvidence(payment)
+        let reference = evidence.references.isEmpty ? nil : evidence.references.sorted().joined(separator: " · ")
+        let balance = evidence.bankBalance.flatMap(Double.init).map {
+            ReceiptAmount.shown($0, currency: payment.currency, language: language)
+        }
+        let values: [(ImportBookingEvidence.Field, String?)] = [
+            (.day, PaymentWording.date(payment.bookingDate, language: language) ?? payment.bookingDate),
+            (.amount, amount(payment, language: language)), (.counterparty, payment.counterparty ?? "—"),
+            (.iban, evidence.iban.isEmpty ? nil : evidence.iban), (.reference, reference), (.balance, balance),
+            (.text, payment.text)
+        ]
+        return values.compactMap { field, value in
+            guard value != nil || differences.contains(field) else { return nil }
+            return BookingField(id: field, label: label(field, language: language), value: bookingPart(value))
+        }
+    }
+
+    private static func label(_ field: ImportBookingEvidence.Field, language: AppLanguage) -> String {
+        switch field {
+        case .day: language.string("Booking date")
+        case .amount: language.string("Amount")
+        case .counterparty: language.string("Counterparty")
+        case .iban: language.string("IBAN")
+        case .reference: language.string("End-to-end reference")
+        case .balance: language.string("Balance after booking")
+        case .text: language.string("Description")
+        }
     }
 
     static func bookingPart(_ value: String?) -> String {
@@ -59,6 +115,11 @@ nonisolated enum ImportPresentation {
         if plan.paidFromReferences > 0 { lines.append(language.string("A cash source is cleared on \(plan.paidFromReferences) entries.")) }
         if plan.paybacks > 0 { lines.append(language.string("Payback links removed: \(plan.paybacks).")) }
         if plan.fixedCostMarks > 0 { lines.append(language.string("Fixed-cost marks removed: \(plan.fixedCostMarks).")) }
+        if plan.resortedPaybacks.count == 1 {
+            lines.append(language.string("Sorting the remaining payments removes 1 payback link."))
+        } else if !plan.resortedPaybacks.isEmpty {
+            lines.append(language.string("Sorting the remaining payments removes \(plan.resortedPaybacks.count) payback links."))
+        }
         if plan.resorted == 1 { lines.append(language.string("1 payment in another import changes category.")) }
         else if plan.resorted > 1 { lines.append(language.string("\(plan.resorted) payments in other imports change category.")) }
         if earlier { lines.append(language.string("This can remove years of bookings for this account.")) }

@@ -115,7 +115,9 @@ extension LedgerExport {
         old.imports = []
         for index in old.payments.indices {
             old.payments[index].importIDs = nil
-            old.payments[index].aliasKeys = nil
+            old.payments[index].aliases = nil
+            old.payments[index].bankBalance = nil
+            old.payments[index].aliasConflict = nil
             old.payments[index].checkAgainst = nil
         }
         return old

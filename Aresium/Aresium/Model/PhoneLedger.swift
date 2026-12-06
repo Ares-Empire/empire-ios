@@ -61,8 +61,13 @@ nonisolated struct LedgerPayment: Codable, Equatable, Sendable {
     var paysBack: [LedgerPayback]? = nil
     /// Optional on the wire for older exports. The store always uses arrays.
     var importIDs: [UUID]? = nil
-    var aliasKeys: [String]? = nil
     var checkAgainst: [String]? = nil
+    /// Alternate keys, with the imports that used each key.
+    var aliases: [String: [UUID]]? = nil
+    /// A balance after booking supplied by a file, kept apart from calculated balances.
+    var bankBalance: String? = nil
+    /// The former owner of a colliding alias, when the alias row no longer has the same booking group.
+    var aliasConflict: String? = nil
 
     /// What makes a payment unique: the same booking imported again (from the same export or an overlapping one) has
     /// the same key.
@@ -187,6 +192,7 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
     case receiptNotFound
     case importDeleted
     case importsSharePayment
+    case importMatchConflict([ImportBookingEvidence.Field])
 
     var errorDescription: String? {
         switch self {
@@ -200,6 +206,7 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
         case .receiptNotFound: String(localized: "This receipt is no longer on this iPhone.")
         case .importDeleted: String(localized: "This import has been deleted.")
         case .importsSharePayment: String(localized: "One import contains both payments as separate rows.")
+        case .importMatchConflict(let fields): ImportPresentation.conflict(fields)
         }
     }
 }
@@ -982,7 +989,8 @@ actor PhoneLedger: ModelActor {
                       categorySource: CategorySource(rawValue: payment.categorySource) ?? .none,
                       extraCategories: payment.extraCategories, sequence: payment.sequence, ownName: payment.ownName,
                       paysBack: payment.paysBack, importIDs: payment.importIDs,
-                      aliasKeys: payment.aliasKeys, checkAgainst: payment.checkAgainst)
+                      checkAgainst: payment.checkAgainst, aliases: payment.aliases, bankBalance: payment.bankBalance,
+                      aliasConflict: payment.aliasConflict)
     }
 
     private nonisolated static func value(_ receipt: StoredReceipt) -> LedgerReceipt {

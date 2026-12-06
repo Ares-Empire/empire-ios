@@ -8871,32 +8871,6 @@
         }
       }
     },
-    "In Aresium · from %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Aresium · aus %@"
-          }
-        }
-      }
-    },
-    "In Aresium · from %@, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "In Aresium · from %1$@, %2$@"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Aresium · aus %1$@, %2$@"
-          }
-        }
-      }
-    },
     "In this file" : {
       "localizations" : {
         "de" : {
@@ -8987,16 +8961,6 @@
         }
       }
     },
-    "Same day and amount, but the name or description differs." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gleicher Tag und Betrag, aber ein anderer Name oder Buchungstext."
-          }
-        }
-      }
-    },
     "Same payment, remove this copy" : {
       "localizations" : {
         "de" : {
@@ -9069,6 +9033,166 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine Dateien bleiben, wo sie sind. Du kannst die Buchungen erneut importieren. Deine Änderungen gehen verloren."
+          }
+        }
+      }
+    },
+    "The booking details shown are the same." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die angezeigten Buchungsdetails sind gleich."
+          }
+        }
+      }
+    },
+    "Other day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderer Tag"
+          }
+        }
+      }
+    },
+    "Other amount" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderer Betrag"
+          }
+        }
+      }
+    },
+    "Other name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderer Name"
+          }
+        }
+      }
+    },
+    "Other IBAN" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere IBAN"
+          }
+        }
+      }
+    },
+    "Other reference" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Referenz"
+          }
+        }
+      }
+    },
+    "Other balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderer Saldo"
+          }
+        }
+      }
+    },
+    "Other description" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderer Buchungstext"
+          }
+        }
+      }
+    },
+    "These details disagree: %@. Keep both payments." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Angaben unterscheiden sich: %@. Behalte beide Buchungen."
+          }
+        }
+      }
+    },
+    "Counterparty" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlungsbeteiligte"
+          }
+        }
+      }
+    },
+    "IBAN" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IBAN"
+          }
+        }
+      }
+    },
+    "End-to-end reference" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende-zu-Ende-Referenz"
+          }
+        }
+      }
+    },
+    "Balance after booking" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo nach Buchung"
+          }
+        }
+      }
+    },
+    "Description" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buchungstext"
+          }
+        }
+      }
+    },
+    "Sorting the remaining payments removes 1 payback link." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Sortieren der übrigen Buchungen wird 1 Rückzahlungsverknüpfung entfernt."
+          }
+        }
+      }
+    },
+    "Sorting the remaining payments removes %lld payback links." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Sortieren der übrigen Buchungen werden %lld Rückzahlungsverknüpfungen entfernt."
           }
         }
       }

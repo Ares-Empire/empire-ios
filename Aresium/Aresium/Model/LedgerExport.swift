@@ -6,7 +6,8 @@ import Foundation
 /// cash was paid from and the shop as read, and the corrected shop names; version 4 adds payment names and name rules.
 /// Version 5 adds category sides and otherSide; version 6 allows personal names on defaults. Version 7 adds payback links; version 8 adds fixed-cost exclusions. Version 9 adds the single category source. Version 10: payments, extra
 /// categories and receipts may be in Savings & investing without an entry for it. Version 11 adds import history,
-/// including each payment's memberships, alternate keys and open checks. A change to
+/// including each payment's memberships, alternate keys with per-import provenance, bank-given balances and open
+/// checks. A change to
 /// these fields (or to `LedgerPayment`, `LedgerAccount`, `ChosenCategory`, `LearnedRule`, `CsvLayout`, `LedgerReceipt`,
 /// `ShopNameCorrection`, `PaymentNameRule`, `FixedCostMark`) is a new version, and `restore` keeps reading the older ones.
 nonisolated struct LedgerExport: Codable, Equatable, Sendable {
@@ -68,7 +69,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         shopNames = try container.decodeIfPresent([ShopNameCorrection].self, forKey: .shopNames) ?? []
         nameRules = try container.decodeIfPresent([PaymentNameRule].self, forKey: .nameRules) ?? []
         fixedCostMarks = try container.decodeIfPresent([FixedCostMark].self, forKey: .fixedCostMarks) ?? []
-        if schema == 11 {
+        if schema >= 11 {
             imports = try container.decode([LedgerImport].self, forKey: .imports)
         } else {
             imports = try container.decodeIfPresent([LedgerImport].self, forKey: .imports) ?? []
@@ -267,7 +268,8 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     private func validateImports() throws {
         if schema < 11 {
             guard imports.isEmpty, payments.allSatisfy({
-                ($0.importIDs ?? []).isEmpty && ($0.aliasKeys ?? []).isEmpty && ($0.checkAgainst ?? []).isEmpty
+                ($0.importIDs ?? []).isEmpty && ($0.aliases ?? [:]).isEmpty && ($0.checkAgainst ?? []).isEmpty
+                    && $0.bankBalance == nil && $0.aliasConflict == nil
             }) else { throw LedgerError.invalidExport("import history before schema 11") }
             return
         }
@@ -289,12 +291,28 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             guard !memberships.isEmpty, Set(memberships).count == memberships.count,
                   memberships.allSatisfy({ byImport[$0]?.account == payment.account })
             else { throw LedgerError.invalidExport("payment import membership") }
-            for alias in payment.aliasKeys ?? [] {
-                let prefix = LedgerPayment.key(account: payment.account, source: payment.source, externalId: "")
+            let aliases = payment.aliases ?? [:]
+            if let balance = payment.bankBalance, !Self.isAmount(balance) || balance != payment.balance {
+                throw LedgerError.invalidExport("payment bank balance")
+            }
+            let prefix = LedgerPayment.key(account: payment.account, source: payment.source, externalId: "")
+            for alias in aliases.keys {
                 guard alias.hasPrefix(prefix), alias.count > prefix.count, keys.insert(alias).inserted
                 else { throw LedgerError.invalidExport("payment alias") }
             }
+            let membershipSet = Set(memberships)
+            var aliasImports = Set<UUID>()
+            for records in aliases.values {
+                let ids = Set(records)
+                guard !ids.isEmpty, ids.count == records.count, ids.isSubset(of: membershipSet),
+                      ids.isDisjoint(with: aliasImports)
+                else { throw LedgerError.invalidExport("payment alias provenance") }
+                aliasImports.formUnion(ids)
+            }
             let candidates = payment.checkAgainst ?? []
+            if let collision = payment.aliasConflict, !candidates.contains(collision) {
+                throw LedgerError.invalidExport("alias collision without a check candidate")
+            }
             guard !candidates.isEmpty else { continue }
             guard payment.source == "bank", Set(candidates).count == candidates.count,
                   let group = BankBookingGroup(day: payment.bookingDate, amount: payment.amount, currency: payment.currency)
@@ -302,7 +320,8 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             for id in candidates {
                 guard let candidate = byPayment[id], candidate.id != payment.id, candidate.source == "bank",
                       candidate.account == payment.account,
-                      BankBookingGroup(day: candidate.bookingDate, amount: candidate.amount, currency: candidate.currency) == group
+                      id == payment.aliasConflict
+                          || BankBookingGroup(day: candidate.bookingDate, amount: candidate.amount, currency: candidate.currency) == group
                 else { throw LedgerError.invalidExport("payment check candidate") }
             }
         }

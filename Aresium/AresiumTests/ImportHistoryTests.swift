@@ -26,12 +26,16 @@ struct ImportHistoryTests {
         PhoneTest.vrBank(rows.map { ("01.10.2026", $0.0, $0.1, $0.2) }, name: name)
     }
 
-    private func read(_ rows: [BankTxn]) -> BankFile { BankFile(format: "csv", transactions: rows) }
+    private func read(_ rows: [BankTxn], format: String = "csv") -> BankFile { BankFile(format: format, transactions: rows) }
 
     private func row(_ key: String, name: String? = nil, text: String = "Fictional purchase",
                      iban: String? = nil, balance: String? = nil) -> BankTxn {
         BankTxn(externalId: key, bookingDate: day, amount: "-20.00", balance: balance, currency: "EUR",
                 description: text, counterparty: name, counterpartyIban: iban)
+    }
+
+    private func key(_ externalID: String) -> String {
+        LedgerPayment.key(account: account.id, source: "bank", externalId: externalID)
     }
 
     @Test func opensPopulatedV8AndMakesOneEarlierImportPerAccount() async throws {
@@ -56,7 +60,7 @@ struct ImportHistoryTests {
         for payment in exported.payments {
             let ids = try #require(payment.importIDs)
             #expect(ids == exported.imports.filter { $0.account == payment.account }.map(\.id))
-            #expect(payment.aliasKeys == [] && payment.checkAgainst == [])
+            #expect(payment.aliases == [:] && payment.checkAgainst == [])
         }
         try await phone.load()
         #expect(try await phone.export() == exported)
@@ -85,11 +89,13 @@ struct ImportHistoryTests {
         IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
         \(iban);01.10.2026;01.10.2026;;Kartenzahlung;Kartenzahlung ohne Namen EREF: FICTIONAL-001 MREF: ABC;-20,00;EUR;S;980,00
         \(iban);01.10.2026;01.10.2026;;Kartenzahlung;Wolkencafé am Bahnhof EREF: NOTPROVIDED BIC: ABC;-20,00;EUR;S;960,00
+        \(iban);01.10.2026;01.10.2026;;Kartenzahlung;Sternmarkt in der Altstadt;-20,00;EUR;S;940,00
         """.utf8))
         let xml = ImportFile(name: "cards.xml", data: Data("""
         <?xml version="1.0" encoding="UTF-8"?>
         <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>
         <Id>FICTIONAL</Id><Acct><Id><IBAN>\(iban)</IBAN></Id><Ccy>EUR</Ccy></Acct>
+        <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">1300.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
         <Ntry><Amt Ccy="EUR">20.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-10-01</Dt></BookgDt>
         <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Cloud Café</Nm></Cdtr></RltdPties>
         <RmtInf><Ustrd>Wolkencafe am Bahnhof</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
@@ -97,14 +103,17 @@ struct ImportHistoryTests {
         <NtryDtls><TxDtls><Refs><EndToEndId>FICTIONAL-001</EndToEndId></Refs>
         <RltdPties><Cdtr><Nm>Moon Books</Nm></Cdtr></RltdPties><RmtInf><Ustrd>Books</Ustrd></RmtInf>
         </TxDtls></NtryDtls></Ntry>
+        <Ntry><Amt Ccy="EUR">20.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-10-01</Dt></BookgDt>
+        <NtryDtls><TxDtls><RmtInf><Ustrd>Sternmarkt in der Altstadt</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
         </Stmt></BkToCstmrStmt></Document>
         """.utf8))
         let results = try await phone.importFiles(camtFirst ? [xml, csv] : [csv, xml])
-        #expect(results.first?.added == 2 && results.last?.added == 0 && results.last?.already == 2)
+        #expect(results.first?.added == 3 && results.last?.added == 0 && results.last?.already == 3)
         #expect(results.allSatisfy { $0.marked == 0 })
         let payments = try await phone.ledger.payments()
-        #expect(payments.count == 2)
-        #expect(payments.allSatisfy { $0.importIDs?.count == 2 && $0.aliasKeys?.count == 1 })
+        #expect(payments.count == 3)
+        #expect(payments.allSatisfy { $0.importIDs?.count == 2 && $0.aliases?.count == 1 && $0.balance != nil })
+        #expect(payments.allSatisfy { (ImportBookingEvidence($0).bankBalance == nil) == camtFirst })
     }
 
     @Test func groupUsesEvidenceBeforeMarkingAndNameAndIBANCanVeto() async throws {
@@ -114,21 +123,162 @@ struct ImportHistoryTests {
                                                      row("camt-cafe", name: "Cloud Cafe at the station")]), account: account, fileName: "fictional.csv")
         #expect(result.already == 1 && result.added == 1 && result.marked == 0)
         let payments = try await phone.ledger.payments()
-        #expect(payments.first { $0.externalId == "cafe" }?.aliasKeys?.count == 1)
+        #expect(payments.first { $0.externalId == "cafe" }?.aliases?.count == 1)
         // When the real Café row is absent, the conflicting name vetoes an otherwise strong balance match.
         let veto = try await phone.ledger.add(read([row("bakery", name: "Star Bakery", balance: "800.0")]), account: account, fileName: "fictional.csv")
         #expect(veto.already == 0 && veto.marked == 1)
-        let evidence = ImportBookingEvidence(text: "Same purchase", name: "Cloud Café", iban: "DE123", balance: "3.00", raw: nil)
-        let differentIBAN = ImportBookingEvidence(text: "Same purchase", name: "Cloud Cafe", iban: "DE456", balance: "3.0", raw: nil)
+        let evidence = ImportBookingEvidence(text: "Same purchase", name: "Cloud Café", iban: "DE123", bankBalance: "3.00", raw: nil)
+        let differentIBAN = ImportBookingEvidence(text: "Same purchase", name: "Cloud Cafe", iban: "DE456", bankBalance: "3.0", raw: nil)
         #expect(evidence.strength(with: differentIBAN) == nil)
+    }
+
+    @Test func differentReferencesVetoSharedPayPalIBANAtImportAndReview() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let paypal = "PayPal Europe"
+        let one = row("debit-one", name: paypal, text: "Card debit EREF: FICTIONAL-001", iban: iban)
+        let two = row("debit-two", name: paypal, text: "Card debit EREF: FICTIONAL-002", iban: iban)
+        let first = try await phone.ledger.add(read([one]), account: account, fileName: "one.csv")
+        let second = try await phone.ledger.add(read([two]), account: account, fileName: "two.csv")
+        #expect(second.added == 1 && second.already == 0 && second.marked == 1)
+        let mark = try #require(try await phone.ledger.importMarks().first)
+        let match = try #require(mark.candidates.first)
+        #expect(match.id == first.newIDs.first && match.conflicts == [.reference] && match.differences == [.reference])
+        #expect(mark.record?.fileName == "two.csv" && match.record?.fileName == "one.csv")
+        #expect(ImportPresentation.differences(match.differences, language: .german) == "Andere Referenz")
+        #expect(ImportPresentation.fields(mark.payment, comparing: match.differences, language: .english)
+            .first { $0.id == .reference }?.value == "FICTIONAL-002")
+        let before = try await phone.export()
+        await #expect(throws: LedgerError.importMatchConflict([.reference])) {
+            try await phone.answerImportMark(mark.id, keeping: match.id)
+        }
+        #expect(try await phone.export() == before)
+    }
+
+    @Test(arguments: [("A", "Amazon"), ("Rewe", "Rewetest")])
+    func namesRequireWholeWords(names: (String, String)) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let one = row("one", name: names.0, text: "Card payment")
+        let two = row("two", name: names.1, text: "Card payment EREF: NOTPROVIDED")
+        _ = try await phone.ledger.add(read([one]), account: account, fileName: "one.csv")
+        let result = try await phone.ledger.add(read([two]), account: account, fileName: "two.csv")
+        #expect(result.added == 1 && result.already == 0 && result.marked == 1)
+        #expect(try await phone.ledger.importMarks().first?.candidates.first?.conflicts == [.counterparty])
+    }
+
+    @Test(arguments: [false, true])
+    func differingBalanceVetoesOnlyWhenBothWereSuppliedByTheBank(computed: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let one = row("one", text: "Card payment EREF: FICTIONAL-123", balance: "800.00")
+        let two = row("two", text: "Card payment EREF: FICTIONAL-123", balance: "999.00")
+        _ = try await phone.ledger.add(read([one]), account: account, fileName: "one.csv")
+        let result = try await phone.ledger.add(read([two], format: computed ? "camt" : "csv"),
+                                                account: account, fileName: "two")
+        if computed {
+            #expect(result.already == 1 && result.marked == 0 && result.added == 0)
+        } else {
+            #expect(result.already == 0 && result.marked == 1 && result.added == 1)
+            let mark = try #require(try await phone.ledger.importMarks().first)
+            let candidate = try #require(mark.candidates.first)
+            await #expect(throws: LedgerError.importMatchConflict([.balance])) {
+                try await phone.answerImportMark(mark.id, keeping: candidate.id)
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func twoRowTiesLeaveBothCandidates(weak: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let text = weak ? "Fictional purchase" : "Fictional purchase EREF: FICTIONAL-SHARED"
+        let first = try await phone.ledger.add(read([row("one", text: text), row("two", text: text)]),
+                                               account: account, fileName: "one.csv")
+        let second = try await phone.ledger.add(read([row("three", text: text), row("four", text: text)]),
+                                                account: account, fileName: "two.csv")
+        #expect(second.already == 0 && second.added == 2 && second.marked == 2)
+        let marks = try await phone.ledger.importMarks()
+        #expect(marks.count == 2 && marks.allSatisfy { Set($0.candidates.map(\.id)) == Set(first.newIDs) })
+    }
+
+    @Test(arguments: [false, true])
+    func canonicalAndAliasCollisionKeepsBothRowsThroughRestoreAndReimport(canonicalFirst: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let original = row("original", text: "River card payment")
+        let alias = row("alias", text: "Novel order")
+        let source = try await phone.ledger.add(read([original]), account: account, fileName: "one.csv")
+        let sourceID = try #require(source.newIDs.first)
+        let copy = try await phone.ledger.add(read([alias]), account: account, fileName: "two.csv")
+        let copyID = try #require(copy.newIDs.first)
+        try await phone.answerImportMark(copyID, keeping: sourceID)
+        let attempt = UUID()
+        let rows = canonicalFirst ? [original, alias] : [alias, original]
+        let result = try await phone.ledger.add(read(rows), account: account, fileName: "both.csv", attemptID: attempt)
+        #expect(result.already == 1 && result.added == 1 && result.marked == 1)
+        #expect(try await phone.payment(sourceID)?.aliases == [:])
+        let marks = try await phone.ledger.importMarks(in: attempt)
+        #expect(marks.first?.payment.externalId == alias.externalId && marks.first?.candidates.map(\.id) == [sourceID])
+        let exported = try await phone.export()
+        let restored = try await PhoneCountingTests.backend()
+        try await restored.restore(exported.encoded())
+        try await restored.deleteImport(attempt, plan: restored.deletionPlan(attempt))
+        #expect(try await restored.ledger.payments().map(\.id) == [sourceID])
+        let again = try await restored.ledger.add(read([alias]), account: account, fileName: "two.csv")
+        #expect(again.already == 0 && again.added == 1 && again.marked == 1)
+        try await restored.export().validate(catalog: #require(restored.catalog))
+    }
+
+    @Test func aliasCollisionWithChangedBookingDetailsSurvivesBackupAndRefusesMerge() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let original = row("one", text: "River card payment")
+        let alias = row("two", text: "Novel order")
+        let first = try await phone.ledger.add(read([original]), account: account, fileName: "one.csv")
+        let second = try await phone.ledger.add(read([alias]), account: account, fileName: "two.csv")
+        let kept = try #require(first.newIDs.first)
+        try await phone.answerImportMark(#require(second.newIDs.first), keeping: kept)
+        let corrected = BankTxn(externalId: "two", bookingDate: "2026-10-02", amount: "-25.00", currency: "EUR",
+                                description: "Novel order")
+        let result = try await phone.ledger.add(read([corrected, original]), account: account, fileName: "both.csv")
+        #expect(result.added == 1 && result.already == 1 && result.marked == 1)
+        let restored = try await PhoneCountingTests.backend()
+        try await restored.restore(try await phone.export().encoded())
+        let mark = try #require(try await restored.ledger.importMarks().first)
+        #expect(mark.candidates.first?.conflicts == [.day, .amount])
+        await #expect(throws: LedgerError.importMatchConflict([.day, .amount])) {
+            try await restored.answerImportMark(mark.id, keeping: kept)
+        }
+    }
+
+    @Test func deletingAMergedCopysImportsExpiresEachAliasIndependently() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let phone = try await PhoneTest.backend(storage: storage)
+        let copy = UUID(), repeated = UUID(), alternate = UUID()
+        let original = row("one", text: "Card at river")
+        let alias = row("two", text: "Moon Books order")
+        let otherKey = row("two-alternate", text: "Moon Books order by card")
+        let first = try await phone.ledger.add(read([original]), account: account, fileName: "one.csv")
+        let merged = try await phone.ledger.add(read([alias]), account: account, fileName: "two.csv", attemptID: copy)
+        let recognized = try await phone.ledger.add(read([otherKey]), account: account, fileName: "alt.csv", attemptID: alternate)
+        #expect(recognized.already == 1)
+        let kept = try #require(first.newIDs.first)
+        try await phone.answerImportMark(#require(merged.newIDs.first), keeping: kept)
+        _ = try await phone.ledger.add(read([alias]), account: account, fileName: "repeat.csv", attemptID: repeated)
+        await phone.ledger.end()
+
+        let reopened = try await PhoneTest.backend(storage: storage)
+        #expect(try await reopened.payment(kept)?.aliases == [key("two"): [copy, repeated], key("two-alternate"): [alternate]])
+        try await reopened.deleteImport(copy, plan: reopened.deletionPlan(copy))
+        #expect(try await reopened.payment(kept)?.aliases?[key("two")] == [repeated])
+        try await reopened.deleteImport(repeated, plan: reopened.deletionPlan(repeated))
+        #expect(try await reopened.payment(kept)?.aliases == [key("two-alternate"): [alternate]])
+        let again = try await reopened.ledger.add(read([alias]), account: account, fileName: "two.csv")
+        #expect(again.added == 1 && again.already == 0 && again.marked == 1)
     }
 
     @Test func mergeMovesAliasesAndMembershipsAndRetargetsChecks() async throws {
         let phone = try await PhoneCountingTests.backend()
         let original = UUID(), copy = UUID(), alias = UUID(), third = UUID()
-        let first = try await phone.ledger.add(read([row("original", name: "Cloud Café")]), account: account, fileName: "fictional.csv", attemptID: original)
+        let first = try await phone.ledger.add(read([row("original", text: "River card payment")]), account: account, fileName: "fictional.csv", attemptID: original)
         let second = try await phone.ledger.add(read([
-            row("copy", name: "Moon Books"), row("same-file", name: "Star Bakery")
+            row("copy", name: "Moon Books", text: "Novel order"), row("same-file", name: "Star Bakery", text: "Bread order")
         ]), account: account, fileName: "fictional.csv", attemptID: copy)
         let aliased = try await phone.ledger.add(read([row("copy-alias", name: "Moon Books branch")]), account: account, fileName: "fictional.csv", attemptID: alias)
         #expect(second.marked == 2 && aliased.already == 1 && aliased.added == 0)
@@ -142,16 +292,15 @@ struct ImportHistoryTests {
         #expect(removed == [copyID])
         let kept = try #require(try await phone.ledger.payment(oldID))
         #expect(Set(kept.importIDs ?? []) == [original, copy, alias])
-        #expect(Set(kept.aliasKeys ?? []) == Set(["copy", "copy-alias"].map {
-            LedgerPayment.key(account: account.id, source: "bank", externalId: $0)
-        }))
+        #expect(kept.aliases == [key("copy"): [copy], key("copy-alias"): [alias]])
         #expect(try await phone.ledger.payment(second.newIDs[1])?.checkAgainst == [])
         let checks = try #require(try await phone.ledger.payment(otherID)?.checkAgainst)
         #expect(checks.contains(oldID) && !checks.contains(copyID) && Set(checks).count == checks.count)
-        let repeated = try await phone.ledger.add(read([row("copy", name: "Moon Books"), row("same-file", name: "Star Bakery")]),
+        let repeated = try await phone.ledger.add(read([row("copy", name: "Moon Books", text: "Novel order"), row("same-file", name: "Star Bakery", text: "Bread order")]),
                                                   account: account, fileName: "fictional.csv")
         #expect(repeated.already == 2 && repeated.added == 0 && repeated.marked == 0)
         let exported = try await phone.export()
+        #expect(exported.schema == 11)
         let restored = try await PhoneCountingTests.backend()
         try await restored.restore(exported.encoded())
         #expect(try await restored.export() == exported)
@@ -159,8 +308,8 @@ struct ImportHistoryTests {
 
     @Test func refusesMergeIfBothWereSeparateRowsOfAnImport() async throws {
         let phone = try await PhoneCountingTests.backend()
-        let first = try await phone.ledger.add(read([row("cafe", name: "Cloud Café")]), account: account, fileName: "fictional.csv")
-        let second = try await phone.ledger.add(read([row("books", name: "Moon Books")]), account: account, fileName: "fictional.csv")
+        let first = try await phone.ledger.add(read([row("cafe", name: "Cloud Café", text: "Card at river")]), account: account, fileName: "fictional.csv")
+        let second = try await phone.ledger.add(read([row("books", text: "Novel order")]), account: account, fileName: "fictional.csv")
         let cafe = try #require(first.newIDs.first)
         let books = try #require(second.newIDs.first)
         _ = try await phone.ledger.add(read([row("books"), row("cafe")]), account: account, fileName: "fictional.csv")
@@ -182,7 +331,7 @@ struct ImportHistoryTests {
         #expect(observed.token == token)
 
         let before = try await phone.export()
-        let books = ImportAttempt(file: bank([("Moon Books", "Books", -2000)], name: "two.csv"))
+        let books = ImportAttempt(file: bank([("", "Books", -2000)], name: "two.csv"))
         await phone.ledger.failNextSaveForTesting()
         await #expect(throws: CocoaError.self) { _ = try await phone.importFiles(attempts: [books]) }
         #expect(try await phone.export() == before)
@@ -288,6 +437,37 @@ struct ImportHistoryTests {
         #expect(try await phone.addCashEntry(cash(.out, source: cashIn.id)).paidFrom == cashIn.id)
         _ = try await phone.ledger.applyReceiptChoice(cleanedCard, paymentID: nil, declining: [withdrawal.id])
         #expect(try await phone.receipt(receipt.id)?.declined == ["kept-out"])
+    }
+
+    @Test func deletionPlanNamesPaybacksLostWhenAnOwnTransferPairsAgain() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let removed = UUID(), kept = UUID(), incomingImport = UUID()
+        let other = LedgerAccount(id: "fictional-savings", name: "Fictional Savings")
+        var first = payment("first-out", imports: [removed], sequence: 1)
+        first.counterparty = "Own account"
+        first.category = CategoryCatalog.ownTransfers
+        first.categorySource = .structural
+        var second = payment("second-out", imports: [kept], sequence: 2)
+        second.counterparty = "Own account"
+        var inward = payment("transfer-in", account: other.id, amount: "20.00", imports: [incomingImport], sequence: 3)
+        inward.counterparty = "Own account"
+        inward.category = CategoryCatalog.ownTransfers
+        inward.categorySource = .structural
+        var repayment = payment("payback-in", amount: "4.00", imports: [kept], sequence: 4)
+        repayment.paysBack = [LedgerPayback(payment: second.id, amount: "4.00")]
+        let export = LedgerExport(exported: day, accounts: [account, other], payments: [first, second, inward, repayment],
+                                 categories: [], learned: [], layouts: [],
+                                 imports: [record(removed, count: 1), record(kept, count: 2),
+                                           record(incomingImport, account: other.id, count: 1)])
+        try await phone.ledger.restore(export, catalog: #require(phone.catalog))
+        let plan = try await phone.deletionPlan(removed)
+        #expect(plan.resorted == 1 && plan.paybacks == 0)
+        #expect(plan.resortedPaybacks == [ImportPaybackRemoval(payer: repayment.id, expense: second.id)])
+        #expect(ImportPresentation.deletion(plan, earlier: false, language: .english)
+            .contains("Sorting the remaining payments removes 1 payback link."))
+        try await phone.deleteImport(removed, plan: plan)
+        #expect(try await phone.payment(second.id)?.category == CategoryCatalog.ownTransfers)
+        #expect(try await phone.payment(repayment.id)?.paysBack == nil)
     }
 
     @Test func stalePlansAndSortResultsAreRefused() async throws {
@@ -399,7 +579,15 @@ struct ImportHistoryTests {
             #expect(throws: LedgerError.self) { _ = try LedgerExport.decode(bad.encoded()) }
         }
         var bad = restored
-        bad.payments[0].aliasKeys = [bad.payments[0].key]
+        bad.payments[0].aliases = [bad.payments[0].key: [member]]
+        #expect(throws: LedgerError.self) { _ = try LedgerExport.decode(bad.encoded()) }
+        for provenance: [UUID] in [[], [UUID()], [member, member], [otherMember]] {
+            bad = restored
+            bad.payments[0].aliases = [key("alternate"): provenance]
+            #expect(throws: LedgerError.self) { _ = try LedgerExport.decode(bad.encoded()) }
+        }
+        bad = restored
+        bad.payments[0].aliases = [key("alternate"): [member], key("other-alternate"): [member]]
         #expect(throws: LedgerError.self) { _ = try LedgerExport.decode(bad.encoded()) }
         bad = restored
         bad.payments[0].checkAgainst = [bad.payments[1].id]

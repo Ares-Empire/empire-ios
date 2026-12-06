@@ -565,13 +565,15 @@ enum PhoneSample {
     /// two payments of each one's amount, so after that import both are asked ("Is this the same payment?"), one after
     /// the other: Later on the first shows the second.
     /// Two fictional files with distinct purchases on the same day and for the same amount.
-    static var importCheckOriginal: ImportFile { importCheckFile(name: "Umsaetze-Cafe.csv", shop: "Wolkencafé") }
+    static func importCheckOriginal(includeCounterparty: Bool = true) -> ImportFile {
+        importCheckFile(name: "Umsaetze-Cafe.csv", shop: "Wolkencafé", includeCounterparty: includeCounterparty)
+    }
     static var importCheckFile: ImportFile { importCheckFile(name: "Umsaetze-Buecher.csv", shop: "Mondbuchhandlung") }
 
-    private static func importCheckFile(name: String, shop: String) -> ImportFile {
+    private static func importCheckFile(name: String, shop: String, includeCounterparty: Bool = true) -> ImportFile {
         let csv = """
         IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
-        ;07.02.2026;07.02.2026;\(shop);Kartenzahlung;Kartenzahlung bei \(shop);20,00;EUR;S;
+        ;07.02.2026;07.02.2026;\(includeCounterparty ? shop : "");Kartenzahlung;Kartenzahlung bei \(shop);20,00;EUR;S;
         """
         return ImportFile(name: name, data: Data(csv.utf8))
     }

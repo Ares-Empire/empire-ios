@@ -79,9 +79,13 @@ extension PhoneLedger {
         let transfers = Set(payments.filter { $0.category.map(transferCategoryIDs.contains) ?? false }.map(\.id))
         guard !transfers.isEmpty else { return }
         for payment in payments where payment.paysBack != nil {
-            let links = transfers.contains(payment.id) ? [] : (payment.paysBack ?? []).filter { !transfers.contains($0.payment) }
+            let links = Self.paybacksOutsideTransfers(payment.paysBack ?? [], from: payment.id, transfers: transfers)
             if links != payment.paysBack { payment.paysBack = links.isEmpty ? nil : links }
         }
+    }
+
+    static func paybacksOutsideTransfers(_ links: [LedgerPayback], from payer: String, transfers: Set<String>) -> [LedgerPayback] {
+        transfers.contains(payer) ? [] : links.filter { !transfers.contains($0.payment) }
     }
 
     func unchooseWithUndo(_ id: String, moveTo target: String?, sorting: Bool,

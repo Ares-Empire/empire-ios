@@ -186,11 +186,11 @@ struct ImportReviewScreen: View {
                 if let marks = model.marks, let mark = marks.first {
                     Text("Is this a payment you already have?")
                         .font(AppFont.text(21, weight: .bold)).accessibilityAddTraits(.isHeader)
-                    Text("Same day and amount, but the name or description differs.")
-                        .foregroundStyle(Ink.secondary)
                     Text("\(model.answered + 1) of \(model.answered + marks.count)")
                         .foregroundStyle(Ink.secondary)
-                    comparison(mark, language: language)
+                    ForEach(mark.candidates) { candidate in
+                        comparison(mark, candidate: candidate, language: language)
+                    }
                     Button {
                         answer(mark.id, keeping: nil)
                     } label: {
@@ -231,36 +231,49 @@ struct ImportReviewScreen: View {
         }
     }
 
-    private func comparison(_ mark: ImportMark, language: AppLanguage) -> some View {
+    private func comparison(_ mark: ImportMark, candidate: ImportMark.Candidate, language: AppLanguage) -> some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-        return layout {
-            booking(mark.payment, title: language.string("In this file"), language: language)
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading).glassCard()
-            VStack(spacing: 10) {
-                ForEach(mark.candidates) { candidate in
-                    VStack(alignment: .leading, spacing: 7) {
-                        booking(candidate.payment, title: ImportPresentation.candidate(candidate.record, language: language), language: language)
-                        Button { merge = MergeChoice(markID: mark.id, candidateID: candidate.id) } label: {
-                            Text("Same payment, remove this copy").minimumTapArea()
-                        }
-                        .buttonStyle(.plain)
-                        .font(AppFont.text(13, weight: .semibold))
-                        .disabled(model.working)
-                    }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: ImportPresentation.differences(candidate.differences, language: language))
+                .foregroundStyle(Ink.secondary)
+            layout {
+                booking(mark.payment, record: mark.record, title: language.string("In this file"),
+                        differences: candidate.differences, language: language)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading).glassCard()
-                }
+                booking(candidate.payment, record: candidate.record, title: language.string("In Aresium"),
+                        differences: candidate.differences, language: language)
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading).glassCard()
             }
+            if !candidate.conflicts.isEmpty {
+                FormNote(text: ImportPresentation.conflict(candidate.conflicts, language: language))
+            }
+            Button { merge = MergeChoice(markID: mark.id, candidateID: candidate.id) } label: {
+                Text("Same payment, remove this copy").minimumTapArea()
+            }
+            .buttonStyle(.plain)
+            .font(AppFont.text(13, weight: .semibold))
+            .foregroundStyle(candidate.conflicts.isEmpty ? Ink.primary : Ink.muted)
+            .disabled(model.working || !candidate.conflicts.isEmpty)
         }
     }
 
-    private func booking(_ payment: LedgerPayment, title: String, language: AppLanguage) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func booking(_ payment: LedgerPayment, record: LedgerImport?, title: String,
+                         differences: Set<ImportBookingEvidence.Field>, language: AppLanguage) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
             Text(verbatim: title).font(AppFont.text(14, weight: .bold)).accessibilityAddTraits(.isHeader)
-            Text(verbatim: PaymentWording.date(payment.bookingDate, language: language) ?? payment.bookingDate)
-            Text(verbatim: ImportPresentation.amount(payment, language: language))
-            Text(verbatim: ImportPresentation.bookingPart(payment.counterparty))
-            Text(verbatim: ImportPresentation.bookingPart(payment.text))
+            if let source = ImportPresentation.source(record, language: language) {
+                Text(verbatim: source).foregroundStyle(Ink.secondary)
+            }
+            ForEach(ImportPresentation.fields(payment, comparing: differences, language: language)) { field in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: field.label).font(AppFont.text(12)).foregroundStyle(Ink.secondary)
+                    Text(verbatim: field.value)
+                        .font(AppFont.text(14, weight: differences.contains(field.id) ? .bold : .regular))
+                        .foregroundStyle(differences.contains(field.id) ? Ink.primary : Ink.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
     }

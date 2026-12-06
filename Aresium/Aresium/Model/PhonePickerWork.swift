@@ -46,10 +46,12 @@ extension PhoneLedger {
         return try await engine.sortPayments(snapshot.payments, categories: ids, learned: snapshot.learned, localPlaces: true)
     }
 
-    func categoryChanges(excluding deleted: Set<String>, engine: AresiumEngine, catalog: CategoryCatalog) async throws -> Int {
-        guard !deleted.isEmpty else { return 0 }
+    func deletionSortChanges(excluding deleted: Set<String>, engine: AresiumEngine, catalog: CategoryCatalog) async throws
+        -> (categories: Int, paybacks: [ImportPaybackRemoval]) {
+        guard !deleted.isEmpty else { return (0, []) }
+        configurePaybacks(catalog: catalog)
         let snapshot = try sortingSnapshot(excluding: deleted)
-        guard !snapshot.ids.isEmpty else { return 0 }
+        guard !snapshot.ids.isEmpty else { return (0, []) }
         let results = try await sortResults(snapshot, catalog: catalog, engine: engine)
         guard snapshot.token == batchObserver().token else { throw BatchChangeError.changed }
         guard snapshot.ids.count == results.count else { throw EngineError.invalidAnswer("sort results do not match") }
@@ -63,10 +65,23 @@ extension PhoneLedger {
                 linked.formUnion(links.map(\.payment))
             }
         }
-        return zip(snapshot.ids, results).count { id, result in
-            guard let payment = byID[id], payment.category != result.categoryId else { return false }
-            return sortSource(for: payment, result: result, fresh: false, linked: linked) != nil
+        var categories = 0
+        var transfers = Set<String>()
+        for (id, result) in zip(snapshot.ids, results) {
+            guard let payment = byID[id] else { continue }
+            let applies = sortSource(for: payment, result: result, fresh: false, linked: linked) != nil
+            let category = applies ? result.categoryId : payment.category
+            if payment.category != category { categories += 1 }
+            if let category, transferCategoryIDs.contains(category) { transfers.insert(id) }
         }
+        let paybacks = remaining.flatMap { payment in
+            let links = (payment.paysBack ?? []).filter { !deleted.contains($0.payment) }
+            let kept = Set(Self.paybacksOutsideTransfers(links, from: payment.id, transfers: transfers).map(\.payment))
+            return links.filter { !kept.contains($0.payment) }.map {
+                ImportPaybackRemoval(payer: payment.id, expense: $0.payment)
+            }
+        }
+        return (categories, paybacks)
     }
 
     func categoryCounts(engine: AresiumEngine, catalog: CategoryCatalog) async throws -> [String: Int] {

@@ -1644,7 +1644,14 @@ nonisolated enum LedgerSchemaV9: VersionedSchema {
         /// Schema 7: positive decimal euros, on the incoming payment only.
         var paybackData: Data? = nil
         var importIDs: [UUID] = []
-        var aliasKeys: [String] = []
+        var aliasData: Data? = nil
+        var bankBalance: String? = nil
+        var aliasConflict: String? = nil
+
+        var aliases: [String: [UUID]] {
+            get { (aliasData.flatMap { try? JSONDecoder().decode([String: [UUID]].self, from: $0) }) ?? [:] }
+            set { aliasData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+        }
         var checkAgainst: [String] = []
 
         var paysBack: [LedgerPayback]? {
@@ -1674,7 +1681,9 @@ nonisolated enum LedgerSchemaV9: VersionedSchema {
             ownName = value.ownName
             paysBack = value.paysBack
             importIDs = value.importIDs ?? []
-            aliasKeys = value.aliasKeys ?? []
+            aliases = value.aliases ?? [:]
+            bankBalance = value.bankBalance
+            aliasConflict = value.aliasConflict
             checkAgainst = value.checkAgainst ?? []
         }
     }

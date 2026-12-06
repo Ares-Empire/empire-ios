@@ -806,7 +806,9 @@ struct ContentView: View {
         do {
             let (phone, storage) = try await PhoneSample.backend(empty: arguments.contains("-samplePhoneEmpty"))
             if arguments.contains("-sampleImportChecks") {
-                _ = try await phone.importFiles([PhoneSample.importCheckOriginal])
+                _ = try await phone.importFiles([
+                    PhoneSample.importCheckOriginal(includeCounterparty: !arguments.contains("-sampleMergeCheck"))
+                ])
             }
             // Kept receipts before the store shows, so the first dashboard (and a page opened at launch) has them.
             if arguments.contains("-sampleReceipts") { try await PhoneSample.addReceipts(phone) }

@@ -16,8 +16,9 @@ layouts the person confirmed, receipts (schema version 2, brief 31), the receipt
 shop as read plus the corrected shop names (schema version 3, brief 33), one's own categories' icon and colour (schema
 version 4, brief 36), bank payments’ own names and merchant name rules (schema
 version 5, brief 43), category sides and other-side offers (schema
-version 6, brief 69, version 7 money paid back, version 8 fixed-cost marks, version 9 import history and pending work.
-`LedgerSchemaCurrent` names the version the app opens, tests use it too); older stores move on by lightweight stages,
+version 6, brief 69), money paid back (version 7), fixed-cost marks (version 8), and import history, pending work,
+alias provenance and bank-provided balances (version 9).
+`LedgerSchemaCurrent` names the version the app and tests open. Older stores move on by lightweight stages,
 one after the other (`LedgerMigrationPlan`; a model change always adds the next version, never edits one in place;
 `ReceiptBookTests` opens a version 1 store, `ReceiptCorrectionTests` a version 2 one, `OwnCategoryLookTests` a version 3
 one). **Own categories' looks** (brief 36, `Model/OwnCategoryLook.swift`): an icon from a word of the name (English and
@@ -77,15 +78,22 @@ payments that predate V9. A payment remains while any import contains it. The co
 linked data will be removed and which surviving payments change category. Deletion unjoins receipts and removes
 references to deleted payments in the same save. It keeps the file's attempt id so Retry cannot recreate a deleted import.
 
-Keys and aliases match first. Bank rows still unmatched are compared within the account, booking day, rounded cents and
-currency. Matching references, balances, IBANs or sufficiently similar text or names provide evidence, with conflicting
-counterparty names and IBANs vetoing the match. Uncertain rows are added and shown for review. Import counts record what
-happened at the time, and open checks are counted live.
+Canonical keys reserve their payments before aliases. When the same file has a canonical row and one of its alias
+rows, the alias expires and the alias row becomes its own payment with a check against the canonical row. A collision
+with a changed date or amount stays visible in review and cannot merge. Same-day bank rows are compared within the account,
+rounded cents and currency. References and bank-provided balances take precedence. IBAN and whole-word matches need
+exactly one partner on each side. Conflicting references, bank-provided balances, IBANs or counterparty names veto a
+match, including a manual merge. Tied and uncertain rows are added and shown for review with the details that differ.
+Import counts record what happened at the time, and open checks are counted live.
+
+Every alias records which imports used it. Deleting its last supporting import expires the alias. Schema 11 exports
+carry that provenance. Opening a V8 store or restoring a schema 10 backup assigns existing payments to one
+Earlier imports entry per account. Pending work and retry tombstones stay on the phone.
 
 The store saves pending sorting and receipt matching with the import. Retry returns the recorded counts and resumes due
-work. Opening also resumes due work. Import deletion and merging an import copy schedule only sorting. Schema 11 exports
-include import records and each payment's memberships, aliases and checks. Retry tombstones and pending work stay on the
-phone. Leaving an import out of the numbers is deferred until the ledger has a shared boundary for counted payments.
+work. Opening also resumes due work. Import deletion and merging an import copy schedule only sorting. The deletion
+preview identifies the payback links that re-sorting removes when a surviving payment becomes an own transfer. Leaving
+an import out of the numbers is deferred until the ledger has a shared boundary for counted payments.
 
 ## Known limits
 
