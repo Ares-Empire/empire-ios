@@ -137,37 +137,59 @@ struct RemoteRouteTests {
         #expect(slowCancelled.withLock { $0 })
     }
 
-    @Test(arguments: [true, false]) func abandonedPolicyLookupCannotDispatch(homeWins: Bool) async throws {
+    @MainActor @Test(arguments: [true, false]) func abandonedPolicyLookupCannotDispatch(homeWins: Bool) async throws {
         let flat = try RouteFixture()
         flat.fans()
+        let clock = RouteClock()
+        let homeReply = AsyncStep()
+        let stall = BlockingStep(timeout: nil)
+        defer {
+            homeReply.release()
+            stall.release()
+        }
         if homeWins {
-            flat.health(Flat.base.host()!, delay: .milliseconds(750))
+            flat.health(Flat.base.host()!) { await homeReply.wait() }
         } else {
             flat.transport.answer("GET 192.0.2.10/api/health", fails: true)
         }
-        let stall = BlockingStep(timeout: 2)
-        defer { stall.release() }
         var reach = flat.reach
         reach.path = { .localPossible }
         reach.marker = RemoteMarker(read: {
             stall.wait()
             return true
         })
-        let start = ContinuousClock().now
-        let deadline = Deadline(after: homeWins ? .seconds(4) : .milliseconds(350))
-        if homeWins {
-            let route = try await reach.run(deadline: deadline) {
-                _ = try await $0.devices()
-                return $0.route
-            }
-            #expect(route == .home)
-        } else {
-            await #expect(throws: unlockError) {
-                try await reach.run(deadline: deadline) { try await $0.devices() }
+        let deadline = Deadline(after: homeWins ? .seconds(4) : .milliseconds(350), clock: clock.clock)
+        var result: Result<HomeRoute?, any Error>?
+        let operation = Task {
+            do {
+                let route = try await reach.run(deadline: deadline) {
+                    _ = try await $0.devices()
+                    return $0.route
+                }
+                result = .success(route)
+            } catch {
+                result = .failure(error)
             }
         }
-        #expect(stall.entered)
-        #expect(start.duration(to: ContinuousClock().now) < .milliseconds(1500))
+        defer { operation.cancel() }
+        if homeWins {
+            try #require(await eventually { homeReply.entered })
+            clock.advance(by: .milliseconds(500))  // Start remote policy while home is still held.
+        }
+        try #require(await eventually { stall.entered })
+        if homeWins {
+            homeReply.release()
+        } else {
+            clock.advance(by: .milliseconds(350))
+        }
+        try #require(await eventually { result != nil }, "Route selection did not return while the marker read was held")
+        #expect(!stall.exited)
+        let returned = try #require(result)
+        if homeWins {
+            #expect(try returned.get() == .home)
+        } else {
+            #expect(throws: unlockError) { try returned.get() }
+        }
         stall.release()
         // Check that the abandoned policy lookup cannot send an away request once released.
         try await Task.sleep(for: .milliseconds(100))

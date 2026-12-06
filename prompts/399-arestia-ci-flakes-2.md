@@ -1,6 +1,9 @@
 # 399: Arestia's CI failures after brief 393: find each cause, then fix the test or report the app
 
-Status: brief, 2026-12-06 (lead: mac-flat)
+Status: merged 2026-12-06 (PR #32; build `gpt-6.2-sol` xhigh; Claude Opus review SAFE for 3d3def2 with one material
+finding; lead's fixes; Codex fix checks NOT SAFE for 2766e58, then SAFE for 2a4a278). Outcome: the token test, the
+first-unreachable test and the policy-lookup test were test races (A); the TLS route tests and the crashing-copy test
+now print a route trace or their step when they fail (C); no app fault found (B: none).
 Branch: `codex/399-arestia-ci-flakes-2` · Worktree: `../empire-ios-399-arestia-ci-flakes-2` · Model: `gpt-6.2-sol`,
 effort `xhigh` (each failure needs a careful read of concurrent route, stream and WebKit code to find what can happen
 in which order; Sol at its highest effort first, Astra only if Sol can't find the causes)

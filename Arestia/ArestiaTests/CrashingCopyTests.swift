@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 import WebKit
 @testable import Arestia
@@ -34,9 +35,11 @@ struct CrashingCopyTests {
     /// reloads stop showing the copy, they end in Try again, and Try again shows nothing of the copy, fetches flatd's
     /// page whole (no If-None-Match) and shows it once its slow answer arrives.
     @Test(.timeLimit(.minutes(1))) func tryAgainAfterACrashingCopyFetchesFlatdsPageWhole() async throws {
+        // Each step may take as long as it needs; the test ends a few seconds before the one-minute limit so that a
+        // hang reports its step instead of a bare time limit.
+        let finishBy = ContinuousClock.now + .seconds(55)
         let cache = ViewerPageCache(folder: cacheFolder())
         let broken = Data("<!doctype html><p>made-up page that ends WebKit</p>".utf8)
-        let brokenHash = try #require(await cache.save(broken, etag: "\"v1\"", pairing: Flat.id, pin: Flat.pin))
         let (store, transport, _, _) = Flat.store()
         transport.answer("GET /viewer") {
             // Hold each response until its own request is cancelled by the next simulated crash.
@@ -44,39 +47,63 @@ struct CrashingCopyTests {
             defer { withheld.continuation.finish() }
             for await _ in withheld.stream {}
         }
-        let requests = AsyncStream<URLRequest>.makeStream()
+        let requests = OSAllocatedUnfairLock(initialState: [URLRequest]())
         transport.afterResume = { request in
-            if request.url?.path() == "/viewer" { requests.continuation.yield(request) }
+            if request.url?.path() == "/viewer" { requests.withLock { $0.append(request) } }
         }
-        let commits = AsyncStream<Void>.makeStream()
-        defer {
-            requests.continuation.finish()
-            commits.continuation.finish()
-        }
-        var nextRequest = requests.stream.makeAsyncIterator()
-        var nextCommit = commits.stream.makeAsyncIterator()
+        var commits = 0
         let page = FlatPage()
         let coordinator = FlatWebView.Coordinator(store: store, page: page, cache: cache)
-        defer { coordinator.retire() }
+        defer {
+            coordinator.retire()
+            cache.removeAll()
+        }
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = coordinator
         coordinator.webView = webView
-        coordinator.onDocumentCommit = { commits.continuation.yield() }
+        coordinator.onDocumentCommit = { commits += 1 }
+
+        func wait(_ step: String, for condition: () -> Bool) async throws {
+            let timeout = max(.zero, ContinuousClock.now.duration(to: finishBy))
+            let completed = await eventually({ condition() || page.problem != nil }, timeout: timeout) && condition()
+            if !completed {
+                let shown = coordinator.shown.map { "\($0.source) \($0.sha256 ?? "?")" } ?? "none"
+                let sent = requestSummary(transport.sent)
+                Issue.record(Comment(rawValue: "\(step) did not complete. Shown: \(shown), problem: \(page.problem ?? "none"), "
+                                     + "commits: \(commits), requests: \(sent.isEmpty ? "none" : sent)"))
+            }
+            try #require(completed)
+        }
+
+        func request(_ number: Int, _ step: String) async throws -> URLRequest {
+            try await wait(step) { requests.withLock { $0.count >= number } }
+            return requests.withLock { $0[number - 1] }
+        }
+
+        var saved = false
+        var savedHash: String?
+        let save = Task {
+            savedHash = await cache.save(broken, etag: "\"v1\"", pairing: Flat.id, pin: Flat.pin)
+            saved = true
+        }
+        defer { save.cancel() }
+        try await wait("Saving the kept copy") { saved }
+        let brokenHash = try #require(savedHash)
 
         coordinator.load("0-0")
-        try #require(await nextCommit.next() != nil)
+        try await wait("First copy commit") { commits >= 1 }
         #expect(coordinator.shown?.source == "copy" && coordinator.shown?.sha256 == brokenHash)
-        let first = try #require(await nextRequest.next())
+        let first = try await request(1, "First conditional viewer request")
         #expect(first.value(forHTTPHeaderField: "If-None-Match") == "\"v1\"")
         coordinator.webViewWebContentProcessDidTerminate(webView)        // 1: the copy again, it may have been WebKit
-        try #require(await nextCommit.next() != nil)
+        try await wait("Copy commit after the first crash") { commits >= 2 }
         #expect(coordinator.shown?.source == "copy" && coordinator.shown?.sha256 == brokenHash)
-        let second = try #require(await nextRequest.next())
+        let second = try await request(2, "Conditional viewer request after the first crash")
         #expect(second.value(forHTTPHeaderField: "If-None-Match") == "\"v1\"")
         coordinator.webViewWebContentProcessDidTerminate(webView)        // 2: no copy any more, flatd's page whole
-        let third = try #require(await nextRequest.next())
+        let third = try await request(3, "Whole viewer request after the second crash")
         #expect(third.value(forHTTPHeaderField: "If-None-Match") == nil)
         #expect(coordinator.shown == nil)
         for _ in 0..<(FlatWebView.Coordinator.maxAutomaticReloads - 1) {
@@ -92,15 +119,23 @@ struct CrashingCopyTests {
         }
         page.reload()
         coordinator.load("1-0")
-        let retry = try #require(await nextRequest.next())
+        let retry = try await request(4, "Whole viewer request after Try again")
         #expect(retry.value(forHTTPHeaderField: "If-None-Match") == nil)
         #expect(coordinator.shown == nil && page.problem == nil)       // still waiting, the copy never shown
         repairedPage.continuation.finish()
-        try #require(await nextCommit.next() != nil)
+        try await wait("Repaired page commit") { commits >= 3 }
         #expect(coordinator.shown?.source == "flatd")
         let healthy = try #require(coordinator.shown?.sha256)
         #expect(healthy != brokenHash)
-        #expect(await cache.page(pairing: Flat.id, pin: Flat.pin)?.sha256 == healthy)   // the copy is repaired
+        var read = false
+        var cachedHash: String?
+        let readBack = Task {
+            cachedHash = await cache.page(pairing: Flat.id, pin: Flat.pin)?.sha256
+            read = true
+        }
+        defer { readBack.cancel() }
+        try await wait("Reading back the repaired copy") { read }
+        #expect(cachedHash == healthy)
         _ = webView
     }
 }

@@ -10,6 +10,7 @@ nonisolated struct FlatdTransport: PreparingTransport {
     #if ARESTIA_UNIT_TESTS
     @TaskLocal static var loopbackFixtureHost: String?
     private var fixtureHost: String?
+    private var routeTrace: RouteChoiceTrace?
     #endif
     #if DEBUG && ARESTIA_GATE
     private var timing: GateAction?
@@ -25,6 +26,7 @@ nonisolated struct FlatdTransport: PreparingTransport {
         var prepared = self
         #if ARESTIA_UNIT_TESTS
         prepared.fixtureHost = Self.loopbackFixtureHost
+        prepared.routeTrace = RouteChoiceTrace.current
         #endif
         #if DEBUG && ARESTIA_GATE
         if request.httpMethod == "POST" { prepared.timing = GateAction.current }
@@ -41,6 +43,7 @@ nonisolated struct FlatdTransport: PreparingTransport {
             parts?.host = "127.0.0.1"
             request.url = parts?.url
         }
+        routeTrace?.record("TLS prepared \(RouteChoiceTrace.endpoint(request.url))")
         #endif
         #if DEBUG
         let session = testSessions?.shared(pin: pin) ?? FlatdSession.shared(pin: pin)

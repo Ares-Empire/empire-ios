@@ -43,7 +43,18 @@ struct StoreRouteTests {
 
         func snapshot(on route: HomeRoute, stream: Int, event: FlatEvent? = nil) async throws {
             let host = route == .home ? home : away
-            try #require(await eventually { events.sent.count == stream && events.sent.last?.url?.host() == host })
+            let opened = await eventually { events.sent.count == stream && events.sent.last?.url?.host() == host }
+            #if ARESTIA_UNIT_TESTS
+            if !opened, let trace = RouteChoiceTrace.current {
+                let streams = events.sent.compactMap { $0.url?.host() }
+                let lines = trace.lines
+                Issue.record(Comment(rawValue: "Waiting for stream \(stream) on \(host). Streams: \(streams), link: \(store.link). "
+                                     + lines.prefix(1).joined() + " | " + lines.suffix(3).joined(separator: " | ")
+                                     + "\nRoute trace: " + lines.joined(separator: " | ")
+                                     + "\nHTTP requests: " + requestSummary(transport.sent)))
+            }
+            #endif
+            try #require(opened)
             events.send(try event ?? Flat.snapshot())
             try #require(await eventually { store.activeRoute == route })
         }
@@ -186,8 +197,23 @@ struct StoreRouteTests {
 
     @Test(arguments: [false, true])
     func firstUnreachableChoiceAfterHealthyStreamEndsIsOffline(pong: Bool) async throws {
+        #if ARESTIA_UNIT_TESTS
+        try await RouteChoiceTrace.$current.withValue(RouteChoiceTrace()) {
+            try await checkFirstUnreachableChoice(pong: pong)
+        }
+        #else
+        try await checkFirstUnreachableChoice(pong: pong)
+        #endif
+    }
+
+    private func checkFirstUnreachableChoice(pong: Bool) async throws {
         let clock = RouteClock()
-        let flat = try Fixture(wifi: false, loopClock: clock.clock, events: FakeEvents(clock: clock.clock))
+        let choiceClock = RouteClock()
+        let flat = try Fixture(wifi: false, loopClock: clock.clock, choiceClock: choiceClock.clock,
+                               events: FakeEvents(clock: clock.clock))
+        // The first choice can run before the path watcher applies the buffered update. Home is out of reach
+        // on this path even if the store has not yet learned that the phone is away.
+        flat.transport.answer("GET \(flat.home)/api/health", fails: true)
         let health = AsyncStep()
         defer {
             health.release()
@@ -202,6 +228,8 @@ struct StoreRouteTests {
         try #require(await eventually { health.entered })
         #expect(flat.store.isReconnecting)
         #expect(flat.store.liveBase == nil)
+        // If a choice had to start on an unknown path, finish its 300 ms discovery delay before the reply.
+        choiceClock.advance(by: .milliseconds(300))
         health.release()
         try #require(await eventually { flat.store.link == .offline })
         #expect(flat.transport.requests(to: flat.away).filter { $0.url?.path() == "/api/health" }.count == 2)

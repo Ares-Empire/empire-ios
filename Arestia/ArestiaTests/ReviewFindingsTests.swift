@@ -231,6 +231,7 @@ struct StoreReviewTests {
 
     @Test func aCommandInTheRetryPauseChecksTheAddressAgain() async throws {
         let (store, transport, events, _) = try await liveStore()
+        defer { store.stop() }
         // The stream drops; during its quick retry the address it was live at no longer counts.
         transport.answer("GET /api/health", status: 404, body: [:])
         events.end(FlatdError.unreachable)
@@ -238,10 +239,17 @@ struct StoreReviewTests {
         // sent the command before the store had noticed the stream's end.
         try #require(await eventually { store.link != .live })
         let before = transport.sent.count
+        let streamsBefore = events.sent.count
         store.setFan("fan:fan_1", on: true)
         #expect(await eventually { !store.isWorking("power:fan:fan_1") })
-        #expect(transport.sent.dropFirst(before).allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == nil })
-        store.stop()
+        let requests = Array(transport.sent.dropFirst(before)) + events.sent.dropFirst(streamsBefore)
+        // The last healthy home snapshot can leave an enrollment read queued. That worker uses the pinned
+        // saved home pairing and checks its revision at dispatch, independently of the stream and command.
+        let enrollment = Flat.base.appending(path: "api/remote")
+        let checked = requests.filter { !($0.httpMethod == "GET" && $0.url == enrollment) }
+        if checked.contains(where: { $0.value(forHTTPHeaderField: "Authorization") != nil }) {
+            Issue.record(Comment(rawValue: "Token sent during retry. Requests since the command: " + requestSummary(requests)))
+        }
     }
 
     @Test func anAnswerIsLeftOutWhenTheStreamSpokeMeanwhile() async throws {

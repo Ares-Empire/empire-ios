@@ -64,6 +64,10 @@ nonisolated enum HomeRoute: Sendable {
         let normalChoice = deadline.capped(at: startTime + choiceLimit)
         let routePath = homeOnly ? .localPossible :
             (try? await normalChoice.capped(at: startTime + .milliseconds(100)).run(path)) ?? .unknown
+        #if ARESTIA_UNIT_TESTS
+        let trace = RouteChoiceTrace.current
+        trace?.record("path \(routePath), home only \(homeOnly), remote available \(remote != nil)")
+        #endif
         try Task.checkCancellation()
         let remoteOnlyLimit = routePath == .remoteOnly ? remoteOnlyChoiceLimit : nil
         let choice = remoteOnlyLimit.map { deadline.capped(at: startTime + $0) } ?? normalChoice
@@ -96,7 +100,15 @@ nonisolated enum HomeRoute: Sendable {
             remoteAllowed.withLock { $0 = false }
             start {
                 let cap = remoteOnlyLimit == nil ? choice.capped(by: .seconds(4)) : choice
-                guard (try? await cap.blocking({ _ in allowsRemote() })) == true else { return .remoteDenied }
+                #if ARESTIA_UNIT_TESTS
+                trace?.record("remote policy started")
+                #endif
+                guard (try? await cap.blocking({ _ in allowsRemote() })) == true else {
+                    #if ARESTIA_UNIT_TESTS
+                    trace?.record("remote policy denied or expired")
+                    #endif
+                    return .remoteDenied
+                }
                 guard cap.remaining > .zero, admission.isOpen else { return .remoteDenied }
                 remoteAllowed.withLock { $0 = true }
                 return .remote(try? await cap.run {
@@ -114,6 +126,9 @@ nonisolated enum HomeRoute: Sendable {
         }
         defer {
             admission.close()
+            #if ARESTIA_UNIT_TESTS
+            trace?.record("choice closed, expired \(choice.remaining <= .zero)")
+            #endif
             messages.finish()
             cancel(timer)
             probes.forEach(cancel)
@@ -132,7 +147,14 @@ nonisolated enum HomeRoute: Sendable {
             start {
                 try? await choice.clock.sleepUntil(min(choice.instant, startTime + .milliseconds(300)))
                 guard admission.isOpen, !Task.isCancelled, choice.remaining > .zero else { return .discovery(nil) }
-                return .discovery(await discover(choice))
+                #if ARESTIA_UNIT_TESTS
+                trace?.record("discovery started")
+                #endif
+                let discovered = await discover(choice)
+                #if ARESTIA_UNIT_TESTS
+                trace?.record("discovery ended, reached \(discovered != nil)")
+                #endif
+                return .discovery(discovered)
             }
             if remotePending {
                 probes.append(Task {

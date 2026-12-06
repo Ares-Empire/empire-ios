@@ -358,12 +358,12 @@ final class Counter {
 /// A one-way gate for tests that deliberately block a synchronous worker.
 nonisolated final class BlockingStep: @unchecked Sendable {
     private let condition = NSCondition()
-    private let timeout: TimeInterval
+    private let timeout: TimeInterval?
     private var open = false
     private var waiters = 0
     private var didEnter = false
 
-    init(timeout: TimeInterval = 9) { self.timeout = timeout }
+    init(timeout: TimeInterval? = 9) { self.timeout = timeout }
 
     var entered: Bool { condition.withLock { didEnter } }
     var exited: Bool { condition.withLock { didEnter && waiters == 0 } }
@@ -377,8 +377,12 @@ nonisolated final class BlockingStep: @unchecked Sendable {
             waiters -= 1
             condition.broadcast()
         }
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while !open && condition.wait(until: deadline) {}
+        if let timeout {
+            let deadline = Date(timeIntervalSinceNow: timeout)
+            while !open && condition.wait(until: deadline) {}
+        } else {
+            while !open { condition.wait() }
+        }
     }
 
     /// Wake every current waiter and let any late caller through, including a retry of the same hook.
@@ -431,6 +435,13 @@ func eventually(_ condition: () -> Bool, timeout: Duration = .seconds(10)) async
         try? await Task.sleep(for: .milliseconds(10))
     }
     return condition()
+}
+
+nonisolated func requestSummary(_ requests: [URLRequest]) -> String {
+    requests.map { request in
+        let token = request.value(forHTTPHeaderField: "Authorization") != nil
+        return "\(request.httpMethod ?? "?") \(request.url?.host() ?? "?")\(request.url?.path() ?? "") token=\(token)"
+    }.joined(separator: ", ")
 }
 
 
