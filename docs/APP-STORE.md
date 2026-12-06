@@ -17,7 +17,7 @@ filled the placeholders.
   | Bundle | Collected (App Functionality, no tracking) | Required-reason APIs |
   |---|---|---|
   | Ares Empire | Email Address, Name, User ID, Device ID, Customer Support | UserDefaults `CA92.1` (language), `1C8F.1` (App Group) |
-  | Aresium | Email Address, Name (optional), Customer Support (linked); Other User Content (unlinked) | UserDefaults `CA92.1` (theme, language), `1C8F.1`; File timestamp `C617.1` (moving an older per-account store over, brief 22) |
+  | Aresium | Other User Content (unlinked); Contact & support not declared (optional-disclosure exception, brief 402: App Privacy below) | UserDefaults `CA92.1` (theme, language), `1C8F.1`; File timestamp `C617.1` (moving an older per-account store over, brief 22) |
   | Aresium widget | none (reads the app's saved figures) | UserDefaults `1C8F.1` (the app's language) |
   | Arestemis | Email Address, Name, User ID, Device ID, Search History, Other User Content, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
   | Aresus | Email Address, Name, User ID, Device ID, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
@@ -45,14 +45,14 @@ filled the placeholders.
 ## App Privacy (App Store Connect → the app → App Privacy)
 
 For every app: **"Do you or your third-party partners collect data from this app?" Yes.** For each data type below:
-*linked to the user's identity:* **Yes**, except Aresium's Other User Content (**No**); *used for tracking:* **No**;
-*purposes:* **App Functionality** only.
+*linked to the user's identity:* **Yes**, except Aresium's Other User Content (**No**; Aresium's only type); *used for
+tracking:* **No**; *purposes:* **App Functionality** only.
 **Privacy Policy URL:** `https://www.ares-empire.de/privacy` (a German localization, if added, gets `/datenschutz`).
 
 | App | Data types to tick (App Store Connect's names) |
 |---|---|
 | Ares Empire | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · User Content → Customer Support |
-| Aresium | Contact Info → Email Address, Name (optional) · User Content → Customer Support, Other User Content (unlinked) |
+| Aresium | User Content → Other User Content (not linked) |
 | Arestemis | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · Search History · User Content → Other User Content, Customer Support |
 | Aresus | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · User Content → Customer Support |
 | Arestoteles | Contact Info → Email Address, Name · Identifiers → User ID · User Content → Other User Content, Customer Support |
@@ -69,10 +69,31 @@ Why these and not others:
 - **Not collected:** location
   (Arestemis's places are where to search, not where the phone is; IP addresses are not used for location),
   diagnostics (no crash or analytics SDK), contacts, photos, purchases, browsing history.
-- **Aresium contact and bank submissions (B382).** Contact & support sends the message, reply email and optional name.
-  These are linked because the email identifies the sender. A bank name or file layout is sent only on request,
-  is kept up to 12 months and is collected as unlinked Other User Content for App Functionality. The optional
-  disclosure exception does not apply.
+- **Aresium's Contact & support: not declared** (brief 402, owner, 2026-12-06). Without a login the form sends the
+  person's name, the email to answer to, the message, the app and iOS version and the language to the account
+  server's `contact` collection, which keeps them. Apple lets an app leave such data off the label when it meets
+  every condition of the optional-disclosure exception
+  (https://developer.apple.com/app-store/app-privacy-details/ → Optional Disclosure), and the form meets each:
+  - *Not used for tracking*, and *not for advertising, marketing or other purposes*: the message is mailed to the
+    owner only so he can answer it (`ares-empire/docs/PRIVACY.md` → Aresium); the app has no analytics or ads.
+  - *Rare, optional, not the app's main use*: Settings → Help → Contact & support, only when the person decides to
+    write; Aresium works fully without it.
+  - *Typed by the person into the app's own form, clear what is sent*: the sheet (`Shared/Support/SupportSheet.swift`)
+    has the Topic, the Message and the Name and Email box, and the line under that box shows the values sent with
+    them: "Sent with your message: Aresium 1.0 (32) · iOS 27.0 · iPhone · English." The app, version
+    and phone come from the function that writes the message's footer (`ContactMessage.details`), the language from
+    the one sent; `SupportContactTests` checks the line against the request.
+  - *The person's name shown prominently in the form with the other data*: Name is a required field at the top of
+    that box; Send works only with a name (`SupportForm.canSend`, `ContactMessage` refuses a message without one).
+  - *Chosen by the person each time*: each message goes only on a tap on Send; nothing is sent again by itself.
+  If the form ever loses one of these (the name made optional, a message sent without a tap), Email Address, Name and
+  Customer Support (linked) go back on the label and into `Aresium/Aresium/PrivacyInfo.xcprivacy`.
+- **Aresium's bank sends: Other User Content, not linked.** "Help Aresium learn your bank" (a bank's name and its
+  file's layout) and "Tell us about your bank" (the name of a bank the guide does not know) go after a tap on Send
+  (tried again by themselves later if that try fails, `BankOutbox`) and are kept up to 12 months. They stay on the
+  label: they are anonymous on purpose and carry no name of the sender, so the exception's name condition can't be
+  met. Not linked, as nothing in them identifies the sender. So Aresium's label reads "Data Not Linked to You: User
+  Content"; "Data Not Collected" would also need these two sends off it.
 - **Aresium's camera and photos: nothing collected** (brief 31, 2026-10-27). Import → Scan receipt uses the camera
   through Apple's document scanner (`NSCameraUsageDescription`: "The camera scans your receipts. The photo stays on
   this iPhone and is not kept."); Choose photo uses Apple's photo picker, which needs no access to the photo library.

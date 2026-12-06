@@ -37,51 +37,23 @@
 	</array>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
-		<!-- Email address from Contact & support, so the owner can answer. -->
-		<dict>
-			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypeEmailAddress</string>
-			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<true/>
-			<key>NSPrivacyCollectedDataTypeTracking</key>
-			<false/>
-			<key>NSPrivacyCollectedDataTypePurposes</key>
-			<array>
-				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
-			</array>
-		</dict>
-		<!-- Optional name from Contact & support. -->
-		<dict>
-			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypeName</string>
-			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<true/>
-			<key>NSPrivacyCollectedDataTypeTracking</key>
-			<false/>
-			<key>NSPrivacyCollectedDataTypePurposes</key>
-			<array>
-				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
-			</array>
-		</dict>
-		<!-- Other User Content: a bank name or file layout the person chooses to send, kept up to 12 months. -->
+		<!-- Not declared (brief 402, owner, 2026-12-06): Email Address, Name and Customer Support from Contact & support
+		     (Shared/Support, `ContactMessage`: the name, the email, the topic and message, the app, its version, the phone
+		     type, iOS version and language). The form meets every condition of Apple's optional-disclosure exception
+		     (https://developer.apple.com/app-store/app-privacy-details/ → Optional Disclosure): not used for tracking,
+		     advertising, marketing or other purposes; sent rarely, only when the person chooses to write, and not part of
+		     what the app is for; typed by the person into the app's own form, which shows the values sent with it (app,
+		     version, phone, iOS, language); the person's name is a required field at the top of the form's Name and Email
+		     box, shown with what is sent; and each message goes only when the person taps Send. Details:
+		     docs/APP-STORE.md → App Privacy. -->
+		<!-- Other User Content: a bank name or file layout the person chooses to send ("Help Aresium learn your bank",
+		     "Tell us about your bank"), kept up to 12 months. Declared: these sends are anonymous on purpose and carry no
+		     name, so the optional-disclosure exception can't apply to them. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<false/>
-			<key>NSPrivacyCollectedDataTypeTracking</key>
-			<false/>
-			<key>NSPrivacyCollectedDataTypePurposes</key>
-			<array>
-				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
-			</array>
-		</dict>
-		<!-- Customer support: the Contact & support form (Shared/Support, brief E5): message, app and iOS version, language. -->
-		<dict>
-			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypeCustomerSupport</string>
-			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>

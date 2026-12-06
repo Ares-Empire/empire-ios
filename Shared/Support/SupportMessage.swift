@@ -95,11 +95,15 @@ struct SupportMessage: Encodable, Equatable, Sendable {
 }
 
 /// One message for "Contact & support" without a login: the second path, only for an app that works without an account
-/// (Aresium; every other app always has a login and sends a `SupportMessage`). As the account server's open `contact`
-/// collection takes it (`POST /api/collections/contact/records`, which the website's contact form uses too;
-/// ares-empire accounts/pb_migrations/1793200000_contact.js, mailed to the owner by pb_hooks/contact.pb.js): an email to
-/// answer to, an optional name, the message with a short footer naming the app, the phone and the topic (the collection
-/// has no fields for them), the language, and the honeypot `website`, always empty (any text in it is refused).
+/// (Aresium and Arestia; every other app always has a login and sends a `SupportMessage`). As the account server's open
+/// `contact` collection takes it (`POST /api/collections/contact/records`, which the website's contact form uses too;
+/// ares-empire accounts/pb_migrations/1793200000_contact.js, mailed to the owner by pb_hooks/contact.pb.js): the
+/// sender's name and an email to answer to, the message with a short footer naming the app, the phone and the topic
+/// (the collection has no fields for them), the language, and the honeypot `website`, always empty (any text in it is
+/// refused).
+/// The name is required (brief 402, owner, 2026-12-06): with it, the form meets Apple's optional-disclosure exception,
+/// so Aresium's privacy label does not list what is sent here (docs/APP-STORE.md → App Privacy). The server itself
+/// keeps the name optional, for the websites' forms.
 struct ContactMessage: Encodable, Equatable, Sendable {
     let name: String
     let email: String
@@ -107,16 +111,17 @@ struct ContactMessage: Encodable, Equatable, Sendable {
     let language: String
     let website: String
 
-    /// The server's limits: the whole message (with the footer) at most 5,000 characters, the name at most 100.
+    /// The server's limits: the whole message (with the footer) at most 5,000 characters, the name at most 100. Both
+    /// count Unicode scalars, as the server does.
     static let maxLength = SupportMessage.maxLength
     static let maxNameLength = 100
 
-    enum Invalid: Error, Equatable { case empty, tooLong, email }
+    enum Invalid: Error, Equatable { case empty, tooLong, email, name }
 
     /// - Parameters:
     ///   - text: what the person wrote; the footer is added below it.
     ///   - email: where the owner answers; it must look like an email address.
-    ///   - name: optional; cut to the server's limit.
+    ///   - name: the sender's name; required, sent as `sentName` makes it.
     init(kind: SupportKind, text: String, email: String, name: String, app: EmpireAppIdentity, device: SupportDevice,
          language: AppLanguage = .current) throws(Invalid) {
         let written = SupportMessage.trimmed(text)
@@ -125,17 +130,48 @@ struct ContactMessage: Encodable, Equatable, Sendable {
         guard written.unicodeScalars.count <= Self.maxTextLength(footer: footer) else { throw .tooLong }
         let email = AccountInput.trimmedEmail(email)
         guard AccountInput.looksLikeEmail(email) else { throw .email }
-        self.name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNameLength))
+        let name = Self.sentName(name)
+        guard !name.isEmpty else { throw .name }
+        self.name = name
         self.email = email
         message = written + "\n\n" + footer
         self.language = language.code
         website = ""
     }
 
+    /// The name as it is sent, "" when nothing is left of it: on one line (the server refuses control characters and
+    /// line breaks in a name, so they become spaces), without spaces around it, and cut to the server's limit after
+    /// the last whole character that fits.
+    static func sentName(_ name: String) -> String {
+        let oneLine = String(String.UnicodeScalarView(name.unicodeScalars.map { breaksLine($0) ? " " : $0 }))
+        var kept = ""
+        var scalars = 0
+        for character in SupportMessage.trimmed(oneLine) {
+            scalars += character.unicodeScalars.count
+            guard scalars <= maxNameLength else { break }
+            kept.append(character)
+        }
+        return SupportMessage.trimmed(kept)
+    }
+
+    /// What the server refuses in a name (accounts/pb_hooks/lib/contact.js `validate`): control characters, NEL and
+    /// the line and paragraph separators.
+    private static func breaksLine(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value < 0x20 || scalar.value == 0x7f || scalar.value == 0x85 || scalar.value == 0x2028
+            || scalar.value == 0x2029
+    }
+
     /// "— Aresium 1.0 (12) · iOS 27.0 · iPhone · Problem": the app, its version, the phone and the topic, in English (for
     /// the owner, like the `feedback` emails' words).
     static func footer(kind: SupportKind, app: EmpireAppIdentity, device: SupportDevice) -> String {
-        "— \(app.name) \(device.appVersion) · \(device.system) · \(kind.englishName)"
+        "— \(details(app: app, device: device)) · \(kind.englishName)"
+    }
+
+    /// "Aresium 1.0 (12) · iOS 27.0 · iPhone": the app, its version and the phone, as the footer names them. The form
+    /// shows the same words under its Name and Email box (`SupportForm.sentDetails`), so what it says is sent is what
+    /// is sent.
+    static func details(app: EmpireAppIdentity, device: SupportDevice) -> String {
+        "\(app.name) \(device.appVersion) · \(device.system)"
     }
 
     /// How long the written text may be, so that it and the footer stay within the server's limit.

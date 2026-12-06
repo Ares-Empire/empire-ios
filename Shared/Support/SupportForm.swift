@@ -11,7 +11,7 @@ final class SupportForm {
 
     var kind: SupportKind = .problem
     var text = ""
-    /// Without a login: where the answer goes, and an optional name.
+    /// Without a login: the sender's name (required) and where the answer goes.
     var email = ""
     var name = ""
     private(set) var phase: Phase = .writing
@@ -51,12 +51,27 @@ final class SupportForm {
     }
     var isTooLong: Bool { length > maxLength }
 
-    /// Something written, within the limit (and an email to answer to, without a login), and not already on its way
-    /// or sent. The text it opened with alone is nothing written yet.
+    /// Something written, within the limit (and, without a login, a name and an email to answer to), and not already
+    /// on its way or sent. The text it opened with alone is nothing written yet. Whether the email is an address is
+    /// checked on Send (`SupportFailure.invalidEmail`).
     var canSend: Bool {
         guard (1...maxLength).contains(length), wroteSomething else { return false }
-        if sendsWithoutLogin, AccountInput.trimmedEmail(email).isEmpty { return false }
+        if sendsWithoutLogin, !hasReplyDetails { return false }
         return phase != .sending && phase != .sent
+    }
+
+    /// Without a login, what the message carries besides what the form shows (the name, the email, the topic, the
+    /// text), as the form shows it under the box: "Aresium 1.0 (12) · iOS 27.0 · iPhone · English". The app, its
+    /// version and the phone are the footer's own words (`ContactMessage.details`), the language is the one sent in the
+    /// `language` field, by its name. nil with a login.
+    var sentDetails: String? {
+        guard case .contact(let app) = sender else { return nil }
+        return ContactMessage.details(app: app, device: device()) + " · " + language.name
+    }
+
+    /// Without a login: a name (a name of only spaces is none) and an email are filled in.
+    private var hasReplyDetails: Bool {
+        !ContactMessage.sentName(name).isEmpty && !AccountInput.trimmedEmail(email).isEmpty
     }
 
     /// Closing would lose what was written (the form asks first); the text it opened with alone is not.
