@@ -178,7 +178,8 @@ others (owner, 2026-10-25): internal TestFlight only. Arestoteles likewise for n
 
 ## App Store page (Aresium 1.0)
 
-Written 2026-12-06 (brief 397) for the owner to read first; the lead enters it with `scripts/asc.py`. Nothing of it is
+Written 2026-12-06 (brief 397); the owner read it the same day: German subtitle with Bank-Export, a section on where
+the data stays, no bank's name in the screenshots (owner, 2026-12-06). The lead enters it with `scripts/asc.py`. Nothing of it is
 in App Store Connect yet. The numbers in brackets are characters, counted by script; Apple's limit is in the first
 column. The keywords stay under 100 counted either way, characters or UTF-8 bytes (an umlaut is two bytes). Support
 URL, privacy policy and the review notes: above.
@@ -186,7 +187,7 @@ URL, privacy policy and the review notes: above.
 | Field (limit) | en-US | de-DE |
 |---|---|---|
 | Name (30) | Aresium (7) | Aresium (7) |
-| Subtitle (30) | Expenses from your bank files (29) | Ausgaben aus deiner Bankdatei (29) |
+| Subtitle (30) | Expenses from your bank files (29) | Ausgaben aus dem Bank-Export (28) |
 | Promotional text (170) | Import your bank's file and see your income and expenses by month and category. No sign-in, no bank connection: your data stays on your iPhone. (143) | Importiere die Datei deiner Bank und sieh deine Einnahmen und Ausgaben nach Monat und Kategorie. Ohne Anmeldung, ohne Bankzugang: Deine Daten bleiben auf deinem iPhone. (168) |
 | Keywords (100) | `finance,spending,income,money,tracker,categories,statement,household,receipt,cash,csv,camt,mt940` (96) | `haushaltsbuch,finanzen,einnahmen,kontoauszug,umsätze,kategorien,fixkosten,beleg,bargeld,csv,mt940` (97; 98 bytes) |
 | Copyright | 2026 Ares Empire | 2026 Ares Empire |
@@ -195,10 +196,13 @@ The keywords repeat no word of the name or subtitle (App Store search joins the 
 Left out on purpose: "budget" (Aresium sets no budgets), "Excel" and "PayPal" (brand names; the description may name
 the files it reads).
 
-**Description, en-US** (1,470 of 4,000):
+**Description, en-US** (1,962 of 4,000):
 
 ```text
 Aresium sorts the payments from your bank's file into categories and adds them up. No sign-in, no bank connection: everything stays on your iPhone.
+
+Your data
+Everything you import or enter is stored only on your iPhone. Aresium has no sign-in and no server that keeps your data, so nobody but you can see it, not even the team behind Aresium. Aresium sends nothing by itself. Something leaves your iPhone only when you send it yourself: a message to support, or the name and column layout of a bank Aresium doesn't know yet. Aresium never sends your payments. Like every app's data, it is part of your iPhone's own backup, if you use one.
 
 Import
 Download your payments from your bank or PayPal and open the file in Aresium, from Files or the share sheet. Aresium reads CSV, CAMT, MT940, Excel and ZIP. "How do I get my file?" shows the steps for common German banks. For a bank Aresium doesn't know yet, it asks whether the first payments look right. Payments that are already there are not added twice.
@@ -225,10 +229,13 @@ Aresium doesn't move money and gives no financial advice.
 Tap Start tour to try it with made-up data.
 ```
 
-**Description, de-DE** (1,686 of 4,000):
+**Description, de-DE** (2,236 of 4,000):
 
 ```text
 Aresium sortiert die Buchungen aus der Datei deiner Bank in Kategorien und rechnet sie zusammen. Ohne Anmeldung, ohne Bankzugang: Alles bleibt auf deinem iPhone.
+
+Deine Daten
+Alles, was du importierst oder einträgst, liegt nur auf deinem iPhone. Aresium hat keine Anmeldung und keinen Server, der deine Daten speichert. Niemand außer dir kann sie sehen, auch nicht das Team hinter Aresium. Aresium sendet nichts von selbst. Etwas verlässt dein iPhone nur, wenn du es selbst schickst: eine Nachricht an den Support oder den Namen und Spaltenaufbau einer Bank, die Aresium noch nicht kennt. Deine Buchungen schickt Aresium nie. Wie die Daten jeder App sind sie Teil des Backups deines iPhones, wenn du eins nutzt.
 
 Import
 Lade deine Umsätze bei deiner Bank oder bei PayPal herunter und öffne die Datei in Aresium, aus der Dateien-App oder über das Teilen-Menü. Aresium liest CSV, CAMT, MT940, Excel und ZIP. „Wie komme ich an meine Datei?“ zeigt die Schritte für die gängigen deutschen Banken. Kennt Aresium deine Bank noch nicht, fragt es, ob die ersten Buchungen stimmen. Buchungen, die schon da sind, kommen nicht doppelt dazu.
@@ -299,7 +306,8 @@ iPhone in App Store Connect. Six per language, plain (no device drawn, no captio
 
 Only made-up data: the tour's bank file (`TourData`) and the made-up receipt (`ReceiptSample`), through the DEBUG
 sample arguments; `-sampleTourOnly` (brief 397) leaves out the sample's fixed-date February files, so the months are
-the tour's nine, and `-sampleTick travel` sorts the holiday flat. Made again with
+the tour's nine, `-sampleTick travel` sorts the holiday flat, and `-sampleAccountName Bank` names the account
+without a bank's brand (the tour's file is a VR Bank layout; owner, 2026-12-06). Made again with
 `python3 scripts/app-store-screenshots.py` (Bash sandbox off, about 6 minutes; it builds, makes and deletes its own
 simulator, replaces both folders and writes a contact sheet to `build/app-store/`). Redo them when the accounts page
 lands.

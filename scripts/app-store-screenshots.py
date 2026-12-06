@@ -54,10 +54,12 @@ LANGUAGES = {
 }
 
 # The phone sample with only the tour's nine months (`-sampleTourOnly`), Travel ticked as well, so the made-up holiday
-# flat is sorted, and opened on the first of this month, so the start screen shows last month, which is over.
+# flat is sorted, and opened on the first of this month, so the start screen shows last month, which is over. The
+# account is called "Bank" (`-sampleAccountName`), so no screenshot names a real bank (owner, 2026-12-06).
 OPENED_ON = date.today().replace(day=1)
 LAST_MONTH = (OPENED_ON - timedelta(days=1)).strftime("%Y-%m")     # the holiday flat is paid 4 days before the 1st
-SAMPLE = ["-sampleData", "-samplePhone", "-sampleTourOnly", "-sampleTick", "travel", "-openedOn", OPENED_ON.isoformat()]
+SAMPLE = ["-sampleData", "-samplePhone", "-sampleTourOnly", "-sampleTick", "travel", "-sampleAccountName", "Bank",
+          "-openedOn", OPENED_ON.isoformat()]
 
 
 @dataclass(frozen=True)
