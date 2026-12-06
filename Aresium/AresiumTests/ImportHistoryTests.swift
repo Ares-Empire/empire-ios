@@ -73,7 +73,7 @@ struct ImportHistoryTests {
         let second = try imported("2026-12-06T23:00:40Z")
         #expect(titles([before, first, second]) == ["Import 6 Dec 2026", "Import 7 Dec 2026, 00:00",
                                                     "Import 7 Dec 2026, 00:00 (2)"])
-        // Two minutes on one Berlin day that are 00:59 and 01:00 in UTC are no collision.
+        // Two neighbouring minutes on one Berlin day are no collision.
         let late = try imported("2026-12-06T22:30:00Z")
         let later = try imported("2026-12-06T22:31:00Z")
         #expect(titles([late, later]) == ["Import 6 Dec 2026, 23:30", "Import 6 Dec 2026, 23:31"])

@@ -79,8 +79,9 @@ linked data will be removed and which surviving payments change category. Deleti
 references to deleted payments in the same save. It keeps the file's attempt id so Retry cannot recreate a deleted import.
 
 An import is named by the day it came in, "Import 14 Nov 2026" (brief 400); on a day with more than one import each
-name adds its time. Imports in the same minute get " (2)", " (3)", … in the order they came in, the first keeping the
-plain name (the lead's default, the owner may change it). Days and minutes are the iPhone's own. `ImportNames` makes
+name adds its time. Imports in the same minute get " (2)", " (3)", … in the order of their import time (then their
+id), the first keeping the plain name (the lead's default, the owner may change it); a clock set back within a minute
+can change that order. Days and minutes are the iPhone's own. `ImportNames` makes
 the names from the whole history, so the list, an import's page and the check's "From Import …" line agree.
 
 Primary keys reserve their payments before aliases. When the same file has two distinct keys for one stored
