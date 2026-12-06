@@ -187,8 +187,11 @@ the data stays, no bank's name in the screenshots (owner, 2026-12-06). **Entered
 2026-12-06** (version 1.0, with the owner's OK, through `scripts/asc.py`): both languages' description, keywords,
 promotional text, subtitle, support and privacy URLs, the copyright, Finance, the age rating (4+), the six
 screenshots per language and the review notes. Then entered too: the App Review contact (the owner's, in App Store Connect only), the ZIP attachment (through the
-web page; the API answered 500 to a CSV), and manual release (the owner releases 1.0 after approval). Still open:
-App Privacy (the API has no access to it), price and availability, the build, and the submission. The numbers in brackets are characters, counted by script; Apple's limit is in the first
+web page; the API answered 500 to a CSV), and manual release (the owner releases 1.0 after approval). On the web page too: the price (free, all countries), the
+availability (174 countries and regions, all but China mainland, which needs an ICP filing number; new countries
+included), and the App Privacy answers as in → App Privacy (Other User Content, not linked, App Functionality, no
+tracking), saved but not yet published: Apple's Publish asks the owner to declare them correct. Still open: that
+publish, the build, and the submission. The numbers in brackets are characters, counted by script; Apple's limit is in the first
 column. The keywords stay under 100 counted either way, characters or UTF-8 bytes (an umlaut is two bytes). Support
 URL, privacy policy and the review notes: above.
 
