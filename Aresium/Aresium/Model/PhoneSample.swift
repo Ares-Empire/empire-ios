@@ -57,8 +57,14 @@ enum PhoneSample {
             let id = try await backend.categories().id(named: key) ?? key
             try await backend.rename(id, to: name)
         }
-        var files = [ImportFile(name: "Umsaetze-Girokonto.csv", data: Data(TourData.vrBankCSV(now: .now).utf8)),
-                     ImportFile(name: "Umsaetze-Girokonto-Februar.csv", data: Data(paypalBankLine.utf8))]
+        // `-sampleTourOnly` (brief 397, the App Store screenshots): only the tour's nine months up to today, without the
+        // February 2026 files below (the PayPal line and the engine's PayPal and CAMT samples), which leave the months
+        // before the tour's at €0 and dip the graph.
+        let tourOnly = LaunchArguments.current.contains("-sampleTourOnly")
+        var files = [ImportFile(name: "Umsaetze-Girokonto.csv", data: Data(TourData.vrBankCSV(now: .now).utf8))]
+        if !tourOnly {
+            files.append(ImportFile(name: "Umsaetze-Girokonto-Februar.csv", data: Data(paypalBankLine.utf8)))
+        }
         if LaunchArguments.current.contains("-sampleLongName") {
             files.append(ImportFile(name: "Umsaetze-Lange-Namen.csv", data: Data(longNameLines(now: .now).utf8)))
         }
@@ -100,7 +106,7 @@ enum PhoneSample {
             files.append(ImportFile(name: "Umsaetze-Sparen.csv", data: Data(lines.current.utf8)))
             files.append(ImportFile(name: "Umsaetze-Tagesgeld.xml", data: Data(lines.savings.utf8)))
         }
-        for name in ["sample-paypal.csv", "sample-camt.xml"] {
+        for name in ["sample-paypal.csv", "sample-camt.xml"] where !tourOnly {
             let parts = name.split(separator: ".")
             if let url = Bundle.main.url(forResource: String(parts[0]), withExtension: String(parts[1])) {
                 files.append(ImportFile(name: name, data: try Data(contentsOf: url)))
