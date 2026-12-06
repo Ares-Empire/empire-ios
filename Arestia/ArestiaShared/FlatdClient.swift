@@ -479,13 +479,29 @@ nonisolated struct FlatdClient: Sendable {
         } else {
             preparing = transport
         }
+        #if ARESTIA_UNIT_TESTS
+        let trace = RouteChoiceTrace.current
+        #endif
         let outcome = await FlatdLaunch.run(admission: admission, rule: rule, waitForWorker: waitForWorker, prepare: { reply in
             .init(request: try preparing.prepare(boundedRequest, reply: reply))
         }, didResume: {
+            #if ARESTIA_UNIT_TESTS
+            trace?.record("sent \(RouteChoiceTrace.endpoint(boundedRequest.url))")
+            #endif
             #if DEBUG
             Self.logDispatch(boundedRequest, route: route, deadline: deadline)
             #endif
         })
+        #if ARESTIA_UNIT_TESTS
+        if let trace {
+            switch outcome.result {
+            case let .success((_, response)):
+                trace.record("HTTP \(response.statusCode) \(RouteChoiceTrace.endpoint(response.url))")
+            case let .failure(error):
+                trace.record("HTTP \(RouteChoiceTrace.error(error)) \(RouteChoiceTrace.endpoint(request.url)), admitted \(outcome.committed)")
+            }
+        }
+        #endif
         // Enrollment retries a capped admission read. A dispatched GET still uses the normal timeout result.
         if waitForWorker, !outcome.committed, case let .failure(error) = outcome.result, error is Deadline.Expired {
             throw error

@@ -58,7 +58,14 @@ nonisolated final class RemoteEnrollment: Sendable {
                 return work.loop
             }
             let owner = RemoteEnrollment(key: key, connection: connection)
+            #if ARESTIA_UNIT_TESTS
+            let trace = RouteChoiceTrace.current
+            let loop = Task.detached(priority: .userInitiated) {
+                await RouteChoiceTrace.$current.withValue(trace) { await owner.run() }
+            }
+            #else
             let loop = Task.detached(priority: .userInitiated) { await owner.run() }
+            #endif
             active[key] = Work(loop: loop, pending: signal)
             return loop
         }
@@ -88,10 +95,26 @@ nonisolated final class RemoteEnrollment: Sendable {
         var refetch: Signal?
         while let signal = nextSignal(or: refetch) {
             refetch = nil
-            guard let answer = await refresh(signal) else { continue }
+            #if ARESTIA_UNIT_TESTS
+            let trace = RouteChoiceTrace.current
+            trace?.record("enrollment started \(RouteChoiceTrace.endpoint(signal.address))")
+            #endif
+            guard let answer = await refresh(signal) else {
+                #if ARESTIA_UNIT_TESTS
+                trace?.record("enrollment ended without a replacement")
+                #endif
+                continue
+            }
+            #if ARESTIA_UNIT_TESTS
+            trace?.record("enrollment validated \(RouteChoiceTrace.endpoint(answer.remote?.url))")
+            #endif
             // Finish the validated answer before a replacement refresh can stall in a read.
             committing: while isRunning {
-                switch await commit(answer) {
+                let next = await commit(answer)
+                #if ARESTIA_UNIT_TESTS
+                trace?.record("enrollment commit \(next)")
+                #endif
+                switch next {
                 case .done: break committing
                 case .refetch:
                     refetch = signal
@@ -141,6 +164,11 @@ nonisolated final class RemoteEnrollment: Sendable {
                 guard let fetch = startFetch(client) else { return nil }
                 let answer = await fetch.result
                 Self.active.withLock { $0[key]?.fetch = nil }
+                #if ARESTIA_UNIT_TESTS
+                if case let .failure(error) = answer {
+                    RouteChoiceTrace.current?.record("enrollment fetch failed \(RouteChoiceTrace.error(error))")
+                }
+                #endif
                 switch answer {
                 case let .success(.replace(remote)):
                     return Answer(remote: remote, saved: saved, timeout: client.readTimeout)

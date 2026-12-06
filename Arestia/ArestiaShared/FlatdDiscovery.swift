@@ -253,15 +253,39 @@ nonisolated struct FlatdReach: Sendable {
             #endif
             return await HomeRoute.currentPath()
         }
-        return try await HomeRoute.select(deadline: deadline, choiceLimit: choiceLimit,
-                                          remoteOnlyChoiceLimit: remoteOnlyChoiceLimit, homeOnly: homeOnly, path: readPath,
-                                          home: home, discover: discovery, remote: remoteProbe,
-                                          allowsRemote: marker.read)
+        let selection = try await HomeRoute.select(deadline: deadline, choiceLimit: choiceLimit,
+                                                   remoteOnlyChoiceLimit: remoteOnlyChoiceLimit, homeOnly: homeOnly, path: readPath,
+                                                   home: home, discover: discovery, remote: remoteProbe,
+                                                   allowsRemote: marker.read)
+        #if ARESTIA_UNIT_TESTS
+        if let trace = RouteChoiceTrace.current {
+            switch selection {
+            case let .reached(client): trace.record("selected \(RouteChoiceTrace.endpoint(client.baseURL))")
+            case .unreachable: trace.record("unreachable")
+            case .remoteDenied: trace.record("remote denied")
+            }
+        }
+        #endif
+        return selection
     }
 
     private static func probe(_ client: FlatdClient, within cap: Deadline?, deadline: Deadline?) async -> FlatdClient? {
         var client = client
         client.deadline = deadline
+        #if ARESTIA_UNIT_TESTS
+        if let trace = RouteChoiceTrace.current {
+            let endpoint = RouteChoiceTrace.endpoint(client.baseURL)
+            trace.record("probe started \(endpoint)")
+            do {
+                try await client.verify(within: cap)
+                trace.record("probe passed \(endpoint)")
+                return client
+            } catch {
+                trace.record("probe failed \(endpoint) \(RouteChoiceTrace.error(error))")
+                return nil
+            }
+        }
+        #endif
         return (try? await client.verify(within: cap)) != nil ? client : nil
     }
 

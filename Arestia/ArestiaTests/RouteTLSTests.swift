@@ -1,5 +1,6 @@
 #if ARESTIA_UNIT_TESTS
 import Foundation
+import os
 import OSLog
 import Testing
 import WebKit
@@ -7,11 +8,56 @@ import WebKit
 
 @Suite(.serialized)
 struct RouteTLSTests {
-    private struct Arrival: Decodable {
+    private nonisolated struct Arrival: Decodable {
         let event: String
         let method: String?
         let path: String?
         let authorized: Bool?
+
+        var summary: String {
+            switch event {
+            case "tls_accept": "TCP accepted"
+            case "tls_failed": "TLS failed"
+            case "request": "TLS passed, \(method ?? "?") \(path ?? "?")"
+            default: event
+            }
+        }
+    }
+
+    /// The fixture writes ordered events without timestamps. Record when each line first becomes visible.
+    private nonisolated final class ArrivalLog: Sendable {
+        private let file: URL
+        private let trace: RouteChoiceTrace
+        private let baseline: Int
+        private let seen = OSAllocatedUnfairLock(initialState: [String]())
+
+        init(_ file: URL, trace: RouteChoiceTrace) {
+            self.file = file
+            self.trace = trace
+            baseline = RouteTLSTests.arrivals(file).count
+        }
+
+        func watch() -> Task<Void, Never> {
+            Task.detached(priority: .utility) {
+                while !Task.isCancelled {
+                    self.sample()
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+            }
+        }
+
+        private func sample() {
+            seen.withLock { events in
+                let new = RouteTLSTests.arrivals(file).dropFirst(baseline + events.count)
+                let observed = trace.milliseconds()
+                events.append(contentsOf: new.map { "+\(observed)ms \($0.summary)" })
+            }
+        }
+
+        var lines: [String] {
+            sample()
+            return seen.withLock { $0 }
+        }
     }
 
     @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["ARESTIA_ARRIVALS"] != nil))
@@ -45,27 +91,29 @@ struct RouteTLSTests {
         }
 
         let remoteArrivals = URL(filePath: try #require(environment["ARESTIA_ARRIVALS"])).appending(path: "remote.arrivals")
-        let arrivalsBefore = Self.arrivals(remoteArrivals).count
+        let trace = RouteChoiceTrace()
+        let remoteLog = ArrivalLog(remoteArrivals, trace: trace)
+        let watchRemote = remoteLog.watch()
+        defer { watchRemote.cancel() }
         let logFrom = Date.now
         var loadStarted = ContinuousClock.now
         var firstTry: String?
-        await FlatdTransport.$loopbackFixtureHost.withValue(host) {
-            coordinator.load()
-            // Longer than the app's own ready limit, so the test ends on the app's verdict (ready, or a problem), not
-            // on a slow first WebKit start: GitHub's run of 2026-12-04 06:38 stopped at the old 20 s with neither.
-            _ = await eventually({ page.isReady || page.problem != nil },
-                                 timeout: FlatWebView.Coordinator.readyWithin + .seconds(10))
-            // A slow GitHub runner can miss the remote probe's 4 s cap (HomeRoute.select) on the first connection, the
-            // known liveness limit routePinsRejectOppositeKeyBeforeAnyRequest retries too: run 47273772474 ended
-            // "unreachable" after 4.5 s, never on this Mac. Only that case gets one more load, as Try again would; it
-            // starts from the same cold state (nothing kept, no live link). A quick failure still fails.
-            let firstTook = loadStarted.duration(to: .now)
-            if page.problem == FlatdError.unreachable.message(), firstTook >= .seconds(4) {
-                firstTry = "first try unreachable after \(Self.seconds(firstTook))"
-                loadStarted = ContinuousClock.now
+        await RouteChoiceTrace.$current.withValue(trace) {
+            await FlatdTransport.$loopbackFixtureHost.withValue(host) {
                 coordinator.load()
+                // Allow the app's own ready limit to report a problem even after a slow first WebKit start.
                 _ = await eventually({ page.isReady || page.problem != nil },
                                      timeout: FlatWebView.Coordinator.readyWithin + .seconds(10))
+                // Run 47273772474 ended "unreachable" after 4.5 s. Only that shape of failure gets one more
+                // load, as Try again would, from the same cold state with an empty cache and no live link.
+                let firstTook = loadStarted.duration(to: .now)
+                if page.problem == FlatdError.unreachable.message(), firstTook >= .seconds(4) {
+                    firstTry = "first try unreachable after \(Self.seconds(firstTook))"
+                    loadStarted = ContinuousClock.now
+                    coordinator.load()
+                    _ = await eventually({ page.isReady || page.problem != nil },
+                                         timeout: FlatWebView.Coordinator.readyWithin + .seconds(10))
+                }
             }
         }
         // GitHub's runs failed here now and then (2026-12-03 and 12-04; never on this Mac, also not under load), and
@@ -73,30 +121,34 @@ struct RouteTLSTests {
         if !page.isReady {
             let elapsed = (firstTry.map { $0 + ", then " } ?? "") + Self.seconds(loadStarted.duration(to: .now))
             let kept = await cache.page(pairing: pairing.id, pin: home.pin) != nil
-            let remote = Self.arrivals(remoteArrivals).dropFirst(arrivalsBefore).map { arrival in
-                switch arrival.event {
-                case "tls_accept": "T"
-                case "tls_failed": "X"
-                default: "\(arrival.method ?? "?") \(arrival.path ?? "?")"
-                }
-            }
+            let remote = remoteLog.lines
+            let route = trace.lines
+            let path = route.last { $0.contains(" path ") } ?? "no route choice"
+            let latestRemote = route.last { $0.contains(" HTTP ") && $0.contains(":\(port)/") }
+                ?? route.last { $0.contains(" remote policy ") }
+                ?? "no remote probe result"
             Issue.record(Comment(rawValue: [
-                "3D page not ready after \(elapsed)",
+                "3D page not ready after \(elapsed) | remote: \(Self.short(remote, count: 2)) | \(path) | \(latestRemote)",
                 page.problem.map { "problem: \($0)" } ?? "no problem",
                 kept ? "page kept" : "nothing kept",
                 "web view \(webView.isLoading ? "loading" : "idle") \(Int(webView.estimatedProgress * 100))%",
-                "remote: " + (remote.isEmpty ? "nothing" : remote.joined(separator: ",")),
+                "remote arrivals observed: \(Self.short(remote, count: remote.count))",
+                "route trace: \(route.joined(separator: " | "))",
                 Self.viewerLog(since: logFrom),
-            ].joined(separator: " | ")))
+            ].joined(separator: "\n")))
         }
         #expect(await cache.page(pairing: pairing.id, pin: home.pin) != nil)
         #expect(store.liveBase == nil)
     }
 
     /// What a fake flatd wrote down so far: TLS accepts and failures, requests.
-    private static func arrivals(_ file: URL) -> [Arrival] {
+    private nonisolated static func arrivals(_ file: URL) -> [Arrival] {
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return [] }
         return text.split(separator: "\n").compactMap { try? JSONDecoder().decode(Arrival.self, from: Data($0.utf8)) }
+    }
+
+    private static func short(_ lines: [String], count: Int) -> String {
+        lines.isEmpty ? "nothing" : lines.suffix(count).joined(separator: " | ")
     }
 
     private static func seconds(_ duration: Duration) -> String {
@@ -128,14 +180,33 @@ struct RouteTLSTests {
         let connection = Flat.connection(linked: false)
         let initial = FlatdPairing(baseURL: homeURL, token: h.token, pin: h.pin)
         try connection.save(initial)
+        let trace = RouteChoiceTrace()
+        let homeLog = ArrivalLog(directory.appending(path: "home.arrivals"), trace: trace)
+        let remoteLog = ArrivalLog(directory.appending(path: "remote.arrivals"), trace: trace)
+        let watchHome = homeLog.watch(), watchRemote = remoteLog.watch()
+        defer {
+            watchHome.cancel()
+            watchRemote.cancel()
+        }
         // Enrollment from the home fake. A slow CI runner can drop one attempt at its caps (a known liveness limit:
         // the next snapshot retries); signal again, at most three times, as the next snapshot would.
-        for _ in 0..<3 {
-            await RemoteEnrollment.signal(snapshot: initial, at: homeURL, connection: connection).value
-            if (try? connection.current())?.remote != nil { break }
+        await RouteChoiceTrace.$current.withValue(trace) {
+            for _ in 0..<3 {
+                await RemoteEnrollment.signal(snapshot: initial, at: homeURL, connection: connection).value
+                if (try? connection.current())?.remote != nil { break }
+            }
         }
         let paired = try connection.current()
-        let enrolled = try #require(paired.remote)
+        guard let enrolled = paired.remote else {
+            let home = homeLog.lines, remote = remoteLog.lines, route = trace.lines
+            Issue.record(Comment(rawValue:
+                "Remote listener missing after home enrollment | home: \(Self.short(home, count: 2))"
+                + " | remote: \(Self.short(remote, count: 2)) | \(Self.short(route, count: 3))"
+                + "\nHome arrivals observed: \(Self.short(home, count: home.count))"
+                + "\nRemote arrivals observed: \(Self.short(remote, count: remote.count))"
+                + "\nEnrollment trace: \(route.joined(separator: " | "))"))
+            return
+        }
         try #require(enrolled.pin == a.pin && enrolled.url.port == aLoopback.port)
         let fixtureHost = try #require(enrolled.url.host())
         let positiveRemote = try #require(FlatdClient(remoteOf: paired)).gated(by: connection, marker: RemoteMarker(read: { true }))
