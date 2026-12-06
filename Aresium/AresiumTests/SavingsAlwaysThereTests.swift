@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import Aresium
 
@@ -243,8 +244,75 @@ struct SavingsAlwaysThereTests {
 
     // MARK: export and restore
 
-    @Test func anInterruptedRestoreAndLaunchLeaveTheSortDue() async throws {
-        struct Interrupted: Error {}
+    private struct SortFailed: Error {}
+
+    @Test(arguments: [false, true])
+    func aFailedLaunchLeavesOnlyThePendingSortDue(engineChanged: Bool) async throws {
+        let defaults = PhoneTest.defaults()
+        let source = try await PhoneCountingTests.backend(chosen: ["hobbies"], defaults: defaults)
+        _ = try await source.importFiles([PhoneTest.vrBank([
+            ("01.10.2026", "Fictional Kiosk", "Paper bag", -1000),
+            ("10.10.2026", "Trade Republic Bank GmbH", "Sparplan Weltfonds", -15000),
+        ])])
+        let payments = try await source.ledger.payments()
+        try await source.ledger.setCategory(payments[0].id, category: "hobbies", source: .single)
+        try await source.ledger.setCategory(payments[1].id, category: nil, source: .none)
+        let stored = try await source.ledger.payments()
+        if !engineChanged { defaults.removeObject(forKey: PhoneBackend.sortingRevisionKey) }
+        let version = engineChanged ? "new-bundle" : "counting-test"
+        let launch = PhoneBackend(ledger: source.ledger, engine: source.engine, defaults: defaults, engineVersion: { version })
+        launch.today = source.today
+        launch.beforeSort = { throw SortFailed() }
+
+        try await launch.load()
+        #expect(try await launch.ledger.payments() == stored)
+        #expect(launch.summary.payments == 2 && launch.summary.unsorted == 1)
+        let shown = try await launch.dashboard(language: .english)
+        #expect(shown.transactions.count == 2 && shown.total.expense == 160)
+        #expect(shown.transactions.first { $0.id == stored[0].id }?.categoryName == "Hobbies")
+        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "counting-test")
+        #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) as? Int ==
+                (engineChanged ? PhoneBackend.sortingRevision : nil))
+
+        let relaunched = PhoneBackend(ledger: source.ledger, engine: source.engine, defaults: defaults, engineVersion: { version })
+        relaunched.today = source.today
+        try await relaunched.load()
+        #expect(relaunched.summary.unsorted == 0)
+        #expect(try await relaunched.payment(stored[1].id)?.category == savings)
+        #expect(try await relaunched.dashboard().total.expense == 10)
+        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == version)
+        #expect(defaults.integer(forKey: PhoneBackend.sortingRevisionKey) == PhoneBackend.sortingRevision)
+    }
+
+    @Test func aRefusedSortWriteLeavesTheStoredCategoryVisible() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let source = try await PhoneTest.backend(storage: storage)
+        _ = try await source.importFiles([PhoneTest.vrBank([
+            ("10.10.2026", "Trade Republic Bank GmbH", "Sparplan Weltfonds", -15000)
+        ])])
+        let payment = try #require(try await source.ledger.payments().first)
+        try await source.ledger.setCategory(payment.id, category: nil, source: .none)
+        let readOnly = try await Task.detached {
+            let schema = Schema(versionedSchema: LedgerSchemaCurrent.self)
+            let config = ModelConfiguration("Aresium", schema: schema, url: storage.storeURL,
+                                            allowsSave: false, cloudKitDatabase: .none)
+            let container = try ModelContainer(for: schema, migrationPlan: LedgerMigrationPlan.self,
+                                               configurations: config)
+            return PhoneLedger(modelContainer: container)
+        }.value
+        let defaults = PhoneTest.defaults()
+        defaults.set("counting-test", forKey: PhoneBackend.learnedVersionKey)
+        let launch = PhoneBackend(ledger: readOnly, engine: source.engine, defaults: defaults, engineVersion: { "counting-test" })
+        launch.today = source.today
+        try await launch.load()
+        #expect(launch.summary.payments == 1 && launch.summary.unsorted == 1)
+        #expect(try await launch.payment(payment.id)?.category == nil)
+        #expect(try await launch.dashboard().total.expense == 150)
+        #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
+    }
+
+    @Test func aFailedRestoreAndLaunchLeaveTheSortDue() async throws {
         let source = try await PhoneCountingTests.backend()
         _ = try await source.importFiles([PhoneTest.vrBank([
             ("10.10.2026", "Trade Republic Bank GmbH", "Sparplan Weltfonds", -15000)
@@ -258,8 +326,9 @@ struct SavingsAlwaysThereTests {
         let phone = try await PhoneCountingTests.backend(engine: source.engine, defaults: defaults)
         #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "counting-test")
         #expect(defaults.integer(forKey: PhoneBackend.sortingRevisionKey) == PhoneBackend.sortingRevision)
-        phone.beforeSort = { throw Interrupted() }
-        await #expect(throws: Interrupted.self) { try await phone.restore(old.encoded()) }
+        phone.beforeSort = { throw SortFailed() }
+        try await phone.restore(old.encoded())
+        #expect(phone.summary.payments == 1 && phone.summary.unsorted == 1)
         #expect(try await phone.ledger.payments() == old.payments)
         #expect(defaults.object(forKey: PhoneBackend.learnedVersionKey) == nil)
         #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
@@ -267,8 +336,10 @@ struct SavingsAlwaysThereTests {
         let launch = PhoneBackend(ledger: phone.ledger, engine: phone.engine, defaults: defaults,
                                   engineVersion: { "counting-test" })
         launch.today = { "2026-10-30" }
-        launch.beforeSort = { throw Interrupted() }
-        await #expect(throws: Interrupted.self) { try await launch.load() }
+        launch.beforeSort = { throw SortFailed() }
+        try await launch.load()
+        #expect(launch.summary == phone.summary)
+        #expect(try await launch.ledger.payments() == old.payments)
         #expect(defaults.object(forKey: PhoneBackend.learnedVersionKey) == nil)
         #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
 

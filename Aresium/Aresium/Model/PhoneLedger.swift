@@ -607,25 +607,30 @@ actor PhoneLedger: ModelActor {
                                   uniquingKeysWith: { first, _ in first })
             let linked = Self.linkedPayments(byID.values)
             var sortedFresh: [String: String?] = [:]
-            for (id, result) in zip(ids, results) {
-                guard let payment = byID[id], !CategorySource.keeps(payment.categorySource) else { continue }
-                let source = result.categoryId == nil ? CategorySource.none : CategorySource(rawValue: result.source ?? "") ?? .none
-                let wasStructural = payment.categorySource == CategorySource.structural.rawValue
-                let applies = fresh.contains(id) || payment.category == nil || wasStructural != (source == .structural)
-                guard applies else { continue }
-                let structuralTransfer = source == .structural && result.categoryId == CategoryCatalog.ownTransfers
-                if !structuralTransfer, linked.contains(id),
-                   let category = result.categoryId, transferCategoryIDs.contains(category) {
-                    if fresh.contains(id) { sortedFresh[id] = payment.category }
-                    continue
+            do {
+                for (id, result) in zip(ids, results) {
+                    guard let payment = byID[id], !CategorySource.keeps(payment.categorySource) else { continue }
+                    let source = result.categoryId == nil ? CategorySource.none : CategorySource(rawValue: result.source ?? "") ?? .none
+                    let wasStructural = payment.categorySource == CategorySource.structural.rawValue
+                    let applies = fresh.contains(id) || payment.category == nil || wasStructural != (source == .structural)
+                    guard applies else { continue }
+                    let structuralTransfer = source == .structural && result.categoryId == CategoryCatalog.ownTransfers
+                    if !structuralTransfer, linked.contains(id),
+                       let category = result.categoryId, transferCategoryIDs.contains(category) {
+                        if fresh.contains(id) { sortedFresh[id] = payment.category }
+                        continue
+                    }
+                    if payment.category != result.categoryId { payment.category = result.categoryId }
+                    if payment.categorySource != source.rawValue { payment.categorySource = source.rawValue }
+                    if let category = result.categoryId { payment.extraCategories.removeAll { $0 == category } }
+                    if fresh.contains(id) { sortedFresh[id] = result.categoryId }
                 }
-                if payment.category != result.categoryId { payment.category = result.categoryId }
-                if payment.categorySource != source.rawValue { payment.categorySource = source.rawValue }
-                if let category = result.categoryId { payment.extraCategories.removeAll { $0 == category } }
-                if fresh.contains(id) { sortedFresh[id] = result.categoryId }
+                try removeTransferPaybacks()
+                if modelContext.hasChanges { try saveChanges() }
+            } catch {
+                modelContext.rollback()
+                throw error
             }
-            try removeTransferPaybacks()
-            if modelContext.hasChanges { try saveChanges() }
             return sortedFresh
         }
     }

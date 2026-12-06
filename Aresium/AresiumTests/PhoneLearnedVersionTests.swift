@@ -222,7 +222,8 @@ struct PhoneLearnedVersionTests {
         #expect(rules["?"] == "hobbies")
     }
 
-    @Test func aFailedForcedRebuildRemovesTheVersionAndRunsAgainAtLaunch() async throws {
+    @Test(arguments: [false, true])
+    func aFailedRebuildLeavesTheVersionDueAndRunsAgainAtLaunch(restoring: Bool) async throws {
         let defaults = PhoneTest.defaults()
         let url = try #require(AresiumEngine.bundledScriptURL())
         let source = try String(contentsOf: url, encoding: .utf8) + """
@@ -239,21 +240,42 @@ struct PhoneLearnedVersionTests {
         })();
         """
         let engine = try AresiumEngine(script: source)
-        let target = try await PhoneCountingTests.backend(engine: engine, defaults: defaults)
         let original = try await PhoneCountingTests.backend(chosen: ["hobbies"])
         _ = try await original.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Shop", "Purchase", -1000)])])
         let id = try #require(try await original.ledger.payments().first?.id)
         try await original.ledger.setCategory(id, category: "hobbies", source: .manual)
-        let data = try await original.export().encoded()
-        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "counting-test")
-        await #expect(throws: EngineError.self) { try await target.restore(data) }
+        let target: PhoneBackend
+        if restoring {
+            target = try await PhoneCountingTests.backend(engine: engine, defaults: defaults)
+            #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "counting-test")
+            try await target.restore(original.export().encoded())
+        } else {
+            target = PhoneBackend(ledger: original.ledger, engine: engine, defaults: defaults,
+                                  engineVersion: { "counting-test" })
+            try await target.load()
+        }
+        #expect(target.summary.payments == 1)
+        #expect(try await target.ledger.payment(id)?.category == "hobbies")
         #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == nil)
+        #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
         #expect(try await target.ledger.learned().isEmpty)
         let reopened = PhoneBackend(ledger: target.ledger, engine: engine, defaults: defaults,
                                     engineVersion: { "counting-test" })
         try await reopened.load()
         #expect(try await reopened.ledger.learned() == ["fictional shop": "hobbies"])
         #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "counting-test")
+    }
+
+    @Test func anUnreadableEngineVersionStillLoadsTheStoredPayments() async throws {
+        let source = try await PhoneCountingTests.backend()
+        _ = try await source.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Kiosk", "Purchase", -1000)])])
+        let defaults = PhoneTest.defaults()
+        let launch = PhoneBackend(ledger: source.ledger, engine: source.engine, defaults: defaults,
+                                  engineVersion: { throw CocoaError(.fileReadNoPermission) })
+        try await launch.load()
+        #expect(launch.summary == source.summary)
+        #expect(defaults.object(forKey: PhoneBackend.learnedVersionKey) == nil)
+        #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
     }
 
     @Test(arguments: Array(1...8))
