@@ -1,6 +1,6 @@
 # 397: Aresium, the App Store page for 1.0: texts and screenshots
 
-Status: draft
+Status: merged as PR29 (2026-12-06)
 Builder: a Claude agent (texts and screenshots are look and wording: Claude's, `CLAUDE.md` → Who builds) · Worktree:
 `../empire-ios-397-store-page` on branch `claude/397-aresium-store-page`
 Review: no separate review (texts and images the owner looks at before anything is entered in App Store Connect)
