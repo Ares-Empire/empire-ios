@@ -176,6 +176,134 @@ testing, which Apple does not review (owner, 2026-10-25). Never the existing tes
 server, 2026-10-25), so a demo account gets 403 there. **Aresus** (and Aresync) stay the owner's own tools and never go to
 others (owner, 2026-10-25): internal TestFlight only. Arestoteles likewise for now. **Aresium** needs no demo account. All finance data stays on the iPhone.
 
+## App Store page (Aresium 1.0)
+
+Written 2026-12-06 (brief 397) for the owner to read first; the lead enters it with `scripts/asc.py`. Nothing of it is
+in App Store Connect yet. The numbers in brackets are characters, counted by script; Apple's limit is in the first
+column. The keywords stay under 100 counted either way, characters or UTF-8 bytes (an umlaut is two bytes). Support
+URL, privacy policy and the review notes: above.
+
+| Field (limit) | en-US | de-DE |
+|---|---|---|
+| Name (30) | Aresium (7) | Aresium (7) |
+| Subtitle (30) | Expenses from your bank files (29) | Ausgaben aus deiner Bankdatei (29) |
+| Promotional text (170) | Import your bank's file and see your income and expenses by month and category. No sign-in, no bank connection: your data stays on your iPhone. (143) | Importiere die Datei deiner Bank und sieh deine Einnahmen und Ausgaben nach Monat und Kategorie. Ohne Anmeldung, ohne Bankzugang: Deine Daten bleiben auf deinem iPhone. (168) |
+| Keywords (100) | `finance,spending,income,money,tracker,categories,statement,household,receipt,cash,csv,camt,mt940` (96) | `haushaltsbuch,finanzen,einnahmen,kontoauszug,umsätze,kategorien,fixkosten,beleg,bargeld,csv,mt940` (97; 98 bytes) |
+| Copyright | 2026 Ares Empire | 2026 Ares Empire |
+
+The keywords repeat no word of the name or subtitle (App Store search joins the fields) and name no other app or bank.
+Left out on purpose: "budget" (Aresium sets no budgets), "Excel" and "PayPal" (brand names; the description may name
+the files it reads).
+
+**Description, en-US** (1,470 of 4,000):
+
+```text
+Aresium sorts the payments from your bank's file into categories and adds them up. No sign-in, no bank connection: everything stays on your iPhone.
+
+Import
+Download your payments from your bank or PayPal and open the file in Aresium, from Files or the share sheet. Aresium reads CSV, CAMT, MT940, Excel and ZIP. "How do I get my file?" shows the steps for common German banks. For a bank Aresium doesn't know yet, it asks whether the first payments look right. Payments that are already there are not added twice.
+
+Categories
+Choose the categories you use, and Aresium sorts your payments into them. Change a payment's category, and Aresium remembers it for that shop.
+
+Months
+Each month shows its income, expenses and result. Transfers between your own accounts and money you save or invest count as neither; they are listed under Not counted.
+
+Also
+• Three layouts: Numbers, Categories and Graph
+• An overview with a graph, your monthly average and your fixed costs
+• Money paid back: link it to the expense, and only your share counts
+• Receipts read with the camera on your iPhone and matched to their payment; the photo is not kept
+• Cash entries, search by name, widgets
+• A lock with Face ID or your own code
+• A reminder to import and a review of each month, if you like
+• Export and restore all your data
+• Light, dark and red appearance; English and German
+
+Aresium doesn't move money and gives no financial advice.
+
+Tap Start tour to try it with made-up data.
+```
+
+**Description, de-DE** (1,686 of 4,000):
+
+```text
+Aresium sortiert die Buchungen aus der Datei deiner Bank in Kategorien und rechnet sie zusammen. Ohne Anmeldung, ohne Bankzugang: Alles bleibt auf deinem iPhone.
+
+Import
+Lade deine Umsätze bei deiner Bank oder bei PayPal herunter und öffne die Datei in Aresium, aus der Dateien-App oder über das Teilen-Menü. Aresium liest CSV, CAMT, MT940, Excel und ZIP. „Wie komme ich an meine Datei?“ zeigt die Schritte für die gängigen deutschen Banken. Kennt Aresium deine Bank noch nicht, fragt es, ob die ersten Buchungen stimmen. Buchungen, die schon da sind, kommen nicht doppelt dazu.
+
+Kategorien
+Wähl die Kategorien, die du brauchst, und Aresium sortiert deine Buchungen hinein. Änderst du die Kategorie einer Buchung, merkt Aresium sich das für dieses Geschäft.
+
+Monate
+Jeder Monat zeigt Einnahmen, Ausgaben und die Summe. Überweisungen zwischen deinen eigenen Konten und Geld, das du sparst oder anlegst, zählen weder als Einnahme noch als Ausgabe. Sie stehen unter „Nicht gezählt“.
+
+Außerdem
+• Drei Ansichten: Zahlen, Kategorien und Diagramm
+• Ein Überblick mit Diagramm, Monatsdurchschnitt und Fixkosten
+• Zurückgezahlt: Verknüpf die Rückzahlung mit der Ausgabe, dann zählt nur dein Anteil
+• Belege: mit der Kamera auf dem iPhone gelesen und mit ihrer Buchung verbunden; das Foto wird nicht gespeichert
+• Bargeld eintragen, Suche nach Namen, Widgets
+• Sperre mit Face ID oder eigenem Code
+• Auf Wunsch eine Erinnerung zum Import und ein Rückblick auf jeden Monat
+• Alle Daten exportieren und wiederherstellen
+• Helles, dunkles und rotes Design; Deutsch und Englisch
+
+Aresium überweist kein Geld und gibt keine Finanzberatung.
+
+Mit „Tour starten“ probierst du es mit erfundenen Daten aus.
+```
+
+Every feature named is in 1.0. Not named: the import list (brief 396, not built yet; add a line once it ships), leaving
+an import out, the accounts page.
+
+**Category:** Finance (primary), no secondary.
+
+**Age rating** (App Information → Age Rating; the questionnaire as Apple updated it in 2025). Every answer is None or
+No, which gives 4+:
+
+- In-app controls: Parental Controls No, Age Assurance No.
+- Capabilities: Unrestricted Web Access No, User-Generated Content No, Messaging and Chat No, Advertising No.
+- Mature themes: Profanity or Crude Humor, Horror/Fear Themes, Alcohol, Tobacco, or Drug Use or References: None.
+- Medical or wellness: Medical or Treatment Information None, Health or Wellness Topics No.
+- Sexuality or nudity: Mature or Suggestive Themes, Sexual Content or Nudity, Graphic Sexual Content and Nudity: None.
+- Violence: Cartoon or Fantasy Violence, Realistic Violence, Prolonged Graphic or Sadistic Realistic Violence, Guns or
+  Other Weapons: None.
+- Chance-based activities: Simulated Gambling None, Contests None, Gambling No, Loot Boxes No.
+
+Two answers could be read otherwise:
+
+- **Unrestricted Web Access: No.** Settings → About opens the privacy policy and the imprint in Apple's in-app browser
+  (`Shared/Design/InAppBrowser.swift`). These are fixed pages of the Empire's own site, with no address field to type
+  into; the app is no browser. Apple means apps in which people can go to any web address.
+- **User-Generated Content and Messaging and Chat: No.** Contact & support, "Tell us about your bank" and "Help
+  Aresium learn your bank" send a message, a bank's name or a file's layout to the developer only. Nobody else sees
+  them, and the app shows nothing from other people.
+
+If App Store Connect asks a question not listed here, the answer is None or No as well: Aresium shows only the
+person's own payments, the tour's made-up data and the app's own texts.
+
+**Screenshots:** 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro Max simulator on iOS 27.0), which covers every
+iPhone in App Store Connect. Six per language, plain (no device drawn, no captions), in this order:
+[`app-store/aresium/en/`](app-store/aresium/en/) and [`app-store/aresium/de/`](app-store/aresium/de/).
+
+| File | What it shows |
+|---|---|
+| `01-numbers.png` | Numbers, the start screen, dark: last month's result, Income and Expenses, every month before |
+| `02-overview.png` | Overview: the months' graph, the average and fixed costs, expenses by category |
+| `03-import.png` | An import's result line (new · already there · sorted · not sorted) over the Categories layout |
+| `04-payment.png` | A payment's page: a holiday flat in Travel, half of it paid back and linked |
+| `05-receipt.png` | A made-up receipt read on the iPhone: the check window |
+| `06-numbers-light.png` | Numbers in light mode |
+
+Only made-up data: the tour's bank file (`TourData`) and the made-up receipt (`ReceiptSample`), through the DEBUG
+sample arguments; `-sampleTourOnly` (brief 397) leaves out the sample's fixed-date February files, so the months are
+the tour's nine, and `-sampleTick travel` sorts the holiday flat. Made again with
+`python3 scripts/app-store-screenshots.py` (Bash sandbox off, about 6 minutes; it builds, makes and deletes its own
+simulator, replaces both folders and writes a contact sheet to `build/app-store/`). Redo them when the accounts page
+lands.
+
 ## Missing before the App Store
 
 1. **Delete your account inside each app** (App Review Guideline 5.1.1(v)): Aresium and Arestia have no account. In the
@@ -199,3 +327,5 @@ others (owner, 2026-10-25): internal TestFlight only. Arestoteles likewise for n
    When an app opens to people besides the owner, its section goes into the policy first (`ares-empire/docs/PRIVACY.md`).
 6. Per app on the App Store page: age rating questionnaire, category, screenshots, copyright line; for Arestemis and
    Aresus the time-sensitive notification entitlement is justified by "a new flat listing / a service is down".
+   Aresium 1.0: written in → App Store page (Aresium 1.0) above, the screenshots in `docs/app-store/aresium/`, made
+   again with `python3 scripts/app-store-screenshots.py` (brief 397); waits for the owner to read them.
