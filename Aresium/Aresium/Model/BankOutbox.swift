@@ -8,7 +8,7 @@ import os
 // (ares-empire/docs/ACCOUNTS.md: `bank_formats`, `bank_requests`) without a token, and both take the same way: one try
 // when the person taps Send, then kept in one small file and sent by itself later (`BankOutbox`). Never a payment, an
 // amount, an IBAN or a person's name: a bank's name that looks like personal data is refused before it goes
-// (`BankNameCheck`), and the server checks again.
+// (`BankSendCheck`), and the server checks again.
 
 /// One thing on its way to us: its request's body, and which collection takes it.
 nonisolated enum BankSubmission: Equatable, Sendable {
@@ -181,12 +181,9 @@ struct BankOutboxAPI {
     ]
 }
 
-/// Whether a bank's name as typed looks like personal data (an IBAN, an email address, a date, an amount, a long
-/// number), by the engine's own rule (`AresiumEngine.personalData`): the one its format check, `shareableLayout`,
-/// applies to a format's words, so the app has one rule for both. The engine is loaded the first time a name is
-/// checked. If it cannot run, the name passes: the server checks every name again.
+/// The engine's privacy checks for typed bank names and layouts queued by an earlier build.
 @MainActor
-final class BankNameCheck {
+final class BankSendCheck {
     private let makeEngine: @Sendable () throws -> AresiumEngine
     private var engine: AresiumEngine?
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "formats")
@@ -203,6 +200,12 @@ final class BankNameCheck {
             Self.log.error("a bank's name could not be checked: \(String(describing: error), privacy: .public)")
             return false
         }
+    }
+
+    func canResend(_ layout: CsvLayout) async throws -> Bool {
+        let engine = try await loaded()
+        // The queued request already holds the shareable copy of the layout.
+        return try await engine.shareableLayout(layout) == .shareable(layout)
     }
 
     private func loaded() async throws -> AresiumEngine {
@@ -237,7 +240,7 @@ final class BankOutbox {
     @ObservationIgnored private let file: URL?
     @ObservationIgnored private let api: BankOutboxAPI
     @ObservationIgnored let appVersion: String
-    @ObservationIgnored private let names: BankNameCheck
+    @ObservationIgnored private let sendCheck: BankSendCheck
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let sampleDelay: Duration
     /// Sample mode: what was asked, in memory only.
@@ -259,12 +262,12 @@ final class BankOutbox {
     /// - Parameter file: where waiting submissions and the asked layouts are kept; nil only for the sample.
     init(file: URL?, api: BankOutboxAPI = BankOutboxAPI(),
          appVersion: String = SupportDevice.appVersion(Bundle.main.infoDictionary),
-         names: BankNameCheck = BankNameCheck(), now: @escaping () -> Date = Date.init,
+         sendCheck: BankSendCheck = BankSendCheck(), now: @escaping () -> Date = Date.init,
          sampleDelay: Duration = .seconds(1.2)) {
         self.file = file
         self.api = api
         self.appVersion = appVersion
-        self.names = names
+        self.sendCheck = sendCheck
         self.now = now
         self.sampleDelay = sampleDelay
     }
@@ -321,7 +324,7 @@ final class BankOutbox {
 
     /// Whether a typed bank's name looks like personal data (checked before Send sends anything).
     func looksPersonal(_ bank: String) async -> Bool {
-        await names.looksPersonal(BankSubmission.cleanBank(bank))
+        await sendCheck.looksPersonal(BankSubmission.cleanBank(bank))
     }
 
     /// The person's Send: it goes out at once, and is kept for later when it could not. Returns the submission's id (for
@@ -377,6 +380,21 @@ final class BankOutbox {
         defer { if accepts(generation) { isSending = false } }
         for item in waiting {
             guard accepts(generation) else { return }
+            // A previous build may have queued a format whose header fails the current privacy check.
+            if case let .format(format) = item.submission {
+                do {
+                    let allowed = try await sendCheck.canResend(format.layout)
+                    guard accepts(generation) else { return }
+                    if !allowed {
+                        finished[item.id] = .refused(nil)
+                        update(item.id) { _ in nil }
+                        continue
+                    }
+                } catch {
+                    Self.log.error("a waiting bank format could not be checked")
+                    continue
+                }
+            }
             let outcome = await api.send(item.submission)
             guard accepts(generation) else { return }
             Self.log.notice("sending a waiting bank \(item.submission.kind.rawValue, privacy: .public) again: \(outcome.name, privacy: .public)")

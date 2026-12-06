@@ -70,9 +70,11 @@ Why these and not others:
   (Arestemis's places are where to search, not where the phone is; IP addresses are not used for location),
   diagnostics (no crash or analytics SDK), contacts, photos, purchases, browsing history.
 - **Aresium contact and bank submissions (B382).** Contact & support sends the message, reply email and optional name.
-  These are linked because the email identifies the sender. A bank name or file layout is sent only on request,
-  is kept up to 12 months and is collected as unlinked Other User Content for App Functionality. The optional
-  disclosure exception does not apply.
+  These are linked because the email identifies the sender. When someone chooses to send a bank format or request,
+  the server keeps the bank name and any layout for up to 12 months. This is unlinked Other User Content for App
+  Functionality. It describes the bank's export format and carries no account identifier or payment. The app
+  version and language in the request body are discarded before saving and omitted from owner emails. The
+  optional disclosure exception does not apply.
 - **Aresium's camera and photos: nothing collected** (brief 31, 2026-10-27). Import → Scan receipt uses the camera
   through Apple's document scanner (`NSCameraUsageDescription`: "The camera scans your receipts. The photo stays on
   this iPhone and is not kept."); Choose photo uses Apple's photo picker, which needs no access to the photo library.

@@ -70,15 +70,17 @@ none) the column check, the last resort (`ColumnCheckModel`, `Screens/FileCheckC
 ("Which column is the date?", the amount or two columns for money out and in, the name, the payment text) as menus of
 the file's columns by name and first value, how dates and amounts are written, the first payments read that way,
 Import. Cancel everywhere leaves the file out; only the layout the person confirmed is saved. **Sending the format**
-(`Model/BankFormatShare.swift`, `Screens/FileCheckSend.swift`): when a file is read with a confirmed layout whose
-`shareableLayout` is ok (else nothing is offered and only the engine's reason is logged, category `formats`), the
-import's result shows one quiet card, "Help Aresium learn your bank": the bank's name (the engine's name for it as a
+(`Model/BankFormatShare.swift`, `Screens/FileCheckSend.swift`): when `shareableLayout` accepts the confirmed
+layout, the import's result shows one quiet card, "Help Aresium learn your bank": the bank's name (the engine's name for it as a
 suggestion when it has one; for an unknown file it has none today) and Send (the keyboard's Send too); "What is
 sent?" opens the format as `SharedFormat` shows it (every column with what it holds, date and number style, separator,
 any other setting, the name, the app's version and language). Send posts `{bank, layout, app_version, language}` to
 the account server's `bank_formats` (no token, `Accept-Language` of the request; ares-empire `docs/ACCOUNTS.md` → Bank
-formats). Not now, closing the result and Send each mean the layout is never offered again (a SHA-256 of its separator
-and header in the outbox's file, below). Sent: "Thank you. Aresium learns your bank with the next update."
+formats). A layout with a header needs recognisable date and money labels at the mapped columns. It is checked
+again on retry, including formats queued by older builds. The server applies the same header check and keeps
+the bank name and layout, with the creation time. It discards the app version and language for both kinds of
+submission and omits them from the email to the owner. Not now, closing the result and Send each mean the layout
+is never offered again (a SHA-256 of its separator and header in the outbox's file, below). Sent: "Thank you. Aresium learns your bank with the next update."
 
 ## "My bank is missing"
 
@@ -99,10 +101,10 @@ itself at the next start or foreground (`sendWaiting`, one round a minute), at m
 connection does not count); a 400 is final (a card or form still on screen shows the server's sentence; a 400 about
 the name only lets the person type it again); a 429 waits for the next start. **A name that looks like personal
 data** (an IBAN, an email, a date, an amount, a long number) is not sent: "Only the bank's name, please: no account
-number, IBAN, email, date or amount." under the field, for both kinds. The rule is the engine's own (`looksPersonal`,
-which `shareableLayout` applies to a format's words; the bundle exports no `looksPersonal`, so the bridge's
-`personalData` runs it through a one-column `shareableLayout`, `AresiumEngine.personalData`), loaded the first time a
-name is checked (`BankNameCheck`); the server checks again. Sample mode only pretends. The dashboard's own
+number, IBAN, email, date or amount." under the field, for both kinds. The engine uses `looksPersonal`
+for both a typed bank name and the words in `shareableLayout`. The Swift bridge calls it directly through
+`AresiumEngine.personalData`, loaded by `BankSendCheck`. The server checks again. Sample mode only pretends.
+
 The engine's "Uncategorised" shows as "Not sorted" in the app and widget through `CategoryName.shown`
 (AresiumShared); Switch, Add, routes and links keep the real name.
 
