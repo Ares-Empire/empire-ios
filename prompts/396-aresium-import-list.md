@@ -1,7 +1,6 @@
 # 396: Aresium, the import list: every import can be deleted
 
-Status: draft v4 after the council on section 2b (`docs/reviews/2026-12-06-aresium-import-list-2b.md`): add and mark;
-ready for the build
+Status: merged (PR31, 0b1d11b, 2026-12-06; SAFE for 8e04b4d after a full review and two fix rounds; the look in 396b)
 Branch: `codex/396-aresium-import-list` · Worktree: `../empire-ios-396-import-list` · Model: gpt-6.2-sol, xhigh (intricate data and deletion from a tight brief; mac-capacity OK 2026-12-06)
 Review: full review (deletes data, new store version)
 

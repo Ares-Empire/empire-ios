@@ -1,6 +1,6 @@
 # 396b: Aresium, the import list: the look of its screens
 
-Status: built (Claude agent, Opus); Codex check of the screens next
+Status: merged with PR31 (0b1d11b, 2026-12-06; fix check 261206-0719, four fixes in 99e32bd, targeted check 261206-0729: SAFE)
 Branch: `codex/396-aresium-import-list` (same worktree as brief 396, on top of `8e04b4d`, PR31) · Model: a fresh Claude
 agent on Opus (the look of screens with clear style rules) · Check: one fresh Codex reviewer, screens only
 
