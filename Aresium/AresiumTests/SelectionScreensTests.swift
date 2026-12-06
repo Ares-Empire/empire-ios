@@ -38,7 +38,7 @@ struct SelectionScreensTests {
             payment("p3", "Fictional Shop", day: "2026-10-09"), payment("p4", "Juniper Market", day: "2026-10-11"),
             payment("p5", "Juniper Market", day: "2026-10-14"),
         ]
-        try await phone.ledger.restore(LedgerExport(exported: "2026-10-30",
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-10-30",
             accounts: [LedgerAccount(id: "fictional-select", name: "Fictional bank")], payments: payments,
             categories: chosen, learned: [], layouts: [],
             receipts: receipts ?? [receipt("r1", "Fictional Receipt"), receipt("e1", "Fictional Entry", entry: true)]),

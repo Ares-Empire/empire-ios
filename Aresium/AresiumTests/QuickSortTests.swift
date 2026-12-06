@@ -32,7 +32,7 @@ struct QuickSortTests {
         -> (PhoneBackend, DashboardStore) {
         let phone = try await PhoneCountingTests.backend()
         let chosen = Self.chosen.enumerated().map { ChosenCategory(id: $0.element, order: $0.offset) }
-        try await phone.ledger.restore(LedgerExport(exported: "2026-10-30",
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-10-30",
             accounts: [LedgerAccount(id: "fictional-quick", name: "Fictional quick bank")], payments: payments,
             categories: chosen, learned: [], layouts: [], receipts: receipts, nameRules: []),
             catalog: #require(phone.catalog))

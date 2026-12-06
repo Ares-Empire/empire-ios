@@ -190,22 +190,25 @@ extension PhoneBackend {
     }
 
     /// One exact match may join automatically. A refused write starts over with a fresh receipt and payments.
-    private func matchSaved(_ id: String) async throws -> ReceiptSaved {
+    private func matchSaved(_ id: String, among fresh: Set<String>? = nil) async throws -> ReceiptSaved {
         for _ in 0..<3 {
             let revision = receiptQuestionRevision
             guard let receipt = try await ledger.receipt(id), receipt.state == .waiting else { break }
             let match = try await match(receipt, declined: receipt.declined)
             if let exact = match.exact {
+                guard fresh?.contains(exact) ?? true else { return .waiting }
                 #if DEBUG
                 try await beforeReceiptJoin?(receipt, exact)
                 #endif
+                try Task.checkCancellation()
                 let choice = try await ledger.applyReceiptChoice(receipt, paymentID: exact, automatically: true)
                 if case .joined(let payment, let gaveCategory) = choice {
                     retireReceiptQuestions(for: receipt)
                     return .joined(payment, gaveCategory: gaveCategory)
                 }
             } else if let options = try await options(for: receipt, match: match), revision == receiptQuestionRevision {
-                return options.isEmpty ? .waiting : .question(ReceiptQuestion(receipt: receipt, options: options))
+                guard options.contains(where: { fresh?.contains($0.id) ?? true }) else { return .waiting }
+                return .question(ReceiptQuestion(receipt: receipt, options: options))
             }
         }
         return .waiting
@@ -332,13 +335,15 @@ extension PhoneBackend {
     // MARK: after a bank import
 
     /// Matches the receipts that were waiting when the import began this round.
-    func matchWaitingReceipts() async throws -> ReceiptMatchRound {
+    func matchWaitingReceipts(among fresh: Set<String>? = nil) async throws -> ReceiptMatchRound {
         var round = ReceiptMatchRound()
         for receipt in try await ledger.receipts() where receipt.state == .waiting {
-            switch try await matchSaved(receipt.id) {
+            let revision = receiptQuestionRevision
+            switch try await matchSaved(receipt.id, among: fresh) {
             case .joined(let payment, _):
                 round.joined[receipt.id] = payment.id
             case .question(let question):
+                guard revision == receiptQuestionRevision else { continue }
                 round.questions.append(question)
                 if !receiptQuestions.contains(where: { $0.id == question.id }) {
                     receiptQuestions.append(question)

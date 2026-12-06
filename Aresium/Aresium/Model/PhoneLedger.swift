@@ -59,6 +59,10 @@ nonisolated struct LedgerPayment: Codable, Equatable, Sendable {
     var ownName: String? = nil
     /// Schema 7: links carried by money in, with decimal euros as stored money.
     var paysBack: [LedgerPayback]? = nil
+    /// Optional on the wire for older exports. The store always uses arrays.
+    var importIDs: [UUID]? = nil
+    var aliasKeys: [String]? = nil
+    var checkAgainst: [String]? = nil
 
     /// What makes a payment unique: the same booking imported again (from the same export or an overlapping one) has
     /// the same key.
@@ -142,12 +146,14 @@ nonisolated struct LedgerSummary: Equatable, Sendable {
     var receipts = 0
     var nameRules = 0
     var fixedCostMarks = 0
+    var imports = 0
+    var paymentsToCheck = 0
     var chosen: [ChosenCategory] = []
     /// How many categories the person ticked (`ChosenCategory.ticked`).
     var tickedCategories: Int { ChosenCategory.ticked(chosen) }
 
     /// Nothing imported, kept or learned yet (chosen categories may exist): an export can be restored into it.
-    var isEmpty: Bool { payments == 0 && accounts == 0 && learned == 0 && layouts == 0 && receipts == 0 && nameRules == 0 && fixedCostMarks == 0 }
+    var isEmpty: Bool { payments == 0 && accounts == 0 && learned == 0 && layouts == 0 && receipts == 0 && nameRules == 0 && fixedCostMarks == 0 && imports == 0 }
 }
 
 /// The payments added from one file.
@@ -156,10 +162,13 @@ nonisolated struct AddedPayments: Equatable, Sendable {
     /// Already in the store (the same booking from an earlier import, or twice in this one).
     var already = 0
     var accountName: String
+    var added = 0
+    var marked = 0
 }
 
 /// All payments in the order the sorting rules get them, with what else sorting needs.
 nonisolated struct SortingSnapshot: Sendable {
+    let token: LedgerRevision
     let ids: [String]
     let payments: [SortingPayment]
     let chosen: [String]
@@ -176,6 +185,8 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
     case nameTaken
     case emptyName
     case receiptNotFound
+    case importDeleted
+    case importsSharePayment
 
     var errorDescription: String? {
         switch self {
@@ -187,6 +198,8 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
         case .nameTaken: String(localized: "There is already a category with this name.")
         case .emptyName: String(localized: "Type a name for the category.")
         case .receiptNotFound: String(localized: "This receipt is no longer on this iPhone.")
+        case .importDeleted: String(localized: "This import has been deleted.")
+        case .importsSharePayment: String(localized: "One import contains both payments as separate rows.")
         }
     }
 }
@@ -224,13 +237,28 @@ actor PhoneLedger: ModelActor {
         cachedDashboard = nil
     }
 
+    #if DEBUG
+    private var failNextSave = false
+    func failNextSaveForTesting() { failNextSave = true }
+    #endif
+
     /// The actor serializes this check with end(), including work that suspended to call the engine.
     func saveChanges() throws {
         guard !ended else {
             modelContext.rollback()
             throw LedgerError.ended
         }
-        try modelContext.save()
+        #if DEBUG
+        if failNextSave {
+            failNextSave = false
+            throw CocoaError(.fileWriteUnknown)
+        }
+        #endif
+        if let batchSaveObserver {
+            try batchSaveObserver.saving { try modelContext.save() }
+        } else {
+            try modelContext.save()
+        }
     }
 
     // An old context may still point to the path of a replacement store. Refuse reads as well so
@@ -257,6 +285,8 @@ actor PhoneLedger: ModelActor {
                           receipts: try fetchCount(FetchDescriptor<StoredReceipt>()),
                           nameRules: try fetchCount(FetchDescriptor<StoredPaymentName>()),
                           fixedCostMarks: try fetchCount(FetchDescriptor<StoredFixedCostExclusion>()),
+                          imports: try fetchCount(FetchDescriptor<StoredImport>()),
+                          paymentsToCheck: try fetch(FetchDescriptor<StoredPayment>()).count { !$0.checkAgainst.isEmpty },
                           chosen: try chosen())
         }
     }
@@ -484,78 +514,7 @@ actor PhoneLedger: ModelActor {
 
     // MARK: payments
 
-    /// Adds a read file's payments to its account, counting those already stored by key or bank booking group.
-    /// Not sorted yet: `applySort` follows.
-    func add(_ file: BankFile, account: LedgerAccount) throws -> AddedPayments {
-        let accountID = account.id
-        if let stored = try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == accountID })).first {
-            if stored.iban == nil { stored.iban = account.iban }
-            if stored.bank == nil { stored.bank = account.bank }
-        } else {
-            modelContext.insert(StoredAccount(id: account.id, name: account.name, iban: account.iban, bank: account.bank,
-                                              currency: account.currency))
-        }
-        let storedPayments = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == accountID }))
-        var keys = Set(storedPayments.map(\.key))
-        var unmatched: [BankBookingGroup: Int] = [:]
-        if file.source == "bank" {
-            // Bank formats do not share ids. Exports cover every booking of each day, so the remaining bookings
-            // of this account can answer one new row each by day, cents and currency. Reserve every key match in
-            // the whole file first, even when it comes after a new row; PayPal keeps its transaction-code matching.
-            let fileKeys = Set(file.transactions.map {
-                LedgerPayment.key(account: accountID, source: file.source, externalId: $0.externalId)
-            })
-            for stored in storedPayments where stored.source == "bank" && !fileKeys.contains(stored.key) {
-                if let group = BankBookingGroup(day: stored.bookingDate, amount: stored.amount, currency: stored.currency) {
-                    unmatched[group, default: 0] += 1
-                }
-            }
-        }
-        var last = try lastSequence()
-        var added = AddedPayments(accountName: account.name)
-        for txn in file.transactions {
-            let key = LedgerPayment.key(account: account.id, source: file.source, externalId: txn.externalId)
-            guard keys.insert(key).inserted else { added.already += 1; continue }
-            if file.source == "bank",
-               let group = BankBookingGroup(day: txn.day, amount: txn.amount, currency: txn.currency),
-               let count = unmatched[group], count > 0 {
-                unmatched[group] = count - 1
-                added.already += 1
-                continue
-            }
-            last += 1
-            let payment = LedgerPayment(id: UUID().uuidString, account: account.id, source: file.source,
-                                        externalId: txn.externalId, bookingDate: txn.day,
-                                        valueDate: txn.valueDate.map { String($0.prefix(10)) }, amount: txn.amount,
-                                        currency: txn.currency, text: txn.description, counterparty: txn.counterparty,
-                                        counterpartyIban: txn.counterpartyIban, balance: txn.balance, raw: txn.raw,
-                                        category: nil, categorySource: .none,
-                                        extraCategories: [], sequence: last)
-            modelContext.insert(StoredPayment(payment))
-            added.newIDs.append(payment.id)
-        }
-        try saveChanges()
-        return added
-    }
-
-    /// The account is already fixed by the import's fetch; decimal cents avoid differences in amount formatting.
-    nonisolated private struct BankBookingGroup: Hashable {
-        let day: String
-        let cents: Decimal
-        let currency: String
-
-        init?(day: String, amount: String, currency: String) {
-            guard let value = Decimal(string: amount, locale: Locale(identifier: "en_US_POSIX")) else { return nil }
-            var scaled = value * 100
-            var rounded = Decimal()
-            NSDecimalRound(&rounded, &scaled, 0, .plain)
-            self.day = String(day.prefix(10))
-            self.cents = rounded
-            self.currency = currency
-        }
-    }
-
-    private func lastSequence() throws -> Int {
+    func lastSequence() throws -> Int {
         var last = FetchDescriptor<StoredPayment>(sortBy: [SortDescriptor(\.sequence, order: .reverse)])
         last.fetchLimit = 1
         return try fetch(last).first?.sequence ?? 0
@@ -582,11 +541,11 @@ actor PhoneLedger: ModelActor {
     }
 
     /// - Parameter waitingOnly: only the payments without a category (Not sorted), for the picker's estimate.
-    func sortingSnapshot(waitingOnly: Bool = false) throws -> SortingSnapshot {
+    func sortingSnapshot(waitingOnly: Bool = false, excluding: Set<String> = []) throws -> SortingSnapshot {
         try PickerTiming.measure("ledger.sortingSnapshot") {
-            let payments = try storedPayments().filter { !waitingOnly || $0.category == nil }
+            let payments = try storedPayments().filter { !excluding.contains($0.id) && (!waitingOnly || $0.category == nil) }
             let ibans = Dictionary(try accounts().map { ($0.id, $0.iban) }, uniquingKeysWith: { first, _ in first })
-            return SortingSnapshot(ids: payments.map(\.id),
+            return SortingSnapshot(token: batchObserver().token, ids: payments.map(\.id),
                                    payments: payments.map { Self.value($0).sorting(accountIban: ibans[$0.account] ?? nil) },
                                    chosen: try chosen().map(\.id), learned: try learned())
         }
@@ -600,8 +559,9 @@ actor PhoneLedger: ModelActor {
     /// move into Savings or a non-structural transfer. A structural own transfer applies and ends its link.
     /// - Returns: the new category of each payment in `fresh` (nil: not sorted).
     @discardableResult
-    func applySort(ids: [String], results: [SortResult], fresh: Set<String>) throws -> [String: String?] {
+    func applySort(ids: [String], results: [SortResult], fresh: Set<String>, token: LedgerRevision) throws -> [String: String?] {
         try PickerTiming.measure("ledger.applySort") {
+            guard token == batchObserver().token else { throw BatchChangeError.changed }
             guard ids.count == results.count else { throw EngineError.invalidAnswer("sort results do not match") }
             let byID = Dictionary(try fetch(FetchDescriptor<StoredPayment>()).map { ($0.id, $0) },
                                   uniquingKeysWith: { first, _ in first })
@@ -609,15 +569,10 @@ actor PhoneLedger: ModelActor {
             var sortedFresh: [String: String?] = [:]
             do {
                 for (id, result) in zip(ids, results) {
-                    guard let payment = byID[id], !CategorySource.keeps(payment.categorySource) else { continue }
-                    let source = result.categoryId == nil ? CategorySource.none : CategorySource(rawValue: result.source ?? "") ?? .none
-                    let wasStructural = payment.categorySource == CategorySource.structural.rawValue
-                    let applies = fresh.contains(id) || payment.category == nil || wasStructural != (source == .structural)
-                    guard applies else { continue }
-                    let structuralTransfer = source == .structural && result.categoryId == CategoryCatalog.ownTransfers
-                    if !structuralTransfer, linked.contains(id),
-                       let category = result.categoryId, transferCategoryIDs.contains(category) {
-                        if fresh.contains(id) { sortedFresh[id] = payment.category }
+                    guard let payment = byID[id] else { continue }
+                    let source = sortSource(for: payment, result: result, fresh: fresh.contains(id), linked: linked)
+                    guard let source else {
+                        if fresh.contains(id), !CategorySource.keeps(payment.categorySource) { sortedFresh[id] = payment.category }
                         continue
                     }
                     if payment.category != result.categoryId { payment.category = result.categoryId }
@@ -633,6 +588,18 @@ actor PhoneLedger: ModelActor {
             }
             return sortedFresh
         }
+    }
+
+    /// The same rule drives the deletion preview and the actual sort.
+    func sortSource(for payment: StoredPayment, result: SortResult, fresh: Bool, linked: Set<String>) -> CategorySource? {
+        guard !CategorySource.keeps(payment.categorySource) else { return nil }
+        let source = result.categoryId == nil ? CategorySource.none : CategorySource(rawValue: result.source ?? "") ?? .none
+        let wasStructural = payment.categorySource == CategorySource.structural.rawValue
+        guard fresh || payment.category == nil || wasStructural != (source == .structural) else { return nil }
+        let structuralTransfer = source == .structural && result.categoryId == CategoryCatalog.ownTransfers
+        if !structuralTransfer, linked.contains(payment.id),
+           let category = result.categoryId, transferCategoryIDs.contains(category) { return nil }
+        return source
     }
 
     /// Moves one payment to a category (or Not sorted) and its extra categories (Switch and Add).
@@ -684,6 +651,8 @@ actor PhoneLedger: ModelActor {
     func addReceipt(_ receipt: LedgerReceipt, learning: ReceiptLearning? = nil) throws {
         var receipt = receipt
         receipt.paymentID = nil
+        try validatePaidFrom(receipt.paidFrom, for: receipt.id)
+        receipt.declined = try receipt.declined.filter { try storedPayment($0) != nil }
         try saveReceiptChanges(learning: learning) {
             modelContext.insert(StoredReceipt(receipt))
         }
@@ -708,7 +677,9 @@ actor PhoneLedger: ModelActor {
         guard now.state == .waiting, !ReceiptEdit.matchesAgain(asMatched, now) else { return .refused(.changed) }
         guard let paymentID else {
             try saveReceiptChanges(learning: nil) {
-                for id in declining where !receipt.declined.contains(id) { receipt.declined.append(id) }
+                for id in declining where !receipt.declined.contains(id) {
+                    if try storedPayment(id) != nil { receipt.declined.append(id) }
+                }
             }
             return .declined
         }
@@ -830,10 +801,14 @@ actor PhoneLedger: ModelActor {
             receipt.category = value.category
             receipt.categorySource = (value.category == nil ? CategorySource.none : value.categorySource).rawValue
             receipt.direction = value.direction.rawValue
-            if value.method != .cash {
+            if value.method != .cash || value.direction != .out {
                 receipt.paidFrom = nil
             } else if before.kind == .manual {
+                try validatePaidFrom(value.paidFrom, for: value.id)
                 receipt.paidFrom = value.paidFrom
+            }
+            if before.method == .cash, before.direction == .in, value.direction != .in || value.method != .cash {
+                try forgetPaidFrom(value.id, saving: false)
             }
             followCategory(of: receipt)
             try removeTransferPaybacks()
@@ -844,7 +819,16 @@ actor PhoneLedger: ModelActor {
     func setReceiptPaidFrom(_ id: String, to source: String?) throws {
         guard let receipt = try storedReceipt(id) else { throw LedgerError.receiptNotFound }
         guard receipt.method == ReceiptMethod.cash.rawValue, receipt.direction == ReceiptDirection.out.rawValue else { return }
+        try validatePaidFrom(source, for: id)
         try saveReceiptChanges(learning: nil) { receipt.paidFrom = source }
+    }
+
+    private func validatePaidFrom(_ source: String?, for receiptID: String) throws {
+        guard let source else { return }
+        guard source != receiptID else { throw LedgerError.notFound }
+        if try storedPayment(source) != nil { return }
+        guard let receipt = try storedReceipt(source), receipt.direction == ReceiptDirection.in.rawValue,
+              receipt.method == ReceiptMethod.cash.rawValue else { throw LedgerError.notFound }
     }
 
     private func saveReceiptChanges(learning: ReceiptLearning?, change: () throws -> Void) throws {
@@ -911,7 +895,7 @@ actor PhoneLedger: ModelActor {
         try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.id == id })).first
     }
 
-    private func storedPayment(_ id: String) throws -> StoredPayment? {
+    func storedPayment(_ id: String) throws -> StoredPayment? {
         try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first
     }
 
@@ -924,7 +908,8 @@ actor PhoneLedger: ModelActor {
                         .map { LearnedRule(merchant: $0.merchant, category: $0.category) },
                      layouts: try fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt)]))
                         .compactMap { try? JSONDecoder().decode(CsvLayout.self, from: $0.layout) },
-                     receipts: try receipts().reversed(), shopNames: try shopNames(), nameRules: try paymentNames(), fixedCostMarks: try fixedCostMarks())
+                     receipts: try receipts().reversed(), shopNames: try shopNames(), nameRules: try paymentNames(),
+                     fixedCostMarks: try fixedCostMarks(), imports: try importRecords())
     }
 
     /// Restores an export: only into a store without data (chosen categories and corrected shop names are replaced:
@@ -942,7 +927,9 @@ actor PhoneLedger: ModelActor {
                 modelContext.insert(StoredAccount(id: account.id, name: account.name, iban: account.iban,
                                                   bank: account.bank, currency: account.currency))
             }
+            for record in export.imports { modelContext.insert(StoredImport(record)) }
             for payment in export.payments { modelContext.insert(StoredPayment(payment)) }
+            try assignEarlierImports()
             for category in export.categories {
                 // Only one's own keep a look, and only one the app can draw; the others get theirs below.
                 let look = category.look.flatMap {
@@ -959,7 +946,11 @@ actor PhoneLedger: ModelActor {
                 modelContext.insert(StoredLayout(id: Self.layoutID(layout), layout: try JSONEncoder().encode(layout),
                                                  savedAt: Date(timeIntervalSince1970: TimeInterval(index))))
             }
-            for receipt in export.receipts { modelContext.insert(StoredReceipt(receipt)) }
+            let paymentIDs = Set(export.payments.map(\.id))
+            for var receipt in export.receipts {
+                receipt.declined = receipt.declined.filter(paymentIDs.contains)
+                modelContext.insert(StoredReceipt(receipt))
+            }
             for mark in export.fixedCostMarks { modelContext.insert(StoredFixedCostExclusion(mark)) }
             for rule in export.nameRules { modelContext.insert(StoredPaymentName(merchant: rule.merchant, name: rule.name)) }
             for (index, correction) in export.shopNames.enumerated() {
@@ -981,7 +972,7 @@ actor PhoneLedger: ModelActor {
         try fetch(FetchDescriptor<StoredPayment>(sortBy: [SortDescriptor(\.bookingDate), SortDescriptor(\.sequence)]))
     }
 
-    private nonisolated static func value(_ payment: StoredPayment) -> LedgerPayment {
+    nonisolated static func value(_ payment: StoredPayment) -> LedgerPayment {
         LedgerPayment(id: payment.id, account: payment.account, source: payment.source, externalId: payment.externalId,
                       bookingDate: payment.bookingDate, valueDate: payment.valueDate, amount: payment.amount,
                       currency: payment.currency, text: payment.text, counterparty: payment.counterparty,
@@ -990,7 +981,8 @@ actor PhoneLedger: ModelActor {
                       category: payment.category,
                       categorySource: CategorySource(rawValue: payment.categorySource) ?? .none,
                       extraCategories: payment.extraCategories, sequence: payment.sequence, ownName: payment.ownName,
-                      paysBack: payment.paysBack)
+                      paysBack: payment.paysBack, importIDs: payment.importIDs,
+                      aliasKeys: payment.aliasKeys, checkAgainst: payment.checkAgainst)
     }
 
     private nonisolated static func value(_ receipt: StoredReceipt) -> LedgerReceipt {

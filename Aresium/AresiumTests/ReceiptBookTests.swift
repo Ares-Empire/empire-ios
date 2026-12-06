@@ -80,8 +80,8 @@ struct ReceiptBookTests {
     /// Exports made before receipts (schema 1, no `receipts`) still restore.
     @Test func aSchema1ExportStillRestores() async throws {
         let phone = try await phone([("26.10.2026", "MUSTERMARKT LINDE", "Kartenzahlung", -2765)])
-        var old = try JSONSerialization.jsonObject(with: try await phone.export().encoded()) as! [String: Any]
-        old["schema"] = 1
+        var old = try JSONSerialization.jsonObject(with: try await phone.export().beforeImportHistory(schema: 1).encoded()) as! [String: Any]
+        old.removeValue(forKey: "imports")
         old.removeValue(forKey: "receipts")
         let other = try await PhoneTest.backend()
         try await other.restore(try JSONSerialization.data(withJSONObject: old))

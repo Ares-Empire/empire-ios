@@ -281,8 +281,7 @@ struct CategorySideTests {
         let restored = try await PhoneTest.backend()
         try await restored.restore(file.encoded())
         #expect(try await restored.ledger.chosen() == file.categories)
-        var old = file
-        old.schema = 4
+        var old = file.beforeImportHistory(schema: 4)
         old.categories = old.categories.map { ChosenCategory(id: $0.id, name: $0.name, order: $0.order, look: $0.look) }
         // A custom category's old net is income; a default spending category's net is income too.
         old.payments += [Self.payment("own-in", amount: "50", category: own), Self.payment("friends-in", amount: "20", category: "friends")]

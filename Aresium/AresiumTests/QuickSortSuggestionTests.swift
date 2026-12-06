@@ -164,7 +164,7 @@ struct QuickSortSuggestionTests {
                           currency: "EUR", text: "Sparplan", counterparty: who, category: nil, categorySource: .none,
                           extraCategories: [], sequence: Int(id.filter(\.isNumber)) ?? 0, paysBack: paysBack)
         }
-        try await phone.ledger.restore(LedgerExport(exported: "2026-10-30",
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-10-30",
             accounts: [LedgerAccount(id: "fictional", name: "Fictional bank")],
             payments: [payment("p1", "Trade Republic Bank GmbH", "-50.00"), payment("p2", "Trade Republic Bank GmbH", "-50.00"),
                        payment("p3", "Erika Beispiel", "20.00", paysBack: [LedgerPayback(payment: "p2", amount: "20.00")])],

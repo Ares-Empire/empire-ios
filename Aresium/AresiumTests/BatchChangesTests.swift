@@ -29,7 +29,7 @@ struct BatchChangesTests {
         let chosen = ["groceries", "hobbies", "household", "cash", "salary"].enumerated().map {
             ChosenCategory(id: $0.element, order: $0.offset)
         }
-        try await phone.ledger.restore(LedgerExport(exported: "2026-10-30",
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-10-30",
             accounts: [LedgerAccount(id: "fictional-batch", name: "Fictional batch bank")], payments: payments,
             categories: chosen, learned: learned, layouts: [], receipts: receipts, nameRules: names),
             catalog: #require(phone.catalog))
@@ -271,9 +271,10 @@ struct BatchChangesTests {
     @Test func selectionValidationAndTourLedgerUseTheSameAPI() async throws {
         let (_, store) = try await setup([payment("p1", "Fictional Shop"), payment("p2", "Fictional Shop", amount: "10.00"),
                                          payment("p3", "Fictional Shop", day: "2026-09-02")])
-        for ids: Set<String> in [[], ["missing"], ["p1", "p2"], ["p1", "p3"]] {
+        for ids: Set<String> in [[], ["p1", "p2"], ["p1", "p3"]] {
             await #expect(throws: BatchChangeError.invalidSelection) { _ = try await store.rename(ids: ids, to: "No", scope: .payments) }
         }
+        await #expect(throws: BatchChangeError.changed) { _ = try await store.rename(ids: ["missing"], to: "No", scope: .payments) }
         let phone = try await PhoneSample.backend(empty: false, storage: PhoneTest.storage()).backend
         let tour = DashboardStore(phone: phone)
         await tour.reload()

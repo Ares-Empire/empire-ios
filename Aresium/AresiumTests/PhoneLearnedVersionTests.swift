@@ -282,8 +282,7 @@ struct PhoneLearnedVersionTests {
     func olderExportsKeepSavedRules(schema: Int) async throws {
         let phone = try await PhoneCountingTests.backend(chosen: ["groceries", "hobbies"])
         _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Shop", "Purchase", -1000)])])
-        var export = try await phone.export()
-        export.schema = schema
+        var export = try await phone.export().beforeImportHistory(schema: schema)
         export.payments[0].category = "hobbies"
         export.payments[0].categorySource = .manual
         let key = try #require(try await phone.engine.merchantKeys([export.payments[0].sorting(raw: false)]).first)

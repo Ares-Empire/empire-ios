@@ -68,12 +68,13 @@ struct ContentView: View {
     /// categories (also from the dashboard's card while none is chosen, brief 215), "Is this the same payment?" for a waiting
     /// card receipt with payments to ask about.
     private enum OwnWindow: Identifiable {
-        case fileCheck(LayoutRequest), categories, receipt(ReceiptQuestion)
+        case fileCheck(LayoutRequest), categories, receipt(ReceiptQuestion), importReview
 
         var id: String {
             switch self {
             case let .fileCheck(request): request.id.uuidString
             case .categories: "categories"
+            case .importReview: "importReview"
             case let .receipt(question): question.presentationID.uuidString
             }
         }
@@ -289,13 +290,23 @@ struct ContentView: View {
                                              startTour: startTour, openGuide: { showsGuide = true },
                                              restore: { restoringExport = true })
                         default:
-                            StartScreen(store: store, palette: palette, current: $cover.place.current,
-                                        side: $cover.place.side, layout: layout, graphMoves: graphMoves,
-                                        band: band(in: geometry), rest: .keeps(cover.startScroll),
-                                        openGuide: { showsGuide = true },
-                                        openDay: { place.day = $0 },
-                                        openCategories: { place.choosesCategories = true }) {
-                                place.path.append($0)
+                            VStack(spacing: 0) {
+                                if imports.paymentsToCheck > 0 {
+                                    Button(action: imports.reviewPayments) {
+                                        SettingsRow(title: ImportPresentation.openChecks(imports.paymentsToCheck))
+                                    }
+                                    .buttonStyle(SettingsRowStyle())
+                                    .glassCard()
+                                    .padding(.horizontal, 18)
+                                }
+                                StartScreen(store: store, palette: palette, current: $cover.place.current,
+                                            side: $cover.place.side, layout: layout, graphMoves: graphMoves,
+                                            band: band(in: geometry), rest: .keeps(cover.startScroll),
+                                            openGuide: { showsGuide = true },
+                                            openDay: { place.day = $0 },
+                                            openCategories: { place.choosesCategories = true }) {
+                                    place.path.append($0)
+                                }
                             }
                         }
                     }
@@ -430,6 +441,13 @@ struct ContentView: View {
                             CategoryPickerScreen(model: CategoryPickerModel(phone: phone) {
                                 await store.reloadAfterTransactionChange()
                             }, afterImport: imports.asksForCategories, done: categoryListClosed)
+                        }
+                        .presentationBackground(Ink.background)
+                    case .importReview:
+                        NavigationStack {
+                            ImportReviewScreen(model: ImportReviewModel(phone: phone)) {
+                                await store.reloadAfterTransactionChange()
+                            }
                         }
                         .presentationBackground(Ink.background)
                     case let .receipt(question):
@@ -648,7 +666,7 @@ struct ContentView: View {
     /// Choose receipt photo or Add cash.
     private var phoneImportChoices: ImportChoices {
         ImportChoices(chooseFile: importData, scanReceipt: receipts.scan, choosePhoto: receipts.choosePhoto,
-                      addCash: addCash)
+                      addCash: addCash, paymentsToCheck: imports.paymentsToCheck, review: imports.reviewPayments)
     }
 
     /// Import → Add cash: the window for cash spent or received by hand.
@@ -669,6 +687,7 @@ struct ContentView: View {
         guard let phone = holder.phone else { return [] }
         return [imports.layoutRequest.map(OwnWindow.fileCheck)].compactMap(\.self)
             + (imports.asksForCategories || place.choosesCategories ? [.categories] : [])
+            + (imports.wantsPaymentReview ? [.importReview] : [])
             + phone.receiptQuestions.map(OwnWindow.receipt)
     }
 
@@ -680,7 +699,10 @@ struct ContentView: View {
     /// The one that waits for its turn; a receipt's only once no import is under way.
     private var nextOwnWindow: OwnWindow? {
         guard openOwnWindow == nil, let next = ownWindows.first else { return nil }
-        if case .receipt = next, imports.isBusy { return nil }
+        if imports.isBusy {
+            if case .receipt = next { return nil }
+            if case .importReview = next { return nil }
+        }
         return next
     }
 
@@ -689,6 +711,7 @@ struct ContentView: View {
         switch ownWindow {
         case .categories: categoryListClosed()
         case let .receipt(question): holder.phone?.dismissQuestion(question)
+        case .importReview: imports.closePaymentReview()
         case .fileCheck, nil: break
         }
     }
@@ -761,6 +784,7 @@ struct ContentView: View {
     private func closeStoreScreens() {
         cashEntry = nil
         ownWindow = nil
+        imports.closePaymentReview()
         pickedInGuide = []
         showsGuide = false
         cover.closeAll()
@@ -781,6 +805,9 @@ struct ContentView: View {
         let arguments = LaunchArguments.current
         do {
             let (phone, storage) = try await PhoneSample.backend(empty: arguments.contains("-samplePhoneEmpty"))
+            if arguments.contains("-sampleImportChecks") {
+                _ = try await phone.importFiles([PhoneSample.importCheckOriginal])
+            }
             // Kept receipts before the store shows, so the first dashboard (and a page opened at launch) has them.
             if arguments.contains("-sampleReceipts") { try await PhoneSample.addReceipts(phone) }
             if arguments.contains("-sampleCash") { try await PhoneSample.addCash(phone) }
@@ -801,6 +828,9 @@ struct ContentView: View {
             // `-addCash spent|received` without `-openCash`: Import → Add cash at launch (`-openPaidFrom`: its Paid from).
             if !arguments.contains("-openCash"), let direction = LaunchArguments.value("-addCash") {
                 cashEntry = CashEntryModel(direction: direction == "received" ? .in : .out, phone: phone)
+            }
+            if arguments.contains("-sampleImportChecks") {
+                imports.debugImport([PhoneSample.importCheckFile])
             }
             await startReceiptSample(phone, arguments: arguments)
             // `-sampleImport`: the made-up bank file imported as if picked; on `-samplePhoneEmpty` (no category chosen)

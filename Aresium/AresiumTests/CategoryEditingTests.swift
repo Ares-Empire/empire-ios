@@ -219,10 +219,10 @@ struct CategoryEditingTests {
         #expect(try await phone.paymentCount(in: "groceries") == 2)
         let file = try await phone.export()
         for schema in 1...5 {
-            var old = file; old.schema = schema
+            let old = file.beforeImportHistory(schema: schema)
             let restored = try await PhoneTest.backend()
             try await restored.restore(old.encoded())
-            #expect(try await restored.ledger.payments() == old.payments)
+            #expect(try await restored.export().beforeImportHistory(schema: schema).payments == old.payments)
         }
     }
 

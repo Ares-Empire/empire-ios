@@ -569,11 +569,11 @@ struct AresiumTests {
         await dashboard.reload()
         let entered = TestSignal()
         let resume = TestSignal()
-        phone.beforeWork = { work in
-            guard work == .importFiles else { return }
+        phone.beforeSort = {
             entered.send()
-            // Let the real store work finish even when the import task is cancelled.
+            // The import's ledger save is already committed. Leave the follow-up due.
             await resume.wait()
+            try Task.checkCancellation()
         }
         let imports = ImportStore(dashboard: dashboard, background: activity, bannerScheduler: ImportTestTimer().schedule)
         imports.debugImport([bank()])
@@ -590,13 +590,18 @@ struct AresiumTests {
         #expect(dashboard.dashboard?.transactions.isEmpty == true)
         #expect(!imports.asksForCategories && !imports.offersQuickSort)
 
+        phone.beforeSort = nil
         await imports.importAndWait()
         #expect(activity.begins == 2 && activity.ends == 2)
         #expect(!imports.canRetry && imports.waitingCount == 0)
-        #expect(imports.banner?.results.first?.added == 0 && imports.banner?.results.first?.already == 1)
+        #expect(imports.banner?.results.first?.added == 1 && imports.banner?.results.first?.already == 0)
         #expect(try await phone.ledger.payments().count == 1)
         #expect(dashboard.dashboard?.transactions.count == 1 && dashboard.waitsForCategories)
-        #expect(!imports.asksForCategories && !imports.offersQuickSort)
+        #expect(imports.asksForCategories && imports.offersQuickSort)
+        let record = try #require(try await phone.ledger.importRecords().first)
+        try await phone.deleteImport(record.id, plan: phone.deletionPlan(record.id))
+        #expect(try await phone.ledger.payments().isEmpty)
+
     }
 
     @Test func sharedInboxCleanupNeverDeletesPickerOriginalsOrOutsideFiles() throws {

@@ -291,7 +291,9 @@ extension DashboardStore {
 
     private func validateSelection(_ ids: Set<String>, span: BatchSpan = .oneMonth) throws {
         let rows = selectionRows(ids)
-        guard !ids.isEmpty, rows.count == ids.count, span == .allMonths || Set(rows.map(\.month)).count == 1,
+        guard !ids.isEmpty else { throw BatchChangeError.invalidSelection }
+        guard rows.count == ids.count else { throw BatchChangeError.changed }
+        guard span == .allMonths || Set(rows.map(\.month)).count == 1,
               selectionSummary(ids).side != nil else { throw BatchChangeError.invalidSelection }
     }
 

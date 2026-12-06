@@ -564,6 +564,18 @@ enum PhoneSample {
     /// `-sampleImportQuestion`: two made-up card receipts wait for their bank payments, then a made-up bank file brings
     /// two payments of each one's amount, so after that import both are asked ("Is this the same payment?"), one after
     /// the other: Later on the first shows the second.
+    /// Two fictional files with distinct purchases on the same day and for the same amount.
+    static var importCheckOriginal: ImportFile { importCheckFile(name: "Umsaetze-Cafe.csv", shop: "Wolkencafé") }
+    static var importCheckFile: ImportFile { importCheckFile(name: "Umsaetze-Buecher.csv", shop: "Mondbuchhandlung") }
+
+    private static func importCheckFile(name: String, shop: String) -> ImportFile {
+        let csv = """
+        IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
+        ;07.02.2026;07.02.2026;\(shop);Kartenzahlung;Kartenzahlung bei \(shop);20,00;EUR;S;
+        """
+        return ImportFile(name: name, data: Data(csv.utf8))
+    }
+
     static func addImportQuestions(_ phone: PhoneBackend, now: Date = .now) async throws {
         let calendar = ReceiptDay.calendar
         func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: now) ?? now }

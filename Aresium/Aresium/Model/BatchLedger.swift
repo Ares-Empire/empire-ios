@@ -2,11 +2,17 @@ import Foundation
 import SwiftData
 import os
 
+nonisolated struct LedgerRevision: Equatable, Sendable {
+    let ledger: UUID
+    let revision: UInt64
+}
+
 /// Observes every save on this ledger context, including existing single-row changes and imports. No model schema
 /// or export change is needed. The lock also makes the notification callback safe under strict concurrency.
 nonisolated final class BatchSaveObserver: @unchecked Sendable {
     let id = UUID()
     private let revision = OSAllocatedUnfairLock<UInt64>(initialState: 0)
+    private let saveGate = OSAllocatedUnfairLock(initialState: ())
     // Set only in init and removed in deinit; callbacks touch only the locked revision.
     private var observation: NSObjectProtocol?
 
@@ -24,6 +30,21 @@ nonisolated final class BatchSaveObserver: @unchecked Sendable {
     }
 
     var value: UInt64 { revision.withLock { $0 } }
+    var token: LedgerRevision { LedgerRevision(ledger: id, revision: value) }
+
+    func saving<T>(_ save: () throws -> T) rethrows -> T {
+        try saveGate.withLockUnchecked { _ in try save() }
+    }
+
+    /// Widget and screen publication share the save gate so a commit cannot pass the revision check during a publish.
+    @MainActor
+    func publish(at token: LedgerRevision, _ publish: () throws -> Void) rethrows -> Bool {
+        try saveGate.withLockUnchecked { _ in
+            guard token == self.token else { return false }
+            try publish()
+            return true
+        }
+    }
 }
 
 nonisolated enum BatchLedgerAction: Sendable {
@@ -275,7 +296,8 @@ extension PhoneLedger {
         -> (payments: [LedgerPayment], receipts: [LedgerReceipt]) {
         let payments = snapshot.payments.filter { ids.contains($0.id) }
         let receipts = snapshot.receipts.filter { ids.contains($0.id) }
-        guard !ids.isEmpty, payments.count + receipts.count == ids.count else { throw BatchChangeError.invalidSelection }
+        guard !ids.isEmpty else { throw BatchChangeError.invalidSelection }
+        guard payments.count + receipts.count == ids.count else { throw BatchChangeError.changed }
         let directions = Set(payments.map { $0.amountValue > 0 ? "in" : "out" }
             + receipts.map { $0.direction.rawValue })
         let months = Set(payments.map { String($0.bookingDate.prefix(7)) } + receipts.map { String($0.date.prefix(7)) })

@@ -8610,6 +8610,468 @@
           }
         }
       }
+    },
+    "%@: This import has been deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Dieser Import wurde gelöscht."
+          }
+        }
+      }
+    },
+    "%lld marked at import" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld beim Import markiert"
+          }
+        }
+      }
+    },
+    "%lld payments are deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen werden gelöscht."
+          }
+        }
+      }
+    },
+    "%lld payments in other imports change category." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen aus anderen Importen wechseln die Kategorie."
+          }
+        }
+      }
+    },
+    "%lld payments stay because another import has them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen bleiben, weil sie in einem anderen Import vorkommen."
+          }
+        }
+      }
+    },
+    "%lld payments to check" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen prüfen"
+          }
+        }
+      }
+    },
+    "%lld receipts wait for a payment again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Belege warten wieder auf eine Buchung."
+          }
+        }
+      }
+    },
+    "1 marked at import" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 beim Import markiert"
+          }
+        }
+      }
+    },
+    "1 payment in another import changes category." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung aus einem anderen Import wechselt die Kategorie."
+          }
+        }
+      }
+    },
+    "1 payment is deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung wird gelöscht."
+          }
+        }
+      }
+    },
+    "1 payment stays because another import has it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung bleibt, weil sie in einem anderen Import vorkommt."
+          }
+        }
+      }
+    },
+    "1 payment to check" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung prüfen"
+          }
+        }
+      }
+    },
+    "1 receipt waits for its payment again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Beleg wartet wieder auf seine Buchung."
+          }
+        }
+      }
+    },
+    "A cash source is cleared on %lld entries." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei %lld Einträgen wird die Bargeldquelle zurückgesetzt."
+          }
+        }
+      }
+    },
+    "A category or name you gave to this copy is removed. Its receipts wait for a payment again. Its payback links and fixed-cost marks are removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Kategorie und dein Name für diese Buchung gehen verloren. Ihre Belege warten wieder auf eine Buchung. Ihre Rückzahlungsverknüpfungen und Fixkostenmarkierungen werden entfernt."
+          }
+        }
+      }
+    },
+    "Categories you chose on %lld will be removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei %lld Buchungen gehen deine Kategorien verloren."
+          }
+        }
+      }
+    },
+    "Check payments" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buchungen prüfen"
+          }
+        }
+      }
+    },
+    "Delete import?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import löschen?"
+          }
+        }
+      }
+    },
+    "Delete import…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import löschen …"
+          }
+        }
+      }
+    },
+    "Different payments, keep both" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschiedene Buchungen, beide behalten"
+          }
+        }
+      }
+    },
+    "Earlier imports" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frühere Importe"
+          }
+        }
+      }
+    },
+    "Fixed-cost marks removed: %lld." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixkostenmarkierungen entfernt: %lld."
+          }
+        }
+      }
+    },
+    "Import details" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importdetails"
+          }
+        }
+      }
+    },
+    "Imported file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importierte Datei"
+          }
+        }
+      }
+    },
+    "Imports" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importe"
+          }
+        }
+      }
+    },
+    "In Aresium" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Aresium"
+          }
+        }
+      }
+    },
+    "In Aresium · from %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Aresium · aus %@"
+          }
+        }
+      }
+    },
+    "In Aresium · from %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "In Aresium · from %1$@, %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Aresium · aus %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "In this file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In dieser Datei"
+          }
+        }
+      }
+    },
+    "Is this a payment you already have?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hast du diese Buchung schon?"
+          }
+        }
+      }
+    },
+    "Names you gave to %lld will be removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei %lld Buchungen gehen deine Namen verloren."
+          }
+        }
+      }
+    },
+    "No imports yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Importe."
+          }
+        }
+      }
+    },
+    "No payments to check." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Buchungen zu prüfen."
+          }
+        }
+      }
+    },
+    "One import contains both payments as separate rows." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Import enthält beide Buchungen als eigene Zeilen."
+          }
+        }
+      }
+    },
+    "Only the entry in the list is removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur der Eintrag in der Importliste wird gelöscht."
+          }
+        }
+      }
+    },
+    "Payback links removed: %lld." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rückzahlungsverknüpfungen entfernt: %lld."
+          }
+        }
+      }
+    },
+    "Remove copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopie entfernen"
+          }
+        }
+      }
+    },
+    "Same day and amount, but the name or description differs." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleicher Tag und Betrag, aber ein anderer Name oder Buchungstext."
+          }
+        }
+      }
+    },
+    "Same payment, remove this copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleiche Buchung, Kopie entfernen"
+          }
+        }
+      }
+    },
+    "Same payment, remove this copy?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleiche Buchung, Kopie entfernen?"
+          }
+        }
+      }
+    },
+    "The data changed. Review the updated deletion." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Daten haben sich geändert. Prüfe, was jetzt gelöscht wird."
+          }
+        }
+      }
+    },
+    "This can remove years of bookings for this account." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das kann Buchungen aus mehreren Jahren dieses Kontos löschen."
+          }
+        }
+      }
+    },
+    "This import has been deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Import wurde gelöscht."
+          }
+        }
+      }
+    },
+    "When imported: %lld new · %lld already there" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "When imported: %1$lld new · %2$lld already there"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Import: %1$lld neu · %2$lld schon da"
+          }
+        }
+      }
+    },
+    "Your files stay where they are. Importing them again brings back the payments. Your edits are lost." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Dateien bleiben, wo sie sind. Du kannst die Buchungen erneut importieren. Deine Änderungen gehen verloren."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

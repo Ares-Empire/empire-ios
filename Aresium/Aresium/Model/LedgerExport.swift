@@ -5,11 +5,12 @@ import Foundation
 /// nothing. Schema version 2 (brief 31) adds the receipts; version 3 (brief 33) the receipts' direction, kind, where
 /// cash was paid from and the shop as read, and the corrected shop names; version 4 adds payment names and name rules.
 /// Version 5 adds category sides and otherSide; version 6 allows personal names on defaults. Version 7 adds payback links; version 8 adds fixed-cost exclusions. Version 9 adds the single category source. Version 10: payments, extra
-/// categories and receipts may be in Savings & investing, which is always there, without an entry for it. A change to
+/// categories and receipts may be in Savings & investing without an entry for it. Version 11 adds import history,
+/// including each payment's memberships, alternate keys and open checks. A change to
 /// these fields (or to `LedgerPayment`, `LedgerAccount`, `ChosenCategory`, `LearnedRule`, `CsvLayout`, `LedgerReceipt`,
 /// `ShopNameCorrection`, `PaymentNameRule`, `FixedCostMark`) is a new version, and `restore` keeps reading the older ones.
 nonisolated struct LedgerExport: Codable, Equatable, Sendable {
-    static let currentSchema = 10
+    static let currentSchema = 11
     /// The versions `decode` reads.
     static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
@@ -32,10 +33,14 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     var nameRules: [PaymentNameRule] = []
     /// Schema 8: the series taken out of fixed costs / regular income.
     var fixedCostMarks: [FixedCostMark] = []
+    /// Schema 11: the files and earlier imports the payments belong to.
+    var imports: [LedgerImport] = []
 
-    init(exported: String, accounts: [LedgerAccount], payments: [LedgerPayment], categories: [ChosenCategory],
+    init(schema: Int = Self.currentSchema, exported: String, accounts: [LedgerAccount], payments: [LedgerPayment], categories: [ChosenCategory],
          learned: [LearnedRule], layouts: [CsvLayout], receipts: [LedgerReceipt] = [],
-         shopNames: [ShopNameCorrection] = [], nameRules: [PaymentNameRule] = [], fixedCostMarks: [FixedCostMark] = []) {
+         shopNames: [ShopNameCorrection] = [], nameRules: [PaymentNameRule] = [], fixedCostMarks: [FixedCostMark] = [],
+         imports: [LedgerImport] = []) {
+        self.schema = schema
         self.exported = exported
         self.accounts = accounts
         self.payments = payments
@@ -46,6 +51,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         self.shopNames = shopNames
         self.nameRules = nameRules
         self.fixedCostMarks = fixedCostMarks
+        self.imports = imports
     }
 
     init(from decoder: Decoder) throws {
@@ -62,6 +68,11 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         shopNames = try container.decodeIfPresent([ShopNameCorrection].self, forKey: .shopNames) ?? []
         nameRules = try container.decodeIfPresent([PaymentNameRule].self, forKey: .nameRules) ?? []
         fixedCostMarks = try container.decodeIfPresent([FixedCostMark].self, forKey: .fixedCostMarks) ?? []
+        if schema == 11 {
+            imports = try container.decode([LedgerImport].self, forKey: .imports)
+        } else {
+            imports = try container.decodeIfPresent([LedgerImport].self, forKey: .imports) ?? []
+        }
     }
 
     /// The file's name: `Aresium-2026-10-27.json`.
@@ -70,7 +81,15 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        encoder.dateEncodingStrategy = .iso8601
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var value = encoder.singleValueContainer()
+            if encoder.codingPath.last?.stringValue == "importedAt" {
+                // Keep subsecond order for files selected together, at the exact precision of Date.
+                try value.encode(date.timeIntervalSinceReferenceDate)
+            } else {
+                try value.encode(date.ISO8601Format())
+            }
+        }
         return try encoder.encode(self)
     }
 
@@ -79,7 +98,13 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     static func decode(_ data: Data) throws -> LedgerExport {
         let export: LedgerExport
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer()
+            if decoder.codingPath.last?.stringValue == "importedAt" {
+                return Date(timeIntervalSinceReferenceDate: try value.decode(Double.self))
+            }
+            return try Date.ISO8601FormatStyle().parse(value.decode(String.self))
+        }
         do { export = try decoder.decode(LedgerExport.self, from: data) }
         catch {
             if let start = try? decoder.decode(Start.self, from: data), start.isNewer { throw LedgerError.newerExport }
@@ -97,6 +122,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         else { throw LedgerError.invalidExport("paybacks before schema 7") }
         guard export.schema >= 8 || export.fixedCostMarks.isEmpty else { throw LedgerError.invalidExport("fixed costs before schema 8") }
         try export.validateCategorySources()
+        try export.validateImports()
         return export
     }
 
@@ -123,6 +149,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     /// its list), sources known.
     func validate(catalog: CategoryCatalog) throws {
         try validateCategorySources()
+        try validateImports()
         func fail(_ reason: String) -> LedgerError { .invalidExport(reason) }
         let accountIDs = Set(accounts.map(\.id))
         guard accountIDs.count == accounts.count else { throw fail("duplicate account") }
@@ -234,6 +261,50 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
                   !correction.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   corrected.insert(correction.read).inserted
             else { throw fail("shop name") }
+        }
+    }
+
+    private func validateImports() throws {
+        if schema < 11 {
+            guard imports.isEmpty, payments.allSatisfy({
+                ($0.importIDs ?? []).isEmpty && ($0.aliasKeys ?? []).isEmpty && ($0.checkAgainst ?? []).isEmpty
+            }) else { throw LedgerError.invalidExport("import history before schema 11") }
+            return
+        }
+        let accountIDs = Set(accounts.map(\.id))
+        var byImport: [UUID: LedgerImport] = [:]
+        var earlierAccounts = Set<String>()
+        for record in imports {
+            guard byImport.updateValue(record, forKey: record.id) == nil,
+                  accountIDs.contains(record.account), record.newCount >= 0, record.alreadyCount >= 0,
+                  record.markedCount >= 0, record.markedCount <= record.newCount,
+                  record.earlier ? (record.fileName == nil && earlierAccounts.insert(record.account).inserted)
+                                 : (record.fileName?.isEmpty == false)
+            else { throw LedgerError.invalidExport("import record") }
+        }
+        let byPayment = Dictionary(payments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var keys = Set(payments.map(\.key))
+        for payment in payments {
+            let memberships = payment.importIDs ?? []
+            guard !memberships.isEmpty, Set(memberships).count == memberships.count,
+                  memberships.allSatisfy({ byImport[$0]?.account == payment.account })
+            else { throw LedgerError.invalidExport("payment import membership") }
+            for alias in payment.aliasKeys ?? [] {
+                let prefix = LedgerPayment.key(account: payment.account, source: payment.source, externalId: "")
+                guard alias.hasPrefix(prefix), alias.count > prefix.count, keys.insert(alias).inserted
+                else { throw LedgerError.invalidExport("payment alias") }
+            }
+            let candidates = payment.checkAgainst ?? []
+            guard !candidates.isEmpty else { continue }
+            guard payment.source == "bank", Set(candidates).count == candidates.count,
+                  let group = BankBookingGroup(day: payment.bookingDate, amount: payment.amount, currency: payment.currency)
+            else { throw LedgerError.invalidExport("payment check") }
+            for id in candidates {
+                guard let candidate = byPayment[id], candidate.id != payment.id, candidate.source == "bank",
+                      candidate.account == payment.account,
+                      BankBookingGroup(day: candidate.bookingDate, amount: candidate.amount, currency: candidate.currency) == group
+                else { throw LedgerError.invalidExport("payment check candidate") }
+            }
         }
     }
 

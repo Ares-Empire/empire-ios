@@ -1586,9 +1586,308 @@ nonisolated enum LedgerSchemaV8: VersionedSchema {
 
 }
 
+nonisolated enum LedgerSchemaV9: VersionedSchema {
+    static let versionIdentifier = Schema.Version(9, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [Account.self, Payment.self, Chosen.self, Rule.self, Layout.self, Receipt.self, ShopName.self, PaymentName.self, FixedCostExclusion.self, ImportRecord.self, DeletedImport.self, PendingFollowUp.self]
+    }
+
+    /// A bank account, card or PayPal account the person imported from.
+    @Model final class Account {
+        /// The account's key (`AccountKey`): "iban:DE…", "paypal", "bank:<profile>…", "layout:<header>".
+        @Attribute(.unique) var id: String
+        var name: String
+        var iban: String?
+        var bank: String?
+        var currency: String?
+
+        init(id: String, name: String, iban: String?, bank: String?, currency: String?) {
+            self.id = id
+            self.name = name
+            self.iban = iban
+            self.bank = bank
+            self.currency = currency
+        }
+    }
+
+    /// One payment. Unique by (account, source, `externalId`), kept as `key`.
+    @Model final class Payment {
+        @Attribute(.unique) var id: String
+        @Attribute(.unique) var key: String
+        var account: String
+        /// "bank" or "paypal".
+        var source: String
+        var externalId: String
+        /// `YYYY-MM-DD`.
+        var bookingDate: String
+        var valueDate: String?
+        /// The bank's amount as a decimal string ("-12.30"); negative = money out.
+        var amount: String
+        var currency: String
+        var text: String
+        var counterparty: String?
+        /// The other party's IBAN, where the file has one (the own-transfer proof).
+        var counterpartyIban: String?
+        var balance: String?
+        /// The bank's original row, as JSON.
+        var raw: Data
+        /// A category id (a default one, a built-in, or "custom-…"), or nil: not sorted.
+        var category: String?
+        /// Who set the category: `CategorySource`'s raw value.
+        var categorySource: String
+        /// Extra ("Add") categories it is also listed under.
+        var extraCategories: [String]
+        /// The order it was added in, so payments of one day keep their order.
+        var sequence: Int
+        /// The name for this payment alone; nil lets the shop rule apply.
+        var ownName: String? = nil
+        /// Schema 7: positive decimal euros, on the incoming payment only.
+        var paybackData: Data? = nil
+        var importIDs: [UUID] = []
+        var aliasKeys: [String] = []
+        var checkAgainst: [String] = []
+
+        var paysBack: [LedgerPayback]? {
+            get { paybackData.flatMap { try? JSONDecoder().decode([LedgerPayback].self, from: $0) } }
+            set { paybackData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+        }
+
+        init(_ value: LedgerPayment) {
+            id = value.id
+            key = LedgerPayment.key(account: value.account, source: value.source, externalId: value.externalId)
+            account = value.account
+            source = value.source
+            externalId = value.externalId
+            bookingDate = value.bookingDate
+            valueDate = value.valueDate
+            amount = value.amount
+            currency = value.currency
+            text = value.text
+            counterparty = value.counterparty
+            counterpartyIban = value.counterpartyIban
+            balance = value.balance
+            raw = (try? JSONEncoder().encode(value.raw ?? .null)) ?? Data("null".utf8)
+            category = value.category
+            categorySource = value.categorySource.rawValue
+            extraCategories = value.extraCategories
+            sequence = value.sequence
+            ownName = value.ownName
+            paysBack = value.paysBack
+            importIDs = value.importIDs ?? []
+            aliasKeys = value.aliasKeys ?? []
+            checkAgainst = value.checkAgainst ?? []
+        }
+    }
+
+    /// A category the person chose: a default one by id, or their own (`custom-…`, with its name and its look).
+    @Model final class Chosen {
+        @Attribute(.unique) var id: String
+        var customName: String?
+        var order: Int
+        /// One's own category: its icon (an engine icon name, drawn by `CategorySymbol`) and colour (`#RRGGBB`), chosen
+        /// when it was made and kept so it never changes. Nil for a default category (the engine's look).
+        var icon: String? = nil
+        var color: String? = nil
+
+        /// Only one's own category stores a home side; defaults use the engine's catalog.
+        var side: String? = nil
+        var otherSide: Bool = false
+        /// Internal, once-only migration marker: removing otherSide must survive reopening an older store.
+        var sidesAssigned: Bool = false
+
+        init(id: String, customName: String?, order: Int, look: CategoryLook? = nil, side: String? = nil, otherSide: Bool = false,
+             sidesAssigned: Bool = true) {
+            self.id = id
+            self.customName = customName
+            self.order = order
+            icon = look?.icon
+            color = look?.color
+            self.side = side
+            self.otherSide = otherSide
+            self.sidesAssigned = sidesAssigned
+        }
+    }
+
+    /// A learned rule: payments of this merchant (the engine's `merchantKey`) go to this category.
+    @Model final class Rule {
+        @Attribute(.unique) var merchant: String
+        var category: String
+
+        init(merchant: String, category: String) {
+            self.merchant = merchant
+            self.category = category
+        }
+    }
+
+    /// A CSV layout the person confirmed from a guess (never a known bank's layout, which would freeze it).
+    @Model final class Layout {
+        /// The separator and header row it is recognised by: a newer confirmation of the same table replaces it.
+        @Attribute(.unique) var id: String
+        var layout: Data
+        var savedAt: Date
+
+        init(id: String, layout: Data, savedAt: Date) {
+            self.id = id
+            self.layout = layout
+            self.savedAt = savedAt
+        }
+    }
+
+    /// A receipt the person scanned or picked as a photo and checked (brief 31): what was read and confirmed, never
+    /// the image.
+    @Model final class Receipt {
+        @Attribute(.unique) var id: String
+        /// The purchase day, `YYYY-MM-DD`, and its time (`HH:MM`) when the receipt printed one.
+        var date: String
+        var time: String?
+        var shop: String?
+        /// The amount paid as a decimal string ("27.65"), in `currency`.
+        var total: String
+        /// ISO 4217 ("EUR").
+        var currency: String
+        /// A cash receipt in another currency: what it cost in euros, as the person typed it (decimal string).
+        var euroAmount: String?
+        /// `ReceiptMethod`'s raw value: "card" or "cash".
+        var method: String
+        /// A category id, or nil: not sorted. Who set it: `CategorySource`'s raw value.
+        var category: String?
+        var categorySource: String
+        /// The receipt's lines as the engine read them, top to bottom (what is kept instead of a photo).
+        var rows: [String]
+        /// "code" when the register's QR code was read, else "text".
+        var from: String
+        /// The bank payment it is joined to; nil while it waits (card) or for cash.
+        var paymentID: String?
+        /// Payments the person said are not this receipt's: never offered for it again.
+        var declined: [String]
+        var created: Date
+        /// `ReceiptDirection`'s raw value: "out" (a purchase), or "in" (cash received, entered by hand).
+        var direction: String = "out"
+        /// `ReceiptKind`'s raw value: "receipt" (scanned or picked) or "manual" (typed by hand).
+        var kind: String = "receipt"
+        /// Cash out: the withdrawal payment or received-cash entry it was paid from; nil: automatic.
+        var paidFrom: String? = nil
+        /// The shop's name as the engine read it (a later change of the shop teaches the name, `ShopNames`).
+        var shopAsRead: String? = nil
+
+        init(_ value: LedgerReceipt) {
+            id = value.id
+            date = value.date
+            time = value.time
+            shop = value.shop
+            total = value.total
+            currency = value.currency
+            euroAmount = value.euroAmount
+            method = value.method.rawValue
+            category = value.category
+            categorySource = value.categorySource.rawValue
+            rows = value.rows
+            from = value.from
+            paymentID = value.paymentID
+            declined = value.declined
+            created = value.created
+            direction = value.direction.rawValue
+            kind = value.kind.rawValue
+            paidFrom = value.paidFrom
+            shopAsRead = value.shopAsRead
+        }
+    }
+
+    /// A shop's name as the person corrected it (brief 33): the shop as read, normalised (`ShopNames.key`), and the
+    /// name they typed. The next receipt read the same way shows that name.
+    @Model final class ShopName {
+        @Attribute(.unique) var read: String
+        var name: String
+        var saved: Date
+
+        init(read: String, name: String, saved: Date) {
+            self.read = read
+            self.name = name
+            self.saved = saved
+        }
+    }
+    /// A payment name for every bank payment with the engine's merchant key.
+    @Model final class PaymentName {
+        @Attribute(.unique) var merchant: String
+        var name: String
+
+        init(merchant: String, name: String) {
+            self.merchant = merchant
+            self.name = name
+        }
+    }
+
+    /// A person's exclusion of one detected series, independent of amount and shown name.
+    @Model final class FixedCostExclusion {
+        @Attribute(.unique) var id: String
+        var key: String
+        var side: String
+        var cadence: String
+        var anchor: String
+
+        init(_ mark: FixedCostMark) {
+            id = mark.id
+            key = mark.key
+            side = mark.side.rawValue
+            cadence = mark.cadence.rawValue
+            anchor = mark.anchor
+        }
+    }
+
+    @Model final class ImportRecord {
+        @Attribute(.unique) var id: UUID
+        var account: String
+        var fileName: String?
+        var importedAt: Date
+        var earlier: Bool
+        var newCount: Int
+        var alreadyCount: Int
+        var markedCount: Int
+
+        init(_ record: LedgerImport) {
+            id = record.id
+            account = record.account
+            fileName = record.fileName
+            importedAt = record.importedAt
+            earlier = record.earlier
+            newCount = record.newCount
+            alreadyCount = record.alreadyCount
+            markedCount = record.markedCount
+        }
+
+        var value: LedgerImport {
+            LedgerImport(id: id, account: account, fileName: fileName, importedAt: importedAt, earlier: earlier,
+                         newCount: newCount, alreadyCount: alreadyCount, markedCount: markedCount)
+        }
+    }
+
+    @Model final class DeletedImport {
+        @Attribute(.unique) var id: UUID
+
+        init(id: UUID) { self.id = id }
+    }
+
+    @Model final class PendingFollowUp {
+        @Attribute(.unique) var id: UUID
+        var kind: String
+        var importID: UUID?
+        var createdAt: Date
+        /// Membership can later grow or shrink. Keep the original scope of the receipt match here.
+        var paymentIDs: [String]
+
+        init(importID: UUID? = nil, paymentIDs: [String] = [], at date: Date = .now) {
+            id = UUID()
+            kind = importID == nil ? FollowUpKind.sort.rawValue : FollowUpKind.sortAndMatch.rawValue
+            self.importID = importID
+            createdAt = date
+            self.paymentIDs = paymentIDs
+        }
+    }
+}
+
 nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [LedgerSchemaV1.self, LedgerSchemaV2.self, LedgerSchemaV3.self, LedgerSchemaV4.self, LedgerSchemaV5.self, LedgerSchemaV6.self, LedgerSchemaV7.self, LedgerSchemaV8.self]
+        [LedgerSchemaV1.self, LedgerSchemaV2.self, LedgerSchemaV3.self, LedgerSchemaV4.self, LedgerSchemaV5.self, LedgerSchemaV6.self, LedgerSchemaV7.self, LedgerSchemaV8.self, LedgerSchemaV9.self]
     }
     /// Versions 2 and 8 only add a model; versions 3–7 add attributes with defaults (3 and 5 also a model): SwiftData moves the
     /// store on by itself, one stage after the other. Version 4's looks are chosen when the store is opened
@@ -1600,21 +1899,25 @@ nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
          .lightweight(fromVersion: LedgerSchemaV4.self, toVersion: LedgerSchemaV5.self),
          .lightweight(fromVersion: LedgerSchemaV5.self, toVersion: LedgerSchemaV6.self),
          .lightweight(fromVersion: LedgerSchemaV6.self, toVersion: LedgerSchemaV7.self),
-         .lightweight(fromVersion: LedgerSchemaV7.self, toVersion: LedgerSchemaV8.self)]
+         .lightweight(fromVersion: LedgerSchemaV7.self, toVersion: LedgerSchemaV8.self),
+         .lightweight(fromVersion: LedgerSchemaV8.self, toVersion: LedgerSchemaV9.self)]
     }
 }
 
 /// The version the app opens its store with; tests that make a store use it too, so a new version needs no change there.
-typealias LedgerSchemaCurrent = LedgerSchemaV8
-typealias StoredAccount = LedgerSchemaV8.Account
-typealias StoredPayment = LedgerSchemaV8.Payment
-typealias StoredChosen = LedgerSchemaV8.Chosen
-typealias StoredRule = LedgerSchemaV8.Rule
-typealias StoredLayout = LedgerSchemaV8.Layout
-typealias StoredReceipt = LedgerSchemaV8.Receipt
-typealias StoredShopName = LedgerSchemaV8.ShopName
-typealias StoredPaymentName = LedgerSchemaV8.PaymentName
-typealias StoredFixedCostExclusion = LedgerSchemaV8.FixedCostExclusion
+typealias LedgerSchemaCurrent = LedgerSchemaV9
+typealias StoredAccount = LedgerSchemaV9.Account
+typealias StoredPayment = LedgerSchemaV9.Payment
+typealias StoredChosen = LedgerSchemaV9.Chosen
+typealias StoredRule = LedgerSchemaV9.Rule
+typealias StoredLayout = LedgerSchemaV9.Layout
+typealias StoredReceipt = LedgerSchemaV9.Receipt
+typealias StoredShopName = LedgerSchemaV9.ShopName
+typealias StoredPaymentName = LedgerSchemaV9.PaymentName
+typealias StoredFixedCostExclusion = LedgerSchemaV9.FixedCostExclusion
+typealias StoredImport = LedgerSchemaV9.ImportRecord
+typealias StoredDeletedImport = LedgerSchemaV9.DeletedImport
+typealias StoredFollowUp = LedgerSchemaV9.PendingFollowUp
 
 /// Where the phone's one store lives (`Application Support/Aresium/local/`), opening and deleting it, and moving an
 /// older per-account store over. Aresium's data belongs to the iPhone, not to an account (owner, 2026-10-27): until

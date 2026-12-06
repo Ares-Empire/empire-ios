@@ -16,14 +16,14 @@ layouts the person confirmed, receipts (schema version 2, brief 31), the receipt
 shop as read plus the corrected shop names (schema version 3, brief 33), one's own categories' icon and colour (schema
 version 4, brief 36), bank payments’ own names and merchant name rules (schema
 version 5, brief 43), category sides and other-side offers (schema
-version 6, brief 69; version 7 money paid back, version 8 fixed-cost marks; `LedgerSchemaCurrent` names the version the app opens, tests use it too); older stores move on by lightweight stages,
+version 6, brief 69, version 7 money paid back, version 8 fixed-cost marks, version 9 import history and pending work.
+`LedgerSchemaCurrent` names the version the app opens, tests use it too); older stores move on by lightweight stages,
 one after the other (`LedgerMigrationPlan`; a model change always adds the next version, never edits one in place;
 `ReceiptBookTests` opens a version 1 store, `ReceiptCorrectionTests` a version 2 one, `OwnCategoryLookTests` a version 3
 one). **Own categories' looks** (brief 36, `Model/OwnCategoryLook.swift`): an icon from a word of the name (English and
 German, matched on word beginnings), else the next unused of a spare set, and a colour no default category has; stored
 with the category when it is made, never two alike while icons are left. **Counting** (briefs 35, 37): own transfers
-never move with a shop's other payments; the same bank payment from two file formats is matched by account, day,
-amount and currency, one to one (`PhoneLedger.add`); every way a payment could count twice has a test
+never move with a shop's other payments. Import matching uses keys, aliases and the booking evidence below. The counting paths have tests
 (`PhoneCountingTests`, `PhoneConversionTests`). **The picker** sorts once the taps stop (`CategoryPickerModel.settle`,
 half a second) or when it closes, and rebuilds the dashboard only when it closes (brief 39). **Off the main thread**
 (brief 39, measured: a settled burst held the main thread 404 ms at 5,000 payments, now 0.2 ms): SwiftData ran the
@@ -56,11 +56,11 @@ continue with the stored payment categories. The sort stays due for the next lau
 id>/`): when there is no `local/` store, the most recently changed older store (its newest file) is moved (never
 copied) to `local/` at the first open; with several, the others stay untouched where they are (logged, category
 `storage`). **Lifecycle:** Settings → Delete Aresium data on this iPhone and the lock's "Forgot the code?" delete
-the store. Settings → Your data on this iPhone offers Categories, Receipts, Export (one JSON file,
-schema 10 with the single category source, receipts, cash entries, corrected shop names, payment names, category sides, default personal names,
+the store. Settings → Your data on this iPhone offers Categories, Receipts, Imports, Export (one JSON file,
+schema 11 with import history, the single category source, receipts, cash entries, corrected shop names, payment names, category sides, default personal names,
 links of money paid back (brief 202) and fixed-cost marks (brief 208), `Aresium-<date>.json`, through the share sheet), Restore
 from an export (only into an empty store, all or nothing; chosen categories and corrected shop names are replaced;
-schema 1–9 files still restore). Schema 10 (brief 387): payments can be in Savings & investing without it being chosen.
+schema 1–10 files still restore). Schema 10 (brief 387): payments can be in Savings & investing without it being chosen.
 A file from a newer version says so and asks for the update (`LedgerError.newerExport`, since schema 10; older builds
 call such a file damaged). Nothing is restored either way.
 
@@ -70,11 +70,27 @@ the notification scheduler. It then removes the store files, the bank outbox, me
 sum choices and the widget snapshot, and opens an empty store. If removing the store fails, reopening retries any
 interrupted import against the retained store. The live store and its workers survive in-app language changes.
 
+## Import history (brief 396)
+
+Settings → Your data on this iPhone → Imports lists each readable file and one Earlier imports entry per account for
+payments that predate V9. A payment remains while any import contains it. The confirmation shows which payments and
+linked data will be removed and which surviving payments change category. Deletion unjoins receipts and removes
+references to deleted payments in the same save. It keeps the file's attempt id so Retry cannot recreate a deleted import.
+
+Keys and aliases match first. Bank rows still unmatched are compared within the account, booking day, rounded cents and
+currency. Matching references, balances, IBANs or sufficiently similar text or names provide evidence, with conflicting
+counterparty names and IBANs vetoing the match. Uncertain rows are added and shown for review. Import counts record what
+happened at the time, and open checks are counted live.
+
+The store saves pending sorting and receipt matching with the import. Retry returns the recorded counts and resumes due
+work. Opening also resumes due work. Import deletion and merging an import copy schedule only sorting. Schema 11 exports
+include import records and each payment's memberships, aliases and checks. Retry tombstones and pending work stay on the
+phone. Leaving an import out of the numbers is deferred until the ledger has a shared boundary for counted payments.
+
 ## Known limits
 
 - A bank submission already handed to the network when deletion starts can still reach the server. Deletion stops later sends and retries from that work.
 - Removing several files is not atomic. A filesystem error partway through removal can leave a partly removed store or outbox, and Try again can only open the files that remain.
-- If background time expires after an import saves its payments, Aresium reports an interruption and skips the refresh and import bookkeeping. Retry shows the saved payments as duplicates and can miss the automatic category picker and quick sort offer.
 - If Aresium publishes a new widget snapshot between the widget's read and removal of an obsolete one, the cleanup can remove the replacement. The widget can stay blank until Aresium publishes again.
 
 ## Engine, Fonts & licences, sample launch arguments

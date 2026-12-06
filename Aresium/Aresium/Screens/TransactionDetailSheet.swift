@@ -31,6 +31,14 @@ struct TransactionDetailSheet: View {
                                       close: { dismiss() }, openLinked: openLinked)
                 }
         }
+        .onChange(of: store.dashboardStore.phone?.importEdit) { _, edit in
+            guard let edit else { return }
+            if edit.removed.contains(store.paymentID) {
+                dismiss()
+            } else if let index = linked.firstIndex(where: edit.removed.contains) {
+                linked.removeSubrange(index...)
+            }
+        }
         .font(AppFont.text(14)).foregroundStyle(palette.ink).tint(palette.balance)
     }
 
@@ -128,6 +136,7 @@ private struct PaymentDetailPage: View {
         .tourSpotlight()
         // What a link's change did, with Undo (brief 203), above the tour's card when there is one.
         .undoBar($paybacks.undo, accent: nil)
+        .onChange(of: store.dashboardStore.phone?.importEdit) { paybacks.undo = nil }
         // The tour's card on the page itself, above the veil, where its inset is room to scroll (brief 59: on the
         // NavigationStack a ringed control low on the page could stay under the card at large text sizes).
         .tourCard()

@@ -22,7 +22,7 @@ struct PaybackScreensTests {
     private func setup(_ payments: [LedgerPayment]) async throws -> (PhoneBackend, DashboardStore) {
         let phone = try await PhoneCountingTests.backend()
         let chosen = ["other", "groceries", "salary"].enumerated().map { ChosenCategory(id: $0.element, order: $0.offset) }
-        try await phone.ledger.restore(LedgerExport(exported: "2026-10-30",
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-10-30",
             accounts: [LedgerAccount(id: "fictional-paybacks", name: "Fictional Bank")], payments: payments,
             categories: chosen, learned: [], layouts: []), catalog: #require(phone.catalog))
         try await phone.refresh()

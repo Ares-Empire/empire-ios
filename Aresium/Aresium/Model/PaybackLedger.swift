@@ -100,7 +100,7 @@ extension PhoneLedger {
         } else { results = nil }
         guard observer.value == revision else { throw BatchChangeError.changed }
         try unchoose(id, moveTo: target)
-        if let results { try applySort(ids: before.payments.map(\.id), results: results, fresh: []) }
+        if let results { try applySort(ids: before.payments.map(\.id), results: results, fresh: [], token: observer.token) }
         return BatchLedgerUndo(ledger: observer.id, revision: observer.value, before: before, after: try batchSnapshot())
     }
 }

@@ -41,6 +41,7 @@ struct LayoutRequest: Identifiable {
     let guess: LayoutGuess
     /// The engine's readings, best first; empty: the column check at once.
     var readings: [FileReading] = []
+    var attempt: ImportAttempt? = nil
 }
 
 @MainActor
@@ -80,11 +81,11 @@ final class ImportStore {
     private(set) var isImporting = false
     private var readingCount = 0
     private var readingGeneration = 0
-    private var pending: [ImportFile] = []
+    private var pending: [ImportAttempt] = []
     private var pendingPDFs: [String] = []
     /// Files received before the store opens wait unread, including shared copies in the Inbox.
     private var unread: [(urls: [URL], source: ImportFileSource)] = []
-    private var attempted: [ImportFile] = []
+    private var attempted: [ImportAttempt] = []
     private var batchScheduled = false
     @ObservationIgnored private var batchTask: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
@@ -108,6 +109,12 @@ final class ImportStore {
     private let background: any ImportBackgroundActivity
     /// Where a confirmed unknown bank's format goes when the person sends it ; nil: never offered.
     private let outbox: BankOutbox?
+
+    private(set) var wantsPaymentReview = false
+    var paymentsToCheck: Int { phone?.summary.paymentsToCheck ?? 0 }
+
+    func reviewPayments() { wantsPaymentReview = paymentsToCheck > 0 }
+    func closePaymentReview() { wantsPaymentReview = false }
 
     var isBusy: Bool { readingCount > 0 || isImporting || batchScheduled || !unread.isEmpty }
     var waitingCount: Int { pending.count + attempted.count }
@@ -238,7 +245,7 @@ final class ImportStore {
             guard !bankURLs.isEmpty else { return }
             let files = try await Task.detached { try ImportFileReader.read(bankURLs) }.value
             guard generation == readingGeneration else { return }
-            pending.append(contentsOf: files)
+            pending.append(contentsOf: files.map { ImportAttempt(file: $0) })
         } catch {
             guard generation == readingGeneration, phone != nil else { return }
             show(error.localizedDescription, success: false, pdfNames: takePendingPDFs())
@@ -293,17 +300,18 @@ final class ImportStore {
         let current = { generation == self.generation && phone === self.phone }
         do {
             try Task.checkCancellation()
-            let results = try await phone.importFiles(attempted)
+            let results = try await phone.importFiles(attempts: attempted)
             guard current() else { return }
             try Task.checkCancellation()
             await dashboard.messages?.importFinished(results, ledger: phone.ledger)
             guard current() else { return }
             addedSoFar += results.reduce(0) { $0 + $1.added }
+            if results.contains(where: { $0.marked > 0 }) { reviewPayments() }
             // Failed files remain for Retry. Unknown layouts are confirmed separately.
             attempted = zip(attempted, results).compactMap { file, result in
-                if result.failed { return file }
+                if result.failed && !result.deleted { return file }
                 if let guess = result.layoutGuess {
-                    layoutQueue.append(LayoutRequest(file: file, guess: guess, readings: result.readings))
+                    layoutQueue.append(LayoutRequest(file: file.file, guess: guess, readings: result.readings, attempt: file))
                 }
                 return nil
             }
@@ -315,7 +323,7 @@ final class ImportStore {
             guard current() else { return }
             let message = error is CancellationError
                 ? String(localized: "Import interrupted. Retry when you return to Aresium.") : error.localizedDescription
-            show(message, success: false, files: attempted.map { "\($0.name): \(message)" },
+            show(message, success: false, files: attempted.map { "\($0.file.name): \(message)" },
                  pdfNames: takePendingPDFs())
         }
     }
@@ -326,7 +334,7 @@ final class ImportStore {
         layoutQueue.remove(at: index)
         // The confirmed bank file still belongs to the result that listed these PDFs.
         if pending.isEmpty { pendingPDFs.append(contentsOf: banner?.pdfNames ?? []) }
-        pending.append(request.file)
+        pending.append(request.attempt ?? ImportAttempt(file: request.file))
         schedulePendingImport()
     }
 
@@ -412,7 +420,7 @@ final class ImportStore {
     #if DEBUG
     /// `-sampleLayout`: imports made-up files as if they were picked.
     func debugImport(_ files: [ImportFile]) {
-        pending.append(contentsOf: files)
+        pending.append(contentsOf: files.map { ImportAttempt(file: $0) })
         schedulePendingImport()
     }
     /// `-sampleQuickSortOffer` in the phone sample: as after an import, the quick sort offers what is Not sorted.
@@ -423,7 +431,7 @@ final class ImportStore {
         banner = ImportBanner(notice: message, success: true, noticeFiles: files)
     }
     func seedDebugImportFailure() {
-        attempted = [ImportFile(name: "bank.csv", data: Data("fictional".utf8))]
+        attempted = [ImportAttempt(file: ImportFile(name: "bank.csv", data: Data("fictional".utf8)))]
         show("Import failed", success: false, files: ["bank.csv: Unknown format"])
     }
     #endif

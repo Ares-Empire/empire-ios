@@ -344,7 +344,7 @@ struct ReceiptCorrectionTests {
         _ = try await phone.saveReceipt(draft("Mustermarkt Linde", shopAsRead: "MUSTERMARKT LINDE"))       // joins
         _ = try await phone.saveReceipt(draft("Cafe Fiktiva", total: 8.40, method: .cash, category: "eating-out"))
         let export = try await phone.export()
-        #expect(export.schema == LedgerExport.currentSchema && LedgerExport.currentSchema == 10)
+        #expect(export.schema == LedgerExport.currentSchema && LedgerExport.currentSchema == 11)
         #expect(export.shopNames == [ShopNameCorrection(read: "mustermarktlinde", name: "Mustermarkt Linde")])
         let file = try export.encoded()
         let text = String(decoding: file, as: UTF8.self)
@@ -357,8 +357,8 @@ struct ReceiptCorrectionTests {
         #expect(try await restored.receipts().contains { $0.shopAsRead == "MUSTERMARKT LINDE" && $0.paymentID != nil })
 
         // Schema 2: the same file as brief 31's app wrote it (no shop names, no new receipt fields).
-        var two = try JSONSerialization.jsonObject(with: file) as! [String: Any]
-        two["schema"] = 2
+        var two = try JSONSerialization.jsonObject(with: export.beforeImportHistory(schema: 2).encoded()) as! [String: Any]
+        two.removeValue(forKey: "imports")
         two.removeValue(forKey: "shopNames")
         two["receipts"] = (two["receipts"] as! [[String: Any]]).map { receipt in
             receipt.filter { !["direction", "kind", "paidFrom", "shopAsRead"].contains($0.key) }

@@ -19,7 +19,7 @@ struct FixedCostLedgerTests {
     }
     private func setup(_ payments: [LedgerPayment]? = nil, marks: [FixedCostMark] = []) async throws -> (PhoneBackend, DashboardStore) {
         let phone = try await PhoneCountingTests.backend()
-        try await phone.ledger.restore(LedgerExport(exported: "2026-11-02", accounts: [LedgerAccount(id: account, name: "Fictional Bank")],
+        try await phone.ledger.restore(LedgerExport(schema: 10, exported: "2026-11-02", accounts: [LedgerAccount(id: account, name: "Fictional Bank")],
             payments: payments ?? rent, categories: [ChosenCategory(id: "household", order: 0), ChosenCategory(id: "salary", order: 1)],
             learned: [], layouts: [], fixedCostMarks: marks), catalog: #require(phone.catalog))
         try await phone.refresh()
@@ -130,8 +130,7 @@ struct FixedCostLedgerTests {
         let restoredStore = DashboardStore(phone: target)
         await restoredStore.reload()
         #expect(restoredStore.fixedCosts(side: .expenses)?.takenOut.count == 1)
-        var older = file
-        older.schema = 7
+        var older = file.beforeImportHistory(schema: 7)
         older.fixedCostMarks = []
         // A real older file has no field for the marks.
         var json = try #require(JSONSerialization.jsonObject(with: older.encoded()) as? [String: Any])

@@ -11,13 +11,17 @@ struct ImportChoices {
     let choosePhoto: () -> Void
     /// Cash spent or received by hand (brief 33).
     let addCash: () -> Void
+    let paymentsToCheck: Int
+    let review: (() -> Void)?
 
     init(chooseFile: @escaping () -> Void, scanReceipt: @escaping () -> Void, choosePhoto: @escaping () -> Void,
-         addCash: @escaping () -> Void) {
+         addCash: @escaping () -> Void, paymentsToCheck: Int = 0, review: (() -> Void)? = nil) {
         self.chooseFile = chooseFile
         self.scanReceipt = VNDocumentCameraViewController.isSupported ? scanReceipt : nil
         self.choosePhoto = choosePhoto
         self.addCash = addCash
+        self.paymentsToCheck = paymentsToCheck
+        self.review = review
     }
 
     /// The tour: every choice only answers its import step; nothing is picked, scanned, read or entered.
@@ -40,6 +44,9 @@ struct ImportMenu<Label: View>: View {
             }
             Button("Choose receipt photo", systemImage: "photo", action: choices.choosePhoto)
             Button("Add cash", systemImage: "banknote", action: choices.addCash)
+            if let review = choices.review, choices.paymentsToCheck > 0 {
+                Button(ImportPresentation.openChecks(choices.paymentsToCheck), systemImage: "list.bullet.rectangle", action: review)
+            }
         } label: {
             label()
         }
@@ -154,6 +161,12 @@ private struct ImportToast: View {
             }
             ForEach(Array(banner.files(language: language).enumerated()), id: \.offset) { _, result in
                 Text(result).font(AppFont.text(12)).foregroundStyle(palette.secondary)
+            }
+            if !banner.results.isEmpty, store.paymentsToCheck > 0 {
+                Button(action: store.reviewPayments) {
+                    Text(verbatim: ImportPresentation.openChecks(store.paymentsToCheck, language: language)).minimumTapArea()
+                }
+                .font(AppFont.text(13, weight: .semibold)).tint(palette.ink)
             }
             if !banner.pdfNames.isEmpty {
                 if !banner.isPDFOnly {
