@@ -632,6 +632,16 @@
         }
       }
     },
+    "%lld marked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld markiert"
+          }
+        }
+      }
+    },
     "%lld names" : {
       "localizations" : {
         "de" : {
@@ -668,6 +678,22 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld new · %lld already there" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld neu · %2$lld schon da"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld new · %2$lld already there"
           }
         }
       }
@@ -2430,6 +2456,16 @@
         }
       }
     },
+    "Bookings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buchungen"
+          }
+        }
+      }
+    },
     "By month" : {
       "localizations" : {
         "de" : {
@@ -3031,6 +3067,16 @@
         }
       }
     },
+    "Delete import" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import löschen"
+          }
+        }
+      }
+    },
     "Delete receipt" : {
       "localizations" : {
         "de" : {
@@ -3547,6 +3593,22 @@
         }
       }
     },
+    "From %@, %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus %1$@, %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From %1$@, %2$@"
+          }
+        }
+      }
+    },
     "From %lld names" : {
       "localizations" : {
         "de" : {
@@ -3583,6 +3645,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "From earlier imports" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus früheren Importen"
           }
         }
       }
@@ -3933,6 +4005,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importiere die Datei deiner Bank, damit deine Übersicht aktuell bleibt."
+          }
+        }
+      }
+    },
+    "Imported %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importiert am %@"
           }
         }
       }
@@ -6117,6 +6199,36 @@
         }
       }
     },
+    "Same day and amount as a payment you already have." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleicher Tag und Betrag wie eine Buchung, die du schon hast."
+          }
+        }
+      }
+    },
+    "Same day and amount, but the name or description differs." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleicher Tag und Betrag, aber Name oder Buchungstext sind anders."
+          }
+        }
+      }
+    },
+    "Same payment, remove the copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleiche Buchung, Kopie entfernen"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "de" : {
@@ -7779,6 +7891,16 @@
         }
       }
     },
+    "When imported" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Import"
+          }
+        }
+      }
+    },
     "Where" : {
       "localizations" : {
         "de" : {
@@ -8621,16 +8743,6 @@
         }
       }
     },
-    "%lld marked at import" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld beim Import markiert"
-          }
-        }
-      }
-    },
     "%lld payments are deleted." : {
       "localizations" : {
         "de" : {
@@ -8677,16 +8789,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld Belege warten wieder auf eine Buchung."
-          }
-        }
-      }
-    },
-    "1 marked at import" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 beim Import markiert"
           }
         }
       }
@@ -8961,16 +9063,6 @@
         }
       }
     },
-    "Same payment, remove this copy" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gleiche Buchung, Kopie entfernen"
-          }
-        }
-      }
-    },
     "Same payment, remove this copy?" : {
       "localizations" : {
         "de" : {
@@ -9007,22 +9099,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Import wurde gelöscht."
-          }
-        }
-      }
-    },
-    "When imported: %lld new · %lld already there" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "When imported: %1$lld new · %2$lld already there"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beim Import: %1$lld neu · %2$lld schon da"
           }
         }
       }

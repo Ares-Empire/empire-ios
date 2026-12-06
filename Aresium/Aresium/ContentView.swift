@@ -291,13 +291,13 @@ struct ContentView: View {
                                              restore: { restoringExport = true })
                         default:
                             VStack(spacing: 0) {
+                                // Open checks after an import (brief 396): the dashboard's card that leads somewhere
+                                // (`ListCard`, as the categories' card), above every layout until they are answered.
                                 if imports.paymentsToCheck > 0 {
-                                    Button(action: imports.reviewPayments) {
-                                        SettingsRow(title: ImportPresentation.openChecks(imports.paymentsToCheck))
-                                    }
-                                    .buttonStyle(SettingsRowStyle())
-                                    .glassCard()
-                                    .padding(.horizontal, 18)
+                                    ListCard(symbol: "doc.on.doc", title: ImportPresentation.openChecks(imports.paymentsToCheck),
+                                             line: ImportPresentation.checkLine(), palette: palette, open: imports.reviewPayments)
+                                        .fixedSize(horizontal: false, vertical: true)   // its words wrap, never cut
+                                        .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 8)
                                 }
                                 StartScreen(store: store, palette: palette, current: $cover.place.current,
                                             side: $cover.place.side, layout: layout, graphMoves: graphMoves,
@@ -804,11 +804,26 @@ struct ContentView: View {
         guard samplePhone, holder.phone == nil else { return }
         let arguments = LaunchArguments.current
         do {
-            let (phone, storage) = try await PhoneSample.backend(empty: arguments.contains("-samplePhoneEmpty"))
+            var (phone, storage) = try await PhoneSample.backend(empty: arguments.contains("-samplePhoneEmpty"))
             if arguments.contains("-sampleImportChecks") {
                 _ = try await phone.importFiles([
                     PhoneSample.importCheckOriginal(includeCounterparty: !arguments.contains("-sampleMergeCheck"))
                 ])
+            }
+            // Screenshots (brief 396b): `-sampleEarlierImports` shows the sample's biggest file as "Earlier imports" (as
+            // payments from before the list began), restored from the sample's own export into a fresh sample store.
+            if arguments.contains("-sampleEarlierImports") {
+                var export = try await phone.export()
+                if let biggest = export.imports.max(by: { $0.newCount < $1.newCount }) {
+                    export.imports = export.imports.map { record in
+                        guard record.id == biggest.id else { return record }
+                        return LedgerImport(id: record.id, account: record.account, fileName: nil,
+                                            importedAt: record.importedAt, earlier: true, newCount: 0, alreadyCount: 0,
+                                            markedCount: 0)
+                    }
+                    (phone, storage) = try await PhoneSample.backend(empty: true)
+                    try await phone.restore(export.encoded())
+                }
             }
             // Kept receipts before the store shows, so the first dashboard (and a page opened at launch) has them.
             if arguments.contains("-sampleReceipts") { try await PhoneSample.addReceipts(phone) }

@@ -544,7 +544,7 @@ struct ImportHistoryTests {
         let plan = try await phone.deletionPlan(removed)
         #expect(plan.resorted == 1 && plan.paybacks == 0)
         #expect(plan.resortedPaybacks == [ImportPaybackRemoval(payer: repayment.id, expense: second.id)])
-        #expect(ImportPresentation.deletion(plan, earlier: false, language: .english)
+        #expect(ImportPresentation.deletion(plan, earlier: false, language: .english).items
             .contains("Sorting the remaining payments removes 1 payback link."))
         try await phone.deleteImport(removed, plan: plan)
         #expect(try await phone.payment(second.id)?.category == CategoryCatalog.ownTransfers)
