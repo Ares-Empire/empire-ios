@@ -141,6 +141,7 @@ struct ThreeNumbers: View {
 /// nothing else again.
 @MainActor @Observable
 final class PageTurn {
+    /// nil: the line stands under the side shown, and moves with it (the pushed pages but while a finger drags them).
     var position: CGFloat?
 
     /// Read from a page in view; nil for one a page's width away.

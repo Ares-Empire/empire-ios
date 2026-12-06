@@ -295,9 +295,12 @@ month while one is shown, `.overview`, `.month`): `totals(_:)`, `rows(side:scope
 `rangeLabel(_:)`, `route(category:side:scope:)`, `cashRoute(_:)`, `cashUnaccounted(_:)`, `monthPage(atChartIndex:side:)`;
 the older `current:` forms call them. Its categories open that month's payments, its Cash row that month's Cash page.
 Overview and a month's page share the same pager (brief 400). The left-edge swipe goes back on either side. Away
-from the edge a right swipe on the first page goes back, and a swipe toward the other page turns to it. The page pan
-yields at the left edge, and UIKit's content pop waits for the page pan's direction decision. The header's
-dots and three numbers still turn the pages with a tap, and selection suspends both the pop and the page pan until Done.
+from the edge a right swipe on the first page goes back, and a swipe toward the other page turns to it, on the pages
+and on their head (the dots, the three numbers) alike. The page pan yields at the left edge (20 pt), and UIKit's
+content pop waits for the page pan's direction decision. The header's dots and three numbers still turn the pages with a
+tap, and selection suspends both the pop and the page pan until Done. The line under the three numbers is set by the
+pan, not read from the pages' geometry (which reports only where an animated slide ends): it follows the finger and
+slides with the pages after a release or a tap.
 DEBUG `-openMonthPage <YYYY-MM>` (with `-samplePhone`) opens it at launch.
 
 ## The graph moves away

@@ -19,15 +19,15 @@ struct ImportHistoryScreen: View {
                     FormNote(text: String(localized: "No imports yet."))
                 } else {
                     let language = AppLanguage.preferred([locale.identifier])
-                    let sharedDays = ImportPresentation.sharedDays(entries.map(\.record))
+                    let names = ImportNames(entries.map(\.record))
                     VStack(spacing: 0) {
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             if index > 0 { SettingsDivider() }
                             NavigationLink {
-                                ImportDetailScreen(model: ImportDetailModel(phone: phone, entry: entry,
-                                                                            sharedDays: sharedDays), changed: changed)
+                                ImportDetailScreen(model: ImportDetailModel(phone: phone, entry: entry, names: names),
+                                                   changed: changed)
                             } label: {
-                                ImportRow(entry: entry, sharedDays: sharedDays, language: language)
+                                ImportRow(entry: entry, names: names, language: language)
                             }
                             .buttonStyle(SettingsRowStyle())
                         }
@@ -58,7 +58,7 @@ struct ImportHistoryScreen: View {
 /// Open checks are marked by a dot.
 private struct ImportRow: View {
     let entry: ImportListEntry
-    let sharedDays: Set<Date>
+    let names: ImportNames
     let language: AppLanguage
 
     var body: some View {
@@ -66,7 +66,7 @@ private struct ImportRow: View {
         let place = ImportPresentation.place(entry, language: language)
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: ImportPresentation.title(record, sharedDays: sharedDays, language: language))
+                Text(verbatim: names.title(record, language: language))
                     .font(AppFont.text(15, weight: .semibold)).foregroundStyle(Ink.primary)
                     .padding(.bottom, 1)
                 if let file = record.fileName, !record.earlier { Text(verbatim: file) }
@@ -198,7 +198,7 @@ private struct ImportDetailScreen: View {
     @ViewBuilder private func page(_ entry: ImportListEntry) -> some View {
         let record = entry.record
         VStack(alignment: .leading, spacing: 7) {
-            Text(verbatim: ImportPresentation.title(record, sharedDays: model.sharedDays, language: language))
+            Text(verbatim: model.names.title(record, language: language))
                 .font(AppFont.text(22, weight: .bold)).foregroundStyle(Ink.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -436,7 +436,7 @@ struct ImportReviewScreen: View {
     private func booking(_ payment: LedgerPayment, record: LedgerImport?, differences: Set<ImportBookingEvidence.Field>,
                          caption: String?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            let source = ImportPresentation.source(record, sharedDays: model.sharedDays, language: language)
+            let source = ImportPresentation.source(record, names: model.names, language: language)
             if source != nil || caption != nil {
                 VStack(alignment: .leading, spacing: 3) {
                     if let source { Text(verbatim: source).font(AppFont.text(12.5)).foregroundStyle(Ink.muted) }

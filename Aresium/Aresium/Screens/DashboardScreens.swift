@@ -447,7 +447,8 @@ struct DashboardPages: View {
     let graphMoves: Bool
     let band: AresiumBand
     var openGuide: (() -> Void)? = nil
-    /// Pushed pages use a directional pan coordinated with UIKit's pop gestures. Nil uses the start screen's pager.
+    /// A pushed screen's pages (Overview, a month's page): whether a sideways swipe turns them now (not while a list
+    /// selects); they use a pan that leaves the back swipes theirs (`PushedPageRecognizer`). Nil: the start screen's pager.
     var pushedSwipeEnabled: Bool? = nil
     /// A tap on a day of a day graph (Current, a month's page): that day's page (brief 77; nil: the days open nothing).
     var openDay: ((DayRoute) -> Void)? = nil
@@ -462,7 +463,8 @@ struct DashboardPages: View {
     /// height): the other page takes the same place while it is out of sight, so switching pages never makes the graph
     /// jump (`GraphMotion`).
     @State private var graphAway: CGFloat = 0
-    /// Where the pager stands while a finger or a tap moves it, for the line under the three numbers.
+    /// Where the pages stand while a finger or a tap moves them, for the line under the three numbers: read from the
+    /// start screen's pager, set by the pushed pages' pan.
     @State private var turn = PageTurn()
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -472,6 +474,20 @@ struct DashboardPages: View {
     private var headScrolls: Bool { head == .threeNumbers && typeSize.isAccessibilitySize }
 
     var body: some View {
+        if let swipes = pushedSwipes {
+            // A pushed screen's pages: the head is part of the swipe area, so a sideways swipe on the dots or the three
+            // numbers turns the pages as one on the pages does (a tap on them still picks a side).
+            column.contentShape(Rectangle()).gesture(pagePan(swipes: swipes))
+        } else {
+            column
+        }
+    }
+
+    /// The pushed screens' pan (Overview, a month's page), whether it may turn the pages now; nil on the start screen and
+    /// a chooser's picture.
+    private var pushedSwipes: Bool? { rest.isPicture ? nil : pushedSwipeEnabled }
+
+    private var column: some View {
         VStack(spacing: 0) {
             switch head {
             case .dots:
@@ -483,12 +499,17 @@ struct DashboardPages: View {
             if case let .picture(_, chooser) = rest {
                 // A card of the chooser: the page shown alone, cut off above the home indicator as the pager cuts it.
                 page(side).modifier(PagerCut(chooser: chooser))
-            } else if let pushedSwipeEnabled {
-                pushedPages(swipes: pushedSwipeEnabled)
+            } else if pushedSwipes != nil {
+                pushedPages
             } else {
                 TabView(selection: $side) {
                     ForEach(head.sides, id: \.self) { page in
-                        trackedPage(page).tag(page)
+                        self.page(page).tag(page)
+                            .onGeometryChange(for: CGFloat?.self) { [sides = head.sides] proxy in
+                                PageTurn.position(of: page, in: sides, proxy: proxy)
+                            } action: { _, position in
+                                if let position { turn.position = position }
+                            }
                     }
                 }.tabViewStyle(.page(indexDisplayMode: .never))
                 .coordinateSpace(.named(GraphMotion.pages))
@@ -496,13 +517,13 @@ struct DashboardPages: View {
         }
     }
 
-    private func pushedPages(swipes: Bool) -> some View {
-        let sides = head.sides
-        let shown = sides.firstIndex(of: side) ?? 0
-        let second = shown == 1
+    /// The pages side by side as the pager lays them, the one shown in place; the pan (`pagePan`) and a tap on the head
+    /// slide them.
+    private var pushedPages: some View {
+        let shown = head.sides.firstIndex(of: side) ?? 0
         return ZStack {
-            ForEach(Array(sides.enumerated()), id: \.element) { index, page in
-                trackedPage(page)
+            ForEach(Array(head.sides.enumerated()), id: \.element) { index, page in
+                self.page(page)
                     .offset(x: CGFloat(index - shown) * width + drag)
                     .allowsHitTesting(page == side)
                     .accessibilityHidden(page != side)
@@ -511,28 +532,29 @@ struct DashboardPages: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .clipShape(SidesOnly())
         .coordinateSpace(.named(GraphMotion.pages))
-        .contentShape(Rectangle())
-        .gesture(PushedPagePan(enabled: swipes && sides.count == 2 && width > 0, second: second) { translation in
-            if !reduceMotion {
-                drag = PushedPageSwipe.offset(translation, width: width, second: second)
-            }
+    }
+
+    /// The sideways pan of the pushed pages, coordinated with the two back swipes (`PushedPageRecognizer`). The line under
+    /// the three numbers is set here, not read from where the pages lie: their slide is an animation, whose end alone
+    /// the pages' geometry reports. It follows the finger, and after the release it slides back under the side shown
+    /// (`turn.position` nil) in the pages' own animation, as it does after a tap on the head.
+    private func pagePan(swipes: Bool) -> PushedPagePan {
+        let sides = head.sides
+        let shown = sides.firstIndex(of: side) ?? 0
+        let second = shown == 1
+        return PushedPagePan(enabled: swipes && sides.count == 2 && width > 0, second: second) { translation in
+            guard !reduceMotion else { return }
+            drag = PushedPageSwipe.offset(translation, width: width, second: second)
+            turn.position = PushedPageSwipe.position(shown: shown, drag: drag, width: width)
         } ended: { translation, velocity in
             withAnimation(reduceMotion ? nil : .default) {
                 drag = 0
+                turn.position = nil
                 if let translation, PushedPageSwipe.turns(translation, velocity: velocity, width: width, second: second) {
                     side = sides[1 - shown]
                 }
             }
-        })
-    }
-
-    private func trackedPage(_ page: DashboardSide) -> some View {
-        self.page(page)
-            .onGeometryChange(for: CGFloat?.self) { [sides = head.sides] proxy in
-                PageTurn.position(of: page, in: sides, proxy: proxy)
-            } action: { _, position in
-                if let position { turn.position = position }
-            }
+        }
     }
 
     private func threeNumbers(shown: Bool) -> some View {

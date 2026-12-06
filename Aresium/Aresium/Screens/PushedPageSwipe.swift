@@ -5,6 +5,9 @@ nonisolated enum PushedPageSwipe {
     /// Leave room for UIKit's pop gestures to take a touch at the left edge before a page pan can begin.
     static let backEdge: CGFloat = 20
 
+    /// A touch that starts this close to the window's left edge is the back swipe's, never the pages'.
+    static func leavesToBackSwipe(startX: CGFloat) -> Bool { startX <= backEdge }
+
     static func begins(dx: CGFloat, dy: CGFloat, second: Bool) -> Bool {
         // Take leftward drags on page two as well, so they cannot fall through as a tap on a row.
         abs(dx) > abs(dy) && (second || dx < 0)
@@ -12,6 +15,12 @@ nonisolated enum PushedPageSwipe {
 
     static func offset(_ translation: CGFloat, width: CGFloat, second: Bool) -> CGFloat {
         second ? min(max(translation, 0), width) : max(min(translation, 0), -width)
+    }
+
+    /// Where the pages stand while a finger drags them, 0 (the first page) to 1 (the second), as `PageTurn` has it.
+    static func position(shown: Int, drag: CGFloat, width: CGFloat) -> CGFloat {
+        guard width > 0 else { return CGFloat(shown) }
+        return min(max(CGFloat(shown) - drag / width, 0), 1)
     }
 
     static func turns(_ translation: CGFloat, velocity: CGFloat, width: CGFloat, second: Bool) -> Bool {
@@ -61,7 +70,7 @@ final class PushedPageRecognizer: UIPanGestureRecognizer {
         super.touchesBegan(touches, with: event)
         // The content pop can handle edge touches too. Yield on touch-down so it can back up the edge
         // recognizer even when UIKit's edge recognizer does not compete with this pan.
-        if let start, start.x <= PushedPageSwipe.backEdge { state = .failed }
+        if let start, PushedPageSwipe.leavesToBackSwipe(startX: start.x) { state = .failed }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {

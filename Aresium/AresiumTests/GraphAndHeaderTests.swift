@@ -22,6 +22,16 @@ struct PushedPageSwipeTests {
         #expect(!PushedPageSwipe.turns(150, velocity: -550, width: 400, second: true))
         #expect(!PushedPageSwipe.turns(-150, velocity: 2500, width: 400, second: true))
     }
+
+    @Test func theLineUnderTheThreeNumbersFollowsTheDrag() {
+        // The first page dragged left a quarter of the way, the second dragged right three quarters.
+        #expect(PushedPageSwipe.position(shown: 0, drag: -100, width: 400) == 0.25)
+        #expect(PushedPageSwipe.position(shown: 1, drag: 300, width: 400) == 0.25)
+        #expect(PushedPageSwipe.position(shown: 0, drag: 0, width: 400) == 0)
+        #expect(PushedPageSwipe.position(shown: 1, drag: 0, width: 400) == 1)
+        #expect(PushedPageSwipe.position(shown: 0, drag: -500, width: 400) == 1, "never past the other page")
+        #expect(PushedPageSwipe.position(shown: 1, drag: 10, width: 0) == 1, "no width yet: where the side shown is")
+    }
 }
 
 // Brief 56: reading a graph by sliding over it (the nearest point and the chip), a month's page opened from Overview's
