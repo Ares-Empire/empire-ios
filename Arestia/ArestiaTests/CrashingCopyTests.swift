@@ -35,7 +35,9 @@ struct CrashingCopyTests {
     /// reloads stop showing the copy, they end in Try again, and Try again shows nothing of the copy, fetches flatd's
     /// page whole (no If-None-Match) and shows it once its slow answer arrives.
     @Test(.timeLimit(.minutes(1))) func tryAgainAfterACrashingCopyFetchesFlatdsPageWhole() async throws {
-        let finishBy = ContinuousClock.now + .seconds(45)
+        // Each step may take as long as it needs; the test ends a few seconds before the one-minute limit so that a
+        // hang reports its step instead of a bare time limit.
+        let finishBy = ContinuousClock.now + .seconds(55)
         let cache = ViewerPageCache(folder: cacheFolder())
         let broken = Data("<!doctype html><p>made-up page that ends WebKit</p>".utf8)
         let (store, transport, _, _) = Flat.store()
@@ -64,7 +66,7 @@ struct CrashingCopyTests {
         coordinator.onDocumentCommit = { commits += 1 }
 
         func wait(_ step: String, for condition: () -> Bool) async throws {
-            let timeout = min(.seconds(10), ContinuousClock.now.duration(to: finishBy))
+            let timeout = max(.zero, ContinuousClock.now.duration(to: finishBy))
             let completed = await eventually({ condition() || page.problem != nil }, timeout: timeout) && condition()
             if !completed {
                 let shown = coordinator.shown.map { "\($0.source) \($0.sha256 ?? "?")" } ?? "none"

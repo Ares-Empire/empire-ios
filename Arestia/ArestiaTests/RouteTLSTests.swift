@@ -41,15 +41,17 @@ struct RouteTLSTests {
             Task.detached(priority: .utility) {
                 while !Task.isCancelled {
                     self.sample()
-                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                    do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
                 }
             }
         }
 
         private func sample() {
+            // Read the file outside the lock; the lock only orders the appends.
+            let all = RouteTLSTests.arrivals(file)
+            let observed = trace.milliseconds()
             seen.withLock { events in
-                let new = RouteTLSTests.arrivals(file).dropFirst(baseline + events.count)
-                let observed = trace.milliseconds()
+                let new = all.dropFirst(baseline + events.count)
                 events.append(contentsOf: new.map { "+\(observed)ms \($0.summary)" })
             }
         }

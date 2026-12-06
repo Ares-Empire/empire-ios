@@ -12,7 +12,7 @@ nonisolated final class RouteChoiceTrace: Sendable {
     func record(_ event: @autoclosure () -> String) {
         let line = event()
         events.withLock {
-            if $0.count == 40 { $0.removeFirst() }
+            if $0.count == 200 { $0.removeFirst() }
             $0.append("+\(milliseconds())ms \(line)")
         }
     }

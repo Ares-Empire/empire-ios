@@ -232,6 +232,12 @@ struct StoreReviewTests {
     @Test func aCommandInTheRetryPauseChecksTheAddressAgain() async throws {
         let (store, transport, events, _) = try await liveStore()
         defer { store.stop() }
+        // The healthy home snapshot starts one remote-enrollment read (pinned to the saved home pairing). Let it leave
+        // first: on a slow runner it went out after `before` (2026-12-05 23:17, 12-06 02:26). Then every request after
+        // `before` is checked, with no exception.
+        try #require(await eventually {
+            transport.sent.contains { $0.httpMethod == "GET" && $0.url?.path() == "/api/remote" }
+        })
         // The stream drops; during its quick retry the address it was live at no longer counts.
         transport.answer("GET /api/health", status: 404, body: [:])
         events.end(FlatdError.unreachable)
@@ -243,11 +249,7 @@ struct StoreReviewTests {
         store.setFan("fan:fan_1", on: true)
         #expect(await eventually { !store.isWorking("power:fan:fan_1") })
         let requests = Array(transport.sent.dropFirst(before)) + events.sent.dropFirst(streamsBefore)
-        // The last healthy home snapshot can leave an enrollment read queued. That worker uses the pinned
-        // saved home pairing and checks its revision at dispatch, independently of the stream and command.
-        let enrollment = Flat.base.appending(path: "api/remote")
-        let checked = requests.filter { !($0.httpMethod == "GET" && $0.url == enrollment) }
-        if checked.contains(where: { $0.value(forHTTPHeaderField: "Authorization") != nil }) {
+        if requests.contains(where: { $0.value(forHTTPHeaderField: "Authorization") != nil }) {
             Issue.record(Comment(rawValue: "Token sent during retry. Requests since the command: " + requestSummary(requests)))
         }
     }
