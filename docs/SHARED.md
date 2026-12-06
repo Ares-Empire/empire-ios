@@ -33,16 +33,24 @@ window app is called **DeviceHub** in Xcode 27; `xcrun simctl` works without it.
 Apple Developer Program (paid, for TestFlight; decided in `ares-empire/docs/IPHONE-APPS.md`): **approved
 2026-10-29**, team id `WQN8SHAH9B` (the former Personal Team, upgraded in place; Xcode's cached team list may still
 call it free). Set as `DEVELOPMENT_TEAM` at project level in every project and in `scripts/new-app-project.py`.
-Signing is automatic: Xcode made the Apple Development certificate on this Mac, and the App Store builds use Apple's
-cloud-managed distribution certificate (nothing to keep on the Mac). The owner's iPhone 17 (Developer Mode on) is
+Development signing is automatic: Xcode made the Apple Development certificate on this Mac. App Store builds are
+signed with the Mac's own Apple Distribution certificate (the owner made it on 2026-12-06; it runs to 2027-12-06,
+then he makes a new one the same way: Xcode → Settings → Accounts → the team → Manage Certificates → + → Apple
+Distribution) and App Store profiles that `scripts/store-profiles.py` finds or makes per bundle id. Apple's
+cloud-managed certificate needs Xcode's account or an Admin key; ours is App Manager. The owner's iPhone 17 (Developer Mode on) is
 registered: Apple issues no profile while a team has no device,
 so `xcodebuild archive` failed until it was. All five apps (and both widgets) are registered with Apple: the other four by
 a signing-only archive on 2026-10-30 (`scripts/testflight.sh <App> --export-only`, `-allowProvisioningUpdates`), so
 App Store Connect's New App could offer their bundle ids; the signed Arestemis carries `aps-environment` production
 and the time-sensitive entitlement. Uploads: `scripts/testflight.sh <App>` (`docs/DEVELOPMENT.md` → Releasing to the phone).
-**Never sign while the Mac's screen is locked:** the Keychain is locked with it, and Xcode then drops its Apple account
-(`exportArchive No Accounts` until the owner signs in again). `scripts/require-unlocked-mac.sh` stops
-`testflight.sh` and device runs of `phone-test.sh` in that case.
+**Xcode's account and a locked screen:** Xcode reads its Apple account from a part of the Keychain that is closed
+while the screen is locked; a signing run through the account then makes Xcode drop it (`exportArchive No Accounts`
+until the owner signs in again; seen 2026-12-04). So `testflight.sh` doesn't use the account (2026-12-06): it passes
+the App Store Connect key to xcodebuild (`-authenticationKeyPath`, a file in a private folder deleted when the run
+ends) and signs the export with the Mac's certificate, whose key is in the login Keychain, which stays open
+(`no-timeout`). A run with the screen locked is still to be shown once. A new bundle id is registered once by a
+signing-only archive through the account, screen unlocked. `scripts/require-unlocked-mac.sh` still stops device runs
+of `phone-test.sh`, which sign through the account.
 
 ### App Store Connect API
 

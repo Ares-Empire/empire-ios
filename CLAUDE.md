@@ -113,7 +113,8 @@ and the simulators are set to German, so the apps open in German there.
   Owner file), no absolute home paths, no real data in samples, fixtures or screenshots.
 - Samples and screenshots use only made-up data and the made-up `SampleAccount` server, never the real account server;
   sample mode only pretends to leave, delete or send.
-- Tokens live in the Keychain only; the App Store Connect API key only in the Mac's Keychain (`scripts/asc.py`).
+- Tokens live in the Keychain only; the App Store Connect API key only in the Mac's Keychain (`scripts/asc.py`), and for
+  the length of an upload in a private temporary file for xcodebuild (`testflight.sh`).
 - A new data type or API means updating that app's `PrivacyInfo.xcprivacy`, `docs/APP-STORE.md` and
   `ares-empire/docs/PRIVACY.md`. Every app's Info.plist sets `ITSAppUsesNonExemptEncryption = NO`.
 - Each app's own rules (Aresium's lock, its data staying on the iPhone, Arestia's pinned trust, …) are at the top of
