@@ -47,11 +47,12 @@ struct RouteTLSTests {
         }
 
         private func sample() {
-            // Read the file outside the lock; the lock only orders the appends.
+            // Read the file outside the lock; the lock only orders the appends, and the time is taken inside it so
+            // the times never go backwards.
             let all = RouteTLSTests.arrivals(file)
-            let observed = trace.milliseconds()
             seen.withLock { events in
                 let new = all.dropFirst(baseline + events.count)
+                let observed = trace.milliseconds()
                 events.append(contentsOf: new.map { "+\(observed)ms \($0.summary)" })
             }
         }
