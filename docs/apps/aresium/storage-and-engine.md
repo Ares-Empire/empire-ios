@@ -11,13 +11,13 @@ Aresium and Arestia, and neither app creates a session. The old `aresium.mode.<i
 (`AresiumEngine`, JavaScriptCore). The store holder supplies the backend to the dashboard, payment and import models.
 **Storage:** SwiftData, one store per iPhone in `Application
 Support/Aresium/local/ledger.store`, file protection complete (`PhoneLedger`, `PhoneStorage`): accounts, payments
-(unique by account, source and `externalId`; who set the category), chosen categories, learned merchants, the CSV
+(unique active keys built from account, source and external ID; who set the category), chosen categories, learned merchants, the CSV
 layouts the person confirmed, receipts (schema version 2, brief 31), the receipts' direction, kind, `paidFrom` and the
 shop as read plus the corrected shop names (schema version 3, brief 33), one's own categories' icon and colour (schema
 version 4, brief 36), bank payments’ own names and merchant name rules (schema
 version 5, brief 43), category sides and other-side offers (schema
 version 6, brief 69), money paid back (version 7), fixed-cost marks (version 8), and import history, pending work,
-alias provenance and bank-provided balances (version 9).
+key provenance and bank-provided balances (version 9).
 `LedgerSchemaCurrent` names the version the app and tests open. Older stores move on by lightweight stages,
 one after the other (`LedgerMigrationPlan`; a model change always adds the next version, never edits one in place;
 `ReceiptBookTests` opens a version 1 store, `ReceiptCorrectionTests` a version 2 one, `OwnCategoryLookTests` a version 3
@@ -78,17 +78,20 @@ payments that predate V9. A payment remains while any import contains it. The co
 linked data will be removed and which surviving payments change category. Deletion unjoins receipts and removes
 references to deleted payments in the same save. It keeps the file's attempt id so Retry cannot recreate a deleted import.
 
-Canonical keys reserve their payments before aliases. When the same file has a canonical row and one of its alias
-rows, the alias expires and the alias row becomes its own payment with a check against the canonical row. A collision
-with a changed date or amount stays visible in review and cannot merge. Same-day bank rows are compared within the account,
+Primary keys reserve their payments before aliases. When the same file has two distinct keys for one stored
+payment, the colliding alias and the imports that used it move with its row. The row goes through normal matching
+against free candidates in its own booking group. A candidate already seen separately in one of those imports
+cannot take the row. Same-day bank rows are compared within the account,
 rounded cents and currency. References and bank-provided balances take precedence. IBAN and whole-word matches need
 exactly one partner on each side. Conflicting references, bank-provided balances, IBANs or counterparty names veto a
 match, including a manual merge. Tied and uncertain rows are added and shown for review with the details that differ.
 Import counts record what happened at the time, and open checks are counted live.
 
-Every alias records which imports used it. Deleting its last supporting import expires the alias. Schema 11 exports
-carry that provenance. Opening a V8 store or restoring a schema 10 backup assigns existing payments to one
-Earlier imports entry per account. Pending work and retry tombstones stay on the phone.
+Each key records the imports that supplied it. A payment's memberships are the union of those imports. Deleting
+an import drops unsupported keys. If the primary key expires and another key survives, a surviving key becomes the
+primary key and the payment keeps its ID and original row. Schema 11 exports carry the provenance and validate
+the derived memberships. Opening a V8 store or restoring a schema 10 backup gives each payment's primary key
+its account's Earlier imports entry. Pending work and retry tombstones stay on the phone.
 
 The store saves pending sorting and receipt matching with the import. Retry returns the recorded counts and resumes due
 work. Opening also resumes due work. Import deletion and merging an import copy schedule only sorting. The deletion

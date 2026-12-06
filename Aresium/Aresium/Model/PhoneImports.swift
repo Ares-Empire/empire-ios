@@ -82,9 +82,11 @@ extension PhoneLedger {
             (key: LedgerPayment.key(account: accountID, source: file.source, externalId: txn.externalId), txn: txn)
         }
         let canonical = Dictionary(uniqueKeysWithValues: stored.map { ($0.key, $0) })
-        var aliases: [String: StoredPayment] = [:]
+        var aliases: [String: (payment: StoredPayment, imports: [UUID])] = [:]
         for payment in stored {
-            for key in payment.aliases.keys { aliases[key] = payment }
+            for (key, imports) in payment.keyImports where key != payment.key {
+                aliases[key] = (payment, imports)
+            }
         }
         var seen = Set<String>()
         let firstRows = rows.indices.filter { seen.insert(rows[$0].key).inserted }
@@ -99,28 +101,19 @@ extension PhoneLedger {
             taken.insert(payment.id)
         }
         let bank = file.source == "bank"
-        var collisions: [Int: StoredPayment] = [:]
+        var collisions: [Int: (payment: StoredPayment, imports: [UUID])] = [:]
         var checks: [Int: [String]] = [:]
-        var aliasConflicts: [Int: String] = [:]
         for index in firstRows where matched[index] == nil {
-            let row = rows[index]
-            guard let payment = aliases[row.key] else { continue }
-            if taken.insert(payment.id).inserted {
-                matched[index] = payment
+            guard let alias = aliases[rows[index].key] else { continue }
+            if taken.insert(alias.payment.id).inserted {
+                matched[index] = alias.payment
             } else {
-                collisions[index] = payment
-                if bank {
-                    checks[index] = [payment.id]
-                    if BankBookingGroup(day: row.txn.day, amount: row.txn.amount, currency: row.txn.currency)
-                        != BankBookingGroup(day: payment.bookingDate, amount: payment.amount, currency: payment.currency) {
-                        aliasConflicts[index] = payment.id
-                    }
-                }
+                collisions[index] = alias
             }
         }
         var groups: [BankBookingGroup: [Int]] = [:]
         if bank {
-            for index in firstRows where matched[index] == nil && collisions[index] == nil {
+            for index in firstRows where matched[index] == nil {
                 let txn = rows[index].txn
                 if let group = BankBookingGroup(day: txn.day, amount: txn.amount, currency: txn.currency) {
                     groups[group, default: []].append(index)
@@ -139,17 +132,24 @@ extension PhoneLedger {
                 return ImportBookingEvidence(text: txn.description, name: txn.counterparty, iban: txn.counterpartyIban,
                                              bankBalance: balance, raw: txn.raw)
             }
-            let pairs = ImportGroupMatch.pairs(rows: evidence, candidates: details)
+            let memberships = available.map { Set($0.importIDs) }
+            let inherited = indices.map { Set(collisions[$0]?.imports ?? []) }
+            // A repaired row and a candidate already seen separately in an earlier file cannot represent one payment.
+            func canPair(_ row: Int, _ candidate: Int) -> Bool {
+                inherited[row].isDisjoint(with: memberships[candidate])
+            }
+            let pairs = ImportGroupMatch.pairs(rows: evidence, candidates: details, canPair: canPair)
             for (row, candidate) in pairs { matched[indices[row]] = available[candidate] }
             let used = Set(pairs.values)
-            let freePayments: [StoredPayment] = available.indices.filter { !used.contains($0) }.map { available[$0] }
-            let ordered = freePayments.sorted {
-                if $0.sequence == $1.sequence { return $0.id < $1.id }
-                return $0.sequence < $1.sequence
+            let remaining = available.indices.filter { !used.contains($0) }.sorted { left, right in
+                let a = available[left], b = available[right]
+                if a.sequence == b.sequence { return a.id < b.id }
+                return a.sequence < b.sequence
             }
-            let remaining = ordered.map(\.id)
             if !remaining.isEmpty {
-                for index in indices where matched[index] == nil { checks[index] = remaining }
+                for (row, index) in indices.enumerated() where matched[index] == nil {
+                    checks[index] = remaining.filter { canPair(row, $0) }.map { available[$0].id }
+                }
             }
         }
 
@@ -163,15 +163,17 @@ extension PhoneLedger {
                                                   bank: account.bank, currency: account.currency))
             }
             var sequence = try lastSequence()
+            for (index, collision) in collisions {
+                collision.payment.keyImports.removeValue(forKey: rows[index].key)
+            }
             for index in firstRows {
                 let (key, txn) = rows[index]
+                let imports = (collisions[index]?.imports ?? []) + [attemptID]
                 if let payment = matched[index] {
-                    if key != payment.key { payment.aliases[key, default: []].append(attemptID) }
-                    if !payment.importIDs.contains(attemptID) { payment.importIDs.append(attemptID) }
+                    payment.keyImports[key, default: []].append(contentsOf: imports)
                     added.already += 1
                     continue
                 }
-                if let collision = collisions[index] { collision.aliases.removeValue(forKey: key) }
                 sequence += 1
                 let check = checks[index] ?? []
                 let payment = LedgerPayment(id: UUID().uuidString, account: accountID, source: file.source,
@@ -180,9 +182,8 @@ extension PhoneLedger {
                                             currency: txn.currency, text: txn.description, counterparty: txn.counterparty,
                                             counterpartyIban: txn.counterpartyIban, balance: txn.balance, raw: txn.raw,
                                             category: nil, categorySource: .none, extraCategories: [], sequence: sequence,
-                                            importIDs: [attemptID], checkAgainst: check,
-                                            bankBalance: ImportBookingEvidence.bankGivenBalance(txn.balance, raw: txn.raw, format: file.format),
-                                            aliasConflict: aliasConflicts[index])
+                                            checkAgainst: check, keyImports: [key: imports],
+                                            bankBalance: ImportBookingEvidence.bankGivenBalance(txn.balance, raw: txn.raw, format: file.format))
                 modelContext.insert(StoredPayment(payment))
                 added.newIDs.append(payment.id)
                 if !check.isEmpty { added.marked += 1 }
@@ -256,7 +257,7 @@ extension PhoneLedger {
 
     /// Called inside restore's transaction and on open for a migrated store.
     func assignEarlierImports() throws {
-        let withoutImports = try fetch(FetchDescriptor<StoredPayment>()).filter { $0.importIDs.isEmpty }
+        let withoutImports = try fetch(FetchDescriptor<StoredPayment>()).filter { $0.keyImports.isEmpty }
         guard !withoutImports.isEmpty else { return }
         let earlier = Dictionary(try importRecords().filter(\.earlier).map { ($0.account, $0.id) },
                                  uniquingKeysWith: { first, _ in first })
@@ -269,7 +270,7 @@ extension PhoneLedger {
                 modelContext.insert(StoredImport(LedgerImport(id: id, account: account, fileName: nil,
                     importedAt: .distantPast, earlier: true, newCount: payments.count, alreadyCount: 0, markedCount: 0)))
             }
-            for payment in payments { payment.importIDs = [id] }
+            for payment in payments { payment.keyImports = [payment.key: [id]] }
         }
     }
 
@@ -307,10 +308,7 @@ extension PhoneLedger {
     func answerImportMark(_ id: String, keeping candidateID: String?) throws -> Set<String> {
         guard let copy = try storedPayment(id), !copy.checkAgainst.isEmpty else { throw LedgerError.notFound }
         guard let candidateID else {
-            try withImportSave {
-                copy.checkAgainst = []
-                copy.aliasConflict = nil
-            }
+            try withImportSave { copy.checkAgainst = [] }
             return []
         }
         guard copy.checkAgainst.contains(candidateID), candidateID != id,
@@ -322,12 +320,7 @@ extension PhoneLedger {
         let memberships = Set(copy.importIDs)
         guard memberships.isDisjoint(with: candidate.importIDs) else { throw LedgerError.importsSharePayment }
         try withImportSave {
-            candidate.importIDs.append(contentsOf: copy.importIDs)
-            var copiedAliases = copy.aliases
-            let aliasImports = Set(copiedAliases.values.joined())
-            let canonicalImports = copy.importIDs.filter { !aliasImports.contains($0) }
-            if !canonicalImports.isEmpty { copiedAliases[copy.key] = canonicalImports }
-            candidate.aliases.merge(copiedAliases) { existing, _ in existing }
+            candidate.keyImports.merge(copy.keyImports) { existing, incoming in existing + incoming }
             for payment in try fetch(FetchDescriptor<StoredPayment>()) where payment.id != id && !payment.checkAgainst.isEmpty {
                 let sameImport = !memberships.isDisjoint(with: payment.importIDs)
                 var seen = Set<String>()
@@ -336,10 +329,6 @@ extension PhoneLedger {
                     guard target != payment.id, !(sameImport && target == candidateID), seen.insert(target).inserted
                     else { return nil }
                     return target
-                }
-                if let collision = payment.aliasConflict {
-                    let target = collision == id ? candidateID : collision
-                    payment.aliasConflict = seen.contains(target) ? target : nil
                 }
             }
             try removeImportedPayments([id])
@@ -386,11 +375,13 @@ extension PhoneLedger {
         guard plan.deleted == deleted else { throw BatchChangeError.changed }
         try withImportSave {
             for payment in members where !deleted.contains(payment.id) {
-                payment.importIDs.removeAll { $0 == id }
-                payment.aliases = payment.aliases.compactMapValues { imports in
+                let remainingKeys = payment.keyImports.compactMapValues { imports in
                     let remaining = imports.filter { $0 != id }
                     return remaining.isEmpty ? nil : remaining
                 }
+                payment.keyImports = remainingKeys
+                // Choose a supported primary key without changing the saved payment ID or original row.
+                if remainingKeys[payment.key] == nil, let primary = remainingKeys.keys.min() { payment.key = primary }
             }
             try removeImportedPayments(deleted)
             modelContext.delete(record)
@@ -428,7 +419,6 @@ extension PhoneLedger {
                 if payment.checkAgainst.contains(where: ids.contains) {
                     payment.checkAgainst.removeAll(where: ids.contains)
                 }
-                if let collision = payment.aliasConflict, ids.contains(collision) { payment.aliasConflict = nil }
                 if let links = payment.paysBack, links.contains(where: { ids.contains($0.payment) }) {
                     let surviving = links.filter { !ids.contains($0.payment) }
                     payment.paysBack = surviving.isEmpty ? nil : surviving

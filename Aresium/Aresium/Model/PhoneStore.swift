@@ -1643,16 +1643,18 @@ nonisolated enum LedgerSchemaV9: VersionedSchema {
         var ownName: String? = nil
         /// Schema 7: positive decimal euros, on the incoming payment only.
         var paybackData: Data? = nil
-        var importIDs: [UUID] = []
-        var aliasData: Data? = nil
+        var keyImportsData: Data? = nil
         var bankBalance: String? = nil
-        var aliasConflict: String? = nil
-
-        var aliases: [String: [UUID]] {
-            get { (aliasData.flatMap { try? JSONDecoder().decode([String: [UUID]].self, from: $0) }) ?? [:] }
-            set { aliasData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
-        }
         var checkAgainst: [String] = []
+
+        var keyImports: [String: [UUID]] {
+            get { (keyImportsData.flatMap { try? JSONDecoder().decode([String: [UUID]].self, from: $0) }) ?? [:] }
+            set { keyImportsData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+        }
+
+        var importIDs: [UUID] {
+            LedgerPayment.importIDs(in: keyImports, primaryKey: key)
+        }
 
         var paysBack: [LedgerPayback]? {
             get { paybackData.flatMap { try? JSONDecoder().decode([LedgerPayback].self, from: $0) } }
@@ -1661,7 +1663,7 @@ nonisolated enum LedgerSchemaV9: VersionedSchema {
 
         init(_ value: LedgerPayment) {
             id = value.id
-            key = LedgerPayment.key(account: value.account, source: value.source, externalId: value.externalId)
+            key = value.key
             account = value.account
             source = value.source
             externalId = value.externalId
@@ -1680,10 +1682,8 @@ nonisolated enum LedgerSchemaV9: VersionedSchema {
             sequence = value.sequence
             ownName = value.ownName
             paysBack = value.paysBack
-            importIDs = value.importIDs ?? []
-            aliases = value.aliases ?? [:]
+            keyImports = value.keyImports ?? [:]
             bankBalance = value.bankBalance
-            aliasConflict = value.aliasConflict
             checkAgainst = value.checkAgainst ?? []
         }
     }

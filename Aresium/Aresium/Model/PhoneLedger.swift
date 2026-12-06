@@ -59,23 +59,28 @@ nonisolated struct LedgerPayment: Codable, Equatable, Sendable {
     var ownName: String? = nil
     /// Schema 7: links carried by money in, with decimal euros as stored money.
     var paysBack: [LedgerPayback]? = nil
-    /// Optional on the wire for older exports. The store always uses arrays.
+    /// Schema 11: the union of key provenance, included in the export and checked on restore.
     var importIDs: [UUID]? = nil
     var checkAgainst: [String]? = nil
-    /// Alternate keys, with the imports that used each key.
-    var aliases: [String: [UUID]]? = nil
+    /// Each active key, including the primary key, with the imports that supplied it.
+    var keyImports: [String: [UUID]]? = nil
+    /// A surviving key can take over when the original key expires. The bank's external ID stays as read.
+    var primaryKey: String? = nil
     /// A balance after booking supplied by a file, kept apart from calculated balances.
     var bankBalance: String? = nil
-    /// The former owner of a colliding alias, when the alias row no longer has the same booking group.
-    var aliasConflict: String? = nil
-
     /// What makes a payment unique: the same booking imported again (from the same export or an overlapping one) has
     /// the same key.
     static func key(account: String, source: String, externalId: String) -> String {
         [account, source, externalId].joined(separator: "\u{1F}")
     }
 
-    var key: String { Self.key(account: account, source: source, externalId: externalId) }
+    var key: String { primaryKey ?? Self.key(account: account, source: source, externalId: externalId) }
+
+    static func importIDs(in keyImports: [String: [UUID]], primaryKey: String) -> [UUID] {
+        let keys = [primaryKey] + keyImports.keys.filter { $0 != primaryKey }.sorted()
+        var seen = Set<UUID>()
+        return keys.flatMap { keyImports[$0, default: []] }.filter { seen.insert($0).inserted }
+    }
     var amountValue: Double { Double(amount) ?? 0 }
     /// Where it was spent or who paid: the counterparty, else the text (as the dashboard's `place`).
     var place: String { counterparty.flatMap { $0.isEmpty ? nil : $0 } ?? text }
@@ -936,7 +941,7 @@ actor PhoneLedger: ModelActor {
             }
             for record in export.imports { modelContext.insert(StoredImport(record)) }
             for payment in export.payments { modelContext.insert(StoredPayment(payment)) }
-            try assignEarlierImports()
+            if export.schema < 11 { try assignEarlierImports() }
             for category in export.categories {
                 // Only one's own keep a look, and only one the app can draw; the others get theirs below.
                 let look = category.look.flatMap {
@@ -980,7 +985,9 @@ actor PhoneLedger: ModelActor {
     }
 
     nonisolated static func value(_ payment: StoredPayment) -> LedgerPayment {
-        LedgerPayment(id: payment.id, account: payment.account, source: payment.source, externalId: payment.externalId,
+        let keyImports = payment.keyImports
+        let originalKey = LedgerPayment.key(account: payment.account, source: payment.source, externalId: payment.externalId)
+        return LedgerPayment(id: payment.id, account: payment.account, source: payment.source, externalId: payment.externalId,
                       bookingDate: payment.bookingDate, valueDate: payment.valueDate, amount: payment.amount,
                       currency: payment.currency, text: payment.text, counterparty: payment.counterparty,
                       counterpartyIban: payment.counterpartyIban, balance: payment.balance,
@@ -988,9 +995,9 @@ actor PhoneLedger: ModelActor {
                       category: payment.category,
                       categorySource: CategorySource(rawValue: payment.categorySource) ?? .none,
                       extraCategories: payment.extraCategories, sequence: payment.sequence, ownName: payment.ownName,
-                      paysBack: payment.paysBack, importIDs: payment.importIDs,
-                      checkAgainst: payment.checkAgainst, aliases: payment.aliases, bankBalance: payment.bankBalance,
-                      aliasConflict: payment.aliasConflict)
+                      paysBack: payment.paysBack, importIDs: LedgerPayment.importIDs(in: keyImports, primaryKey: payment.key),
+                      checkAgainst: payment.checkAgainst, keyImports: keyImports,
+                      primaryKey: originalKey == payment.key ? nil : payment.key, bankBalance: payment.bankBalance)
     }
 
     private nonisolated static func value(_ receipt: StoredReceipt) -> LedgerReceipt {

@@ -158,11 +158,12 @@ nonisolated enum ImportGroupMatch {
         }
     }
 
-    static func pairs(rows: [ImportBookingEvidence], candidates: [ImportBookingEvidence]) -> [Int: Int] {
+    static func pairs(rows: [ImportBookingEvidence], candidates: [ImportBookingEvidence],
+                      canPair: (Int, Int) -> Bool) -> [Int: Int] {
         var strong = Choices()
         var supporting = Choices()
         for row in rows.indices {
-            for candidate in candidates.indices {
+            for candidate in candidates.indices where canPair(row, candidate) {
                 switch rows[row].strength(with: candidates[candidate]) {
                 case .strong: strong.add(row: row, candidate: candidate)
                 case .supporting: supporting.add(row: row, candidate: candidate)
