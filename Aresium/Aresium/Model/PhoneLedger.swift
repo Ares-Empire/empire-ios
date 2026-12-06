@@ -581,6 +581,15 @@ actor PhoneLedger: ModelActor {
         try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == id })).first.map(Self.value)
     }
 
+    #if DEBUG
+    /// Samples only (`-sampleAccountName`, the App Store screenshots of brief 397): every stored account takes this name,
+    /// so a screenshot names no real bank. A later import keeps it, as it keeps any stored account's name.
+    func renameAccountsForSample(to name: String) throws {
+        for stored in try fetch(FetchDescriptor<StoredAccount>()) { stored.name = name }
+        try saveChanges()
+    }
+    #endif
+
     /// - Parameter waitingOnly: only the payments without a category (Not sorted), for the picker's estimate.
     func sortingSnapshot(waitingOnly: Bool = false) throws -> SortingSnapshot {
         try PickerTiming.measure("ledger.sortingSnapshot") {

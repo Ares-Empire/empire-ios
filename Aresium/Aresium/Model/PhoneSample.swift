@@ -113,6 +113,12 @@ enum PhoneSample {
             }
         }
         _ = try await backend.importFiles(files)
+        // `-sampleAccountName <name>` (brief 397's screenshots): the accounts named without a bank's brand ("Bank", the
+        // engine's own name for an account of a bank it doesn't know by name).
+        if let name = LaunchArguments.value("-sampleAccountName") {
+            try await ledger.renameAccountsForSample(to: name)
+            try await backend.refresh()
+        }
         // The made-up payback, linked as in the tour; `-sampleNoPayback` leaves it to be linked by hand (brief 203).
         if !LaunchArguments.current.contains("-sampleNoPayback") { try await TourData.linkSamplePayback(in: backend) }
         if paybackGroup { try await sortPaybackGroup(backend) }
