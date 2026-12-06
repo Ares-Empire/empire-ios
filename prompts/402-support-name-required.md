@@ -1,6 +1,6 @@
 # 402: Contact & support without a login asks for the sender's name, so Aresium's privacy label can say "Data Not Collected"
 
-Status: draft
+Status: built, in review
 Branch: `claude/402-support-name-required` · Worktree: `../empire-ios-402-support-name-required` · Model: a fresh Claude
 agent on Opus (a form's look and a small rule in `Shared/`; clear style rules) · Review: one fresh Codex reviewer
 
