@@ -1,6 +1,6 @@
 # 395: Aresium, a sort that fails never locks the app
 
-Status: draft
+Status: merged as PR28 (2026-12-06)
 Branch: `codex/395-aresium-sort-never-locks` · Worktree: `../empire-ios-395-sort-never-locks` · Model: `gpt-6.2-sol`, effort `high` (a small change with a clear end; where it can go wrong is which errors may still stop the open, so high effort costs little and buys care there)
 Review: one fresh Claude reviewer
 
