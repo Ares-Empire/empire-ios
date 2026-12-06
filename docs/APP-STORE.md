@@ -340,8 +340,9 @@ lands.
    `https://www.ares-empire.de/arestemis/kontakt`, Ares Empire `https://www.ares-empire.de/kontakt` (also the Empire's
    general contact, so Aresus and Arestoteles, which have no page of their own, use it too).
 4. **EU trader status** (App Store Connect → Business, required for EU distribution under the Digital Services Act):
-   **[the owner]** declares himself a non-trader (private, non-commercial), or a trader, whose address and phone number
-   Apple then shows on the App Store.
+   done 2026-12-06: non-trader (a free app, no purchases or ads, published as a private person; owner, 2026-12-06),
+   so no address or phone number on the store page. Charging for an app, adding purchases or ads would make him a
+   trader: then the declaration changes first.
 5. **The pages online:** done 2026-10-25 (`/datenschutz`, `/privacy`, `/impressum`, `/imprint`; Settings opens them).
    When an app opens to people besides the owner, its section goes into the policy first (`ares-empire/docs/PRIVACY.md`).
 6. Per app on the App Store page: age rating questionnaire, category, screenshots, copyright line; for Arestemis and
