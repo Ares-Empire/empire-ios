@@ -144,7 +144,9 @@ Contact & support; after confirming an unknown bank file, the person can choose 
 
 Leave Sign-in required off and the Marketing URL empty. Both Aresium web roots open the login page.
 Use [Aresium support](https://aresium.de/kontakt) as the Support URL. Attach the
-[made-up bank file](app-review/aresium-tour-bank.csv), generated once from `TourData.vrBankCSV` for 30 November 2026.
+[made-up bank file](app-review/aresium-tour-bank.csv), generated once from `TourData.vrBankCSV` for 30 November 2026,
+as [a ZIP](app-review/aresium-tour-bank.zip): App Review attachments can't be CSV (pdf, doc(x), rtf, pages, xls(x),
+numbers, zip, rar, plist, crash, jpg, png, mp4, avi), and Aresium reads a bank's CSV inside a ZIP.
 
 **Review notes** (the owner's wording, 2026-12-06: drag and drop, the unknown bank)
 
@@ -184,9 +186,9 @@ Written 2026-12-06 (brief 397); the owner read it the same day: German subtitle 
 the data stays, no bank's name in the screenshots (owner, 2026-12-06). **Entered in App Store Connect as a draft on
 2026-12-06** (version 1.0, with the owner's OK, through `scripts/asc.py`): both languages' description, keywords,
 promotional text, subtitle, support and privacy URLs, the copyright, Finance, the age rating (4+), the six
-screenshots per language and the review notes. Still open there: the App Review contact (the owner's name, phone
-and email: his to enter), the made-up bank file as review attachment (the API answered 500 twice; attach it on the
-web page), App Privacy (the API has no access to it: check it on the web page), price and availability, the build, and the submission. The numbers in brackets are characters, counted by script; Apple's limit is in the first
+screenshots per language and the review notes. Then entered too: the App Review contact (the owner's, in App Store Connect only), the ZIP attachment (through the
+web page; the API answered 500 to a CSV), and manual release (the owner releases 1.0 after approval). Still open:
+App Privacy (the API has no access to it), price and availability, the build, and the submission. The numbers in brackets are characters, counted by script; Apple's limit is in the first
 column. The keywords stay under 100 counted either way, characters or UTF-8 bytes (an umlaut is two bytes). Support
 URL, privacy policy and the review notes: above.
 
