@@ -39,11 +39,11 @@ nonisolated enum ImportPresentation {
             .joined(separator: " · ")
     }
 
-    /// What the file brought when it was imported (never changes): "23 new · 12 already there · 1 marked".
+    /// What the file brought when it was imported (never changes): "23 new · 12 already there · 1 marked at import".
     static func counts(_ record: LedgerImport, language: AppLanguage = .current) -> String {
         let counts = language.string("\(record.newCount) new · \(record.alreadyCount) already there")
         guard record.markedCount > 0 else { return counts }
-        return counts + " · " + language.string("\(record.markedCount) marked")
+        return counts + " · " + language.string("\(record.markedCount) marked at import")
     }
 
     static func openChecks(_ count: Int, language: AppLanguage = .current) -> String {
@@ -61,12 +61,13 @@ nonisolated enum ImportPresentation {
         let value: String
     }
 
-    /// Where a payment of the check came from: "From Umsaetze.csv, 6 Dec 2026" / "From earlier imports".
+    /// Where a payment of the check came from: "From Umsaetze.csv, 6 Dec 2026, 05:52" / "From earlier imports".
     static func source(_ record: LedgerImport?, language: AppLanguage) -> String? {
         guard let record else { return nil }
         if record.earlier { return language.string("From earlier imports") }
         let name = title(record, language: language)
-        let day = record.importedAt.formatted(.dateTime.day().month(.abbreviated).year().locale(language.locale))
+        let day = record.importedAt.formatted(.dateTime.day().month(.abbreviated).year().hour().minute()
+            .locale(language.locale))
         return language.string("From \(name), \(day)")
     }
 

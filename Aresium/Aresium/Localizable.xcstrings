@@ -632,12 +632,12 @@
         }
       }
     },
-    "%lld marked" : {
+    "%lld marked at import" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld markiert"
+            "value" : "%lld beim Import markiert"
           }
         }
       }
@@ -6209,12 +6209,12 @@
         }
       }
     },
-    "Same day and amount, but the name or description differs." : {
+    "Same day and amount, but some details differ." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gleicher Tag und Betrag, aber Name oder Buchungstext sind anders."
+            "value" : "Gleicher Tag und Betrag, aber andere Angaben weichen ab."
           }
         }
       }

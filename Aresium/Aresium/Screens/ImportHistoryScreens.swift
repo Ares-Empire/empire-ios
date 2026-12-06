@@ -138,8 +138,9 @@ private struct FactLines: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                     GridRow {
-                        label(line).fixedSize().padding(.vertical, 10)
+                        label(line).fixedSize().padding(.vertical, 10).accessibilityHidden(true)
                         value(line).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+                            .accessibilityLabel(Text(verbatim: "\(line.label), \(line.value)"))
                     }
                     if closed || index < lines.count - 1 { divider.gridCellUnsizedAxes(.horizontal) }
                 }
@@ -366,7 +367,7 @@ struct ImportReviewScreen: View {
         Text("Is this a payment you already have?").font(AppFont.text(20, weight: .bold)).foregroundStyle(Ink.primary)
             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 6)
             .accessibilityAddTraits(.isHeader)
-        Text("Same day and amount, but the name or description differs.")
+        Text("Same day and amount, but some details differ.")
             .font(AppFont.text(14)).foregroundStyle(Ink.secondary).lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 8)
         SettingsSection(language.string("In this file")) {
