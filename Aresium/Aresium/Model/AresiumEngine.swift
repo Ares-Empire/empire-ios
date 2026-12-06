@@ -321,14 +321,9 @@ actor AresiumEngine {
         shareableLayout: (layout) => E.shareableLayout(layout),
         readReceipt: (capture) => E.readReceipt(capture),
         matchReceipt: (input) => E.matchReceipt(input.receipt, input.payments, input.taken),
-        // The engine exports no `looksPersonal` of its own: a layout whose one column is named `text` runs exactly that
-        // check. A layout it calls invalid would hide every answer, so that is an error here.
         personalData: (text) => {
-          const answer = E.shareableLayout({ version: 1, separator: ";", header: [text], dateFormat: "DD.MM.YYYY",
-                                             numberFormat: "de", columns: { date: 0, amount: 0 } });
-          if (answer.ok || answer.reason === "tooLong") return { reason: null };
-          if (answer.reason === "invalid") throw new Error("personalData: the check's layout is invalid");
-          return { reason: answer.reason };
+          const reason = E.looksPersonal(text);
+          return { reason: reason === "tooLong" ? null : reason };
         },
         version: () => E.version,
       };

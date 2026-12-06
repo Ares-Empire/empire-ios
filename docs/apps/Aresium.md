@@ -72,9 +72,10 @@ Read this page, then only the topic file for your task.
   background; "Forgot the code?" deletes the data.
 - While the lock is on: widgets show only "Locked" and no numbers are kept; while the app is locked, shared files wait unread; messages hide
   amounts and day counts; turning the lock on clears delivered messages. Message progress stores no amounts.
-- Sharing a bank's format is offered only for a confirmed layout that passes `shareableLayout`, and sends only the layout, bank name, app version and language, without a token; a
-  name that looks like personal data (IBAN, email, date, amount, long number) is not sent, and the server checks
-  again. Bank requests go without a token.
+- Sharing a bank's format is offered only for a confirmed layout that passes `shareableLayout`. Any header
+  must have recognisable labels on the mapped date and money columns. Bank formats and requests go without a
+  token. They carry the bank name, the layout for a format, the app version and language. The server checks again
+  and discards the app version and language before saving the submission or emailing the owner.
 - Copies of shared files are removed once read; leftovers are cleared at the next launch.
 
 ## Open

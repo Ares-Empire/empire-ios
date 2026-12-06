@@ -259,6 +259,27 @@ struct BankFormatTests {
         #expect(card.shown == .sent && transport.requests(to: Self.route).count == 1)
     }
 
+    @Test func aFormatQueuedByAnOlderBuildMustPassTheCurrentHeaderCheck() async throws {
+        struct Saved: Encodable {
+            let asked: [String]
+            let waiting: [BankOutbox.Waiting]
+        }
+        let transport = RoutedTransport()
+        let file = PhoneTest.storage().bankOutboxURL
+        var layout = Self.layout
+        layout.header = ["", "Example Person", "Rent payment", "EUR (7)", "Transfer"]
+        let format = BankFormat(layout: layout, key: BankFormat.key(of: layout))
+        let submission = try BankFormatSubmission(format: format, bank: "Fiktivbank",
+                                                  appVersion: "1.0 (32)", language: .english)
+        let item = BankOutbox.Waiting(id: UUID(), tries: 0, submission: .format(submission))
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(Saved(asked: [format.key], waiting: [item])).write(to: file)
+        let formats = outbox(file: file, transport: transport)
+        await formats.sendWaiting()
+        #expect(formats.waiting.isEmpty && formats.finished[item.id] == .refused(nil))
+        #expect(formats.hasAsked(format.key) && transport.requests.isEmpty)
+    }
+
     @Test func a400OnALaterTryDropsItAndAStillShownCardSaysWhy() async throws {
         let transport = RoutedTransport()
         transport.answer(Self.route, 503, Data())

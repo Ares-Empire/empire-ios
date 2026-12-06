@@ -2121,6 +2121,120 @@ var __AresiumEngine = (() => {
     }
   });
 
+  // src/engine/readers/header-words.cjs
+  var require_header_words = __commonJS({
+    "src/engine/readers/header-words.cjs"(exports, module) {
+      "use strict";
+      var WORDS = {
+        date: [
+          "buchungstag",
+          "buchungsdatum",
+          "buchung",
+          "datum",
+          "date",
+          "bookingdate",
+          "completeddate",
+          "transactiondate",
+          "umsatztag",
+          "belegdatum",
+          "booked",
+          "tag"
+        ],
+        valueDate: ["valuta", "valutadatum", "wertstellung", "wert", "valuedate"],
+        amount: ["betrag", "umsatz", "amount", "summe", "value", "total", "betrageur", "amounteur"],
+        debit: ["soll", "belastung", "debit", "ausgang", "ausgabe", "moneyout", "paidout", "withdrawal", "lastschrift"],
+        credit: ["haben", "gutschrift", "credit", "eingang", "einnahme", "moneyin", "paidin", "deposit"],
+        balance: ["saldo", "kontostand", "balance", "guthaben", "saldonachbuchung", "runningbalance"],
+        counterparty: [
+          "zahlungsbeteiligter",
+          "namezahlungsbeteiligter",
+          "beguenstigter",
+          "zahlungspflichtiger",
+          "empfaenger",
+          "auftraggeber",
+          "name",
+          "payee",
+          "payer",
+          "partner",
+          "partnername",
+          "merchant",
+          "counterparty",
+          "haendler",
+          "gegenpartei",
+          "gegenseite",
+          "beguenstigterzahlungspflichtiger",
+          "auftraggeberempfaenger",
+          "recipient",
+          "sender"
+        ],
+        text: [
+          "verwendungszweck",
+          "zweck",
+          "purpose",
+          "reference",
+          "paymentreference",
+          "referenz",
+          "memo",
+          "description",
+          "beschreibung",
+          "details",
+          "buchungsdetails",
+          "text",
+          "notes",
+          "notiz",
+          "betreff",
+          "vorgangverwendungszweck",
+          "information",
+          "buchungsinformation"
+        ],
+        kind: ["buchungstext", "umsatzart", "vorgang", "type", "transactiontype", "art", "buchungsart", "umsatztyp", "typ"],
+        iban: ["iban", "kontonummer", "accountnumber", "konto", "partneriban", "ibanzahlungsbeteiligter", "kontonummeriban"],
+        accountIban: ["auftragskonto", "ibanauftragskonto", "eigeneiban", "ownaccount"],
+        currency: ["waehrung", "currency", "ccy"],
+        reference: ["transactionid", "transaktionsid", "transaktionscode", "referenznummer", "buchungsreferenz", "id"],
+        status: ["status", "state", "zustand", "info"]
+      };
+      function headerKey2(name) {
+        return name.normalize("NFC").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/€/g, "eur").replace(/[^a-z0-9]/g, "");
+      }
+      var SHARE_WORDS = {
+        amount: ["brutto", "gross"]
+      };
+      var DATE_LABELS = /* @__PURE__ */ new Map([
+        ["starteddate", "date"],
+        ["datumdesbeginns", "datum"],
+        ["datumdesabschlusses", "datum"]
+      ]);
+      var keyForRole = (key, role) => role === "date" ? DATE_LABELS.get(key) ?? key : key;
+      function wordScore2(header, role) {
+        const key = headerKey2(header);
+        let best = 0;
+        for (const word of WORDS[role]) {
+          const fits = word.length <= 4 ? key === word || key === `${word}eur` : key.includes(word);
+          if (fits && word.length > best) best = word.length;
+        }
+        return best;
+      }
+      function hasHeaderWords2(header, columns) {
+        const matches = (index, roles, suffixes) => {
+          if (!Number.isInteger(index) || index < 0 || index >= header.length) return false;
+          const key = headerKey2(header[index]);
+          return roles.some((role) => {
+            const label = keyForRole(key, role);
+            const words2 = [...WORDS[role], ...SHARE_WORDS[role] ?? []];
+            return words2.some((word) => suffixes.some((suffix) => label === word + suffix));
+          });
+        };
+        if (header.length === 0) return true;
+        if (!matches(columns.date, ["date", "valueDate"], [""])) return false;
+        const moneySuffixes = ["", "eur", "ineur"];
+        if (columns.amount !== void 0) return matches(columns.amount, ["amount", "debit", "credit"], moneySuffixes);
+        return columns.debit !== columns.credit && matches(columns.debit, ["debit", "amount"], moneySuffixes) && matches(columns.credit, ["credit", "amount"], moneySuffixes);
+      }
+      module.exports = { headerKey: headerKey2, wordScore: wordScore2, hasHeaderWords: hasHeaderWords2 };
+    }
+  });
+
   // src/engine/index.ts
   var index_exports = {};
   __export(index_exports, {
@@ -2146,6 +2260,7 @@ var __AresiumEngine = (() => {
     guessCsvLayout: () => guessCsvLayout,
     indexLocalPlaces: () => indexLocalPlaces,
     learn: () => learn,
+    looksPersonal: () => looksPersonal,
     matchReceipt: () => matchReceipt,
     merchantKey: () => merchantKey,
     monthlyAverage: () => monthlyAverage,
@@ -12183,6 +12298,7 @@ var __AresiumEngine = (() => {
   var bookingIds = (fields2) => withOccurrences(fields2.map((f) => ({ id: hashId(f), fields: f })));
 
   // src/engine/readers/values.ts
+  var import_header_words = __toESM(require_header_words(), 1);
   var DATE_FORMATS = ["DD.MM.YYYY", "DD.MM.YY", "YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY", "DD-MM-YYYY", "YYYYMMDD"];
   var DATE_PATTERNS = {
     // order: the match groups holding year, month, day. A time after the date ("2024-01-05 10:22:33") is ignored.
@@ -12272,9 +12388,6 @@ var __AresiumEngine = (() => {
     }
     return rest === 1 ? v : null;
   }
-  function headerKey(name) {
-    return name.normalize("NFC").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/€/g, "eur").replace(/[^a-z0-9]/g, "");
-  }
   function cleanText(...parts) {
     return parts.map((p) => (p ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
   }
@@ -12308,7 +12421,7 @@ var __AresiumEngine = (() => {
   }
   function findHeaderRow(rows, keys) {
     for (let i2 = 0; i2 < Math.min(rows.length, 60); i2++) {
-      const present = new Set(rows[i2].map(headerKey));
+      const present = new Set(rows[i2].map(import_header_words.headerKey));
       if (keys.every((group) => group.some((k) => present.has(k)))) return i2;
     }
     return -1;
@@ -12319,9 +12432,9 @@ var __AresiumEngine = (() => {
       const fits = first !== void 0 && (layout2.columnCount === void 0 || first.length === layout2.columnCount) && parseDate(cell(first, layout2.columns.date), layout2.dateFormat) !== null;
       return fits ? -1 : null;
     }
-    const want = trimRow(layout2.header).map(headerKey).join("");
+    const want = trimRow(layout2.header).map(import_header_words.headerKey).join("");
     for (let i2 = 0; i2 < Math.min(rows.length, 60); i2++) {
-      if (trimRow(rows[i2]).map(headerKey).join("") === want) return i2;
+      if (trimRow(rows[i2]).map(import_header_words.headerKey).join("") === want) return i2;
     }
     return null;
   }
@@ -12381,7 +12494,7 @@ var __AresiumEngine = (() => {
     let skipped = 0;
     let unreadable = 0;
     let ownIban2;
-    const accountColumn = layout2.header.findIndex((h) => /^(kontoname|accountname|bezeichnungauftragskonto|kontonummerauftragskonto)$/.test(headerKey(h)));
+    const accountColumn = layout2.header.findIndex((h) => /^(kontoname|accountname|bezeichnungauftragskonto|kontonummerauftragskonto)$/.test((0, import_header_words.headerKey)(h)));
     let ownAccount;
     const amountHeader = layout2.header[c.amount ?? c.debit ?? c.credit ?? -1] ?? "";
     const headerCurrencies = [...new Set(amountHeader.toUpperCase().match(/\b(EUR|USD|GBP|CHF|JPY|CAD|AUD|CNY|DKK|NOK|SEK|PLN|CZK|HUF)\b/g) ?? [])];
@@ -12391,7 +12504,7 @@ var __AresiumEngine = (() => {
     let currency = layout2.currency ?? headerCurrencies[0] ?? "EUR";
     const skip = (layout2.skipStatus ?? []).map((s) => s.toLowerCase());
     const keep = (layout2.keepStatus ?? []).map((s) => s.toLowerCase());
-    const dateHeader = headerIndex >= 0 ? headerKey(rows[headerIndex][c.date] ?? "") : "";
+    const dateHeader = headerIndex >= 0 ? (0, import_header_words.headerKey)(rows[headerIndex][c.date] ?? "") : "";
     const datedRows = rows.slice(headerIndex + 1).filter((row) => DATE_FORMATS.some((f) => parseDate(cell(row, c.date), f) !== null));
     const expectedWidth = Math.min(
       layout2.columnCount ?? layout2.header.length,
@@ -12403,10 +12516,10 @@ var __AresiumEngine = (() => {
       if (row.length < expectedWidth && DATE_FORMATS.some((f) => parseDate(cell(row, c.date), f) !== null)) {
         throw new BankFileError("unknown", "A payment row is cut off or has missing columns. Download the file again.");
       }
-      if (dateHeader && headerKey(cell(row, c.date)) === dateHeader) {
+      if (dateHeader && (0, import_header_words.headerKey)(cell(row, c.date)) === dateHeader) {
         throw new BankFileError("unknown", "This file contains several payment tables or accounts. Export each account separately.");
       }
-      const keys = row.map(headerKey);
+      const keys = row.map(import_header_words.headerKey);
       if (keys.some((k) => /^(date|bookingdate|buchungstag|buchungsdatum|buchung|umsatztag|belegdatum)$/.test(k)) && keys.some((k) => /^(amount|amounteur|betrag|betrageur|umsatzineur|debit|soll)$/.test(k))) {
         throw new BankFileError("unknown", "This file contains several payment tables or accounts. Export each account separately.");
       }
@@ -13155,7 +13268,7 @@ var __AresiumEngine = (() => {
         if (!best && fitsHeaderless(profile, rows)) best = { profile, headerRow: -1 };
         continue;
       }
-      const headerRow = findHeaderRow(rows, profile.match.map((m) => (Array.isArray(m) ? m : [m]).map(headerKey)));
+      const headerRow = findHeaderRow(rows, profile.match.map((m) => (Array.isArray(m) ? m : [m]).map(import_header_words.headerKey)));
       if (headerRow < 0) continue;
       if (!best || best.headerRow < 0 || headerRow < best.headerRow || headerRow === best.headerRow && profile.match.length > best.profile.match.length) best = { profile, headerRow };
     }
@@ -13181,7 +13294,7 @@ var __AresiumEngine = (() => {
     if (inPreamble) return inPreamble;
     const named = profile.bankInColumn;
     if (named && headerRow >= 0) {
-      const column = rows[headerRow].findIndex((h) => headerKey(h) === headerKey(named.column));
+      const column = rows[headerRow].findIndex((h) => (0, import_header_words.headerKey)(h) === (0, import_header_words.headerKey)(named.column));
       const cells = column < 0 ? [] : rows.slice(headerRow + 1).map((r) => (r[column] ?? "").toLowerCase());
       const inColumn = named.names.find((n) => cells.some((cell2) => cell2.includes(n.toLowerCase())));
       if (inColumn) return inColumn;
@@ -13190,11 +13303,11 @@ var __AresiumEngine = (() => {
   }
   function profileLayout(profile, rows, headerRow, separator) {
     const header = headerRow >= 0 ? trimRow(rows[headerRow]) : [];
-    const keys = uniqueHeader(headerRow >= 0 ? rows[headerRow].map((h) => h.trim()) : []).map(headerKey);
+    const keys = uniqueHeader(headerRow >= 0 ? rows[headerRow].map((h) => h.trim()) : []).map(import_header_words.headerKey);
     const at = (column) => {
       for (const name of column === void 0 ? [] : names(column)) {
         if (typeof name === "number") return name;
-        const i2 = keys.indexOf(headerKey(name));
+        const i2 = keys.indexOf((0, import_header_words.headerKey)(name));
         if (i2 >= 0) return i2;
       }
       return void 0;
@@ -13554,84 +13667,7 @@ var __AresiumEngine = (() => {
   }
 
   // src/engine/readers/guess.ts
-  var WORDS = {
-    date: [
-      "buchungstag",
-      "buchungsdatum",
-      "buchung",
-      "datum",
-      "date",
-      "bookingdate",
-      "completeddate",
-      "transactiondate",
-      "umsatztag",
-      "belegdatum",
-      "booked",
-      "tag"
-    ],
-    valueDate: ["valuta", "valutadatum", "wertstellung", "wert", "valuedate"],
-    amount: ["betrag", "umsatz", "amount", "summe", "value", "total", "betrageur", "amounteur"],
-    debit: ["soll", "belastung", "debit", "ausgang", "ausgabe", "moneyout", "paidout", "withdrawal", "lastschrift"],
-    credit: ["haben", "gutschrift", "credit", "eingang", "einnahme", "moneyin", "paidin", "deposit"],
-    balance: ["saldo", "kontostand", "balance", "guthaben", "saldonachbuchung", "runningbalance"],
-    counterparty: [
-      "zahlungsbeteiligter",
-      "namezahlungsbeteiligter",
-      "beguenstigter",
-      "zahlungspflichtiger",
-      "empfaenger",
-      "auftraggeber",
-      "name",
-      "payee",
-      "payer",
-      "partner",
-      "partnername",
-      "merchant",
-      "counterparty",
-      "haendler",
-      "gegenpartei",
-      "gegenseite",
-      "beguenstigterzahlungspflichtiger",
-      "auftraggeberempfaenger",
-      "recipient",
-      "sender"
-    ],
-    text: [
-      "verwendungszweck",
-      "zweck",
-      "purpose",
-      "reference",
-      "paymentreference",
-      "referenz",
-      "memo",
-      "description",
-      "beschreibung",
-      "details",
-      "buchungsdetails",
-      "text",
-      "notes",
-      "notiz",
-      "betreff",
-      "vorgangverwendungszweck",
-      "information",
-      "buchungsinformation"
-    ],
-    kind: ["buchungstext", "umsatzart", "vorgang", "type", "transactiontype", "art", "buchungsart", "umsatztyp", "typ"],
-    iban: ["iban", "kontonummer", "accountnumber", "konto", "partneriban", "ibanzahlungsbeteiligter", "kontonummeriban"],
-    accountIban: ["auftragskonto", "ibanauftragskonto", "eigeneiban", "ownaccount"],
-    currency: ["waehrung", "currency", "ccy"],
-    reference: ["transactionid", "transaktionsid", "transaktionscode", "referenznummer", "buchungsreferenz", "id"],
-    status: ["status", "state", "zustand", "info"]
-  };
-  function wordScore(header, role) {
-    const key = headerKey(header);
-    let best = 0;
-    for (const word of WORDS[role]) {
-      const fits = word.length <= 4 ? key === word || key === `${word}eur` : key.includes(word);
-      if (fits && word.length > best) best = word.length;
-    }
-    return best;
-  }
+  var import_header_words2 = __toESM(require_header_words(), 1);
   var hasLetter = (v) => /\p{L}/u.test(v);
   var DE_DECIMAL = /\d,\d{1,2}(?!\d)/;
   var EN_DECIMAL = /\d\.\d{1,2}(?!\d)/;
@@ -13640,7 +13676,7 @@ var __AresiumEngine = (() => {
   function findHeader(rows) {
     for (let i2 = 0; i2 < Math.min(rows.length, 60); i2++) {
       const cells = trimRow(rows[i2]);
-      if (cells.some((v) => /^(plannedamount|forecastamount|budgetamount)/.test(headerKey(v)))) continue;
+      if (cells.some((v) => /^(plannedamount|forecastamount|budgetamount)/.test((0, import_header_words.headerKey)(v)))) continue;
       const filled = cells.filter(Boolean);
       if (filled.length < 3 || filled.length < cells.length * 0.6) continue;
       if (!filled.every((v) => hasLetter(v) && !isDateLike(v) && !DE_DECIMAL.test(v) && !EN_DECIMAL.test(v))) continue;
@@ -13749,13 +13785,13 @@ var __AresiumEngine = (() => {
       roles[role] = j;
       taken.add(j);
     };
-    const byWord = (role, kinds) => columns.filter((col) => !taken.has(col.index) && kinds.includes(col.kind) && wordScore(col.header, role) > 0).sort((a, b) => wordScore(b.header, role) - wordScore(a.header, role))[0];
+    const byWord = (role, kinds) => columns.filter((col) => !taken.has(col.index) && kinds.includes(col.kind) && (0, import_header_words2.wordScore)(col.header, role) > 0).sort((a, b) => (0, import_header_words2.wordScore)(b.header, role) - (0, import_header_words2.wordScore)(a.header, role))[0];
     const dates = columns.filter((col) => col.kind === "date");
-    const booking = [...dates].sort((a, b) => wordScore(b.header, "date") - wordScore(b.header, "valueDate") - (wordScore(a.header, "date") - wordScore(a.header, "valueDate")) || a.index - b.index)[0];
+    const booking = [...dates].sort((a, b) => (0, import_header_words2.wordScore)(b.header, "date") - (0, import_header_words2.wordScore)(b.header, "valueDate") - ((0, import_header_words2.wordScore)(a.header, "date") - (0, import_header_words2.wordScore)(a.header, "valueDate")) || a.index - b.index)[0];
     if (booking) {
       take("date", booking.index);
-      if (wordScore(booking.header, "date") === 0) unsure.add("date");
-      const value = dates.find((col) => col !== booking && wordScore(col.header, "valueDate") > 0) ?? dates.find((col) => col !== booking);
+      if ((0, import_header_words2.wordScore)(booking.header, "date") === 0) unsure.add("date");
+      const value = dates.find((col) => col !== booking && (0, import_header_words2.wordScore)(col.header, "valueDate") > 0) ?? dates.find((col) => col !== booking);
       if (value) take("valueDate", value.index);
     }
     const amountCols = columns.filter((col) => col.kind === "amount");
@@ -13817,7 +13853,7 @@ var __AresiumEngine = (() => {
     else if (roles.amount !== void 0 && !anyNegative) unsure.add("sign");
     for (const col of columns.filter((c) => c.kind === "iban" && !taken.has(c.index))) {
       const distinct = new Set(col.values.map(normalizeIban));
-      if (distinct.size === 1 && !distinct.has(null) && data.length > 1 || wordScore(col.header, "accountIban") > 0) {
+      if (distinct.size === 1 && !distinct.has(null) && data.length > 1 || (0, import_header_words2.wordScore)(col.header, "accountIban") > 0) {
         if (roles.accountIban === void 0) take("accountIban", col.index);
       } else if (roles.iban === void 0) take("iban", col.index);
     }
@@ -13828,9 +13864,9 @@ var __AresiumEngine = (() => {
     const reference = byWord("reference", ["text", "number"]);
     if (reference && new Set(reference.values.filter(Boolean)).size === reference.values.filter(Boolean).length) take("reference", reference.index);
     const bookingType = (col) => col.values.filter(Boolean).every((v) => /^(lastschrift|sepa.lastschrift|überweisung|sepa.überweisung|gutschrift|kartenzahlung|kartenverfügung|dauerauftrag|card payment|transfer)$/i.test(v.trim()));
-    const purpose = columns.filter((col) => col.kind === "text" && !taken.has(col.index) && wordScore(col.header, "text") > wordScore(col.header, "kind") && wordScore(col.header, "text") > 0).sort((a, b) => wordScore(b.header, "text") - wordScore(a.header, "text"))[0];
+    const purpose = columns.filter((col) => col.kind === "text" && !taken.has(col.index) && (0, import_header_words2.wordScore)(col.header, "text") > (0, import_header_words2.wordScore)(col.header, "kind") && (0, import_header_words2.wordScore)(col.header, "text") > 0).sort((a, b) => (0, import_header_words2.wordScore)(b.header, "text") - (0, import_header_words2.wordScore)(a.header, "text"))[0];
     if (purpose) take("text", purpose.index);
-    const type = columns.filter((col) => col.kind === "text" && !taken.has(col.index) && wordScore(col.header, "kind") > 0 && bookingType(col)).sort((a, b) => wordScore(b.header, "kind") - wordScore(a.header, "kind"))[0];
+    const type = columns.filter((col) => col.kind === "text" && !taken.has(col.index) && (0, import_header_words2.wordScore)(col.header, "kind") > 0 && bookingType(col)).sort((a, b) => (0, import_header_words2.wordScore)(b.header, "kind") - (0, import_header_words2.wordScore)(a.header, "kind"))[0];
     if (type) take("kind", type.index);
     for (const role of ["kind", "counterparty", "text"]) {
       if (roles[role] !== void 0) continue;
@@ -14071,7 +14107,7 @@ ${line}`;
 
   // src/engine/readers/read.ts
   var isPaypalHeader = (row) => {
-    const keys = new Set(row.map(headerKey));
+    const keys = new Set(row.map(import_header_words.headerKey));
     return (keys.has("transaktionscode") || keys.has("transactionid")) && ["netto", "net", "brutto", "gross"].some((k) => keys.has(k));
   };
   function savedLayoutFor(text3, saved) {
@@ -14409,6 +14445,7 @@ ${line}`;
   }
 
   // src/engine/readers/share.ts
+  var import_header_words3 = __toESM(require_header_words(), 1);
   var MAX_CELL = 60;
   var MAX_COLUMNS = 80;
   var MAX_BYTES = 8e3;
@@ -14519,6 +14556,7 @@ ${line}`;
       const reason = looksPersonal(word);
       if (reason) return no(reason);
     }
+    if (!(0, import_header_words3.hasHeaderWords)(header, copy2)) return no("unrecognisedHeader");
     const shared = {
       version: 1,
       separator,

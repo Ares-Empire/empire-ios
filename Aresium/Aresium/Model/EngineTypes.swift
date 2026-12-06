@@ -210,7 +210,7 @@ nonisolated struct FileReading: Codable, Equatable, Sendable {
 }
 
 /// `shareableLayout`'s answer: the layout as it may be sent (without `name` and `profile`), or why it may not
-/// (`iban`, `email`, `date`, `amount`, `digits`, `tooLong`, `tooWide`, `tooLarge`, `invalid`).
+/// (`iban`, `email`, `date`, `amount`, `digits`, `tooLong`, `tooWide`, `tooLarge`, `unrecognisedHeader`, `invalid`).
 nonisolated enum ShareCheck: Decodable, Equatable, Sendable {
     case shareable(CsvLayout)
     case notShareable(reason: String)

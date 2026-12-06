@@ -93,7 +93,10 @@ Why these and not others:
   file's layout) and "Tell us about your bank" (the name of a bank the guide does not know) go after a tap on Send
   (tried again by themselves later if that try fails, `BankOutbox`) and are kept up to 12 months. They stay on the
   label: they are anonymous on purpose and carry no name of the sender, so the exception's name condition can't be
-  met. Not linked, as nothing in them identifies the sender. So Aresium's label reads "Data Not Linked to You: User
+  met. Not linked, as nothing in them identifies the sender. They carry the bank's name and the layout only: the app
+  and the server take a layout with a header only when its date and money columns carry recognisable header labels
+  (brief 404), so a payment row or a title line never goes as a header; the app version and language in the request
+  are discarded before saving and left out of the owner's emails. So Aresium's label reads "Data Not Linked to You: User
   Content"; "Data Not Collected" would also need these two sends off it.
 - **Aresium's camera and photos: nothing collected** (brief 31, 2026-10-27). Import → Scan receipt uses the camera
   through Apple's document scanner (`NSCameraUsageDescription`: "The camera scans your receipts. The photo stays on

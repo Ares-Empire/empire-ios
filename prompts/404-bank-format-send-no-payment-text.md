@@ -1,6 +1,6 @@
 # 404: Aresium, a bank format send never carries a payment's text
 
-Status: draft
+Status: built, in review
 Repos: `aresium` (the engine), `ares-empire` (the account server's hook), `empire-ios` (the engine bundle). A worktree
 per repo, branch `<builder>/404-bank-format-header` in each (`<builder>` is `codex` or `claude`).
 Model: set at launch (see the job's start line) · Review: full (privacy): finders from both families, each blocking or

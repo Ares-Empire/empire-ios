@@ -12,4 +12,4 @@ Data date: 2026-10-31T21:23:06.000Z
 
 Source and licence: https://download.geofabrik.de/europe/germany.html (OpenStreetMap); https://www.openstreetmap.org/copyright; https://opendatacommons.org/licenses/odbl/1-0/
 
-Packed database built from the Germany extract; aresium 39de6ce394a750b110bb985369d99bd91f97c6c1.
+Packed database built from the Germany extract; aresium 035438d062f5e01c909e74e6b246f69fed929fd2.
