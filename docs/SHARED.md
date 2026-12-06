@@ -178,11 +178,21 @@ posted with the Empire token to the account server's `feedback` collection, whic
 (`ares-empire/docs/ACCOUNTS.md` → Contact & support). Logic in `SupportForm`/`SupportMessage`/`SupportAPI` (tests in
 `EmpireTests/SupportTests`); a 401 logs out, a 429 says "too many", a 403 never closes the app; sample mode only
 pretends. Screenshots (DEBUG, any app showing the sheet): `-supportKind <kind>`, `-supportText <text>`,
-`-supportPhase sending|sent|offline|tooMany|loggedOut|other|invalidEmail`, `-supportEmail <text>`. **Without a login**, Aresium and Arestia open the form as `.contact(identity)`. It asks for an email address,
-which starts empty, and an optional name. It posts a `ContactMessage` to the open `contact` collection. The message
-includes the app, version, iOS and topic in its footer. The record also carries the app language and the empty
-`website` honeypot. The server allows five messages per hour per address. The request and footer are tested in
-`AresiumTests/SupportContactTests`.
+`-supportPhase sending|sent|offline|tooMany|loggedOut|other|invalidEmail`, `-supportName <text>`, `-supportEmail <text>`. **Without a login**, Aresium and Arestia open the form as `.contact(identity)`. Under the message it asks
+for the sender's **name, then an email address**, one box, both starting empty and both required: Send works only
+with a name that is more than spaces and an email, whose form is checked on Send as before (brief 402). The line under
+the box shows the values sent with them, "Sent with your message: Aresium 1.0 (32) · iOS 27.0 · iPhone
+· English" (`SupportForm.sentDetails`: the footer's own `ContactMessage.details` and the language's name, so the two
+can't drift; the topic is in the Topic row). Why the name is required: with
+the person's name shown in the form next to what is sent, the form meets Apple's optional-disclosure exception, so
+Aresium's App Store privacy label leaves Contact & support out (`docs/APP-STORE.md` → App Privacy, owner,
+2026-12-06); an optional name would put Email Address, Name and Customer Support back on it. It posts a
+`ContactMessage` (which is never built without a name) to the open `contact` collection; the name goes out trimmed,
+on one line and within the server's 100 characters (`ContactMessage.sentName`). The message includes the app, version,
+iOS and topic in its footer. The record also carries the app language and the empty `website` honeypot. The server
+allows five messages per hour per address and keeps the name optional for the websites' forms. The request, the name
+rule and the footer are tested in `AresiumTests/SupportContactTests`. Apps with a login are unchanged: no name or
+email field, the account's address gets the answer.
 
 ## Push
 

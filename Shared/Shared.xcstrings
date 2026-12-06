@@ -650,6 +650,17 @@
         }
       }
     },
+    "Name" : {
+      "comment" : "Contact form: the sender's name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        }
+      }
+    },
     "Name (optional)" : {
       "localizations" : {
         "de" : {
@@ -874,6 +885,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird gesendet…"
+          }
+        }
+      }
+    },
+    "Sent with your message: %@. The answer comes by email, to this address." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit deiner Nachricht gesendet: %@. Die Antwort kommt per E-Mail an diese Adresse."
           }
         }
       }
@@ -1291,16 +1312,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die E-Mail-Adresse deines Kontos. Dorthin bekommst du einen Link, um ein neues Passwort zu wählen."
-          }
-        }
-      }
-    },
-    "Your app version, iOS version and language are sent with it. The answer comes by email, to this address." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App-Version, iOS-Version und Sprache werden mitgeschickt. Die Antwort kommt per E-Mail an diese Adresse."
           }
         }
       }

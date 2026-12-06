@@ -282,7 +282,7 @@ nonisolated enum LaunchArguments {
         "-openSheet", "-openProvince", "-openRun", "-openMatch", "-openNote", "-openPosition", "-openBestMatch",
         "-tab", "-filter", "-library", "-search", "-tabSearch", "-scrollTo", "-sampleCategory", "-sampleMonth",
         "-sampleTransaction", "-sampleRecategorise", "-sampleIntroProgress", "-supportKind", "-supportText",
-        "-supportPhase", "-supportEmail", "-confirmLanguage", "-switchLanguage", "-openAccount", "-accountEmail",
+        "-supportPhase", "-supportName", "-supportEmail","-confirmLanguage", "-switchLanguage", "-openAccount", "-accountEmail",
         "-accountPhase", "-openCodeEntry", "-openGuide", "-guidePlace", "-guideSearch", "-tour",
         "-sampleReading", "-formatBank", "-formatPhase", "-formatMessage", "-sampleReceiptShop", "-sampleDropHover",
         "-openLayouts", "-layoutsAt", "-layoutsZoom",

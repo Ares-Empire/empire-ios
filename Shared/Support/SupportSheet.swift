@@ -2,8 +2,8 @@ import SwiftUI
 
 /// "Contact & support" (every app's Settings → Help): pick what it is about, write it, send it. The account server mails
 /// it to the owner (ares-empire/docs/ACCOUNTS.md → Contact & support); the answer comes by email to the account's address.
-/// Without a login the form also asks for the email to
-/// answer to and, optionally, a name.
+/// Without a login the form also asks for the sender's name and the email to answer to, both required (the name since
+/// brief 402: `ContactMessage`).
 /// Present it as a sheet: `SupportSheet(session: session, accent: app.accent, sample: sample)`; it sets its own detent
 /// and background, and asks before closing over unsent text. A place that opens it for one purpose passes the kind and
 /// the start of the text (Arestemis's "Suggest a shop": an idea, "Suggest a shop: "); the text box then has the
@@ -14,7 +14,7 @@ struct SupportSheet: View {
     @State private var confirmsDiscard = false
     @FocusState private var writing: Bool
     @FocusState private var replyField: ReplyField?
-    private enum ReplyField { case email, name }
+    private enum ReplyField { case name, email }
     @Environment(\.dismiss) private var dismiss
 
     /// - Parameters:
@@ -89,12 +89,14 @@ struct SupportSheet: View {
                 messageBox.padding(.top, 10)
                 if form.length > form.maxLength - 500 { counter.padding(.top, 8) }
 
-                if form.sendsWithoutLogin {
+                if let details = form.sentDetails {
                     SectionHeading(text: String(localized: LocalizedStringResource("Answer to", table: "Shared",
                                                                                    locale: .appLanguage)))
                         .padding(.leading, 4).padding(.top, 26)
                     replyBox.padding(.top, 10)
-                    Text("Your app version, iOS version and language are sent with it. The answer comes by email, to this address.",
+                    // The values themselves (Apple's optional-disclosure exception: clear what is sent), from the
+                    // same function that writes them into the message.
+                    Text("Sent with your message: \(details). The answer comes by email, to this address.",
                          tableName: "Shared")
                         .font(AppFont.text(12)).foregroundStyle(Ink.muted).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -164,19 +166,21 @@ struct SupportSheet: View {
             .accessibilityLabel(Text("Message", tableName: "Shared"))
     }
 
-    /// Without a login: the email to answer to and an optional name, as the account forms' fields.
+    /// Without a login: the sender's name, then the email to answer to, as the account forms' fields. Both are needed
+    /// before Send works; the name heads the box, so the form shows who sends it (Apple's optional-disclosure
+    /// exception, `ContactMessage`).
     private var replyBox: some View {
         VStack(spacing: 0) {
+            FormField(placeholder: String(localized: LocalizedStringResource(
+                          "Name", table: "Shared", locale: .appLanguage, comment: "Contact form: the sender's name")),
+                      text: $form.name, kind: .name)
+                .focused($replyField, equals: .name).submitLabel(.next).onSubmit { replyField = .email }
+            SettingsDivider()
             FormField(placeholder: String(localized: LocalizedStringResource("Email", table: "Shared",
                                                                              locale: .appLanguage)),
                       text: $form.email, kind: .email)
                 .textContentType(.emailAddress)
-                .focused($replyField, equals: .email).submitLabel(.next).onSubmit { replyField = .name }
-            SettingsDivider()
-            FormField(placeholder: String(localized: LocalizedStringResource("Name (optional)", table: "Shared",
-                                                                             locale: .appLanguage)),
-                      text: $form.name, kind: .name)
-                .focused($replyField, equals: .name).submitLabel(.done)
+                .focused($replyField, equals: .email).submitLabel(.done)
         }
         .glassCard(accent: accent)
         .opacity(form.phase == .sending ? 0.55 : 1)
@@ -246,9 +250,9 @@ struct SupportSheet: View {
 
 #if DEBUG
 extension SupportForm {
-    /// Screenshots: `-supportKind problem|idea|question|other`, `-supportText <text>`, `-supportEmail <text>` (the
-    /// address to answer to, without a login), `-supportPhase sending|sent|offline|tooMany|loggedOut|other|invalidEmail`
-    /// (the last five: a failed send).
+    /// Screenshots: `-supportKind problem|idea|question|other`, `-supportText <text>`, `-supportName <text>` and
+    /// `-supportEmail <text>` (the sender's name and the address to answer to, without a login),
+    /// `-supportPhase sending|sent|offline|tooMany|loggedOut|other|invalidEmail` (the last five: a failed send).
     func applyDebugArguments(_ arguments: [String]) {
         func value(_ name: String) -> String? {
             guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
@@ -256,6 +260,7 @@ extension SupportForm {
         }
         if let kind = value("-supportKind").flatMap(SupportKind.init(rawValue:)) { self.kind = kind }
         if let text = value("-supportText") { self.text = text }
+        if let name = value("-supportName") { self.name = name }
         if let email = value("-supportEmail") { self.email = email }
         switch value("-supportPhase") {
         case "sending": debugPhase(.sending)

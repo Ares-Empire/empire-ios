@@ -37,6 +37,11 @@
 	</array>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
+		<!-- Contact & support (Shared/Support, `ContactMessage`): Email Address, Name and Customer Support are listed here,
+		     as this manifest lists every data type the app sends and the server keeps. The App Store privacy label leaves
+		     them out under Apple's optional-disclosure exception (https://developer.apple.com/app-store/app-privacy-details/
+		     → Optional Disclosure; brief 402, owner, 2026-12-06): docs/APP-STORE.md → App Privacy says how the form meets
+		     each condition. -->
 		<!-- Email address from Contact & support, so the owner can answer. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
@@ -50,7 +55,7 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- Optional name from Contact & support. -->
+		<!-- Name from Contact & support (required without a login, brief 402). -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeName</string>
@@ -63,7 +68,9 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- Other User Content: a bank name or file layout the person chooses to send, kept up to 12 months. -->
+		<!-- Other User Content: a bank name or file layout the person chooses to send ("Help Aresium learn your bank",
+		     "Tell us about your bank"), kept up to 12 months. Also on the App Store label: these sends are anonymous on
+		     purpose and carry no name, so the optional-disclosure exception can't apply to them. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
