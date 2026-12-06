@@ -3,12 +3,15 @@
 
 The key (a team key with the App Manager role) lives only in the Mac's Keychain, item "Ares Empire App Store Connect
 API key": the password is the base64 of Apple's .p8 file, the account is the key ID, the comment holds the issuer ID.
-Nothing about the key is ever written to a file. Uses only the standard library and openssl (no extra packages).
+The key is written to a file only for xcodebuild, which reads nothing else: `key-file` puts it in a private folder
+that `testflight.sh` makes and deletes when it ends. Uses only the standard library and openssl (no extra packages).
 
   python3 scripts/asc.py get '/v1/apps?filter[bundleId]=de.ares-empire.aresium'
   python3 scripts/asc.py post /v1/betaGroups body.json
   python3 scripts/asc.py patch /v1/betaAppLocalizations/<id> body.json
   python3 scripts/asc.py delete /v1/betaGroups/<id>/relationships/builds body.json
+  python3 scripts/asc.py key-file <private folder>   (prints: <.p8 path> <key ID> <issuer ID>; for xcodebuild's
+                                                   -authenticationKeyPath/-authenticationKeyID/-authenticationKeyIssuerID)
 """
 import base64
 import json
@@ -97,7 +100,23 @@ def request(method, path, body=None):
     return int(status), (json.loads(raw) if raw.strip() else None)
 
 
+def write_key_file(folder):
+    """Writes the .p8 into `folder` (which must be the caller's own: mode 0700) for xcodebuild; returns (path, key ID,
+    issuer ID). The file is created new with mode 0600, never over an existing one."""
+    if os.stat(folder).st_mode & 0o077 or os.stat(folder).st_uid != os.getuid():
+        raise SystemExit(f"{folder} must be a folder only you can open (chmod 700).")
+    key_id, issuer, key = keychain()
+    path = os.path.join(folder, f"AuthKey_{key_id}.p8")
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "wb") as f:
+        f.write(key)
+    return path, key_id, issuer
+
+
 def main(argv):
+    if len(argv) == 3 and argv[1] == "key-file":
+        print(*write_key_file(argv[2]))
+        return 0
     if len(argv) < 3:
         print(__doc__)
         return 2
