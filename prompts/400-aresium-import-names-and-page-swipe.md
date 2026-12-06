@@ -1,6 +1,6 @@
 # 400: Aresium, imports named by their date, and a swipe turns the pushed pages
 
-Status: built, in review
+Status: merged (PR35, 7 Dec)
 Branch: `codex/400-import-names-page-swipe` · Worktree: `../empire-ios-400-import-names-page-swipe` · Model:
 `gpt-6.2-sol`, effort `high` (two small, well-bounded changes; the swipe needs care with gestures that race, which high
 effort buys cheaply; Astra's extra cost isn't needed for this size)
