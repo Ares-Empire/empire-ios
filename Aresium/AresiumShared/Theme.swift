@@ -18,7 +18,11 @@ struct Palette {
     /// The two cards under the big number (brief 390): the card colour as it stands on the wall, without seeing through it,
     /// so a soft shadow under it shows only around it; in dark and red mode the card and its edge alone.
     var raisedCard: Color { dark ? card : Color(hex: "FAFBFD") }
-    var raisedEdge: Color { red ? line : Color.white.opacity(dark ? 0.10 : 0.9) }
+    /// The light on their upper part, fading downwards, and their edge: bright at the top left, quiet at the bottom right
+    /// (brief 401, the glass of `GlassCard`). On the light wall the card is lit already.
+    var raisedSheen: Color { red ? Color(hex: "FFD2D8").opacity(0.07) : dark ? Color.white.opacity(0.045) : .clear }
+    var raisedEdge: Color { red ? Color(hex: "FFD2D8").opacity(0.30) : Color.white.opacity(dark ? 0.20 : 0.95) }
+    var raisedEdgeShade: Color { red ? Color(hex: "FFD2D8").opacity(0.09) : Color.white.opacity(dark ? 0.05 : 0.7) }
     var cardShadow: Color { dark ? .clear : Color(hex: "0F1628").opacity(0.16) }
     /// The month picked in its list: a card under its row with the line around it.
     var pickedRow: Color { red ? card2 : dark ? Color(hex: "1A1C23").opacity(0.82) : card }

@@ -50,18 +50,20 @@ struct NumbersScreen: View {
     @ViewBuilder private var content: some View {
         if let months = store.resultMonths {
             if let month = store.month(scope), let result = store.result(scope) {
+                // The month's number and its two cards are one piece, the months another: the cards stand closer to the
+                // number they make up than to the list below (brief 401).
                 VStack(spacing: 0) {
                     MonthNumber(month: month, result: result, lastPayment: months.lastPayment, palette: palette)
                         .padding(.horizontal, 18).padding(.top, Self.top)
                     SideCards(result: result, palette: palette) { pick(DashboardRoute(monthPage: month.key, side: $0)) }
-                        .padding(.horizontal, 18).padding(.top, 46)
+                        .padding(.horizontal, 18).padding(.top, 28)
                     // Brief 215: while no category is chosen, the way to them.
                     if let openCategories, store.waitsForCategories {
                         CategoriesCard(palette: palette, open: openCategories).padding(.horizontal, 18).padding(.top, 18)
                     }
                     MonthsList(months: months, names: store.dashboard?.months ?? [], shown: month.key, palette: palette,
                                openOverview: { pick(.overview()) }, show: show)
-                        .padding(.top, 30)
+                        .padding(.top, 38)
                 }
             } else {
                 EmptyMessage(text: String(localized: "No payments recorded."), palette: palette)
@@ -91,13 +93,15 @@ private struct MonthNumber: View {
     var body: some View {
         let title = ResultWording.month(month)
         let caption = ResultWording.caption(running: month.partial, lastPayment: lastPayment)
+        // The big number's line keeps about a third of its size free above and below its figures: the month and the
+        // caption move into that room, so the three read as one.
         VStack(spacing: 0) {
             CapsLabel(text: title, color: palette.secondary)
             BigNumber(text: Money.signedTotal(result.value))
                 .foregroundStyle(month.partial ? palette.secondary : palette.ink)
-                .padding(.top, 10)
-            Text(verbatim: caption).font(AppFont.text(15, weight: .semibold)).foregroundStyle(palette.secondary)
-                .padding(.top, -2)
+                .padding(.top, -4)
+            Text(verbatim: caption).font(AppFont.text(14.5, weight: .medium)).foregroundStyle(palette.secondary)
+                .padding(.top, -8)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -125,11 +129,57 @@ private struct BigNumber: View {
         .dynamicTypeSize(.large)
     }
 
-    /// The figures stand closer than the font sets them, the sign keeps its distance.
+    /// The figures stand closer than the font sets them, the sign a little apart. The euro sign is smaller, so the
+    /// figures carry the number: before them (English) at their top, as on a price, after them (German) on their line,
+    /// close by, where the font's full space left a gap as wide as a figure.
     private func number(_ text: String, _ size: CGFloat) -> Text {
-        let sign = text.prefix { !$0.isNumber && $0 != "€" }
-        let figures = Text(verbatim: String(text.dropFirst(sign.count))).tracking(-size / 24)
-        return Text("\(Text(verbatim: String(sign)).tracking(size / 24))\(figures)").font(AppFont.number(size, weight: .bold))
+        let parts = AmountParts(text)
+        let unit = (size * 0.58).rounded()
+        func run(_ text: String, _ size: CGFloat, weight: Font.Weight = .bold, tracking: CGFloat = 0,
+                 raised: CGFloat = 0) -> AttributedString {
+            var piece = AttributedString(text)
+            piece.font = AppFont.number(size, weight: weight)
+            piece.tracking = tracking
+            piece.baselineOffset = raised
+            return piece
+        }
+        // The sign stands a little farther from what follows than the figures from each other (a small euro sign after
+        // it needs more room than a figure). The font's minus is narrower than its plus in the same width, so it moves
+        // closer by the difference, 0.08 of the size: "−315 €" read as "- 315 €".
+        let signTracking = (parts.leading.isEmpty ? -size / 72 : size / 24) - (parts.sign == "−" ? size * 0.08 : 0)
+        var line = run(parts.sign, size, tracking: signTracking)
+        if !parts.leading.isEmpty {
+            // JetBrains Mono's figures are 0.73 of its size high: raised by the difference, the euro's top meets theirs.
+            line += run(parts.leading, unit, weight: .semibold, tracking: size / 40, raised: (size - unit) * 0.73)
+        }
+        line += run(parts.figures, size, tracking: -size / 24)
+        if !parts.trailing.isEmpty {
+            line += run(" ", size / 5)
+            line += run(parts.trailing, unit, weight: .semibold)
+        }
+        return Text(line)
+    }
+}
+
+/// An amount as the big number draws it: its sign, a currency before or after the figures, and the figures, so each can
+/// have its own size. Spaces around the currency go; text without figures is all figures.
+struct AmountParts: Equatable {
+    var sign = "", leading = "", figures = "", trailing = ""
+
+    init(_ text: String) {
+        guard let first = text.firstIndex(where: \.isNumber), let last = text.lastIndex(where: \.isNumber) else {
+            figures = text
+            return
+        }
+        let head = text[..<first]
+        sign = String(head.prefix { "+−-".contains($0) })
+        leading = head.dropFirst(sign.count).trimmingCharacters(in: .whitespaces)
+        figures = String(text[first...last])
+        trailing = text[text.index(after: last)...].trimmingCharacters(in: .whitespaces)
+    }
+
+    init(sign: String = "", leading: String = "", figures: String, trailing: String = "") {
+        (self.sign, self.leading, self.figures, self.trailing) = (sign, leading, figures, trailing)
     }
 }
 
@@ -170,14 +220,14 @@ private struct SideCard: View {
     let open: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Ink.cardRadius, style: .continuous)
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text(verbatim: side.title).font(AppFont.text(15, weight: .bold))
+                    Text(verbatim: side.title).font(AppFont.text(14, weight: .semibold))
                         .foregroundStyle(side == .income ? palette.incomeText : palette.expenseText)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.muted)
                 }
                 ZStack(alignment: .leading) {
                     ForEach(amounts, id: \.self) { number($0).lineLimit(1).hidden() }
@@ -185,10 +235,9 @@ private struct SideCard: View {
                 }
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
-            .padding(EdgeInsets(top: 15, leading: 16, bottom: 15, trailing: 14))
+            .padding(EdgeInsets(top: 16, leading: 16, bottom: 17, trailing: 15))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background { shape.fill(palette.raisedCard.shadow(.drop(color: palette.cardShadow, radius: 13, y: 10))) }
-            .overlay { shape.strokeBorder(palette.raisedEdge) }
+            .background { RaisedCard(shape: shape, palette: palette) }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -197,7 +246,26 @@ private struct SideCard: View {
     }
 
     private func number(_ text: String) -> some View {
-        WholeWords(text).font(AppFont.number(24, weight: .bold)).foregroundStyle(palette.ink)
+        WholeWords(text).font(AppFont.number(25, weight: .bold)).tracking(-0.4).foregroundStyle(palette.ink)
+    }
+}
+
+/// The cards' surface, as the Empire's glass is lit (`GlassCard`) but drawn with shapes alone, as it lies on the start
+/// screen the chooser shrinks: a little light from the top and an edge bright at the top left that fades along it. On
+/// the light wall the card stands out on a soft shadow, its shape's own (no pass).
+private struct RaisedCard: View {
+    let shape: RoundedRectangle
+    let palette: Palette
+
+    var body: some View {
+        shape.fill(palette.raisedCard.shadow(.drop(color: palette.cardShadow, radius: 13, y: 10)))
+            .overlay {
+                shape.fill(LinearGradient(colors: [palette.raisedSheen, .clear], startPoint: .top, endPoint: .bottom))
+            }
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: [palette.raisedEdge, palette.raisedEdgeShade],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
     }
 }
 
