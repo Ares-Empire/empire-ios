@@ -2141,7 +2141,7 @@ var __AresiumEngine = (() => {
           "tag"
         ],
         valueDate: ["valuta", "valutadatum", "wertstellung", "wert", "valuedate"],
-        amount: ["betrag", "umsatz", "amount", "summe", "value", "total", "betrageur", "amounteur", "brutto", "gross"],
+        amount: ["betrag", "umsatz", "amount", "summe", "value", "total", "betrageur", "amounteur"],
         debit: ["soll", "belastung", "debit", "ausgang", "ausgabe", "moneyout", "paidout", "withdrawal", "lastschrift"],
         credit: ["haben", "gutschrift", "credit", "eingang", "einnahme", "moneyin", "paidin", "deposit"],
         balance: ["saldo", "kontostand", "balance", "guthaben", "saldonachbuchung", "runningbalance"],
@@ -2197,6 +2197,9 @@ var __AresiumEngine = (() => {
       function headerKey2(name) {
         return name.normalize("NFC").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/€/g, "eur").replace(/[^a-z0-9]/g, "");
       }
+      var SHARE_WORDS = {
+        amount: ["brutto", "gross"]
+      };
       var DATE_LABELS = /* @__PURE__ */ new Map([
         ["starteddate", "date"],
         ["datumdesbeginns", "datum"],
@@ -2204,7 +2207,7 @@ var __AresiumEngine = (() => {
       ]);
       var keyForRole = (key, role) => role === "date" ? DATE_LABELS.get(key) ?? key : key;
       function wordScore2(header, role) {
-        const key = keyForRole(headerKey2(header), role);
+        const key = headerKey2(header);
         let best = 0;
         for (const word of WORDS[role]) {
           const fits = word.length <= 4 ? key === word || key === `${word}eur` : key.includes(word);
@@ -2218,7 +2221,8 @@ var __AresiumEngine = (() => {
           const key = headerKey2(header[index]);
           return roles.some((role) => {
             const label = keyForRole(key, role);
-            return WORDS[role].some((word) => suffixes.some((suffix) => label === word + suffix));
+            const words2 = [...WORDS[role], ...SHARE_WORDS[role] ?? []];
+            return words2.some((word) => suffixes.some((suffix) => label === word + suffix));
           });
         };
         if (header.length === 0) return true;
