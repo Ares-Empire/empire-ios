@@ -2,7 +2,7 @@
 
 Status: draft v4 after the council on section 2b (`docs/reviews/2026-12-06-aresium-import-list-2b.md`): add and mark;
 ready for the build
-Branch: `codex/396-aresium-import-list` · Worktree: `../empire-ios-396-import-list` · Model: chosen at the start
+Branch: `codex/396-aresium-import-list` · Worktree: `../empire-ios-396-import-list` · Model: gpt-6.2-sol, xhigh (intricate data and deletion from a tight brief; mac-capacity OK 2026-12-06)
 Review: full review (deletes data, new store version)
 
 ## Goal
