@@ -146,16 +146,18 @@ Leave Sign-in required off and the Marketing URL empty. Both Aresium web roots o
 Use [Aresium support](https://aresium.de/kontakt) as the Support URL. Attach the
 [made-up bank file](app-review/aresium-tour-bank.csv), generated once from `TourData.vrBankCSV` for 30 November 2026.
 
-**Review notes**
+**Review notes** (the owner's wording, 2026-12-06: drag and drop, the unknown bank)
 
-> Aresium is a personal finance dashboard that runs on the iPhone. Aresium has no bank connection, moves no
-> money and gives no financial advice. It reads only bank or PayPal files you choose to import. It processes
-> those files on the iPhone and keeps the financial data there. No account or sign-in is required.
+> Aresium is a personal finance dashboard that runs on the iPhone. Aresium has no bank connection, moves no money
+> and gives no financial advice. It reads only bank or PayPal files you choose to import. It processes those files
+> on the iPhone and keeps the financial data there. No account or sign-in is required.
 >
-> Tap **Start tour** on the first screen to try the dashboard with made-up data. To try the import, save the
-> attached sample to Files, tap **Import data**, then choose the file. Aresium reads CSV, CAMT XML, MT940,
-> Excel (.xlsx) and supported bank exports in ZIP archives. After import, choose categories to see the payments
-> grouped and totalled. The optional receipt scanner reads on the iPhone and keeps no photo.
+> Tap Start tour on the first screen to try the dashboard with made-up data. To try the import, save the attached
+> sample to Files, tap Import data, then choose the file, or drag and drop it into the app. Aresium reads CSV,
+> CAMT XML, MT940, Excel (.xlsx) and supported bank exports in ZIP archives. If Aresium doesn't know the bank, it
+> shows the first payments as it read them and asks whether they look right; if not, it tries another reading or
+> lets you pick the columns yourself. After import, choose categories to see the payments grouped and totalled.
+> The optional receipt scanner reads on the iPhone and keeps no photo.
 
 ### The demo login (the lead makes it)
 
