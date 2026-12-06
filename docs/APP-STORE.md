@@ -179,8 +179,12 @@ others (owner, 2026-10-25): internal TestFlight only. Arestoteles likewise for n
 ## App Store page (Aresium 1.0)
 
 Written 2026-12-06 (brief 397); the owner read it the same day: German subtitle with Bank-Export, a section on where
-the data stays, no bank's name in the screenshots (owner, 2026-12-06). The lead enters it with `scripts/asc.py`. Nothing of it is
-in App Store Connect yet. The numbers in brackets are characters, counted by script; Apple's limit is in the first
+the data stays, no bank's name in the screenshots (owner, 2026-12-06). **Entered in App Store Connect as a draft on
+2026-12-06** (version 1.0, with the owner's OK, through `scripts/asc.py`): both languages' description, keywords,
+promotional text, subtitle, support and privacy URLs, the copyright, Finance, the age rating (4+), the six
+screenshots per language and the review notes. Still open there: the App Review contact (the owner's name, phone
+and email: his to enter), the made-up bank file as review attachment (the API answered 500 twice; attach it on the
+web page), App Privacy (the API has no access to it: check it on the web page), price and availability, the build, and the submission. The numbers in brackets are characters, counted by script; Apple's limit is in the first
 column. The keywords stay under 100 counted either way, characters or UTF-8 bytes (an umlaut is two bytes). Support
 URL, privacy policy and the review notes: above.
 
