@@ -69,8 +69,8 @@
 			</array>
 		</dict>
 		<!-- Other User Content: a bank name or file layout the person chooses to send ("Help Aresium learn your bank",
-		     "Tell us about your bank"), kept up to 12 months. Declared: these sends are anonymous on purpose and carry no
-		     name, so the optional-disclosure exception can't apply to them. -->
+		     "Tell us about your bank"), kept up to 12 months. Also on the App Store label: these sends are anonymous on
+		     purpose and carry no name, so the optional-disclosure exception can't apply to them. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>

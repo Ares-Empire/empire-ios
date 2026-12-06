@@ -88,7 +88,7 @@ Why these and not others:
     that box; Send works only with a name (`SupportForm.canSend`, `ContactMessage` refuses a message without one).
   - *Chosen by the person each time*: each message goes only on a tap on Send; nothing is sent again by itself.
   If the form ever loses one of these (the name made optional, a message sent without a tap), Email Address, Name and
-  Customer Support (linked) go back on the label and into `Aresium/Aresium/PrivacyInfo.xcprivacy`.
+  Customer Support (linked) go back on the App Store label (the privacy manifest lists them either way).
 - **Aresium's bank sends: Other User Content, not linked.** "Help Aresium learn your bank" (a bank's name and its
   file's layout) and "Tell us about your bank" (the name of a bank the guide does not know) go after a tap on Send
   (tried again by themselves later if that try fails, `BankOutbox`) and are kept up to 12 months. They stay on the
