@@ -191,6 +191,23 @@ struct ResultMonthsTests {
         #expect(uneven[1] == 130 && uneven[0] > 60 && uneven[2] > uneven[0] && abs(uneven.reduce(0, +) - 310) < 0.01)
     }
 
+    /// Brief 401: the big number draws its sign, currency and figures each in its own size, from the amount as written.
+    @Test func theBigNumbersParts() {
+        let cases: [(Double, AppLanguage, AmountParts)] = [
+            (897, .english, AmountParts(sign: "+", leading: "€", figures: "897")),
+            (897, .german, AmountParts(sign: "+", figures: "897", trailing: "€")),
+            (-1_334, .english, AmountParts(sign: "−", leading: "€", figures: "1,334")),
+            (-1_334, .german, AmountParts(sign: "−", figures: "1.334", trailing: "€")),
+            (115_800, .german, AmountParts(sign: "+", figures: "115.800", trailing: "€")),
+            (0, .english, AmountParts(leading: "€", figures: "0")),
+            (0, .german, AmountParts(figures: "0", trailing: "€")),
+        ]
+        for (value, language, parts) in cases {
+            #expect(AmountParts(Money.signedTotal(value, language: language)) == parts, "\(value) in \(language)")
+        }
+        #expect(AmountParts("—") == AmountParts(figures: "—"), "text without figures stays whole")
+    }
+
     // MARK: the words
 
     @Test func theMonthAndWhatItsNumberIs() async throws {
