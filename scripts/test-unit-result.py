@@ -47,15 +47,18 @@ def summary(path):
 
 def results_by_name(path):
     """{"Suite/test()": (result, {argument case: result})} for every test case the bundle ran: result "Passed",
-    "Failed", "Skipped", ...; the argument cases of a parameterized test by their own identifier (Xcode's
-    `...?args=<hash>`), none for a plain test."""
-    found = {}
+    "Failed", "Skipped", ...; the argument cases of a parameterized test by Xcode's own identifier for each
+    (`...?args=<hash>`), none for a plain test. An entry that can't be trusted is None: the same test identifier twice,
+    or an argument case without an identifier or with one another case of the test also has."""
+    entries = {}
 
     def walk(node):
         if node.get("nodeType") == "Test Case" and node.get("nodeIdentifier"):
-            cases = {child.get("nodeIdentifierURL") or child.get("name"): child.get("result")
-                     for child in node.get("children", []) if child.get("nodeType") == "Arguments"}
-            found[node["nodeIdentifier"]] = (node.get("result"), cases)
+            cases = [(child.get("nodeIdentifierURL"), child.get("result"))
+                     for child in node.get("children", []) if child.get("nodeType") == "Arguments"]
+            keys = [key for key, _ in cases]
+            unique = all(keys) and len(set(keys)) == len(keys)
+            entries.setdefault(node["nodeIdentifier"], []).append((node.get("result"), dict(cases)) if unique else None)
         for child in node.get("children", []):
             walk(child)
 
@@ -64,7 +67,7 @@ def results_by_name(path):
             walk(node)
     except ValueError:
         pass
-    return found
+    return {name: found[0] if len(found) == 1 else None for name, found in entries.items()}
 
 
 # A crash ends the run early or restarts it: tests after it may never have run, so rerunning only the crashed test
@@ -113,12 +116,17 @@ else:
             duration += rerun["duration"]
 
         def passed_again(name):
-            # The rerun passed this test and every argument case the first run had, matched by identifier. A test
-            # missing from either run's tree (unreadable, or not run) does not pass.
-            if name not in before or name not in ran:
+            # Fail closed: both runs must have one clear entry for the test (missing, unreadable or ambiguous entries
+            # never pass); the first run's entry must show the failure (for a parameterized test, in at least one
+            # case); and the rerun must have run exactly the first run's cases, matched by identifier, passing each.
+            first, again_ = before.get(name), ran.get(name)
+            if first is None or again_ is None:
                 return False
-            result, cases = ran[name]
-            return result == "Passed" and all(cases.get(case) == "Passed" for case in before[name][1])
+            (first_result, first_cases), (result, cases) = first, again_
+            if first_result != "Failed" or (first_cases and "Failed" not in first_cases.values()):
+                return False
+            return (result == "Passed" and set(cases) == set(first_cases)
+                    and all(case == "Passed" for case in cases.values()))
 
         flaky = sorted(name for name in failed if passed_again(name))
         again = sorted(name for name in failed if not passed_again(name))
