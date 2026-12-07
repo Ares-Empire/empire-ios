@@ -215,8 +215,10 @@ screenshots per language and the review notes. Then entered too: the App Review 
 web page; the API answered 500 to a CSV), and manual release (the owner releases 1.0 after approval). On the web page too: the price (free, all countries), the
 availability (174 countries and regions, all but China mainland, which needs an ICP filing number; new countries
 included), and the App Privacy answers as in → App Privacy (Other User Content, not linked, App Functionality, no
-tracking), saved but not yet published: Apple's Publish asks the owner to declare them correct. Still open: that
-publish, the build, and the submission. The numbers in brackets are characters, counted by script; Apple's limit is in the first
+tracking), published 2026-12-07 with the owner's yes (Apple's Publish declares them correct). Content rights
+(App Information): uses third-party content with the rights to it (the OpenStreetMap places list under ODbL and the
+fonts, credited in Fonts & licences; set through the API, 2026-12-07). **Submitted for review on 2026-12-07** (build 33,
+`reviewSubmissions` through the API, the owner's yes after his test of build 33); release stays manual. The numbers in brackets are characters, counted by script; Apple's limit is in the first
 column. The keywords stay under 100 counted either way, characters or UTF-8 bytes (an umlaut is two bytes). Support
 URL, privacy policy and the review notes: above.
 
