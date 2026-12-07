@@ -46,14 +46,16 @@ def summary(path):
 
 
 def results_by_name(path):
-    """{"Suite/test()": (result, arguments)} for every test case the bundle ran: result "Passed", "Failed", "Skipped",
-    ...; arguments = how many argument cases of a parameterized test ran (0 for a plain test)."""
+    """{"Suite/test()": (result, {argument case: result})} for every test case the bundle ran: result "Passed",
+    "Failed", "Skipped", ...; the argument cases of a parameterized test by their own identifier (Xcode's
+    `...?args=<hash>`), none for a plain test."""
     found = {}
 
     def walk(node):
         if node.get("nodeType") == "Test Case" and node.get("nodeIdentifier"):
-            arguments = sum(child.get("nodeType") == "Arguments" for child in node.get("children", []))
-            found[node["nodeIdentifier"]] = (node.get("result"), arguments)
+            cases = {child.get("nodeIdentifierURL") or child.get("name"): child.get("result")
+                     for child in node.get("children", []) if child.get("nodeType") == "Arguments"}
+            found[node["nodeIdentifier"]] = (node.get("result"), cases)
         for child in node.get("children", []):
             walk(child)
 
@@ -111,9 +113,12 @@ else:
             duration += rerun["duration"]
 
         def passed_again(name):
-            # The rerun passed this test, with at least as many argument cases as the first run had.
-            result, arguments = ran.get(name, (None, 0))
-            return result == "Passed" and arguments >= before.get(name, (None, 0))[1]
+            # The rerun passed this test and every argument case the first run had, matched by identifier. A test
+            # missing from either run's tree (unreadable, or not run) does not pass.
+            if name not in before or name not in ran:
+                return False
+            result, cases = ran[name]
+            return result == "Passed" and all(cases.get(case) == "Passed" for case in before[name][1])
 
         flaky = sorted(name for name in failed if passed_again(name))
         again = sorted(name for name in failed if not passed_again(name))
