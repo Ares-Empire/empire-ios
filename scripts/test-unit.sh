@@ -70,6 +70,73 @@ flatd_pairing() {
     return 1
 }
 
+arestia_setting='SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) ARESTIA_UNIT_TESTS'
+
+# One xcodebuild test run into its own result bundle and log. Sets status.
+run_tests() {
+    local app="$1" bundle="$2" log="$3"
+    shift 3
+    rm -rf "$bundle"
+    # Avoid a ten-minute simulator sysdiagnose after an assertion failure; test issues stay in the result bundle.
+    # Ad-hoc signing preserves simulator entitlements (Keychain/App Groups) without an Apple account.
+    env -u TEST_RUNNER_SHARED_LOGIN_PROBE -u TEST_RUNNER_SHARED_LOGIN_PROBE_TOKEN \
+        TEST_RUNNER_PICKER_TIMINGS="$timing" TEST_RUNNER_VAULT_TIMINGS="$timing" TEST_RUNNER_FIXED_COST_TIMINGS="$timing" \
+        TEST_RUNNER_LOCAL_PLACES_MEASURE="$timing" TEST_RUNNER_LOCAL_PLACES_PACKED=1 \
+        TEST_RUNNER_LOCAL_PLACES_SCRIPT="$PWD/Aresium/Aresium/Engine/aresium-engine.js" \
+        TEST_RUNNER_LOCAL_PLACES_GZIP="$PWD/Aresium/Aresium/Engine/de.places.bin.gz" \
+        xcodebuild test -project "$app/$app.xcodeproj" -scheme "$app" -configuration Debug \
+        -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "build/test-unit/$app" \
+        -resultBundlePath "$bundle" -parallel-testing-enabled NO -collect-test-diagnostics never "$@" \
+        CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+        >"$log" 2>&1 &
+    child=$!
+    status=0
+    wait "$child" || status=$?
+    child=''
+}
+
+# The result bundle's own record for NameFileTests/<test>: "Passed", not a skip or a cancel.
+names_result() {
+    xcrun xcresulttool get test-results tests --path "$1" --compact 2>/dev/null | python3 -c '
+import json, sys
+def find(node, path):
+    if node.get("nodeType") == "Test Case" and path[-1:] == ["NameFileTests"] and node.get("name") == sys.argv[1]:
+        return node.get("result")
+    for child in node.get("children", []):
+        found = find(child, path + [node.get("name")])
+        if found:
+            return found
+try:
+    print(next((r for r in (find(n, []) for n in json.load(sys.stdin).get("testNodes", [])) if r), "missing"))
+except ValueError:
+    print("unreadable")
+' "$2"
+}
+
+# Arestia's runner checks: the live TLS suites and the cross-process names test ran and passed. With a rerun (log and
+# bundle as third and fourth arguments), a suite or test that ran to its end and failed in the first run counts if it
+# passed in its rerun; a suite that never finished in the first run gets no credit from a rerun of part of it.
+arestia_checks() {
+    local log="$1" bundle="$2" rerun_log="${3:-}" rerun_bundle="${4:-}" ok=0 suite result
+    local names_test='aSecondProcessesWriteIsReadUnderTheLock()'
+    for suite in LiveFlatdTests RouteTLSTests; do
+        if ! grep -q "Suite $suite passed" "$log" \
+            && ! { [[ -n "$rerun_log" ]] && grep -q "Suite $suite failed" "$log" \
+                   && grep -q "Suite $suite passed" "$rerun_log"; }; then
+            echo "Arestia: the live TLS suite $suite did not run and pass." >&2
+            ok=1
+        fi
+    done
+    result=$(names_result "$bundle" "$names_test")
+    if [[ "$result" == Failed && -n "$rerun_bundle" ]]; then result=$(names_result "$rerun_bundle" "$names_test"); fi
+    if [[ "$result" != Passed ]]; then
+        echo "Arestia: NameFileTests/$names_test must run and pass in the unit-test runner (result: $result)." >&2
+        grep -F -e "Test $names_test was cancelled" -e "Test $names_test skipped" "$log" ${rerun_log:+"$rerun_log"} >&2 || true
+        ok=1
+    fi
+    return "$ok"
+}
+
 mkdir -p build/test-unit
 udid='' child='' summary='' fake='' remote_fake=''
 locks=()
@@ -150,7 +217,7 @@ for app in "${apps[@]}"; do
     fi
     case "$app" in
         Arestemis|Empire) filters+=("-skip-testing:${app}Tests/SharedLoginProbe") ;;
-        Arestia) filters+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) ARESTIA_UNIT_TESTS') ;;
+        Arestia) filters+=("$arestia_setting") ;;
     esac
     # Use two independently pinned loopback listeners. Port 0 lets the OS assign the ports atomically.
     if [[ "$app" == Arestia ]] && (( ! timing )); then
@@ -175,53 +242,44 @@ for app in "${apps[@]}"; do
         export TEST_RUNNER_ARESTIA_ARRIVALS="$fake_root"
     fi
     result="build/test-unit/$app.xcresult"
-    rm -rf "$result"
+    log="build/test-unit/$app.log"
     started=$SECONDS
-    # Avoid a ten-minute simulator sysdiagnose after an assertion failure; test issues stay in the result bundle.
-    # Ad-hoc signing preserves simulator entitlements (Keychain/App Groups) without an Apple account.
-    env -u TEST_RUNNER_SHARED_LOGIN_PROBE -u TEST_RUNNER_SHARED_LOGIN_PROBE_TOKEN \
-        TEST_RUNNER_PICKER_TIMINGS="$timing" TEST_RUNNER_VAULT_TIMINGS="$timing" TEST_RUNNER_FIXED_COST_TIMINGS="$timing" \
-        TEST_RUNNER_LOCAL_PLACES_MEASURE="$timing" TEST_RUNNER_LOCAL_PLACES_PACKED=1 \
-        TEST_RUNNER_LOCAL_PLACES_SCRIPT="$PWD/Aresium/Aresium/Engine/aresium-engine.js" \
-        TEST_RUNNER_LOCAL_PLACES_GZIP="$PWD/Aresium/Aresium/Engine/de.places.bin.gz" \
-        xcodebuild test -project "$app/$app.xcodeproj" -scheme "$app" -configuration Debug \
-        -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "build/test-unit/$app" \
-        -resultBundlePath "$result" -parallel-testing-enabled NO -collect-test-diagnostics never "${filters[@]}" \
-        CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-        >"build/test-unit/$app.log" 2>&1 &
-    child=$!
-    status=0
-    wait "$child" || status=$?
-    child=''
-    if [[ "$app" == Arestia ]] && (( ! timing )); then
-        log="build/test-unit/$app.log"
-        if ! grep -q 'Suite LiveFlatdTests passed' "$log" || ! grep -q 'Suite RouteTLSTests passed' "$log"; then
-            echo "Arestia: the live TLS suites did not run and pass." >&2
-            status=1
-        fi
-        names_test='aSecondProcessesWriteIsReadUnderTheLock()'
-        # The result bundle's own record for exactly this test in its suite: "Passed", not a skip or a cancel.
-        names_result=$(xcrun xcresulttool get test-results tests --path "$result" --compact 2>/dev/null | python3 -c '
-import json, sys
-def find(node, path):
-    if node.get("nodeType") == "Test Case" and path[-1:] == ["NameFileTests"] and node.get("name") == sys.argv[1]:
-        return node.get("result")
-    for child in node.get("children", []):
-        found = find(child, path + [node.get("name")])
-        if found:
-            return found
-try:
-    print(next((r for r in (find(n, []) for n in json.load(sys.stdin).get("testNodes", [])) if r), "missing"))
-except ValueError:
-    print("unreadable")
-' "$names_test")
-        if [[ "$names_result" != Passed ]]; then
-            echo "Arestia: NameFileTests/$names_test must run and pass in the unit-test runner (result: $names_result)." >&2
-            grep -F -e "Test $names_test was cancelled" -e "Test $names_test skipped" "$log" >&2 || true
-            status=1
+    run_tests "$app" "$result" "$log" "${filters[@]}"
+    rerun_result='' rerun_log=''
+    if (( ci && ! timing )); then
+        # On GitHub a test that failed runs once more on its own (scripts/test-unit-result.py says why); one that then
+        # passes is reported as flaky. Many failures, a crash or a broken build are not run twice.
+        rerun_filters=()
+        while IFS= read -r test; do
+            [[ -n "$test" ]] || continue
+            rerun_filters+=("-only-testing:${app}Tests/$test")
+        done < <(python3 scripts/test-unit-result.py --rerunnable "$result" "$log" "$status")
+        if (( ${#rerun_filters[@]} )); then
+            echo "$app: ${#rerun_filters[@]} failed test(s); running them once more:"
+            printf '  %s\n' "${rerun_filters[@]#-only-testing:}"
+            if [[ "$app" == Arestia ]]; then rerun_filters+=("$arestia_setting"); fi
+            first_status=$status
+            rerun_result="build/test-unit/$app.rerun.xcresult"
+            rerun_log="build/test-unit/$app.rerun.log"
+            run_tests "$app" "$rerun_result" "$rerun_log" "${rerun_filters[@]}"
+            rerun_status=$status
+            status=$first_status
         fi
     fi
-    if ! python3 scripts/test-unit-result.py "$app" "$result" "$status" "$((SECONDS-started))" "$summary"; then
+    if [[ "$app" == Arestia ]] && (( ! timing )); then
+        if [[ -n "$rerun_result" ]]; then
+            arestia_checks "$log" "$result" "$rerun_log" "$rerun_result" || rerun_status=1
+        else
+            arestia_checks "$log" "$result" || status=1
+        fi
+    fi
+    if [[ -n "$rerun_result" ]]; then
+        report=("$rerun_result" "$rerun_status")
+    else
+        report=()
+    fi
+    if ! python3 scripts/test-unit-result.py "$app" "$result" "$status" "$((SECONDS-started))" "$summary" \
+        ${report[@]+"${report[@]}"}; then
         failed=1
     fi
 done
@@ -229,8 +287,10 @@ python3 - "$summary" <<'PY'
 import json, sys
 with open(sys.argv[1]) as file:
     rows = [json.loads(line) for line in file]
+flaky = sum(r.get('flaky', 0) for r in rows)
 print(f"Total: {sum(r['tests'] for r in rows)} tests, {sum(r['failures'] for r in rows)} failures, "
-      f"{sum(r['duration'] for r in rows):.2f}s; {sum(not r['ok'] for r in rows)} app runs failed")
+      f"{sum(r['duration'] for r in rows):.2f}s; {sum(not r['ok'] for r in rows)} app runs failed"
+      + (f"; {flaky} flaky (passed on a rerun)" if flaky else ""))
 PY
 rm "$summary"
 exit "$failed"

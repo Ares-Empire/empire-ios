@@ -53,12 +53,27 @@ python3 scripts/strings.py check
 
 The runner needs Xcode 27.1 and the iOS 27.0 iPhone 17 runtime. It creates a unique `test-unit-…` simulator and deletes
 it on success, failure or interruption; `--keep-simulator` retains it. It builds Debug with ad-hoc signing, without an
-Apple account, serializes test execution, selects only the app's unit-test target and never retries. Logs, derived
-data and `.xcresult` bundles stay in `build/test-unit/`. Each app's result is replaced on its next run; simultaneous
+Apple account, serializes test execution and selects only the app's unit-test target. Locally it never retries. Logs,
+derived data and `.xcresult` bundles stay in `build/test-unit/`. Each app's result is replaced on its next run; simultaneous
 runs of the same app are refused. A failure prints test names from the result bundle; build/launch failures point to
 the local log, with each failure's first line. GitHub runs a separate job per app with `--ci` and uploads no
 artifacts. `--ci` leaves out the receipt tests listed in the script's `ci_skips` (Vision's barcode detection finds
 nothing on GitHub's virtual Macs, 2026-11-07); run them locally before merging receipt work.
+
+**Reruns on GitHub (`--ci`, since 2026-12-07).** A test that fails is run once more on its own, but only when one to
+three tests failed, each has a suite name, and xcodebuild ended with its test-failure status. A broken build, a crash,
+a runner or destination error, or a run with many failures is not run a second time.
+A test that passes on its rerun counts as passed. It is still printed as `flaky:` with its first failure and gets a
+GitHub warning on the run, and the Total line counts the flaky tests. A test that fails on its rerun too keeps the job
+red. So does any failure that isn't rerun, and a rerun that misses a test or one of its argument cases (matched
+by Xcode's identifier for each case).
+Why: GitHub's virtual Macs run the suites four to five times slower than this Mac (Arestia: 460–685 s against 125 s).
+Real-time deadlines in the app then run out in a different test each time: on 2026-12-06, 3 of 14 Arestia jobs and 3
+Aresium jobs went red on changes that never touched those apps. Brief 242 ruled out retries so that red would mean a
+real bug. Reruns keep that for test failures: a flake that passes on its rerun no longer turns the job red, a
+failure that repeats still does, and the warning keeps the flake from going unseen. The real fix for Arestia is a test-only seam for its deadlines (flat board T859). Arestia's runner checks
+(the live TLS suites and the cross-process names test) count a test that failed and then passed on its rerun, but
+only for a suite that ran to its end in the first run.
 
 For a build or an AXe screen check, create your own simulator as described in [AGENTS.md](../AGENTS.md) and keep derived
 data inside `build/`. Shared-login probes, UI tests, AXe checks, notifications delivered to a phone, camera, Face ID
