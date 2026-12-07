@@ -1,6 +1,6 @@
 # 401: Aresium, the Numbers start screen polished: the result, Income and Expenses
 
-Status: draft
+Status: merged (PR38, 7 Dec; variant A, owner)
 Branch: `claude/401-numbers-start-polish` · Worktree: `../empire-ios-401-numbers-start-polish` · Model: a fresh Claude
 agent on Opus (the look of a screen with clear style rules: `CLAUDE.md` → Who builds; global CLAUDE.md → Claude models)
 Check: one fresh Codex reviewer, the screen only
