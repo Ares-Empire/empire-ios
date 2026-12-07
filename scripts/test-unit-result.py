@@ -2,14 +2,15 @@
 the local result bundle.
 
     test-unit-result.py <app> <bundle> <status> <elapsed> <summary file> [<rerun bundle> <rerun status>]
-    test-unit-result.py --rerunnable <bundle> <xcodebuild log>
+    test-unit-result.py --rerunnable <bundle> <xcodebuild log> <xcodebuild status>
 
 On GitHub (test-unit.sh --ci) a test that fails is run once more on its own, because GitHub's virtual Macs run the
 suites four to five times slower than a Mac and real-time deadlines in some tests then run out (2026-12-06: Arestia
 460-685 s there, 125 s on the Mac). A test that passes on its rerun counts as passed but stays visible: it is printed
 as flaky and gets a GitHub warning. --rerunnable prints the first run's failing tests, one per line, only when a rerun
-can help: one to three failed tests, each named by its suite, in a run that ended normally. A broken build, a crash
-or a run with many failures prints nothing and is not run a second time."""
+can help: one to three failed tests, each named by its suite, in a run that ended normally with xcodebuild's
+test-failure status (65) and no crash. A broken build, a crash, a runner or destination error, or a run with many
+failures prints nothing and is not run a second time."""
 import json
 import os
 import subprocess
@@ -30,25 +31,29 @@ def summary(path):
     """Counts and failures of a result bundle, or None when it can't be read."""
     try:
         data = xcresult("summary", path)
-        failed = {}
+        failed, texts = {}, []
         for failure in data["testFailures"]:
             name = failure.get("testIdentifierString") or failure.get("testName", "Unknown test")
-            text = (failure.get("failureText") or "").strip().splitlines()
-            failed.setdefault(name, text[0][:300] if text else "")
+            text = (failure.get("failureText") or "").strip()
+            texts.append(text)
+            lines = text.splitlines()
+            failed.setdefault(name, lines[0][:300] if lines else "")
         return dict(tests=data["totalTestCount"] - data["skippedTests"], failures=data["failedTests"],
                     duration=data.get("finishTime", 0) - data.get("startTime", 0),
-                    passed=data["result"] == "Passed", failed=failed)
+                    passed=data["result"] == "Passed", failed=failed, texts=texts)
     except (ValueError, KeyError):
         return None
 
 
 def results_by_name(path):
-    """{"Suite/test()": "Passed" | "Failed" | "Skipped" | ...} for every test case the bundle ran."""
+    """{"Suite/test()": (result, arguments)} for every test case the bundle ran: result "Passed", "Failed", "Skipped",
+    ...; arguments = how many argument cases of a parameterized test ran (0 for a plain test)."""
     found = {}
 
     def walk(node):
         if node.get("nodeType") == "Test Case" and node.get("nodeIdentifier"):
-            found[node["nodeIdentifier"]] = node.get("result")
+            arguments = sum(child.get("nodeType") == "Arguments" for child in node.get("children", []))
+            found[node["nodeIdentifier"]] = (node.get("result"), arguments)
         for child in node.get("children", []):
             walk(child)
 
@@ -65,24 +70,29 @@ def results_by_name(path):
 CRASH_SIGNS = ("Restarting after unexpected exit", "Early unexpected exit", "crashed with signal", "Test crashed")
 
 
-def rerunnable(bundle, log_path):
+def rerunnable(bundle, log_path, status):
+    # 65 is xcodebuild's status when tests ran and some failed; anything else (a destination or runner error, an
+    # interruption) is not something a rerun can clear.
+    if status != "65":
+        return []
     first = summary(bundle)
     try:
         with open(log_path, errors="replace") as file:
             log = file.read()
     except OSError:
         return []
+    # Every failure message counts here, not only each test's first: a test may record an issue and then crash.
     if (not first or first["tests"] == 0 or "** TEST FAILED **" not in log or any(sign in log for sign in CRASH_SIGNS)
-            or any(text.startswith("Crash") for text in first["failed"].values())):
+            or any(text.startswith("Crash") for text in first["texts"])):
         return []
-    if 0 < first["failures"] <= MAX_RERUN and 0 < len(first["failed"]) <= MAX_RERUN \
-            and all("/" in name for name in first["failed"]):
+    # Each failed test is named exactly once by its suite, and the count of failed tests matches the names.
+    if 0 < first["failures"] == len(first["failed"]) <= MAX_RERUN and all("/" in name for name in first["failed"]):
         return sorted(first["failed"])
     return []
 
 
 if sys.argv[1] == "--rerunnable":
-    print("\n".join(rerunnable(sys.argv[2], sys.argv[3])))
+    print("\n".join(rerunnable(sys.argv[2], sys.argv[3], sys.argv[4])))
     sys.exit(0)
 
 app, path, status, elapsed, output = sys.argv[1:6]
@@ -96,11 +106,17 @@ else:
     ok = status == "0" and failures == 0 and tests > 0 and first["passed"]
     if rerun_path is not None:
         rerun = summary(rerun_path)
-        ran = results_by_name(rerun_path)
+        before, ran = results_by_name(path), results_by_name(rerun_path)
         if rerun:
             duration += rerun["duration"]
-        flaky = sorted(name for name in failed if ran.get(name) == "Passed")
-        again = sorted(name for name in failed if ran.get(name) != "Passed")
+
+        def passed_again(name):
+            # The rerun passed this test, with at least as many argument cases as the first run had.
+            result, arguments = ran.get(name, (None, 0))
+            return result == "Passed" and arguments >= before.get(name, (None, 0))[1]
+
+        flaky = sorted(name for name in failed if passed_again(name))
+        again = sorted(name for name in failed if not passed_again(name))
         # Every test that failed in the first run ran again and passed; the rerun's status also carries the runner's
         # own checks (Arestia's live suites).
         ok = (tests > 0 and not again and rerun is not None and rerun["passed"] and rerun["failures"] == 0

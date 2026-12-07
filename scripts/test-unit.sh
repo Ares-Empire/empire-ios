@@ -114,13 +114,15 @@ except ValueError:
 }
 
 # Arestia's runner checks: the live TLS suites and the cross-process names test ran and passed. With a rerun (log and
-# bundle as third and fourth arguments), a suite or test that failed in the first run counts if it passed in its rerun.
+# bundle as third and fourth arguments), a suite or test that ran to its end and failed in the first run counts if it
+# passed in its rerun; a suite that never finished in the first run gets no credit from a rerun of part of it.
 arestia_checks() {
     local log="$1" bundle="$2" rerun_log="${3:-}" rerun_bundle="${4:-}" ok=0 suite result
     local names_test='aSecondProcessesWriteIsReadUnderTheLock()'
     for suite in LiveFlatdTests RouteTLSTests; do
         if ! grep -q "Suite $suite passed" "$log" \
-            && ! { [[ -n "$rerun_log" ]] && grep -q "Suite $suite passed" "$rerun_log"; }; then
+            && ! { [[ -n "$rerun_log" ]] && grep -q "Suite $suite failed" "$log" \
+                   && grep -q "Suite $suite passed" "$rerun_log"; }; then
             echo "Arestia: the live TLS suite $suite did not run and pass." >&2
             ok=1
         fi
@@ -251,7 +253,7 @@ for app in "${apps[@]}"; do
         while IFS= read -r test; do
             [[ -n "$test" ]] || continue
             rerun_filters+=("-only-testing:${app}Tests/$test")
-        done < <(python3 scripts/test-unit-result.py --rerunnable "$result" "$log")
+        done < <(python3 scripts/test-unit-result.py --rerunnable "$result" "$log" "$status")
         if (( ${#rerun_filters[@]} )); then
             echo "$app: ${#rerun_filters[@]} failed test(s); running them once more:"
             printf '  %s\n' "${rerun_filters[@]#-only-testing:}"
