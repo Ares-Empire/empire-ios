@@ -17,6 +17,16 @@
         }
       }
     },
+    "%@ at the radiator" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ am Heizkörper"
+          }
+        }
+      }
+    },
     "%@ closed" : {
       "localizations" : {
         "de" : {
@@ -53,6 +63,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ fährt hoch"
+          }
+        }
+      }
+    },
+    "%@ humidity" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Luftfeuchte"
           }
         }
       }
@@ -345,12 +365,32 @@
         }
       }
     },
+    "%lld offline" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld offline"
+          }
+        }
+      }
+    },
     "%lld on" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld an"
+          }
+        }
+      }
+    },
+    "%lld open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld offen"
           }
         }
       }
@@ -545,12 +585,62 @@
         }
       }
     },
+    "Balcony" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balkon"
+          }
+        }
+      }
+    },
+    "Bathroom" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bad"
+          }
+        }
+      }
+    },
     "Battery" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Batterie"
+          }
+        }
+      }
+    },
+    "Battery low · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batterie schwach · %@"
+          }
+        }
+      }
+    },
+    "Battery low: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batterie schwach: %@"
+          }
+        }
+      }
+    },
+    "Bedroom" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlafzimmer"
           }
         }
       }
@@ -665,12 +755,32 @@
         }
       }
     },
+    "Climate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klima"
+          }
+        }
+      }
+    },
     "Closed" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zu"
+          }
+        }
+      }
+    },
+    "Closet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kammer"
           }
         }
       }
@@ -875,6 +985,16 @@
         }
       }
     },
+    "Doors" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Türen"
+          }
+        }
+      }
+    },
     "Down" : {
       "localizations" : {
         "de" : {
@@ -965,6 +1085,16 @@
         }
       }
     },
+    "Flat temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wohnungstemperatur"
+          }
+        }
+      }
+    },
     "Forget" : {
       "localizations" : {
         "de" : {
@@ -1005,6 +1135,16 @@
         }
       }
     },
+    "From 1 place" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von 1 Ort"
+          }
+        }
+      }
+    },
     "Going down" : {
       "localizations" : {
         "de" : {
@@ -1041,6 +1181,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fährt hoch auf %@"
+          }
+        }
+      }
+    },
+    "Hall" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flur"
+          }
+        }
+      }
+    },
+    "Heating · valve %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heizt · Ventil %@"
           }
         }
       }
@@ -1101,6 +1261,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schlüssel abgelehnt"
+          }
+        }
+      }
+    },
+    "Kitchen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Küche"
           }
         }
       }
@@ -1185,6 +1355,16 @@
         }
       }
     },
+    "Living room" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wohnzimmer"
+          }
+        }
+      }
+    },
     "Loading the flat" : {
       "localizations" : {
         "de" : {
@@ -1201,6 +1381,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Niedrig"
+          }
+        }
+      }
+    },
+    "Lower the target" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zieltemperatur senken"
+          }
+        }
+      }
+    },
+    "Marking as not placed…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entferne den Raum…"
+          }
+        }
+      }
+    },
+    "Mean of %lld places" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittel aus %lld Orten"
           }
         }
       }
@@ -1285,12 +1495,32 @@
         }
       }
     },
+    "Moving to %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird gespeichert…"
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name"
+          }
+        }
+      }
+    },
+    "Never seen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie gesehen"
           }
         }
       }
@@ -1335,12 +1565,42 @@
         }
       }
     },
+    "No place reporting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Ort meldet sich"
+          }
+        }
+      }
+    },
+    "No sensors yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Sensoren"
+          }
+        }
+      }
+    },
     "Not connected" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht verbunden"
+          }
+        }
+      }
+    },
+    "Not placed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht platziert"
           }
         }
       }
@@ -1405,6 +1665,16 @@
         }
       }
     },
+    "Off · frost protection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus · Frostschutz"
+          }
+        }
+      }
+    },
     "Off · motion from %@" : {
       "localizations" : {
         "de" : {
@@ -1441,6 +1711,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Offline"
+          }
+        }
+      }
+    },
+    "Offline · last seen %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline · zuletzt gesehen %@"
           }
         }
       }
@@ -1625,6 +1905,16 @@
         }
       }
     },
+    "Places" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orte"
+          }
+        }
+      }
+    },
     "Position unknown" : {
       "localizations" : {
         "de" : {
@@ -1641,6 +1931,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Problem"
+          }
+        }
+      }
+    },
+    "Raise the target" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zieltemperatur erhöhen"
           }
         }
       }
@@ -1695,6 +1995,16 @@
         }
       }
     },
+    "Room" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raum"
+          }
+        }
+      }
+    },
     "Runs it once" : {
       "localizations" : {
         "de" : {
@@ -1741,6 +2051,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zeitplan"
+          }
+        }
+      }
+    },
+    "Sending %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sende %@…"
           }
         }
       }
@@ -1825,6 +2145,16 @@
         }
       }
     },
+    "Shows each place" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt jeden Ort"
+          }
+        }
+      }
+    },
     "Signal" : {
       "localizations" : {
         "de" : {
@@ -1871,6 +2201,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Von Hand eingeschaltet"
+          }
+        }
+      }
+    },
+    "Target" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel"
           }
         }
       }
@@ -1925,6 +2265,16 @@
         }
       }
     },
+    "The flat's temperature is the mean of the fixed sensors that are online. The mobile sensor isn't counted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wohnungstemperatur ist das Mittel der festen Sensoren, die online sind. Der mobile Sensor zählt nicht mit."
+          }
+        }
+      }
+    },
     "The same as under flatd's QR code" : {
       "localizations" : {
         "de" : {
@@ -1951,6 +2301,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Sensor wartet bereits 1 Minute"
+          }
+        }
+      }
+    },
+    "The thermostat's gateway didn't answer, so the target wasn't sent. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gateway des Thermostats hat nicht geantwortet, das Ziel wurde nicht gesendet. Versuch es noch mal."
           }
         }
       }
@@ -1985,6 +2345,16 @@
         }
       }
     },
+    "Tilted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gekippt"
+          }
+        }
+      }
+    },
     "To" : {
       "localizations" : {
         "de" : {
@@ -2011,6 +2381,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "${fan} für ${minutes} Minuten einschalten"
+          }
+        }
+      }
+    },
+    "Turning off…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schalte aus…"
           }
         }
       }
@@ -2051,6 +2431,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoch"
+          }
+        }
+      }
+    },
+    "Valve closed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ventil zu"
+          }
+        }
+      }
+    },
+    "Valve unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ventil unbekannt"
           }
         }
       }
@@ -2121,6 +2521,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "QR-Code von flatd"
+          }
+        }
+      }
+    },
+    "last seen %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zuletzt gesehen %@"
+          }
+        }
+      }
+    },
+    "never seen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nie gesehen"
           }
         }
       }

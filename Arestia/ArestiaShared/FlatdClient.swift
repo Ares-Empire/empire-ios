@@ -361,6 +361,22 @@ nonisolated struct FlatdClient: Sendable {
         }
     }
 
+    /// Sets a thermostat's target (contract v1.9, "Thermostat body"). flatd answers once the gateway took the call
+    /// (which can take up to about 15 s), with the target as `pending_target_c` until the thermostat reports it; a 504
+    /// means flatd could not reach the gateway, so nothing was sent (`deviceDidNotAnswer`: callers say it that way).
+    func setTarget(_ id: String, celsius: Double) async throws -> Device {
+        try await sendDevice(body: ThermostatTarget.body(celsius), to: id, timeout: 20)
+    }
+
+    /// Places a movable sensor in a room (contract v1.9, `PATCH /api/devices/{id}` with `{"room": …}`), or nil for
+    /// "not placed". Nothing goes to the sensor; flatd answers with the device, its new `room` in the state too.
+    func place(_ id: String, inRoom room: String?) async throws -> Device {
+        let body = try JSONEncoder().encode(["room": room.map(JSONValue.string) ?? .null])
+        let data = try await send(request("api/devices/" + Self.pathID(id), method: "PATCH", body: body,
+                                          timeout: readTimeout))
+        return try decode(Device.self, data)
+    }
+
     /// A device command with a body as the 3D page sent it (BRIDGE.md: `request.body` is exactly flatd's body).
     func send(body: Data, to id: String) async throws -> Device {
         let timeout = Self.isLevelCommand(body) ? 45 : commandTimeout

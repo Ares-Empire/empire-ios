@@ -2,27 +2,38 @@ import SwiftUI
 
 /// The first tab: what the flat is doing and the few things to do about it (owner, 2026-11-19) ("not many buttons and
 /// big menu but just easy navigation"). From the top: the state in one line; cooking while it runs, with Done cooking as
-/// the one big button, else the modes and scenes as three tiles; the fans with their timers; the lights; the blinds;
-/// then the other devices. Ends with the ARESTIA band (`WordmarkScrollView`). A long press on a device renames it
+/// the one big button, else the modes and scenes as three tiles; Climate (the flat's temperature, its places behind it,
+/// and the radiator thermostat) and Doors (`ClimateViews.swift`, flatd v1.9); the fans with their timers; the lights;
+/// the blinds; then the other devices. Ends with the ARESTIA band (`WordmarkScrollView`). A long press on a device renames it
 /// (`DeviceNameViews.swift`). The Automations card at the end is gone (owner, 2026-11-20) ("why are there these text
 /// boxes for automations at the bottom? I dont think we need them.").
+/// What Home pushes: a motion light's page, or the flat's climate.
+enum HomePage: Hashable {
+    case motion(String)
+    case climate
+}
+
 struct HomeScreen: View {
     let store: FlatStore
     let openSettings: () -> Void
     let reconnect: () -> Void
     @State private var editor = RenameEditor()
-    @State private var motionPath: [String] = []
+    @State private var path: [HomePage] = []
     #if DEBUG
     @State private var openedMotion = false
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        NavigationStack(path: $motionPath) {
+        NavigationStack(path: $path) {
             home
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: String.self) { id in
-                    MotionScreen(store: store, id: id)
+                .navigationDestination(for: HomePage.self) { page in
+                    switch page {
+                    case let .motion(id): MotionScreen(store: store, id: id)
+                    // Its places can be renamed as on Home: the same editor.
+                    case .climate: ClimateScreen(store: store).environment(editor)
+                    }
                 }
         }
         .undoBar(Binding(get: { store.offer }, set: { store.offer = $0 }), accent: .arestia)
@@ -46,14 +57,19 @@ struct HomeScreen: View {
             .refreshable { store.retry() }
             #if DEBUG
             .task(id: store.hasSnapshot) {
-                // Screenshots: `-scrollToEnd` shows the band; `-scrollTo lights|blinds`; `-renameDevice <id>` opens a
-                // device's name for editing (`-renameText <text>` types into it).
+                // Screenshots: `-scrollToEnd` shows the band; `-scrollTo climate|doors|lights|blinds`; `-openClimate`
+                // pushes the Climate screen; `-renameDevice <id>` opens a device's name for editing (`-renameText
+                // <text>` types into it).
                 guard store.hasSnapshot else { return }
                 try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled else { return }
                 if !openedMotion, let id = LaunchArguments.value("-openMotion"), store.motionLight(id) != nil {
                     openedMotion = true
-                    motionPath = [id]
+                    path = [.motion(id)]
+                }
+                if !openedMotion, LaunchArguments.current.contains("-openClimate"), !store.climateSensors.isEmpty {
+                    openedMotion = true
+                    path = [.climate]
                 }
                 if LaunchArguments.current.contains("-scrollToEnd") { proxy.scrollToWordmark() }
                 if let place = LaunchArguments.value("-scrollTo") { proxy.scrollTo(place, anchor: .top) }
@@ -96,6 +112,16 @@ struct HomeScreen: View {
         let tiles = ModeTiles.tiles(store: store)
         if !tiles.isEmpty {
             ModeTiles(store: store, tiles: tiles).padding(.top, store.isCooking ? 14 : 22)
+        }
+        // The flat as it is, before what can be switched: its temperature and radiator, then the doors (v1.9).
+        if !store.climateSensors.isEmpty || !store.thermostats.isEmpty {
+            SectionTitle(text: String(localized: "Climate")).padding(.top, 30).padding(.bottom, 10).id("climate")
+            ClimateCard(store: store)
+        }
+        if !store.contacts.isEmpty {
+            SectionTitle(text: String(localized: "Doors"), value: ClimateWords.openCount(store.contacts))
+                .padding(.top, 30).padding(.bottom, 10).id("doors")
+            DoorsCard(store: store)
         }
         if !store.fans.isEmpty {
             SectionTitle(text: String(localized: "Fans"), value: FanCard.countLine(store.fans))

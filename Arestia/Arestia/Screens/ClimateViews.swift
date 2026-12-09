@@ -1,0 +1,442 @@
+import SwiftUI
+
+// The flat's climate and doors (flatd contract v1.9), in the app's plain native view; the 3D page shows the same
+// devices on the model. On Home: Climate, a card with the flat's one temperature (its places behind it, the Climate
+// screen) and the radiator thermostat with its target; Doors, a card with each door open or closed. Nothing is shown as
+// done before flatd confirmed it, offline devices say so calmly (muted, never the issue colour), and a battery shows
+// only when it is low. Charts, the heat map, presence and alerts come later and get their own places.
+
+// MARK: - Home: Climate
+
+/// A temperature: the number in JetBrains Mono, the unit smaller in the text face beside it (a space inside the mono
+/// face would be a whole digit wide); "–" when unknown. VoiceOver reads "20.4 °C".
+struct Degrees: View {
+    let celsius: Double?
+    let size: CGFloat
+    var color: Color = Ink.primary
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: size * 0.08) {
+            Text(verbatim: celsius.map { ClimateWords.number($0) } ?? "–")
+                .font(AppFont.number(size, weight: .semibold))
+                .contentTransition(.numericText())
+            if celsius != nil {
+                Text(verbatim: "°C").font(AppFont.text(max(13, size * 0.55), weight: .semibold))
+            }
+        }
+        .foregroundStyle(color)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: celsius.map { ClimateWords.temperature($0) } ?? "–"))
+    }
+}
+
+/// Home's Climate card: the flat's temperature (a tap opens its places), then each radiator thermostat.
+struct ClimateCard: View {
+    let store: FlatStore
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !store.climateSensors.isEmpty {
+                FlatTemperatureLink(store: store)
+            }
+            ForEach(Array(store.thermostats.enumerated()), id: \.element.id) { index, thermostat in
+                if index > 0 || !store.climateSensors.isEmpty { SettingsDivider() }
+                ThermostatRow(store: store, thermostat: thermostat)
+            }
+        }
+        .glassCard()
+    }
+}
+
+/// The flat's one temperature, big, with how it is made ("Mean of 3 places · 1 offline") and any sensor whose battery
+/// is low; the whole row opens the Climate screen.
+private struct FlatTemperatureLink: View {
+    let store: FlatStore
+
+    var body: some View {
+        let temperature = store.flatTemperature
+        let offline = store.climateSensors.filter { !$0.state.online }.count
+        let low = store.climateSensors.filter { $0.state.hasLowBattery }
+        NavigationLink(value: HomePage.climate) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Degrees(celsius: temperature?.celsius, size: 34)
+                    Text(verbatim: [ClimateWords.flatLine(temperature),
+                                    offline > 0 ? String(localized: "\(offline) offline") : nil]
+                        .compactMap { $0 }.joined(separator: " · "))
+                        .font(AppFont.text(13)).foregroundStyle(Ink.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !low.isEmpty {
+                        WarningLine(text: String(localized: "Battery low: \(low.map(\.label).joined(separator: ", "))"),
+                                    symbol: "battery.25percent")
+                            .padding(.top, 4)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Ink.muted).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressedScale())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("Flat temperature"))
+        .accessibilityHint(Text("Shows each place"))
+        .accessibilityIdentifier("arestia.climate.flat")
+    }
+}
+
+/// A radiator thermostat: its name and what it does now (heating with the valve's opening, or the target on its way),
+/// the target big on the right, − and + for one step (`target_step_c`) around a slider over the whole range, and the
+/// temperature it measures at the radiator. − and + send once the taps stop, the slider when it is let go; the target
+/// shows in the ember while it is on its way (sending, then flatd waiting for the thermostat), never as done before
+/// the thermostat reported it. 4 °C, its frost protection, reads Off.
+struct ThermostatRow: View {
+    let store: FlatStore
+    let thermostat: Device
+    @Environment(RenameEditor.self) private var editor
+    /// A target chosen with − / + or the slider and not sent yet.
+    @State private var draft: Double?
+    @State private var sliding = false
+    @State private var sendLater: Task<Void, Never>?
+
+    private var state: DeviceState { thermostat.state }
+    private var sending: Double? { draft ?? store.sendingTarget[thermostat.id] }
+    /// What flatd will make the target, as far as the app knows: the one on its way, else the confirmed one.
+    private var asked: Double? { store.sendingTarget[thermostat.id] ?? state.pendingTargetC ?? state.targetC }
+    private var shown: Double? { draft ?? asked }
+    private var onItsWay: Bool { sending != nil || state.pendingTargetC != nil }
+
+    var body: some View {
+        let editing = editor.isEditing(thermostat.id)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    DeviceName(store: store, device: thermostat)
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        Text(verbatim: ClimateWords.thermostatStatus(state, sending: sending, now: context.date))
+                            .font(AppFont.text(13))
+                            .foregroundStyle(ClimateWords.thermostatIsActive(state, sending: sending)
+                                             ? AppAccent.arestia.color : Ink.muted)
+                            .contentTransition(.opacity)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                if !editing {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Group {
+                            if let shown, ThermostatTarget.isOff(shown) {
+                                Text("Off").font(AppFont.text(24, weight: .semibold))
+                            } else {
+                                Degrees(celsius: shown, size: 24, color: onItsWay ? AppAccent.arestia.color : Ink.primary)
+                            }
+                        }
+                        .foregroundStyle(onItsWay ? AppAccent.arestia.color : Ink.primary)
+                        Text("Target").font(AppFont.text(11, weight: .semibold)).tracking(1.1).textCase(.uppercase)
+                            .foregroundStyle(Ink.muted)
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+            .renamable(thermostat, store: store)
+            if !editing {
+                controls.padding(.top, 12)
+                    .disabled(!state.online || shown == nil)
+            }
+            if let radiator = state.radiatorC, state.online {
+                Label {
+                    Text(verbatim: ClimateWords.atRadiator(radiator))
+                } icon: {
+                    Image(systemName: "thermometer.medium").font(.system(size: 12, weight: .medium))
+                }
+                .font(AppFont.text(13)).foregroundStyle(Ink.muted)
+                .padding(.top, 10)
+            }
+            if let battery = ClimateWords.lowBattery(state) {
+                WarningLine(text: battery, symbol: "battery.25percent").padding(.top, 8)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .opacity(state.online ? 1 : 0.6)
+        .accessibilityElement(children: .contain)
+        .onDisappear { sendNow() }
+    }
+
+    private var controls: some View {
+        let range = state.targetRange
+        return HStack(spacing: 10) {
+            RoundStepButton(symbol: "minus", label: String(localized: "Lower the target")) { step(up: false) }
+                .disabled((shown ?? range.lowerBound) <= range.lowerBound)
+            Slider(value: Binding(get: { min(range.upperBound, max(range.lowerBound, shown ?? range.lowerBound)) },
+                                  set: { draft = $0 }),
+                   in: range, step: state.targetStep, onEditingChanged: { editing in
+                sliding = editing
+                if editing { sendLater?.cancel() } else { sendNow() }
+            })
+            .tint(AppAccent.arestia.color)
+            .frame(minHeight: 44)
+            .accessibilityLabel(Text("Target"))
+            .accessibilityValue(Text(verbatim: shown.map { ClimateWords.target($0) } ?? ""))
+            .accessibilityAdjustableAction { direction in step(up: direction == .increment) }
+            RoundStepButton(symbol: "plus", label: String(localized: "Raise the target")) { step(up: true) }
+                .disabled((shown ?? range.upperBound) >= range.upperBound)
+        }
+    }
+
+    /// One step from what is shown; sent once the taps have stopped for a moment.
+    private func step(up: Bool) {
+        guard let from = shown else { return }
+        draft = ThermostatTarget.stepped(from, up: up, step: state.targetStep, range: state.targetRange)
+        sendLater?.cancel()
+        sendLater = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled, !sliding else { return }
+            sendNow()
+        }
+    }
+
+    /// The draft goes to flatd, unless it is what flatd is already making the target.
+    private func sendNow() {
+        sendLater?.cancel()
+        sendLater = nil
+        guard let value = draft else { return }
+        draft = nil
+        if let asked, abs(asked - value) < 0.05 { return }
+        store.setTarget(thermostat.id, celsius: value)
+    }
+}
+
+// MARK: - Home: Doors
+
+/// Home's Doors card: each door or window contact, closed, tilted or open.
+struct DoorsCard: View {
+    let store: FlatStore
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(store.contacts.enumerated()), id: \.element.id) { index, contact in
+                if index > 0 { SettingsDivider() }
+                DoorRow(store: store, contact: contact)
+            }
+        }
+        .glassCard()
+    }
+}
+
+/// A door: its symbol, its name, and Closed / Tilted / Open on the right (open in the ember, like anything that is on).
+/// Offline it says so calmly with when the contact was last seen, and the door is drawn closed and muted.
+private struct DoorRow: View {
+    let store: FlatStore
+    let contact: Device
+    @Environment(RenameEditor.self) private var editor
+
+    var body: some View {
+        let state = contact.state
+        let open = state.online && state.isOpen == true
+        HStack(spacing: 12) {
+            Image(systemName: open ? "door.left.hand.open" : "door.left.hand.closed")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(open ? AppAccent.arestia.color : Ink.secondary)
+                .frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                DeviceName(store: store, device: contact)
+                if !state.online {
+                    Text(verbatim: state.sensorLastSeen.map { FlatWords.lastSeen($0, now: .now) }
+                         ?? String(localized: "Never seen"))
+                        .font(AppFont.text(13)).foregroundStyle(Ink.muted)
+                }
+                if let battery = ClimateWords.lowBattery(state) {
+                    WarningLine(text: battery, symbol: "battery.25percent").padding(.top, 2)
+                }
+            }
+            Spacer(minLength: 8)
+            if !editor.isEditing(contact.id) {
+                Text(verbatim: ClimateWords.leaf(state))
+                    .font(AppFont.text(15, weight: .semibold))
+                    .foregroundStyle(open ? AppAccent.arestia.color : Ink.muted)
+                    .contentTransition(.opacity)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 56)
+        .renamable(contact, store: store)
+        .opacity(state.online ? 1 : 0.6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - the Climate screen
+
+/// The flat's temperature and its places, pushed from Home: the one number big, then each sensor with its temperature,
+/// humidity and when it was last seen (offline calmly, the last values muted), the mobile one with the room it is in
+/// and where to put it. A battery shows only when it is low.
+struct ClimateScreen: View {
+    let store: FlatStore
+    @Environment(\.dismiss) private var dismiss
+
+    /// The fixed sensors first, then the movable ones, each group in flatd's order.
+    private var places: [Device] {
+        store.climateSensors.filter { !$0.state.isMovable } + store.climateSensors.filter(\.state.isMovable)
+    }
+
+    var body: some View {
+        let temperature = store.flatTemperature
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ArestiaHeader(title: String(localized: "Climate"), back: { dismiss() }) { EmptyView() }
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        SectionHeading(text: String(localized: "Flat"))
+                        Degrees(celsius: temperature?.celsius, size: 44)
+                        Text(verbatim: ClimateWords.flatLine(temperature))
+                            .font(AppFont.text(14)).foregroundStyle(Ink.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .padding(.top, 14)
+                    SectionTitle(text: String(localized: "Places")).padding(.top, 30).padding(.bottom, 10)
+                    if places.isEmpty {
+                        Text("No sensors yet").font(AppFont.text(15)).foregroundStyle(Ink.secondary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 30).glassCard()
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(places.enumerated()), id: \.element.id) { index, sensor in
+                                if index > 0 { SettingsDivider() }
+                                PlaceRow(store: store, sensor: sensor)
+                            }
+                        }
+                        .glassCard()
+                    }
+                    Text(verbatim: ClimateWords.flatRule())
+                        .font(AppFont.text(12.5)).foregroundStyle(Ink.muted).lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4).padding(.top, 10)
+                }
+                .padding(.horizontal, 18)
+            }
+            .padding(.bottom, 40)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .background { ProvinceWall(accent: .arestia) }
+        .toolbar(.hidden, for: .navigationBar)
+        .backSwipe()
+    }
+}
+
+/// One place: the sensor's name and its line (where a movable one is, last seen, offline), the temperature big on the
+/// right with the humidity under it; a movable sensor's room as a menu under it.
+private struct PlaceRow: View {
+    let store: FlatStore
+    let sensor: Device
+    @Environment(RenameEditor.self) private var editor
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let state = sensor.state
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 6) {
+                        words
+                        reading
+                    }
+                } else {
+                    HStack(alignment: .top, spacing: 12) {
+                        words
+                        Spacer(minLength: 8)
+                        if !editor.isEditing(sensor.id) { reading }
+                    }
+                }
+            }
+            .renamable(sensor, store: store)
+            if let battery = ClimateWords.lowBattery(state) {
+                WarningLine(text: battery, symbol: "battery.25percent").padding(.top, 8)
+            }
+            if state.isMovable, !state.roomChoices.isEmpty, !editor.isEditing(sensor.id) {
+                RoomMenu(store: store, sensor: sensor).padding(.top, 12)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            DeviceName(store: store, device: sensor)
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                Text(verbatim: ClimateWords.placeLine(sensor, now: context.date))
+                    .font(AppFont.text(13)).foregroundStyle(Ink.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The last values of an offline sensor stay, muted: flatd keeps them, and they are what was last known.
+    private var reading: some View {
+        let state = sensor.state
+        return VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+            Degrees(celsius: state.temperatureC, size: 20, color: state.online ? Ink.primary : Ink.muted)
+            if let humidity = state.humidityPercent {
+                HStack(spacing: 4) {
+                    Image(systemName: "humidity").font(.system(size: 11, weight: .medium))
+                    Text(verbatim: FlatWords.percent(humidity)).font(AppFont.number(13, weight: .medium))
+                }
+                .foregroundStyle(Ink.muted)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: ClimateWords.humidity(humidity)))
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Where the mobile sensor is: a quiet well with the room (or Not placed) and a menu of the rooms flatd offers; while
+/// flatd records it, "Moving to Kitchen…" with a spinner.
+private struct RoomMenu: View {
+    let store: FlatStore
+    let sensor: Device
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Ink.rowRadius, style: .continuous)
+        let asked = store.placing[sensor.id]
+        Menu {
+            Picker(selection: Binding(get: { sensor.placedRoom ?? "" },
+                                      set: { store.place(sensor.id, inRoom: $0.isEmpty ? nil : $0) })) {
+                ForEach(sensor.state.roomChoices, id: \.self) { room in
+                    Text(verbatim: ClimateWords.roomName(room)).tag(room)
+                }
+                Text("Not placed").tag("")
+            } label: {
+                Text("Room")
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "mappin.and.ellipse").font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Ink.secondary).frame(width: 20).accessibilityHidden(true)
+                Text("Room").font(AppFont.text(14, weight: .medium)).foregroundStyle(Ink.primary)
+                Spacer(minLength: 8)
+                if let asked {
+                    ProgressView().controlSize(.small).tint(Ink.secondary)
+                    Text(verbatim: ClimateWords.placing(asked)).font(AppFont.text(13))
+                        .foregroundStyle(AppAccent.arestia.color)
+                } else {
+                    Text(verbatim: sensor.placedRoom.map { ClimateWords.roomName($0) } ?? String(localized: "Not placed"))
+                        .font(AppFont.text(13)).foregroundStyle(Ink.secondary)
+                }
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Ink.muted).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .background(shape.fill(Ink.field))
+            .overlay(shape.strokeBorder(Ink.edge, lineWidth: 1))
+            .contentShape(shape)
+        }
+        .disabled(asked != nil)
+        .accessibilityLabel(Text("Room"))
+        .accessibilityValue(Text(verbatim: sensor.placedRoom.map { ClimateWords.roomName($0) }
+                                 ?? String(localized: "Not placed")))
+    }
+}
