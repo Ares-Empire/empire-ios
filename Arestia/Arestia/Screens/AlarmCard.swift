@@ -15,7 +15,8 @@ struct AlarmCard: View {
         let urgent = state == .entry || state == .alarm
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                AlarmSymbol(state: state)
+                // The largest text sizes give the words the whole width (the words say the state).
+                if !stacked { AlarmSymbol(state: state) }
                 VStack(alignment: .leading, spacing: 3) {
                     title(state, urgent: urgent)
                     if live, let details = AlarmWords.armedDetails(alarm, names: names) {
@@ -89,10 +90,10 @@ struct AlarmCard: View {
             let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
                 Button { store.armAlarm(now: true) } label: {
-                    BusyLabel(text: Text("Arm now"), busy: busy && store.isWorking(FlatStore.alarmKey))
+                    wrapping(BusyLabel(text: Text("Arm now"), busy: busy && store.isWorking(FlatStore.alarmKey)))
                 }
                 .buttonStyle(FormButtonStyle(accent: .arestia, busy: busy))
-                Button { store.disarmAlarm() } label: { Text("Cancel") }
+                Button { store.disarmAlarm() } label: { wrapping(Text("Cancel")) }
                     .buttonStyle(FormButtonStyle(kind: .secondary, accent: .arestia))
                     .disabled(store.alarmOffNeedsHome)
             }
@@ -102,7 +103,7 @@ struct AlarmCard: View {
         case .entry, .alarm:
             // The one big button, as Done cooking: Face ID or the passcode first, then flatd turns it off.
             Button { store.disarmAlarm() } label: {
-                BusyLabel(text: Text("It was me: turn off"), busy: busy)
+                wrapping(BusyLabel(text: Text("It was me: turn off"), busy: busy))
             }
             .buttonStyle(FormButtonStyle(accent: .arestia, busy: busy))
             .disabled(busy || store.alarmOffNeedsHome)
@@ -114,6 +115,16 @@ struct AlarmCard: View {
             }
             if state != .off, store.alarmOffNeedsHome { homeOnlyLine }
         }
+    }
+
+    /// A button's words wrap onto more lines at the largest text sizes instead of being cut or shrunk (the form
+    /// button keeps one line, which fits everywhere else).
+    private func wrapping(_ label: some View) -> some View {
+        label
+            .lineLimit(4).minimumScaleFactor(1)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, stacked ? 10 : 0)
     }
 
     private var homeOnlyLine: some View {
