@@ -42,7 +42,7 @@ enum AlarmWords {
     }
 
     /// Under "Armed since …": what isn't watched and whether alerts reach the iPhone away from home
-    /// ("Not watched: Balcony door · No remote alerts"); nil when all is well.
+    /// ("Not watched: Balcony door", "No remote alerts", one per line); nil when all is well.
     static func armedDetails(_ alarm: FlatAlarm, names: (String) -> String?,
                              language: AppLanguage = .current) -> String? {
         guard alarm.state == .armed else { return nil }
@@ -52,7 +52,7 @@ enum AlarmWords {
             parts.append(language.string("Not watched: \(list)"))
         }
         if alarm.report.ok == false { parts.append(language.string("No remote alerts")) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
     }
 
     /// Watched doors flatd lost while armed: "Offline: Front door"; nil when none.
