@@ -12,6 +12,9 @@ The owner's flat through his flat service flatd on the home network and through 
   `arestia://` link carrying the key. Its own Keychain group, readable after first unlock.
 - Simulator work uses the fake flatd, never the real one; files passed with `--viewer`/`--devices` are never committed.
 - The 3D viewer's own panel holds the light, desk, cooking ventilation and square lamp choices (owner, 2026-12-03).
+- The alarm (B423d, design 423): flatd decides; the app shows flatd's state and never the last known one without a
+  connection. Turning it off asks for a fresh Face ID or the passcode each time and works only on the home route;
+  turning it on works on both, and asks "Arm anyway?" when something isn't watched (owner, 2026-12-09).
 - The mark is real fire, busts were rejected (owner, 2026-11-20); no
   Automations card (owner, 2026-11-20).
 
@@ -228,6 +231,46 @@ a thermostat (a target pending for `--trv-confirm` seconds; `/fake/pending`, `/f
 (`/fake/door`). DEBUG launch arguments: `-openClimate`, `-scrollTo climate|doors`.
 
 Home shows temperature and flatd's chosen tiles first, then active Cooking, Fans, Lighting, Blinds, Climate, Doors and More. Home hides untiled actions when flatd supplies tile fields (owner, 2026-12-09).
+
+### The alarm (B423d)
+
+flatd 1.11's alarm (`GET /api/alarm`, `POST /api/alarm/arm` with `now` and `accept_unwatched`, `POST
+/api/alarm/disarm` with `X-Flatd-Client: arestia`, the snapshot's `alarm` and an `alarm` event per change) in
+`ArestiaShared/FlatdAlarm.swift` and `FlatdClient`'s alarm calls; the words in `Model/AlarmWords.swift`, the card in
+`Screens/AlarmCard.swift`, Face ID in `Model/AlarmAuthentication.swift`. Read leniently: an unknown state word is
+"Alarm: unknown"; `cause`, `unwatched` and `trouble` items may be a device id or an object (`id`/`device`,
+`label`/`name`, `reason`/`why`/`state`, `at`/`time`/`since`), a door without a name from flatd takes the name the app
+knows for its id; an `alarm` in the snapshot the app cannot read is an unknown state. No `alarm` in the snapshot (an
+older flatd, or no `[alarm]` in its config): nothing on Home. The words are design 423's decision 11 (owner,
+2026-12-09).
+
+On Home, right under the status line and above the tiles, one card:
+- off: "Alarm system off" and **Turn on** beside it;
+- exiting: "Arming: close the front door", **Arm now** (POST arm with `now: true`) and **Cancel** (a disarm without
+  Face ID);
+- armed: "Armed since 14:02" and **Turn off**; under it "Not watched: …" and "No remote alerts" (`report.ok` false)
+  when they apply, and flatd's `trouble` as an issue line ("Offline: Front door");
+- entry: the card in the issue colour, "Front door opened: turn off within 1:15" counting down to flatd's `deadline`
+  each second, and the one big button **It was me: turn off**; the status line's "All quiet" is hidden then;
+- alarm: "ALARM 22:31: Front door" (the cause's name and time), the same button;
+- not live (connecting, reconnecting, not reachable): "Alarm: unknown (no connection)", no buttons.
+
+Turn on posts arm; a 409 naming what isn't watched asks "Arm anyway?" with one line per door and why (open,
+offline), the confirm a plain button in ink, and only then posts `accept_unwatched: true`. Turn off, It was me and
+Turn off for an unknown state ask for the owner first: a fresh `LAContext` per ask (reuse duration 0),
+`.deviceOwnerAuthentication` (Face ID, the passcode as fallback), reason "Switch the alarm off", inside
+`SystemPrompt.begin()/end()`; cancelled or failed sends nothing; without a passcode a line says to set one. Only then
+the disarm goes, on the home route only: on the remote route the buttons are disabled with "Turning off works on the
+home Wi-Fi", and a route chosen on the way that turns out remote sends nothing; a 403 from flatd shows flatd's own
+sentence. Every alarm command goes in line behind the earlier ones (`FlatStore.send`, key `alarm`), nothing shows as
+done before flatd answered, and an answer older than an `alarm` event that came meanwhile is dropped. The largest text
+sizes drop the shield and let the buttons wrap. `NSFaceIDUsageDescription` in English and German.
+
+The fake flatd's alarm: Front door (`contact:door_2`) starts the entry grace (`--entry-grace`, 90 s), Balcony door
+(`contact:door_1`, open at the start) alarms at once, so Turn on first answers 409; arming ends 15 s after the Front
+door closed, or back to off after 300 s. `--no-alarm` (no alarm), `--alarm-report-down` (`report.ok` false),
+`--remote-listener` (disarm answers 403 with the remote listener's sentence). Hooks: `/fake/alarm?state=…` (with
+`&unwatched=1`, `&trouble=1`, `&report=0|1`, `&grace=<s>`), `/fake/door-open` (the Front door opens).
 
 ### Remote enrollment and controls (B357, P7a)
 
