@@ -249,6 +249,36 @@ nonisolated struct FlatdClient: Sendable {
         return try decode(Answer.self, try await send(request("api/devices", timeout: readTimeout))).devices
     }
 
+    /// Repeated ids and fields keep their input order; an empty list leaves selection to flatd.
+    func readings(ids: [String] = [], fields: [String] = [], from: Date, to: Date? = nil,
+                  stepSeconds: Int? = nil, maxPoints: Int? = nil) async throws -> FlatdReadings {
+        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        var items = ids.map { URLQueryItem(name: "id", value: $0) }
+        items += fields.map { URLQueryItem(name: "field", value: $0) }
+        items.append(URLQueryItem(name: "from", value: format.format(from)))
+        if let to { items.append(URLQueryItem(name: "to", value: format.format(to))) }
+        if let stepSeconds { items.append(URLQueryItem(name: "step_s", value: String(stepSeconds))) }
+        if let maxPoints { items.append(URLQueryItem(name: "max_points", value: String(maxPoints))) }
+        var query = URLComponents()
+        query.queryItems = items
+        // Form-style query parsers treat a literal plus as a space.
+        let path = "api/readings?" + (query.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        let (data, reply) = try await response(to: request(path, timeout: readTimeout))
+        if reply.statusCode == 400, let limit = try? JSONDecoder().decode(FlatdReadings.PointLimit.self, from: data) {
+            throw limit
+        }
+        guard (200..<300).contains(reply.statusCode) else { throw Self.rejection(reply.statusCode, data: data) }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer()
+            let text = try value.decode(String.self)
+            if let date = try? format.parse(text) { return date }
+            if let date = try? Date.ISO8601FormatStyle().parse(text) { return date }
+            throw DecodingError.dataCorruptedError(in: value, debugDescription: "Invalid reading date")
+        }
+        return try decode(FlatdReadings.self, data, using: decoder)
+    }
+
     /// One device as flatd has it now (`GET /api/devices/{id}`).
     func device(_ id: String) async throws -> Device {
         try decode(Device.self, try await send(request("api/devices/" + Self.pathID(id), timeout: readTimeout)))
@@ -554,9 +584,9 @@ nonisolated struct FlatdClient: Sendable {
         }
     }
 
-    private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
+    private func decode<T: Decodable>(_ type: T.Type, _ data: Data, using decoder: JSONDecoder = JSONDecoder()) throws -> T {
         do {
-            return try JSONDecoder().decode(type, from: data)
+            return try decoder.decode(type, from: data)
         } catch {
             Self.log.error("flatd's answer did not decode (\(String(describing: T.self), privacy: .public))")
             throw FlatdError.invalidAnswer

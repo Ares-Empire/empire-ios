@@ -338,6 +338,8 @@ final class FlatStore {
         scenes = []
         working = []
         settingLevel = [:]
+        sendingTarget = [:]
+        placing = [:]
         dragging = [:]
         pending = [:]
         pendingRequest = [:]

@@ -8,6 +8,7 @@ Standard library only; Bonjour through macOS's own `dns-sd`, the identity's key 
     python3 scripts/fake-flatd.py                      # port 8790, Bonjour name "flatd (fake)"
     python3 scripts/fake-flatd.py --port 8791 --no-bonjour --travel 8 --extra
     python3 scripts/fake-flatd.py --no-rename          # as a flatd before v1.3: PATCH answers 405, no default_label
+    python3 scripts/fake-flatd.py --no-tiles           # omit the v1.10 tile field and the Lamp scene
     python3 scripts/fake-flatd.py --pairing            # only print the pairing code (same options), and exit
 
 It prints its pairing code, the JSON the real `flatd pair` shows as a QR code:
@@ -181,11 +182,12 @@ class Flat:
     """The made-up flat: devices, modes, scenes, timers and blinds that move."""
 
     def __init__(self, travel: float, extra: bool, devices: list[dict] | None = None, renames: bool = True,
-                 trv_confirm: float = 8):
+                 trv_confirm: float = 8, tiles: bool = True):
         self.travel = travel
         self.trv_confirm = trv_confirm      # seconds until the made-up thermostat "reports" a target sent to it
         self.extra = extra
         self.renames = renames               # False: a flatd before v1.3 (no renaming, no default_label)
+        self.tiles = tiles
         self.custom = devices                # --devices: ids and names from a local file instead of the made-up ones
         self.lock = threading.RLock()
         self.listeners: list = []          # callables taking an event dict
@@ -245,6 +247,13 @@ class Flat:
                 "air_out": {"id": "air_out", "label": "Air out", "devices": near},
                 "all_down": {"id": "all_down", "label": "All blinds down", "devices": blinds},
             }
+            if self.tiles:
+                self.modes["cooking"]["tile"] = 1
+                for scene in self.scenes.values():
+                    scene["tile"] = None
+                lamp = next((i for i, d in self.devices.items() if d["kind"] == "light"), None)
+                if lamp is not None:
+                    self.scenes["sample_lamp"] = {"id": "sample_lamp", "label": "Lamp", "devices": [lamp], "tile": 2}
             self.motion_lights = {}
             self.fades: dict[str, float] = {}
             if self.custom is None and self.renames:
@@ -554,6 +563,8 @@ class Flat:
             if scene_id == "air_out":
                 steps = [(i, {"on": True, "for_s": 1800} if self.devices[i]["kind"] == "fan" else {"command": "up"})
                          for i in scene["devices"]]
+            elif scene_id == "sample_lamp":
+                steps = [(i, {"on": True}) for i in scene["devices"]]
             else:
                 steps = [(i, {"command": "down"}) for i in scene["devices"]]
             failed = {}
@@ -834,7 +845,8 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 # refused this identity must not have added any (ArestiaTests, LiveFlatdTests).
                 return self.answer(200, {"requests": seen})
             if url.path == "/api/health":
-                return self.answer(200, {"ok": True, "version": "1.8.0-fake" if flat.renames else "1.2.0-fake"})
+                version = "1.10.0" if flat.tiles else "1.9.0" if flat.renames else "1.2.0"
+                return self.answer(200, {"ok": True, "version": f"{version}-fake"})
             if not self.authorized(query):
                 return self.refuse()
             if url.path == "/api/remote" and flat.renames:
@@ -1145,6 +1157,7 @@ def main() -> None:
     parser.add_argument("--extra", action="store_true", help="add a plug (More) besides the fans, lamp and blinds")
     parser.add_argument("--trv-confirm", type=float, default=8,
                         help="seconds until the thermostat reports a target sent to it (default 8)")
+    parser.add_argument("--no-tiles", action="store_true", help="omit Home tile fields and the Lamp scene")
     parser.add_argument("--no-rename", action="store_true",
                         help="answer as a flatd before v1.3: renaming refused with 405, no default_label")
     parser.add_argument("--viewer", help="serve this HTML file at /viewer instead of the stand-in page "
@@ -1191,7 +1204,7 @@ def main() -> None:
     devices = json.loads(open(args.devices).read()) if args.devices else None
     viewer_file = Path(args.viewer) if args.viewer else None
     flat = Flat(travel=args.travel, extra=args.extra, devices=devices, renames=not args.no_rename,
-                trv_confirm=args.trv_confirm)
+                trv_confirm=args.trv_confirm, tiles=not (args.no_tiles or args.no_rename))
     arrival_lock = threading.Lock()
     if args.arrivals:
         args.arrivals.write_text("")

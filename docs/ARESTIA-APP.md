@@ -137,14 +137,19 @@ loaded with the key and never bundled.
   page is flatd's own, fetched from the proven flatd, and is trusted as that); and someone who can read flatd's
   machine (its `key.pem` and config) or this iPhone's Keychain, or who photographs the QR code while it is on screen:
   they have what flatd or the phone has.
-- **Two tabs and the gear** ("not many buttons and big menu"): **Home** (what the flat is doing in one line; cooking
-  while it runs, with Done cooking as the one big button; otherwise the modes and scenes as three tiles; Climate, the
-  flat's temperature with its places behind it and the radiator thermostat, and Doors (B421, flatd 1.9); the fans with
-  on/off and the timers 15 min / 30 min / 1 h / ∞ and the time left; the lights under Lighting; the blinds with their
-  window drawn at its position, dragged to set it, up / favourite / down and stop while moving; then More, the plugs
-  and any kind a newer flatd brings), and
-  **Flat**, the 3D model full-bleed. Settings: the flat service (state, its identity, Pair again for a new code of the
-  same flat, Forget this flat), then the shared sections.
+- **Two tabs and the gear** ("not many buttons and big menu"). **Home** shows the status, the top row,
+  the Cooking card while Cooking is active, then Fans, Lighting, Blinds, Climate, Doors and More.
+  Fans have on/off, timers and time left. Blinds show their position and support dragging, up, favourite, down and
+  stop. Climate opens the sensor places and holds the radiator thermostat. More holds plugs and other devices.
+  **Flat** is the full-bleed 3D model. Settings holds the flat service's state and identity, Pair again, Forget this
+  flat, and the shared settings.
+- **Home tiles (B421b).** When there are temperature sensors, the first tile shows the mean of the online fixed sensors,
+  or "–" when none reports. Tap it to scroll to the first thermostat, or to the Climate card when there is no
+  thermostat. Reduce Motion skips the animation. Inactive modes and scenes with a tile position follow in
+  tile order. Tiles stack vertically at larger text sizes. Cooking's tile hides while its card is active. When all
+  modes and scenes omit the tile field, Home shows every inactive mode and every scene as before. With the tile field
+  present, Home shows only the configured tiles. The fake flatd offers Cooking and Lamp tiles and also defines two
+  untiled scenes, Air out and All down. Use `--no-tiles` to see the older behavior.
 - **Live state** from flatd's event stream (`wss://…/api/events`, the key in its header): the snapshot, then every change whoever made it (the
   app, Claude, a wall switch, a timer). It reconnects by itself with growing pauses and pings every 20 s, so a sleeping
   Mac is noticed. Not reachable: the last state stays, marked "Last seen 18:40", and one calm card when there is no

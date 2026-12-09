@@ -45,6 +45,7 @@ struct ClimateCard: View {
             ForEach(Array(store.thermostats.enumerated()), id: \.element.id) { index, thermostat in
                 if index > 0 || !store.climateSensors.isEmpty { SettingsDivider() }
                 ThermostatRow(store: store, thermostat: thermostat)
+                    .id(index == 0 ? "radiator" : thermostat.id)
             }
         }
         .glassCard()

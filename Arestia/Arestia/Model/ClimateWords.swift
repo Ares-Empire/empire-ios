@@ -11,6 +11,19 @@ enum ClimateWords {
         number(celsius, language: language) + "\u{202F}°C"
     }
 
+    static func temperatureTileTitle(language: AppLanguage = .current) -> String {
+        language.string("Temp.")
+    }
+
+    static func temperatureTileValue(_ flat: FlatTemperature?, language: AppLanguage = .current) -> String {
+        flat.map { temperature($0.celsius, language: language) } ?? "–"
+    }
+
+    static func temperatureTileLabel(_ flat: FlatTemperature?, language: AppLanguage = .current) -> String {
+        guard let flat else { return language.string("No place reporting") }
+        return language.string("Temperature, \(temperature(flat.celsius, language: language))")
+    }
+
     /// "20.4" ("20,4"): the number alone, for the big figures that set the unit apart.
     static func number(_ celsius: Double, language: AppLanguage = .current) -> String {
         celsius.formatted(.number.precision(.fractionLength(1)).locale(language.locale))

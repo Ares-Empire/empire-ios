@@ -2155,6 +2155,16 @@
         }
       }
     },
+    "Shows the radiator" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt den Heizkörper"
+          }
+        }
+      }
+    },
     "Signal" : {
       "localizations" : {
         "de" : {
@@ -2211,6 +2221,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ziel"
+          }
+        }
+      }
+    },
+    "Temp." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temp."
+          }
+        }
+      }
+    },
+    "Temperature, %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperatur, %@"
           }
         }
       }

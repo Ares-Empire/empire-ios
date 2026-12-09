@@ -212,7 +212,7 @@ flatd 1.9's climate devices (`ht` temperature and humidity sensors, `trv` radiat
 window contacts) read through accessors in `ArestiaShared/FlatdClimate.swift` over the state the app already keeps
 (everything the app needs is in `state` or `room`): the flat's one temperature (`FlatTemperature`: the mean of the
 online, fixed sensors, to 0.1 °C, the 3D page's rule), the thermostat's − / + stepping on its `target_step_c` grid in
-tenths (`ThermostatTarget`), a door's `leaf` (from `open` when the word is missing or new). Home, after the modes:
+tenths (`ThermostatTarget`), a door's `leaf` (from `open` when the word is missing or new). On Home:
 **Climate**, one card with the flat's temperature big (how many places it is the mean of, how many are offline, any low
 battery), which opens the **Climate screen** (each place with its temperature, humidity and when it was last seen; an
 offline one muted with "Offline · last seen 18:35", never in the issue colour; the movable sensor with its room and a
@@ -222,12 +222,12 @@ when let go, through the device POST path (`FlatdClient.setTarget`, 20 s for the
 while it is on its way: "Sending 22.0 °C…" until flatd answered, "Setting to 22.0 °C…" while `pending_target_c` is set,
 then the confirmed target. A 504 there means flatd sent nothing, so the line says that instead of "didn't confirm".
 **Doors**: each contact Closed, Tilted or Open (open in the ember), offline with its last seen time. A battery shows
-only below 20 %. The kinds stay out of More. Why this place: the temperature and the doors are what the flat is like
-now, so they come before the switches; the thermostat is the one climate control, so it sits on Home like the fans and
-blinds; the places are detail, one tap away. Charts (`/api/readings`), the heat map, presence and alerts are not built
-and get their own places later. The fake flatd has four sensors (one offline, one with a low battery, the movable one),
+only below 20 %. The kinds stay out of More. The pinned readings client can fetch measured samples, time buckets
+and sensor placements for future charts. The fake flatd has four sensors (one offline, one with a low battery, one movable),
 a thermostat (a target pending for `--trv-confirm` seconds; `/fake/pending`, `/fake/fail` for a 504) and two doors
 (`/fake/door`). DEBUG launch arguments: `-openClimate`, `-scrollTo climate|doors`.
+
+Home shows temperature and flatd's chosen tiles first, then active Cooking, Fans, Lighting, Blinds, Climate, Doors and More. Home hides untiled actions when flatd supplies tile fields (owner, 2026-12-09).
 
 ### Remote enrollment and controls (B357, P7a)
 

@@ -6,7 +6,7 @@
 <plist version="1.0">
 <dict>
 	<!-- No tracking: no analytics, ads or third-party SDKs. The flat's devices, modes, motion schedules and 3D page come
-	     from the owner's flatd. Light commands and motion settings go only to that service. -->
+	     from the owner's flatd. Light commands, motion settings and climate readings queries use that same service. -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
