@@ -72,11 +72,11 @@ LANGUAGES = {
            "travel": "Reisen", "eating_out": "Essen gehen"},
 }
 
-# The phone sample with only the tour's nine months (`-sampleTourOnly`), Travel ticked as well, so the made-up holiday
-# flat is sorted, and opened on the first of this month, so the start screen shows last month, which is over. The
-# account is called "Bank" (`-sampleAccountName`), so no screenshot names a real bank (owner, 2026-12-06).
+# The phone sample with only the tour's nine months (`-sampleTourOnly`), Travel ticked as well (screen 6's made-up
+# holiday house is in Travel), and opened on the first of this month, so the start screen shows last month, which is
+# over. The account is called "Bank" (`-sampleAccountName`), so no screenshot names a real bank (owner, 2026-12-06).
 OPENED_ON = date.today().replace(day=1)
-LAST_MONTH = (OPENED_ON - timedelta(days=1)).strftime("%Y-%m")     # the holiday flat is paid 4 days before the 1st
+LAST_MONTH = (OPENED_ON - timedelta(days=1)).strftime("%Y-%m")     # the holiday house is paid on its 20th
 SAMPLE = ["-sampleData", "-samplePhone", "-sampleTourOnly", "-sampleTick", "travel", "-sampleAccountName", "Bank",
           "-openedOn", OPENED_ON.isoformat()]
 
@@ -113,12 +113,14 @@ def shots(language: str) -> list[Shot]:
         Shot("04-shop", "dark", 12, (*SAMPLE, "-layout", "numbers", "-sampleCategory", settings["eating_out"],
                                      "-sampleMonth", LAST_MONTH, "-openName", "Restaurant Fiktiva"),
              caption("What a shop costs you,\nmonth by month", "Was dich ein Geschäft\nkostet, Monat für Monat")),
-        # Overview: the months' graph, then the total with the monthly average and the fixed costs in it.
-        Shot("05-average", "dark", 10, (*SAMPLE, "-sampleOverview"),
+        # The fixed costs page, Expenses: the contracts with their amount and next date, the total a month and a year.
+        # `-sampleMadeUpNames` puts made-up names in place of the four real companies in the tour's file.
+        Shot("05-fixed-costs", "dark", 12, (*SAMPLE, "-sampleMadeUpNames", "-openFixedCosts", "expenses"),
              caption("Your fixed costs and\nmonthly average", "Deine Fixkosten und\ndein Monatsschnitt")),
-        # A payment's page: the made-up holiday flat, half of it paid back by a made-up friend and linked.
-        Shot("06-paid-back", "dark", 10, (*SAMPLE, "-sampleCategory", settings["travel"], "-sampleMonth", LAST_MONTH,
-                                          "-samplePhoneTransaction", "Ferienwohnung"),
+        # A payment's page: a made-up holiday house for four (`-sampleSharedBill`), three friends' quarters paid back
+        # and linked, "Your share, €120.00, counts as spent."
+        Shot("06-paid-back", "dark", 12, (*SAMPLE, "-sampleSharedBill", "-sampleCategory", settings["travel"],
+                                          "-sampleMonth", LAST_MONTH, "-samplePhoneTransaction", "Ferienhaus"),
              caption("Shared a bill?\nOnly your share counts.", "Geteilte Rechnung?\nNur dein Anteil zählt.")),
     ]
 

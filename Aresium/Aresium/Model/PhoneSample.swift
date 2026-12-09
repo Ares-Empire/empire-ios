@@ -61,7 +61,11 @@ enum PhoneSample {
         // February 2026 files below (the PayPal line and the engine's PayPal and CAMT samples), which leave the months
         // before the tour's at €0 and dip the graph.
         let tourOnly = LaunchArguments.current.contains("-sampleTourOnly")
-        var files = [ImportFile(name: "Umsaetze-Girokonto.csv", data: Data(TourData.vrBankCSV(now: .now).utf8))]
+        // `-sampleMadeUpNames` (the App Store screenshots): the tour's contracts under made-up names (`MadeUpContracts`).
+        let madeUpNames = LaunchArguments.current.contains("-sampleMadeUpNames")
+        var tourFile = TourData.vrBankCSV(now: .now)
+        if madeUpNames { tourFile = MadeUpContracts.rename(tourFile) }
+        var files = [ImportFile(name: "Umsaetze-Girokonto.csv", data: Data(tourFile.utf8))]
         if !tourOnly {
             files.append(ImportFile(name: "Umsaetze-Girokonto-Februar.csv", data: Data(paypalBankLine.utf8)))
         }
@@ -92,6 +96,10 @@ enum PhoneSample {
             files.append(ImportFile(name: "Umsaetze-Verkauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Autohaus", 248_500).utf8)))
             files.append(ImportFile(name: "Umsaetze-Kauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Baugesellschaft", -132_700).utf8)))
         }
+        let sharedBill = LaunchArguments.current.contains("-sampleSharedBill")
+        if sharedBill {
+            files.append(ImportFile(name: "Umsaetze-Ferienhaus.csv", data: Data(SharedBill.lines(now: .now).utf8)))
+        }
         let paybackGroup = LaunchArguments.current.contains("-samplePaybackGroup")
         if paybackGroup {
             files.append(ImportFile(name: "Umsaetze-Geteilt.csv", data: Data(paybackGroupLines(now: .now).utf8)))
@@ -119,9 +127,11 @@ enum PhoneSample {
             try await ledger.renameAccountsForSample(to: name)
             try await backend.refresh()
         }
+        if madeUpNames { try await MadeUpContracts.sort(backend) }
         // The made-up payback, linked as in the tour; `-sampleNoPayback` leaves it to be linked by hand (brief 203).
         if !LaunchArguments.current.contains("-sampleNoPayback") { try await TourData.linkSamplePayback(in: backend) }
         if paybackGroup { try await sortPaybackGroup(backend) }
+        if sharedBill { try await SharedBill.link(backend) }
         if fixedCosts { try await sortFixedCosts(backend) }
         // Confirmation screenshots: give a category made-up primary payments, never changing the real store.
         if let key = LaunchArguments.value("-sampleCategoryPayments"),
@@ -351,6 +361,20 @@ enum PhoneSample {
     /// friends paying their part back; a made-up language course and a made-up parent's two transfers towards it
     /// (Parents & family, with her monthly pocket money: two payments in to select). Made-up names, dates and amounts.
     private static func paybackGroupLines(now: Date) -> String {
+        lastMonthFile(now: now, [
+            (3, PaybackGroupNames.pizzeria, "Kartenzahlung", "Pizza mit Freunden", "48,00", "S"),
+            (10, PaybackGroupNames.grill, "Kartenzahlung", "Grillabend", "36,00", "S"),
+            (11, "Fiona Fiktiv", "Gutschrift", "Grillabend Anteil", "40,00", "H"),
+            (18, "Felix Fiktiv", "Gutschrift", "Essen zurück", "100,00", "H"),
+            (6, PaybackGroupNames.parent, "Gutschrift", PaybackGroupNames.allowance, "150,00", "H"),
+            (8, "Fiktiv Sprachschule", "Lastschrift", "Sprachkurs Herbst", "200,00", "S"),
+            (13, PaybackGroupNames.parent, "Gutschrift", PaybackGroupNames.allowance, "100,00", "H"),
+        ])
+    }
+
+    /// A VR Bank file of made-up rows on days of last month: (day, name, Buchungstext, Verwendungszweck, euros as the
+    /// bank writes them, "S" out or "H" in), without balances.
+    private static func lastMonthFile(now: Date, _ rows: [(Int, String, String, String, String, String)]) -> String {
         let calendar = ReceiptDay.calendar
         let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         let lastMonth = calendar.date(byAdding: .month, value: -1, to: thisMonth) ?? thisMonth
@@ -362,18 +386,39 @@ enum PhoneSample {
         func day(_ number: Int) -> String {
             formatter.string(from: calendar.date(byAdding: .day, value: number - 1, to: lastMonth) ?? lastMonth)
         }
-        let rows: [(Int, String, String, String, String, String)] = [
-            (3, PaybackGroupNames.pizzeria, "Kartenzahlung", "Pizza mit Freunden", "48,00", "S"),
-            (10, PaybackGroupNames.grill, "Kartenzahlung", "Grillabend", "36,00", "S"),
-            (11, "Fiona Fiktiv", "Gutschrift", "Grillabend Anteil", "40,00", "H"),
-            (18, "Felix Fiktiv", "Gutschrift", "Essen zurück", "100,00", "H"),
-            (6, PaybackGroupNames.parent, "Gutschrift", PaybackGroupNames.allowance, "150,00", "H"),
-            (8, "Fiktiv Sprachschule", "Lastschrift", "Sprachkurs Herbst", "200,00", "S"),
-            (13, PaybackGroupNames.parent, "Gutschrift", PaybackGroupNames.allowance, "100,00", "H"),
-        ]
         let lines = rows.map { ";\(day($0.0));\(day($0.0));\($0.1);\($0.2);\($0.3);\($0.4);EUR;\($0.5);" }
         return (["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
                 + lines).joined(separator: "\n") + "\n"
+    }
+
+    /// `-sampleSharedBill` (the App Store screenshots, 2026-12-10): a made-up holiday house last month for four people,
+    /// paid in full, and three made-up friends paying their quarter back over the next days, each linked by hand, so the
+    /// house's page lists three paybacks and "Your share, €120.00, counts as spent.". Sorted into Travel by hand.
+    private enum SharedBill {
+        static let house = "Ferienhaus Fiktivberg"
+        static let friends = ["Lena Fiktiv", "Jonas Fiktiv", "Mia Fiktiv"]
+        static let share = 120.0
+
+        static func lines(now: Date) -> String {
+            var rows: [(Int, String, String, String, String, String)] = [
+                (20, house, "Kartenzahlung", "Hüttenwochenende", "480,00", "S"),
+            ]
+            for (index, friend) in friends.enumerated() {
+                rows.append((21 + index, friend, "Gutschrift", "Anteil Ferienhaus", "120,00", "H"))
+            }
+            return PhoneSample.lastMonthFile(now: now, rows)
+        }
+
+        static func link(_ backend: PhoneBackend) async throws {
+            let payments = try await backend.ledger.payments()
+            guard let expense = payments.first(where: { $0.place == house }) else { return }
+            try await backend.ledger.setCategory(expense.id, category: "travel", source: .manual)
+            for friend in friends {
+                guard let incoming = payments.first(where: { $0.place == friend }) else { continue }
+                _ = try await backend.setPayback(from: incoming.id, to: expense.id, amount: share)
+            }
+            try await backend.refresh()
+        }
     }
 
     private enum PaybackGroupNames {
@@ -462,6 +507,41 @@ enum PhoneSample {
     private enum FixedCostSample {
         static let categories = ["StreamFiktiv": "subscriptions", "Fiktiv Versicherung AG": "insurance",
                                  "Fiktiv Bank": "fees", "Fiktiv Fitness GmbH": "sports-fitness"]
+    }
+
+    /// `-sampleMadeUpNames` (the App Store screenshots, 2026-12-10): the tour's file names real companies for four of its
+    /// contracts, which the fixed costs page lists; the screenshots show made-up names in their place, in the style of
+    /// the sample's others. A payment text that repeats the name changes with it. The tour itself keeps its file.
+    private enum MadeUpContracts {
+        /// The tour's name → the made-up one and the category the tour's name is sorted into, set by hand (the
+        /// sorting knows nothing of the made-up names), so the totals and tiles stay the tour's.
+        static let names: [String: (name: String, category: String)] = [
+            "Vodafone GmbH": ("Fiktiva Mobilfunk GmbH", "internet-phone"),
+            "MVG": ("Verkehrsbetriebe Fiktivstadt", "bus-train"),
+            "Spotify": ("Musik Fiktiv", "subscriptions"),
+            "Netflix": ("StreamFiktiv", "subscriptions"),
+        ]
+
+        /// The VR Bank file with each listed name replaced in the name column and inside the payment text.
+        static func rename(_ csv: String) -> String {
+            csv.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+                var fields = line.split(separator: ";", omittingEmptySubsequences: false).map(String.init)
+                // ;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;…
+                guard fields.count > 5, let madeUp = names[fields[3]] else { return String(line) }
+                fields[5] = fields[5].replacingOccurrences(of: fields[3], with: madeUp.name)
+                fields[3] = madeUp.name
+                return fields.joined(separator: ";")
+            }.joined(separator: "\n")
+        }
+
+        static func sort(_ backend: PhoneBackend) async throws {
+            let categories = Dictionary(uniqueKeysWithValues: names.values.map { ($0.name, $0.category) })
+            for payment in try await backend.ledger.payments() {
+                guard let name = payment.counterparty, let category = categories[name] else { continue }
+                try await backend.ledger.setCategory(payment.id, category: category, source: .manual)
+            }
+            try await backend.refresh()
+        }
     }
 
     private static func sortFixedCosts(_ backend: PhoneBackend) async throws {

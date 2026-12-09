@@ -341,7 +341,7 @@ Two answers could be read otherwise:
 If App Store Connect asks a question not listed here, the answer is None or No as well: Aresium shows only the
 person's own payments, the tour's made-up data and the app's own texts.
 
-**Screenshots** (first update, made 2026-12-09, not yet uploaded): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
+**Screenshots** (first update, made 2026-12-10, not yet uploaded): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
 Max simulator on iOS 27.0), which covers every iPhone in App Store Connect. Six per language that tell one story in
 this order, each a screen in a phone frame under a caption: [`app-store/aresium/en/`](app-store/aresium/en/) and
 [`app-store/aresium/de/`](app-store/aresium/de/). (1.0 has six plain screens, no frame and no captions; they are in
@@ -353,14 +353,16 @@ this folder's history.)
 | `02-import.png` | Your bank’s file, sorted automatically / Die Datei deiner Bank, automatisch sortiert | An import's result line (new · already there · sorted · not sorted) over the Categories layout | `-layout categories -sampleImportResult` |
 | `03-private.png` | Private. We never see your payments. / Privat. Wir sehen deine Buchungen nie. | Settings in the light look: Your data on this iPhone, "Your payments are kept only on this iPhone and in its backup", Lock with Face ID | `-openSheet settings`, light |
 | `04-shop.png` | What a shop costs you, month by month / Was dich ein Geschäft kostet, Monat für Monat | A made-up restaurant's page (Restaurant Fiktiva): its eight payments, the months in a graph and as rows | `-layout numbers -sampleCategory "Eating out" -sampleMonth <last month> -openName "Restaurant Fiktiva"` (German: `Essen gehen`) |
-| `05-average.png` | Your fixed costs and monthly average / Deine Fixkosten und dein Monatsschnitt | Overview: the months' graph, the total with "Avg. … a month · … fixed", expenses by category | `-sampleOverview` |
-| `06-paid-back.png` | Shared a bill? Only your share counts. / Geteilte Rechnung? Nur dein Anteil zählt. | A payment's page: a holiday flat in Travel, half of it paid back by a made-up friend and linked, "Your share, €64.00, counts as spent." | `-sampleCategory Travel -sampleMonth <last month> -samplePhoneTransaction Ferienwohnung` (German: `Reisen`) |
+| `05-fixed-costs.png` | Your fixed costs and monthly average / Deine Fixkosten und dein Monatsschnitt | The fixed costs page, Expenses: seven contracts with their amount and next date, "€946 a month", "€11,358 a year" | `-sampleMadeUpNames -openFixedCosts expenses` |
+| `06-paid-back.png` | Shared a bill? Only your share counts. / Geteilte Rechnung? Nur dein Anteil zählt. | A payment's page: a made-up holiday house for four in Travel (€480), three made-up friends' €120 each paid back and linked, "Your share, €120.00, counts as spent." | `-sampleSharedBill -sampleCategory Travel -sampleMonth <last month> -samplePhoneTransaction Ferienhaus` (German: `Reisen`) |
 
 Why these screens: Settings shows the privacy point in the app's own words and has no sign-in anywhere; it is also the
-set's one light screen. Overview's line holds both the average and the fixed costs. The fixed costs page and the
-payment lists were left out because they show real companies' names from the tour's file (a phone company, streaming
-services, supermarkets): the twelve show only made-up names (Restaurant Fiktiva, Ferienwohnung Fiktivsee, Max
-Mustermann) and category names.
+set's one light screen. The tour's file names four real companies among its contracts (a phone company, a transport
+company, two streaming services), so screen 5 runs with `-sampleMadeUpNames`, which imports them under made-up names
+and sorts them as the tour does; the tour itself keeps its file. The payment lists were left out for the tour's real
+supermarkets. Screen 6's holiday house and its three paybacks come from `-sampleSharedBill` (both in `PhoneSample`).
+The twelve show only made-up names (Restaurant Fiktiva, Fiktiv Hausverwaltung, Ferienhaus Fiktivberg, Lena, Jonas and
+Mia Fiktiv) and category names.
 
 The look follows aresium.de's front page (aresium `src/web/login-page.ts`): near-black (`#08090c`), its faint grid, a
 soft dark-red glow (`196, 36, 58`), the screen in the site's phone frame (metal rim, black bezel, corners 14% of the
