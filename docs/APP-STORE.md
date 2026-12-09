@@ -234,7 +234,7 @@ The keywords repeat no word of the name or subtitle (App Store search joins the 
 Left out on purpose: "budget" (Aresium sets no budgets), "Excel" and "PayPal" (brand names; the description may name
 the files it reads).
 
-**Description, en-US** (2,088 of 4,000):
+**Description, en-US** (2,083 of 4,000):
 
 ```text
 Aresium sorts the payments from your bank's file into categories and adds them up. No sign-in, no bank connection: everything stays on your iPhone.
@@ -260,14 +260,14 @@ Also
 • A lock with Face ID or your own code
 • A reminder to import and a review of each month, if you like
 • Export and restore all your data
-• Light, dark and red appearance; English and German
+• Light and dark appearance; English and German
 
 Aresium doesn't move money and gives no financial advice.
 
 Tap Start tour to try it with made-up data.
 ```
 
-**Description, de-DE** (2,376 of 4,000):
+**Description, de-DE** (2,369 of 4,000):
 
 ```text
 Aresium sortiert die Buchungen aus der Datei deiner Bank in Kategorien und rechnet sie zusammen. Ohne Anmeldung, ohne Bankzugang: Alles bleibt auf deinem iPhone.
@@ -293,7 +293,7 @@ Außerdem
 • Sperre mit Face ID oder eigenem Code
 • Auf Wunsch eine Erinnerung zum Import und ein Rückblick auf jeden Monat
 • Alle Daten exportieren und wiederherstellen
-• Helles, dunkles und rotes Design; Deutsch und Englisch
+• Helles und dunkles Design; Deutsch und Englisch
 
 Aresium überweist kein Geld und gibt keine Finanzberatung.
 
