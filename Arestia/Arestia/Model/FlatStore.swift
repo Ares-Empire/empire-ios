@@ -68,6 +68,13 @@ final class FlatStore {
     private(set) var modes: [FlatMode] = []
     private(set) var motionLights: [MotionLight] = []
     private(set) var scenes: [FlatScene] = []
+    /// flatd's alarm as the stream and the alarm's answers brought it (contract v1.11); nil: flatd has none (an older
+    /// flatd, or no `[alarm]` in its config), so Home shows nothing of it. Shown as live only while the link is.
+    private(set) var alarm: FlatAlarm?
+    /// A Turn on that flatd answered with what isn't watched: the alert "Arm anyway?" until the person chose.
+    var armConfirmation: AlarmArmConfirmation?
+    /// Turning the alarm off asks for the owner each time (the tests replace it).
+    @ObservationIgnored var confirmOwner: @MainActor (String) async -> OwnerCheck = { await AlarmAuthentication.confirmOwner(reason: $0) }
     /// When the stream last delivered something (for "last seen 18:40" while not live).
     private(set) var lastSeen: Date?
     /// Requests on their way, by what they change ("power:fan:…", "mode:cooking", "scene:air_out").
@@ -603,7 +610,11 @@ final class FlatStore {
 
     /// The whole state now, as a snapshot event (for a listener that starts, or the page after it loaded); nil once
     /// the store is retired.
-    var snapshot: FlatEvent? { isRetired ? nil : .snapshot(devices: devices, modes: modes, motionLights: motionLights) }
+    var snapshot: FlatEvent? {
+        isRetired ? nil : .snapshot(devices: devices, modes: modes, motionLights: motionLights, alarm: alarmSnapshot)
+    }
+
+    private var alarmSnapshot: AlarmSnapshot { alarm.map(AlarmSnapshot.present) ?? .absent }
 
     /// One event of the stream (also called by the tests). Listeners hear it once; a snapshot as the whole state (a
     /// snapshot without modes keeps the modes known).
@@ -611,16 +622,18 @@ final class FlatStore {
         guard !isRetired else { return }
         let before = controlState
         switch event {
-        case let .snapshot(devices, modes, motionLights):
+        case let .snapshot(devices, modes, motionLights, alarm):
             snapshots += 1
             self.devices = devices
             if let modes { self.modes = modes }
             self.motionLights = motionLights ?? []
+            self.alarm = alarm.alarm
+            if alarm.alarm == nil { armConfirmation = nil }
             if let pairingID {
                 enqueueNameWrite { connection, hold in connection.remember(devices, for: pairingID, hold: hold) }
             }
             lastSeen = now
-            tell(.snapshot(devices: self.devices, modes: self.modes, motionLights: self.motionLights))
+            tell(.snapshot(devices: self.devices, modes: self.modes, motionLights: self.motionLights, alarm: alarmSnapshot))
         case let .state(id, patch, _):
             guard let index = devices.firstIndex(where: { $0.id == id }) else { return }
             revisions[id, default: 0] += 1
@@ -657,6 +670,11 @@ final class FlatStore {
             }
             lastSeen = now
             tell(.device(devices[index], source: source))
+        case let .alarm(alarm):
+            revisions[Self.alarmKey, default: 0] += 1
+            self.alarm = alarm
+            lastSeen = now
+            tell(event)
         case .other:
             return
         }
@@ -1129,6 +1147,77 @@ final class FlatStore {
                 }
             }
         }
+    }
+
+    // MARK: the alarm (contract v1.11; design 423, decisions 2, 3, 5 and 11)
+
+    static let alarmKey = "alarm"
+    /// While Face ID or the passcode is asked before turning off.
+    static let alarmCheckKey = "alarm-owner"
+
+    /// Turn on (`now`: Arm now, while arming). flatd answers with the alarm, or with what isn't watched: then the
+    /// person is asked (`armConfirmation`) and only "Arm anyway" sends `acceptUnwatched`. Works on both routes.
+    func armAlarm(now: Bool = false, acceptUnwatched: Bool = false) {
+        armConfirmation = nil
+        send(Self.alarmKey, affects: Self.alarmKey) { client in
+            try await client.armAlarm(now: now, acceptUnwatched: acceptUnwatched)
+        } done: { answer, stamp in
+            switch answer {
+            case let .done(alarm): self.take(alarm, since: stamp)
+            case let .unwatched(items, message):
+                self.armConfirmation = AlarmArmConfirmation(items: items, now: now, message: message)
+            }
+        }
+    }
+
+    /// Whether turning off can be sent from here: only over the home network (flatd's remote listener refuses it).
+    var alarmOffNeedsHome: Bool { activeRoute == .remote }
+
+    var isWorkingOnAlarm: Bool { isWorking(Self.alarmKey) || isWorking(Self.alarmCheckKey) }
+
+    /// Turn off and It was me: a fresh Face ID or passcode each time (no earlier unlock counts), then disarm, on the
+    /// home route only. Cancel while arming (`exiting`, as shown when tapped) needs no Face ID. Nothing shows as off
+    /// before flatd answered.
+    func disarmAlarm() {
+        guard let alarm, link == .live, !isWorkingOnAlarm, !isRetired else { return }
+        guard !alarmOffNeedsHome else {
+            offer = UndoOffer(message: AlarmWords.offNeedsHome())
+            return
+        }
+        guard alarm.state != .exiting else {
+            sendDisarm()
+            return
+        }
+        working.insert(Self.alarmCheckKey)
+        perform { [weak self] in
+            guard let self else { return }
+            let check = await confirmOwner(AlarmWords.ownerCheckReason())
+            guard !isRetired else { return }
+            working.remove(Self.alarmCheckKey)
+            switch check {
+            case .confirmed: sendDisarm()
+            case .cancelled: return                     // nothing sent; iOS said what went wrong
+            case .unavailable: offer = UndoOffer(message: AlarmWords.ownerCheckUnavailable())
+            }
+        }
+    }
+
+    private func sendDisarm() {
+        let homeOnly = AlarmWords.offNeedsHome()
+        send(Self.alarmKey, affects: Self.alarmKey) { client in
+            // A route chosen on the way (the stream had dropped) may be the remote one: never sent there.
+            guard client.route != .remote else { throw FlatdError.failed(status: 403, message: homeOnly) }
+            return try await client.disarmAlarm()
+        } done: { alarm, stamp in
+            self.take(alarm, since: stamp)
+        }
+    }
+
+    /// The alarm as an answer brought it, unless the stream brought newer news of it since the request left.
+    private func take(_ alarm: FlatAlarm, since stamp: Stamp) {
+        guard stamp == self.stamp(Self.alarmKey) else { return }
+        self.alarm = alarm
+        tell(.alarm(alarm))
     }
 
     /// Renames a device in flatd, so every client shows the name (`DeviceNames`: an empty field or flatd's config name

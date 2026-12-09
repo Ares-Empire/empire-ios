@@ -31,6 +31,26 @@ struct HomeScreen: View {
                 }
         }
         .undoBar(Binding(get: { store.offer }, set: { store.offer = $0 }), accent: .arestia)
+        .alert(Text(verbatim: AlarmWords.armAnywayTitle()), isPresented: askingToArm,
+               presenting: store.armConfirmation) { confirmation in
+            Button(role: .cancel) { store.armConfirmation = nil } label: { Text("Cancel") }
+            // A plain button in the screen's ink, not Apple's filled default (CLAUDE.md → The look).
+            Button { store.armAlarm(now: confirmation.now, acceptUnwatched: true) } label: { Text("Arm anyway") }
+        } message: { confirmation in
+            Text(verbatim: AlarmWords.armAnywayMessage(confirmation, names: { store.device($0)?.label },
+                                                       reasons: unwatchedReason))
+        }
+    }
+
+    private var askingToArm: Binding<Bool> {
+        Binding(get: { store.armConfirmation != nil }, set: { if !$0 { store.armConfirmation = nil } })
+    }
+
+    /// Why a door isn't watched, from its state as the app has it, when flatd's answer did not say.
+    private func unwatchedReason(_ id: String) -> String? {
+        guard let state = store.device(id)?.state else { return nil }
+        if !state.online { return "offline" }
+        return state.isOpen == true ? "open" : nil
     }
 
     private var home: some View {
@@ -101,6 +121,10 @@ struct HomeScreen: View {
     @ViewBuilder private func flat(scroll: ScrollViewProxy) -> some View {
         let actions = HomeActions(modes: store.modes, scenes: store.scenes)
         let hasSensors = !store.climateSensors.isEmpty
+        // The alarm, when flatd has one, first: right under the status line, above the tiles (B423d).
+        if let alarm = store.alarm {
+            AlarmCard(store: store, alarm: alarm).padding(.top, 18).id("alarm")
+        }
         if hasSensors || !actions.tiles.isEmpty {
             let layout = dynamicTypeSize >= .xxLarge
                 ? AnyLayout(VStackLayout(spacing: 10))
@@ -118,7 +142,7 @@ struct HomeScreen: View {
                     HomeActionTile(store: store, entry: entry)
                 }
             }
-            .padding(.top, 22)
+            .padding(.top, store.alarm == nil ? 22 : 12)
         }
         if let cooking = store.cooking, cooking.active {
             CookingCard(store: store, mode: cooking).padding(.top, 16)

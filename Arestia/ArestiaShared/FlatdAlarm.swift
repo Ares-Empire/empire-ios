@@ -1,0 +1,167 @@
+import Foundation
+
+// flatd's alarm (contract v1.11): `GET /api/alarm`, `POST /api/alarm/arm`, `POST /api/alarm/disarm`, the snapshot's
+// `alarm` field and an `alarm` event per change. flatd decides everything (states, timers, what is watched); the app
+// shows what flatd says and sends the person's choice. Read leniently: an unknown state is `.unknown`, a missing field
+// is nil or empty, a device named by id only shows under the name the app knows for it.
+
+/// The alarm as flatd has it now.
+nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
+    enum State: Equatable, Sendable {
+        case off
+        /// Armed and waiting for the front door to close (it arms 15 s later), or to expire back to off.
+        case exiting
+        case armed
+        /// The front door opened while armed: turn it off before `deadline`, or it becomes `alarm`.
+        case entry
+        case alarm
+        /// A word this app does not know (a newer flatd).
+        case unknown(String)
+
+        init(raw: String) {
+            switch raw {
+            case "off": self = .off
+            case "exiting": self = .exiting
+            case "armed": self = .armed
+            case "entry": self = .entry
+            case "alarm": self = .alarm
+            default: self = .unknown(raw)
+            }
+        }
+
+        /// Watching the flat: anything but off (and unknown, which the app never treats as either).
+        var isOn: Bool {
+            switch self {
+            case .exiting, .armed, .entry, .alarm: true
+            case .off, .unknown: false
+            }
+        }
+    }
+
+    /// A device flatd names in the alarm (`cause`, `unwatched`, `trouble`): its id, flatd's name for it when it sent
+    /// one, why (`open`, `offline`, …) and when.
+    struct Item: Equatable, Sendable, Decodable {
+        let id: String?
+        let label: String?
+        let reason: String?
+        let at: Date?
+
+        init(id: String?, label: String? = nil, reason: String? = nil, at: Date? = nil) {
+            self.id = id
+            self.label = label
+            self.reason = reason
+            self.at = at
+        }
+
+        private enum Keys: String, CodingKey { case id, device, label, name, reason, why, state, at, time, since }
+
+        /// A plain string is a device id; an object may name it `id` or `device`, its name `label` or `name`, why
+        /// `reason`, `why` or `state`, when `at`, `time` or `since`.
+        init(from decoder: Decoder) throws {
+            if let single = try? decoder.singleValueContainer(), let id = try? single.decode(String.self) {
+                self.init(id: id)
+                return
+            }
+            let values = try decoder.container(keyedBy: Keys.self)
+            func text(_ keys: Keys...) -> String? {
+                for key in keys {
+                    if let value = try? values.decodeIfPresent(String.self, forKey: key),
+                       !value.trimmingCharacters(in: .whitespaces).isEmpty { return value }
+                }
+                return nil
+            }
+            self.init(id: text(.id, .device), label: text(.label, .name), reason: text(.reason, .why, .state),
+                      at: text(.at, .time, .since).flatMap(FlatdDate.parse))
+        }
+    }
+
+    struct Report: Equatable, Sendable {
+        /// Off-site alerts work (flatd's report to Aresus is acknowledged); nil when flatd did not say.
+        let ok: Bool?
+    }
+
+    let state: State
+    let since: Date?
+    /// When the entry grace ends (state `entry`).
+    let deadline: Date?
+    /// What started `entry` or `alarm`.
+    let cause: Item?
+    /// What is not watched while armed (open or offline when it was armed).
+    let unwatched: [Item]
+    /// Watched doors that went offline while armed.
+    let trouble: [Item]
+    let report: Report
+
+    init(state: State, since: Date? = nil, deadline: Date? = nil, cause: Item? = nil, unwatched: [Item] = [],
+         trouble: [Item] = [], reportOK: Bool? = true) {
+        self.state = state
+        self.since = since
+        self.deadline = deadline
+        self.cause = cause
+        self.unwatched = unwatched
+        self.trouble = trouble
+        report = Report(ok: reportOK)
+    }
+
+    private enum Keys: String, CodingKey { case state, since, deadline, cause, unwatched, trouble, report }
+    private enum ReportKeys: String, CodingKey { case ok }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: Keys.self)
+        // Without a state word this is not an alarm object (the caller decides what that means).
+        let raw = try values.decode(String.self, forKey: .state)
+        state = State(raw: raw)
+        since = ((try? values.decodeIfPresent(String.self, forKey: .since)) ?? nil).flatMap(FlatdDate.parse)
+        deadline = ((try? values.decodeIfPresent(String.self, forKey: .deadline)) ?? nil).flatMap(FlatdDate.parse)
+        cause = (try? values.decodeIfPresent(Item.self, forKey: .cause)) ?? nil
+        unwatched = Self.items(values, .unwatched)
+        trouble = Self.items(values, .trouble)
+        let ok = (try? values.nestedContainer(keyedBy: ReportKeys.self, forKey: .report))
+            .flatMap { (try? $0.decodeIfPresent(Bool.self, forKey: .ok)) ?? nil }
+        report = Report(ok: ok)
+    }
+
+    /// A list of items, each read on its own (one the app cannot read is dropped, never the whole list).
+    private static func items(_ values: KeyedDecodingContainer<Keys>, _ key: Keys) -> [Item] {
+        guard let list = try? values.decodeIfPresent([Lenient].self, forKey: key) else { return [] }
+        return list.compactMap(\.item)
+    }
+
+    fileprivate struct Lenient: Decodable {
+        let item: Item?
+        init(from decoder: Decoder) throws { item = try? Item(from: decoder) }
+    }
+}
+
+/// flatd's 409 to arming: `{"error": "…", "unwatched": […]}`.
+nonisolated struct AlarmUnwatchedRefusal: Decodable, Sendable {
+    let unwatched: [FlatAlarm.Item]
+    let sentence: String?
+
+    private enum Keys: String, CodingKey { case unwatched, error, message }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: Keys.self)
+        unwatched = ((try? values.decode([FlatAlarm.Lenient].self, forKey: .unwatched)) ?? []).compactMap(\.item)
+        sentence = [Keys.error, .message].lazy
+            .compactMap { (try? values.decodeIfPresent(String.self, forKey: $0))??.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+    }
+}
+
+/// What flatd answered to "Turn on".
+nonisolated enum AlarmArmAnswer: Equatable, Sendable {
+    /// flatd took it: the alarm as it is now (usually `exiting`, or `armed` for Arm now).
+    case done(FlatAlarm)
+    /// 409: something is open or offline. Arm anyway (`accept_unwatched: true`) only after the person said so.
+    case unwatched([FlatAlarm.Item], message: String?)
+}
+
+/// The alarm in the event stream's snapshot: flatd says nothing (an older flatd, or no `[alarm]` in its config: no
+/// alarm on Home at all) or the alarm as it is.
+nonisolated enum AlarmSnapshot: Equatable, Sendable {
+    case absent
+    case present(FlatAlarm)
+
+    var alarm: FlatAlarm? { if case let .present(alarm) = self { alarm } else { nil } }
+}

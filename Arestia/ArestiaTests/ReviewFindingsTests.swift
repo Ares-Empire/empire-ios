@@ -157,7 +157,7 @@ struct StoreReviewTests {
         events.send(.snapshot(devices: try Flat.devices([Flat.fan(1)]), modes: nil))
         #expect(await eventually { store.devices.count == 1 })
         #expect(store.cooking != nil)
-        guard case let .snapshot(_, modes, _)? = heard.last else {
+        guard case let .snapshot(_, modes, _, _)? = heard.last else {
             Issue.record("no snapshot told")
             return
         }

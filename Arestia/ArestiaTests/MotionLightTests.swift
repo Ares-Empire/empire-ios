@@ -140,7 +140,7 @@ struct MotionLightTests {
         let plug: [String: Any] = ["id": "plug:sample", "kind": "plug", "controls": ["on"]]
         let snapshot: [String: Any] = ["type": "snapshot", "devices": [device(), sensor, plug]]
         let legacy = try event(snapshot)
-        guard case let .snapshot(_, _, missing) = legacy else { Issue.record("Expected snapshot"); return }
+        guard case let .snapshot(_, _, missing, _) = legacy else { Issue.record("Expected snapshot"); return }
         #expect(missing == nil)
         var withMotion = snapshot
         withMotion["motion_lights"] = [try motion()]
