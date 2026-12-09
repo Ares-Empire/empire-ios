@@ -24,6 +24,8 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     let app: SettingsApp
     let session: EmpireSession?
     let supportSender: SupportForm.Sender
+    /// Where Privacy and Imprint in About lead (`EmpireAppIdentity.legalSite`).
+    let legalSite: URL
     var sample = false                  // sample mode: a made-up email, nothing is sent
     let logOut: (() -> Void)?
     let appSection: AppSection
@@ -67,6 +69,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
         self.app = app
         self.session = session
         self.supportSender = .login(session)
+        self.legalSite = session.app.legalSite
         self.sample = sample
         self.logOut = logOut
         self.appSection = appSection()
@@ -81,6 +84,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
         self.app = app
         self.session = nil
         self.supportSender = .contact(identity)
+        self.legalSite = identity.legalSite
         self.sample = sample
         self.logOut = nil
         self.appSection = appSection()
@@ -304,7 +308,8 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
 
     /// A legal page inside the app; Safari only if the in-app browser cannot show it.
     private func openLegal(_ page: LegalPage) {
-        if !browser.open(page.url()) { openURL(page.url()) }
+        let url = page.url(on: legalSite)
+        if !browser.open(url) { openURL(url) }
     }
 }
 

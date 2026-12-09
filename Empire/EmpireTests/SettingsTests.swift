@@ -79,6 +79,18 @@ struct SettingsTests {
         #expect(LegalPage.imprint.url(in: .english).absoluteString == "https://www.ares-empire.de/imprint")
     }
 
+    /// Aresium links aresium.de's own pages; every other app keeps the hub's.
+    @Test func aresiumLinksItsOwnSitesLegalPages() {
+        let site = EmpireAppIdentity.aresium.legalSite
+        #expect(LegalPage.privacy.url(in: .german, on: site).absoluteString == "https://aresium.de/datenschutz")
+        #expect(LegalPage.privacy.url(in: .english, on: site).absoluteString == "https://aresium.de/privacy")
+        #expect(LegalPage.imprint.url(in: .german, on: site).absoluteString == "https://aresium.de/impressum")
+        #expect(LegalPage.imprint.url(in: .english, on: site).absoluteString == "https://aresium.de/imprint")
+        for app in EmpireAppIdentity.all + [.arestia] where app != .aresium {
+            #expect(app.legalSite == LegalPage.hub, "\(app.name)")
+        }
+    }
+
     @Test func showsVersionAndBuild() {
         #expect(AppVersion.text(["CFBundleShortVersionString": "1.0", "CFBundleVersion": "12"]) == "1.0 (12)")
         #expect(AppVersion.text(["CFBundleShortVersionString": "1.0"]) == "1.0")

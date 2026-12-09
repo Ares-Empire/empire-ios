@@ -1,21 +1,24 @@
 import Foundation
 
-/// The Empire's legal pages, open without a login (the hub serves them), each in the app's language. Used by every app's
-/// Settings → About and the login screens' footer.
+/// The legal pages, open without a login, each in the app's language. Used by every app's Settings → About and the
+/// login screens' footer. The hub serves the Empire's; an app with a site of its own (Aresium: aresium.de) links that
+/// site's, which serves the same four paths (`EmpireAppIdentity.legalSite`).
 nonisolated enum LegalPage: CaseIterable, Sendable {
     case privacy, imprint
 
-    static let privacyGerman = URL(string: "https://www.ares-empire.de/datenschutz")!
-    static let privacyEnglish = URL(string: "https://www.ares-empire.de/privacy")!
-    static let imprintGerman = URL(string: "https://www.ares-empire.de/impressum")!
-    static let imprintEnglish = URL(string: "https://www.ares-empire.de/imprint")!
+    static let hub = URL(string: "https://www.ares-empire.de")!
+    static let aresium = URL(string: "https://aresium.de")!
 
-    func url(in language: AppLanguage = .current) -> URL {
+    func url(in language: AppLanguage = .current, on site: URL = hub) -> URL {
+        site.appending(path: path(in: language))
+    }
+
+    private func path(in language: AppLanguage) -> String {
         switch (self, language) {
-        case (.privacy, .german): Self.privacyGerman
-        case (.privacy, .english): Self.privacyEnglish
-        case (.imprint, .german): Self.imprintGerman
-        case (.imprint, .english): Self.imprintEnglish
+        case (.privacy, .german): "datenschutz"
+        case (.privacy, .english): "privacy"
+        case (.imprint, .german): "impressum"
+        case (.imprint, .english): "imprint"
         }
     }
 }
