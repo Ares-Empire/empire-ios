@@ -1785,6 +1785,16 @@
         }
       }
     },
+    "Not watched while the alarm is on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht überwacht, solange der Alarm an ist."
+          }
+        }
+      }
+    },
     "Not watched: %@" : {
       "localizations" : {
         "de" : {
@@ -2541,16 +2551,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Gateway des Thermostats hat nicht geantwortet, das Ziel wurde nicht gesendet. Versuch es noch mal."
-          }
-        }
-      }
-    },
-    "These aren't watched while the alarm is on." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sie werden nicht überwacht, solange der Alarm an ist."
           }
         }
       }

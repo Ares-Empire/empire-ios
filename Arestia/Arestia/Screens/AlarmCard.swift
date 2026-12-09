@@ -140,6 +140,7 @@ private struct AlarmSymbol: View {
         ZStack {
             Circle().fill(state.isOn ? tone.opacity(0.15) : Ink.field)
             Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(tone)
+                .accessibilityHidden(true)
         }
         .frame(width: 42, height: 42)
         .accessibilityHidden(true)
@@ -155,11 +156,11 @@ private struct AlarmSmallButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                if busy { ProgressView().controlSize(.small).tint(Ink.secondary) }
-                Text(verbatim: title).font(AppFont.text(14, weight: .semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            // Busy: a spinner over the words, so the button keeps its width and the words beside it don't wrap anew.
+            Text(verbatim: title).font(AppFont.text(14, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(busy ? 0 : 1)
+                .overlay { if busy { ProgressView().controlSize(.small).tint(Ink.secondary) } }
             .foregroundStyle(enabled ? Ink.primary : Ink.muted)
             .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(minHeight: 44)
@@ -169,5 +170,6 @@ private struct AlarmSmallButton: View {
         }
         .buttonStyle(PressedScale())
         .disabled(busy || !enabled)
+        .accessibilityLabel(Text(verbatim: title))
     }
 }

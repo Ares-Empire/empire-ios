@@ -75,7 +75,7 @@ enum AlarmWords {
             guard let reason = item.reason ?? item.id.flatMap(reasons) else { return door }
             return door + ": " + reasonWord(reason, language: language)
         }
-        return (lines + [language.string("These aren't watched while the alarm is on.")]).joined(separator: "\n")
+        return (lines + [language.string("Not watched while the alarm is on.")]).joined(separator: "\n")
     }
 
     static func reasonWord(_ reason: String, language: AppLanguage = .current) -> String {
