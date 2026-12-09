@@ -73,7 +73,7 @@ enum AlarmWords {
         let lines = confirmation.items.map { item in
             let door = name(item, names: names, language: language)
             guard let reason = item.reason ?? item.id.flatMap(reasons) else { return door }
-            return language.string("\(door): \(reasonWord(reason, language: language))")
+            return door + ": " + reasonWord(reason, language: language)
         }
         return (lines + [language.string("These aren't watched while the alarm is on.")]).joined(separator: "\n")
     }
