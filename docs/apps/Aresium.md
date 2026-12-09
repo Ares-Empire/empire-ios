@@ -51,6 +51,8 @@ Read this page, then only the topic file for your task.
   Numbers, also who had the app before; a graph switched off then is not carried over. The layout is picked as an iPhone
   wallpaper is (hold, swipe, use), or in Settings (owner, 2026-12-04). It is kept outside the export.
 - One type answers what each layout shows (`DashboardLayout`); no view compares layouts, and no view adds up a number.
+- Since 1.0's release (2026-12-09) new builds go only to the internal group "Builder" (the owner) for testing; the
+  external TestFlight group "Tester" gets no more builds: its people use the App Store version (owner, 2026-12-09).
 - The tour is never offered by itself; it runs in the layout in use and explains everything coherently, so it is updated
   when a feature changes what the app does (owner, 2026-10-31); its veil stays light (owner, 2026-10-27). Its made-up
   data never shows outside it, and it never opens the person's store, changes settings, sets a lock, schedules a message, asks iOS anything or sends anything.
