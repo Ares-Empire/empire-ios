@@ -1173,6 +1173,9 @@ final class FlatStore {
     /// Whether turning off can be sent from here: only over the home network (flatd's remote listener refuses it).
     var alarmOffNeedsHome: Bool { activeRoute == .remote }
 
+    /// Entry or alarm, as flatd says it now.
+    var alarmIsUrgent: Bool { link == .live && (alarm?.state == .entry || alarm?.state == .alarm) }
+
     var isWorkingOnAlarm: Bool { isWorking(Self.alarmKey) || isWorking(Self.alarmCheckKey) }
 
     /// Turn off and It was me: a fresh Face ID or passcode each time (no earlier unlock counts), then disarm, on the

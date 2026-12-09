@@ -188,8 +188,9 @@ private struct StatusSummary: View {
                 LiveDot(live: store.link == .live)
                 SectionHeading(text: linkWord)
             }
-            // While cooking, the cooking card below says it; the line would only repeat it.
-            if store.hasSnapshot, !store.isCooking {
+            // While cooking, the cooking card below says it; the line would only repeat it. While the front door's grace
+            // runs or the alarm went off, "All quiet" would be wrong: the alarm card right below says what is going on.
+            if store.hasSnapshot, !store.isCooking, !store.alarmIsUrgent {
                 Text(verbatim: FlatWords.summary(cooking: store.isCooking, fans: store.fans, rollos: store.rollos))
                     .font(AppFont.text(26, weight: .bold))
                     // Not live: the last known state, quieter, and why it may be old.
