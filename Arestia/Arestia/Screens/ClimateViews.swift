@@ -25,6 +25,9 @@ struct Degrees: View {
             }
         }
         .foregroundStyle(color)
+        // A number never breaks inside itself; the big figures are big already, so they stop growing a little earlier.
+        .fixedSize()
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: celsius.map { ClimateWords.temperature($0) } ?? "–"))
     }
@@ -97,6 +100,7 @@ struct ThermostatRow: View {
     let store: FlatStore
     let thermostat: Device
     @Environment(RenameEditor.self) private var editor
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// A target chosen with − / + or the slider and not sent yet.
     @State private var draft: Double?
     @State private var sliding = false
@@ -104,41 +108,30 @@ struct ThermostatRow: View {
 
     private var state: DeviceState { thermostat.state }
     private var sending: Double? { draft ?? store.sendingTarget[thermostat.id] }
-    /// What flatd will make the target, as far as the app knows: the one on its way, else the confirmed one.
-    private var asked: Double? { store.sendingTarget[thermostat.id] ?? state.pendingTargetC ?? state.targetC }
+    /// What flatd will make the target, as far as the app knows: the one on its way, else the confirmed one. Offline,
+    /// the confirmed one only: a target still pending then is not shown as if it were done.
+    private var asked: Double? {
+        store.sendingTarget[thermostat.id] ?? (state.online ? state.pendingTargetC : nil) ?? state.targetC
+    }
     private var shown: Double? { draft ?? asked }
-    private var onItsWay: Bool { sending != nil || state.pendingTargetC != nil }
+    private var onItsWay: Bool { state.online && (sending != nil || state.pendingTargetC != nil) }
 
     var body: some View {
         let editing = editor.isEditing(thermostat.id)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 3) {
-                    DeviceName(store: store, device: thermostat)
-                    TimelineView(.periodic(from: .now, by: 60)) { context in
-                        Text(verbatim: ClimateWords.thermostatStatus(state, sending: sending, now: context.date))
-                            .font(AppFont.text(13))
-                            .foregroundStyle(ClimateWords.thermostatIsActive(state, sending: sending)
-                                             ? AppAccent.arestia.color : Ink.muted)
-                            .contentTransition(.opacity)
-                            .fixedSize(horizontal: false, vertical: true)
+            // At the largest text sizes the target goes under the words, so neither the name nor the number breaks.
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        words
+                        if !editing { targetFigure(alignment: .leading) }
                     }
-                }
-                Spacer(minLength: 8)
-                if !editing {
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Group {
-                            if let shown, ThermostatTarget.isOff(shown) {
-                                Text("Off").font(AppFont.text(24, weight: .semibold))
-                            } else {
-                                Degrees(celsius: shown, size: 24, color: onItsWay ? AppAccent.arestia.color : Ink.primary)
-                            }
-                        }
-                        .foregroundStyle(onItsWay ? AppAccent.arestia.color : Ink.primary)
-                        Text("Target").font(AppFont.text(11, weight: .semibold)).tracking(1.1).textCase(.uppercase)
-                            .foregroundStyle(Ink.muted)
+                } else {
+                    HStack(alignment: .top, spacing: 14) {
+                        words
+                        Spacer(minLength: 8)
+                        if !editing { targetFigure(alignment: .trailing) }
                     }
-                    .accessibilityHidden(true)
                 }
             }
             .renamable(thermostat, store: store)
@@ -163,6 +156,35 @@ struct ThermostatRow: View {
         .opacity(state.online ? 1 : 0.6)
         .accessibilityElement(children: .contain)
         .onDisappear { sendNow() }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            DeviceName(store: store, device: thermostat)
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                Text(verbatim: ClimateWords.thermostatStatus(state, sending: sending, now: context.date))
+                    .font(AppFont.text(13))
+                    .foregroundStyle(ClimateWords.thermostatIsActive(state, sending: sending)
+                                     ? AppAccent.arestia.color : Ink.muted)
+                    .contentTransition(.opacity)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The target big, in the ember while it is on its way; Off at frost protection. VoiceOver reads it on the slider.
+    private func targetFigure(alignment: HorizontalAlignment) -> some View {
+        let color = onItsWay ? AppAccent.arestia.color : Ink.primary
+        return VStack(alignment: alignment, spacing: 1) {
+            if let shown, ThermostatTarget.isOff(shown) {
+                Text("Off").font(AppFont.text(24, weight: .semibold)).foregroundStyle(color)
+            } else {
+                Degrees(celsius: shown, size: 24, color: color)
+            }
+            Text("Target").font(AppFont.text(11, weight: .semibold)).tracking(1.1).textCase(.uppercase)
+                .foregroundStyle(Ink.muted)
+        }
+        .accessibilityHidden(true)
     }
 
     private var controls: some View {
@@ -359,6 +381,7 @@ private struct PlaceRow: View {
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 
@@ -381,7 +404,7 @@ private struct PlaceRow: View {
             if let humidity = state.humidityPercent {
                 HStack(spacing: 4) {
                     Image(systemName: "humidity").font(.system(size: 11, weight: .medium))
-                    Text(verbatim: FlatWords.percent(humidity)).font(AppFont.number(13, weight: .medium))
+                    Text(verbatim: FlatWords.percent(humidity)).font(AppFont.text(13))
                 }
                 .foregroundStyle(Ink.muted)
                 .accessibilityElement(children: .ignore)

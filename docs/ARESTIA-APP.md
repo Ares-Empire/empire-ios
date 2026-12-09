@@ -138,7 +138,8 @@ loaded with the key and never bundled.
   machine (its `key.pem` and config) or this iPhone's Keychain, or who photographs the QR code while it is on screen:
   they have what flatd or the phone has.
 - **Two tabs and the gear** ("not many buttons and big menu"): **Home** (what the flat is doing in one line; cooking
-  while it runs, with Done cooking as the one big button; otherwise the modes and scenes as three tiles; the fans with
+  while it runs, with Done cooking as the one big button; otherwise the modes and scenes as three tiles; Climate, the
+  flat's temperature with its places behind it and the radiator thermostat, and Doors (B421, flatd 1.9); the fans with
   on/off and the timers 15 min / 30 min / 1 h / ∞ and the time left; the lights under Lighting; the blinds with their
   window drawn at its position, dragged to set it, up / favourite / down and stop while moving; then More, the plugs
   and any kind a newer flatd brings), and
@@ -393,5 +394,6 @@ Each round's cases are fixed in the private viewer with a phone test that fails 
 ## Not in this repo
 
 flatd (its code and contract), the flat's model and the viewer stay private, in the owner's own folders. The fake flatd
-here has made-up devices only (Fan 1, Fan 2, Desk lamp, Blind 1, Blind 2, Plug 1) and a stand-in page at `/viewer` that speaks the
-same bridge.
+here has made-up devices only (Fan 1, Fan 2, Desk lamp, Blind 1, Blind 2, Plug 1, a corridor dimmer and motion sensor, and
+since B421 four temperature sensors, a radiator thermostat and two door contacts) and a stand-in page at `/viewer` that
+speaks the same bridge.

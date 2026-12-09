@@ -206,6 +206,29 @@ Delete at the bottom. The mode change asks in an alert whose Save is a plain but
 arguments with `-openMotion <id>`: `-openPhase <plan>:<index>`, `-changeMode <mode>` (the confirmation), `-showPlan
 <plan>`, `-scrollToEnd` (the sensor card).
 
+### Climate and doors (B421)
+
+flatd 1.9's climate devices (`ht` temperature and humidity sensors, `trv` radiator thermostats, `contact` door and
+window contacts) read through accessors in `ArestiaShared/FlatdClimate.swift` over the state the app already keeps
+(everything the app needs is in `state` or `room`): the flat's one temperature (`FlatTemperature`: the mean of the
+online, fixed sensors, to 0.1 °C, the 3D page's rule), the thermostat's − / + stepping on its `target_step_c` grid in
+tenths (`ThermostatTarget`), a door's `leaf` (from `open` when the word is missing or new). Home, after the modes:
+**Climate**, one card with the flat's temperature big (how many places it is the mean of, how many are offline, any low
+battery), which opens the **Climate screen** (each place with its temperature, humidity and when it was last seen; an
+offline one muted with "Offline · last seen 18:35", never in the issue colour; the movable sensor with its room and a
+Room menu of its `room_choices`, sent as `PATCH {"room": …}`), then each radiator thermostat (its status, the target big,
+− / + and a slider over 4–30 °C, the temperature at the radiator). − / + send once the taps stop (0.9 s), the slider
+when let go, through the device POST path (`FlatdClient.setTarget`, 20 s for the gateway); the target is in the ember
+while it is on its way: "Sending 22.0 °C…" until flatd answered, "Setting to 22.0 °C…" while `pending_target_c` is set,
+then the confirmed target. A 504 there means flatd sent nothing, so the line says that instead of "didn't confirm".
+**Doors**: each contact Closed, Tilted or Open (open in the ember), offline with its last seen time. A battery shows
+only below 20 %. The kinds stay out of More. Why this place: the temperature and the doors are what the flat is like
+now, so they come before the switches; the thermostat is the one climate control, so it sits on Home like the fans and
+blinds; the places are detail, one tap away. Charts (`/api/readings`), the heat map, presence and alerts are not built
+and get their own places later. The fake flatd has four sensors (one offline, one with a low battery, the movable one),
+a thermostat (a target pending for `--trv-confirm` seconds; `/fake/pending`, `/fake/fail` for a 504) and two doors
+(`/fake/door`). DEBUG launch arguments: `-openClimate`, `-scrollTo climate|doors`.
+
 ### Remote enrollment and controls (B357, P7a)
 
 A live home snapshot queues `GET /api/remote` with the stream's pairing identity, even if the store's
