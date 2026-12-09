@@ -116,7 +116,7 @@ def shots(language: str) -> list[Shot]:
         # The fixed costs page, Expenses: the contracts with their amount and next date, the total a month and a year.
         # `-sampleMadeUpNames` puts made-up names in place of the four real companies in the tour's file.
         Shot("05-fixed-costs", "dark", 12, (*SAMPLE, "-sampleMadeUpNames", "-openFixedCosts", "expenses"),
-             caption("Your fixed costs and\nmonthly average", "Deine Fixkosten und\ndein Monatsschnitt")),
+             caption("Your fixed costs,\na month and a year", "Deine Fixkosten,\nim Monat und im Jahr")),
         # A payment's page: a made-up holiday house for four (`-sampleSharedBill`), three friends' quarters paid back
         # and linked, "Your share, €120.00, counts as spent."
         Shot("06-paid-back", "dark", 12, (*SAMPLE, "-sampleSharedBill", "-sampleCategory", settings["travel"],
