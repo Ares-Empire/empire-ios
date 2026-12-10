@@ -407,15 +407,26 @@ nonisolated struct FlatdClient: Sendable {
         return try decode(Device.self, data)
     }
 
-    // MARK: the alarm (contract v1.11)
+    // MARK: the alarm
 
     // The app reads the alarm from the event stream only (the snapshot and its `alarm` events), so `GET /api/alarm` has
     // no caller here.
 
+    private nonisolated struct AlarmArmBody: Encodable {
+        let mode: AlarmArmMode?
+        let acceptUnwatched: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case mode
+            case acceptUnwatched = "accept_unwatched"
+        }
+    }
+
     /// `POST /api/alarm/arm`. A 409 that names what isn't watched is an answer, not a failure: the app asks "Arm
     /// anyway?" and only then sends `accept_unwatched: true`. Works on both routes.
-    func armAlarm(now: Bool, acceptUnwatched: Bool) async throws -> AlarmArmAnswer {
-        let body = try JSONEncoder().encode(["now": now, "accept_unwatched": acceptUnwatched])
+    func armAlarm(mode: AlarmArmMode, acceptUnwatched: Bool) async throws -> AlarmArmAnswer {
+        // Omitting flatd's default lets the same request work on releases without mode selection.
+        let body = try JSONEncoder().encode(AlarmArmBody(mode: mode == .leave ? nil : mode, acceptUnwatched: acceptUnwatched))
         let (data, reply) = try await response(to: alarmRequest("api/alarm/arm", body: body))
         if reply.statusCode == 409, let refusal = try? JSONDecoder().decode(AlarmUnwatchedRefusal.self, from: data),
            !refusal.unwatched.isEmpty {

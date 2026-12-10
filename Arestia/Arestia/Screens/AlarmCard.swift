@@ -13,27 +13,37 @@ struct AlarmCard: View {
         let live = store.link == .live
         let state: FlatAlarm.State = live ? alarm.state : .unknown("")
         let urgent = state.isUrgent
+        let actions = store.alarmActions
+        let small = actions.count == 1 && actions.first != .acknowledge ? actions.first : nil
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 // The largest text sizes give the words the whole width (the words say the state).
                 if !stacked { AlarmSymbol(state: state) }
                 VStack(alignment: .leading, spacing: 3) {
                     title(state, urgent: urgent)
-                    if live, let details = AlarmWords.coverageDetails(alarm, names: names) {
-                        Text(verbatim: details)
-                            .font(AppFont.text(13)).foregroundStyle(Ink.secondary).lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    if live, let mode = AlarmWords.modeDetails(alarm) { details(mode) }
+                    if live, let coverage = AlarmWords.coverageDetails(alarm, names: names) { details(coverage) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("arestia.home.alarm")
-                if live, !stacked, let small = smallButton(state) { small }
+                if !stacked, let small { smallButton(small) }
             }
             if live, let trouble = AlarmWords.trouble(alarm, names: names) {
                 WarningLine(text: trouble, symbol: "sensor.tag.radiowaves.forward").padding(.top, 12)
             }
-            if live { actions(state) }
+            if let small, stacked { smallButton(small).padding(.top, 12) }
+            if actions.count > 1 {
+                let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                layout {
+                    formButton(actions[0], primary: true)
+                    formButton(actions[1], primary: false)
+                }
+                .padding(.top, 14)
+            } else if actions.first == .acknowledge {
+                formButton(.acknowledge, primary: true).padding(.top, 16)
+            }
+            if store.alarmOffNeedsHome, actions.contains(where: \.needsHome) { homeOnlyLine }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,53 +78,26 @@ struct AlarmCard: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    // MARK: buttons
+    private func details(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(AppFont.text(13)).foregroundStyle(Ink.secondary).lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 
-    /// Turn on (off) and Turn off (armed, or a state this app does not know) sit beside the words.
-    private func smallButton(_ state: FlatAlarm.State) -> AlarmSmallButton? {
-        switch state {
-        case .off:
-            AlarmSmallButton(title: String(localized: "Turn on"), busy: store.isWorkingOnAlarm) { store.armAlarm() }
-        case .armed, .unknown:
-            AlarmSmallButton(title: String(localized: "Turn off"), busy: store.isWorkingOnAlarm,
-                             enabled: !store.alarmOffNeedsHome) { store.disarmAlarm() }
-        case .exiting, .entry, .alarm:
-            nil
+    private func smallButton(_ action: AlarmAction) -> some View {
+        AlarmSmallButton(title: action.title(), busy: store.spinningAlarmAction == action,
+                         enabled: store.canPerformAlarmAction(action)) {
+            store.performAlarmAction(action)
         }
     }
 
-    @ViewBuilder private func actions(_ state: FlatAlarm.State) -> some View {
-        let busy = store.isWorkingOnAlarm
-        switch state {
-        case .exiting:
-            let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                Button { store.armAlarm(now: true) } label: {
-                    wrapping(BusyLabel(text: Text("Arm now"), busy: busy && store.isWorking(FlatStore.alarmKey)))
-                }
-                .buttonStyle(FormButtonStyle(accent: .arestia, busy: busy))
-                Button { store.disarmAlarm() } label: { wrapping(Text("Cancel")) }
-                    .buttonStyle(FormButtonStyle(kind: .secondary, accent: .arestia))
-                    .disabled(store.alarmOffNeedsHome)
-            }
-            .disabled(busy)
-            .padding(.top, 14)
-            if store.alarmOffNeedsHome { homeOnlyLine }
-        case .entry, .alarm:
-            // The one big button, as Done cooking: Face ID or the passcode first, then flatd turns it off.
-            Button { store.disarmAlarm() } label: {
-                wrapping(BusyLabel(text: Text("It was me: turn off"), busy: busy))
-            }
-            .buttonStyle(FormButtonStyle(accent: .arestia, busy: busy))
-            .disabled(busy || store.alarmOffNeedsHome)
-            .padding(.top, 16)
-            if store.alarmOffNeedsHome { homeOnlyLine }
-        case .off, .armed, .unknown:
-            if stacked, let small = smallButton(state) {
-                small.padding(.top, 12)
-            }
-            if state != .off, store.alarmOffNeedsHome { homeOnlyLine }
+    private func formButton(_ action: AlarmAction, primary: Bool) -> some View {
+        let spinning = store.spinningAlarmAction == action
+        return Button { store.performAlarmAction(action) } label: {
+            wrapping(BusyLabel(text: Text(verbatim: action.title()), busy: spinning))
         }
+        .buttonStyle(FormButtonStyle(kind: primary ? .primary : .secondary, accent: .arestia, busy: spinning))
+        .disabled(!store.canPerformAlarmAction(action))
     }
 
     /// A button's words wrap onto more lines at the largest text sizes instead of being cut or shrunk (the form

@@ -45,20 +45,10 @@ on its way that is never reported), POST /fake/ignore?id=<trv> (the thermostat n
 `--trv-confirm` seconds flatd gives up, `pending_target_c` back to null and `target_c` as it was),
 POST /fake/reset (back to the start state, the names too), GET /fake/requests (how many requests arrived so far, this one included).
 
-The alarm of contract v1.11 (B423d): `GET /api/alarm`, `POST /api/alarm/arm` (`now`, `accept_unwatched`; a 409 naming
-what isn't watched while the Balcony door is open or a watched door offline), `POST /api/alarm/disarm` (`{}`, or
-`{"from": "exiting"}` for Cancel while arming: 409 with the current alarm once arming has ended), the snapshot's
-`alarm` and an `alarm` event per change, items as flatd sends them (`{device, label, why}` unwatched, `{device, label,
-since}` trouble, `{device, label, at}` cause). The Front door starts the entry grace (`--entry-grace`, 90 s), the
-Balcony door alarms at once; a door accepted as unwatched triggers nothing and is watched again once it reads closed.
-Arming waits for the Front door to open and close (armed 15 s after it closed, back to off after 300 s without it).
-`--no-alarm`: a flatd without an alarm (no `alarm` in the snapshot, 404 on /api/alarm).
-`--remote-listener`: answers as the remote listener (disarm refused with 403 and its sentence).
-`--alarm-report-down`: `report.ok` false ("no remote alerts"). Hooks: POST /fake/alarm?state=off|exiting|armed|entry|alarm
-(optional `&unwatched=1`, `&trouble=1`, `&report=0`, `&grace=<s>` for entry, `&late=1` for entry or alarm: the cause is
-a late report of the Front door opening, `note: "late report"` with `at` 90 s earlier, when the door opened), POST
-/fake/door-open (the Front door opens: while armed it starts the entry grace; /fake/door?id=contact:door_2&leaf=closed
-closes it again).
+The alarm supports leaving, home and away. Use POST /fake/alarm?state=… to stage a card,
+POST /fake/alarm-expire to finish a running exit timer, and POST /fake/online?id=contact:door_1&online=0
+to show an offline contact, or start with --offline-contact. --no-alarm hides the card, --remote-listener refuses disarm,
+and --alarm-report-down simulates unavailable remote alerts.
 """
 from __future__ import annotations
 
@@ -200,11 +190,12 @@ class Flat:
 
     def __init__(self, travel: float, extra: bool, devices: list[dict] | None = None, renames: bool = True,
                  trv_confirm: float = 8, tiles: bool = True, alarm: bool = True, entry_grace: float = 90,
-                 report_ok: bool = True):
+                 report_ok: bool = True, offline_contact: bool = False):
         self.travel = travel
         self.has_alarm = alarm               # False: a flatd without `[alarm]` (or before v1.11)
         self.entry_grace = entry_grace
         self.report_ok = report_ok
+        self.offline_contact = offline_contact
         self.trv_confirm = trv_confirm      # seconds until the made-up thermostat "reports" a target sent to it
         self.extra = extra
         self.renames = renames               # False: a flatd before v1.3 (no renaming, no default_label)
@@ -616,12 +607,13 @@ class Flat:
             return {"id": f"ht:sensor_{number}", "kind": "ht", "label": label, "default_label": label, "room": room,
                     "driver": "fake", "controls": [], "state": state}
 
-        def contact(number, label, open_, battery=100):
+        def contact(number, label, open_, battery=100, online=True):
+            last = seen if online else long_ago
             return {"id": f"contact:door_{number}", "kind": "contact", "label": label, "default_label": label,
                     "room": "living", "driver": "fake", "controls": [],
                     "state": {"open": open_, "leaf": "open" if open_ else "closed", "tilt_deg": 0.4,
-                              "illuminance_lux": 37, "battery": battery, "rssi": -70, "last_seen": seen, "errors": [],
-                              "online": True, "updated_at": seen}}
+                              "illuminance_lux": 37, "battery": battery, "rssi": -70, "last_seen": last, "errors": [],
+                              "online": online, "updated_at": last}}
 
         for device in (
             ht(1, "Desk", "living", 20.4, 48),
@@ -633,7 +625,7 @@ class Flat:
              "state": {"target_c": 21.0, "pending_target_c": None, "current_c": 38.5, "valve_pct": 40,
                        "target_min_c": 4, "target_max_c": 30, "target_step_c": 0.5, "battery": 100, "rssi": -54,
                        "last_seen": seen, "errors": [], "online": True, "updated_at": seen}},
-            contact(1, "Balcony door", True),
+            contact(1, "Balcony door", True, online=not self.offline_contact),
             contact(2, "Front door", False, battery=12),
         ):
             self.devices[device["id"]] = device
@@ -701,7 +693,7 @@ class Flat:
                 if device["kind"] in ("ht", "trv", "contact") and device["state"].get("online"):
                     self.set_state(device_id, {"last_seen": now_iso()}, "poll")
 
-    # --- the alarm (contract v1.11, B423d) ------------------------------------------------------------------------
+    # --- the alarm ------------------------------------------------------------------------
 
     ENTRY_DOOR = "contact:door_2"        # Front door: opening it while armed starts the entry grace
     INSTANT_DOOR = "contact:door_1"      # Balcony door: opening it while armed is an alarm at once
@@ -711,10 +703,12 @@ class Flat:
         return self.has_alarm and self.custom is None and self.ENTRY_DOOR in self.devices
 
     def reset_alarm(self) -> None:
-        self.alarm = {"state": "off", "since": now_iso(), "armed_by": None, "cause": None, "deadline": None,
+        self.alarm = {"state": "off", "since": now_iso(), "mode": None, "next": None, "armed_by": None,
+                      "cause": None, "deadline": None,
                       "unwatched": [], "trouble": [], "entry_grace_s": self.entry_grace, "exit_after_close_s": 15,
                       "exit_timeout_s": 300, "report": self.report()}
-        self.alarm_timer: tuple[str, float] | None = None    # ("armed" | "off" | "alarm", when)
+        self.alarm_timer: tuple[str, float] | None = None
+        self.alarm_history: list[dict] = []
 
     def report(self) -> dict:
         if self.report_ok:
@@ -727,21 +721,33 @@ class Flat:
     def alarm_change(self, state: str, timer: tuple[str, float] | None = None, **fields) -> None:
         """A transition: the new state and its fields, one `alarm` event (under the lock)."""
         with self.lock:
-            self.alarm.update({"state": state, "since": now_iso(), "deadline": None}, **fields)
+            self.alarm.update({"state": state, "since": now_iso()}, **fields)
             if state == "off":
                 self.alarm.update({"cause": None, "unwatched": [], "trouble": [], "armed_by": None})
+            if state not in self.ACTIVE:
+                self.alarm["mode"] = None
             self.alarm["report"] = self.report()
-            self.alarm_timer = timer
-            self.emit({"type": "alarm", "alarm": copy.deepcopy(self.alarm)})
+            self.set_alarm_timer(timer)
+            self.alarm_publish()
+
+    def record_alarm(self, event: str, source: str, **details) -> None:
+        at = now_iso()
+        self.alarm_history.append({"id": "alarm", "at": at, "source": source,
+                                   "state": {"event": event, "mode": "home", "at": at, **details}})
+
+    def set_alarm_timer(self, timer: tuple[str, float] | None) -> None:
+        self.alarm_timer = timer
+        self.alarm["next"] = timer[0] if timer else None
+        self.alarm["deadline"] = now_iso(timer[1]) if timer else None
 
     def alarm_publish(self) -> None:
         """The same state with changed coverage or trouble: one `alarm` event, `since` unchanged."""
         self.emit({"type": "alarm", "alarm": copy.deepcopy(self.alarm)})
 
-    def unwatched(self) -> list[dict]:
+    def unwatched(self, *contacts: str) -> list[dict]:
         """flatd's coverage: each alarm contact that is offline or open, as `{device, label, why}`."""
         found = []
-        for device_id in (self.ENTRY_DOOR, self.INSTANT_DOOR):
+        for device_id in contacts or (self.ENTRY_DOOR, self.INSTANT_DOOR):
             state = self.devices[device_id]["state"]
             if not state.get("online", True):
                 found.append({"device": device_id, "label": self.door_label(device_id), "why": "offline"})
@@ -753,23 +759,34 @@ class Flat:
         return any(item["device"] == device_id for item in self.alarm["unwatched"])
 
     def arm(self, body: dict) -> tuple[int, dict]:
-        if not isinstance(body, dict) or body.keys() - {"now", "accept_unwatched"} \
-                or any(type(value) is not bool for value in body.values()):
-            return 400, {"error": "Expected optional boolean now and accept_unwatched"}
-        now, accept = body.get("now", False), body.get("accept_unwatched", False)
+        if (not isinstance(body, dict) or body.keys() - {"mode", "now", "accept_unwatched"}
+                or any(type(body[key]) is not bool for key in ("now", "accept_unwatched") if key in body)):
+            return 400, {"error": "Invalid arm request"}
+        now = body.get("now", False)
+        mode = body.get("mode", "away" if now else "leave")
+        if mode not in ("leave", "away", "home") or (now and mode != "away"):
+            return 400, {"error": "Invalid arm mode"}
         with self.lock:
             state = self.alarm["state"]
-            if state == "exiting" and now:
-                # Arm now while arming: armed at once, the unwatched list kept (design 423, decision 2).
-                self.alarm_change("armed", armed_by="manual")
+            if state == "exiting" and mode != "leave":
+                unwatched = self.unwatched(self.ENTRY_DOOR) if mode == "home" else self.alarm["unwatched"]
+                self.alarm_change("armed", mode=mode, armed_by="manual", unwatched=unwatched)
             elif state == "off":
-                unwatched = self.unwatched()
-                if unwatched and not accept:
+                unwatched = self.unwatched(self.ENTRY_DOOR) if mode == "home" else self.unwatched()
+                if unwatched and not body.get("accept_unwatched"):
                     return 409, {"error": "Some alarm contacts are unwatched", "unwatched": unwatched}
-                if now:
-                    self.alarm_change("armed", armed_by="manual", unwatched=unwatched)
+                if mode == "leave":
+                    front_open = self.devices[self.ENTRY_DOOR]["state"].get("open")
+                    timer = None if front_open else ("home", time.time() + 300)
+                    self.alarm_change("exiting", timer, armed_by="manual", unwatched=unwatched)
                 else:
-                    self.alarm_change("exiting", ("off", time.time() + 300), armed_by="manual", unwatched=unwatched)
+                    self.alarm_change("armed", mode=mode, armed_by="manual", unwatched=unwatched)
+            elif state == "armed" and self.alarm["mode"] == "home" and mode == "away":
+                newly_unwatched = self.unwatched(self.INSTANT_DOOR)
+                if newly_unwatched and not body.get("accept_unwatched"):
+                    return 409, {"error": "Some alarm contacts are unwatched", "unwatched": newly_unwatched}
+                self.alarm_change("armed", mode="away", armed_by="manual",
+                                  unwatched=self.alarm["unwatched"] + newly_unwatched)
             return 200, copy.deepcopy(self.alarm)
 
     def disarm(self, body) -> tuple[int, dict]:
@@ -793,13 +810,17 @@ class Flat:
             if state == "exiting":
                 if device_id == self.ENTRY_DOOR:
                     # Open: he is on his way out (armed 15 s after it closes); flatd lists it as open meanwhile.
-                    self.alarm_timer = None if opened else ("armed", time.time() + 15)
+                    self.set_alarm_timer(None if opened else ("away", time.time() + 15))
                 unwatched = self.unwatched()
-                if unwatched != self.alarm["unwatched"]:
+                if device_id == self.ENTRY_DOOR or unwatched != self.alarm["unwatched"]:
                     self.alarm["unwatched"] = unwatched
                     self.alarm_publish()
                 return
             if state not in self.ACTIVE:
+                return
+            if self.alarm["mode"] == "home" and device_id == self.INSTANT_DOOR:
+                if opened and state in ("armed", "entry"):
+                    self.record_alarm("logged_open", "device", device=device_id)
                 return
             if self.is_unwatched(device_id):
                 # A contact accepted as unwatched: a closed reading brings its coverage back; opening it again
@@ -815,7 +836,7 @@ class Flat:
                 self.alarm_change("alarm", cause=cause)
             elif device_id == self.ENTRY_DOOR and state == "armed":
                 deadline = time.time() + self.entry_grace
-                self.alarm_change("entry", ("alarm", deadline), cause=cause, deadline=now_iso(deadline))
+                self.alarm_change("entry", ("alarm", deadline), cause=cause)
 
     def alarm_online(self, device_id: str, online: bool) -> None:
         with self.lock:
@@ -828,7 +849,7 @@ class Flat:
                     self.alarm["unwatched"] = unwatched
                     self.alarm_publish()
                 return
-            if state not in self.ACTIVE:
+            if state not in self.ACTIVE or (self.alarm["mode"] == "home" and device_id == self.INSTANT_DOOR):
                 return
             before = copy.deepcopy((self.alarm["unwatched"], self.alarm["trouble"]))
             if self.is_unwatched(device_id):
@@ -851,13 +872,21 @@ class Flat:
     def alarm_tick(self, moment: float) -> None:
         if self.alarm_timer and self.alarm_timer[1] <= moment:
             then, _ = self.alarm_timer
-            self.alarm_timer = None
             if then == "alarm":
                 self.alarm_change("alarm", cause=self.alarm.get("cause"))
-            elif then == "armed":
-                self.alarm_change("armed", armed_by="manual", unwatched=self.unwatched())
+            elif then == "away":
+                self.alarm_change("armed", mode="away", armed_by="manual", unwatched=self.unwatched())
             else:
-                self.alarm_change(then)
+                self.record_alarm("exit_expired_home", "timer")
+                self.alarm_change("armed", mode="home", armed_by="exit_timeout",
+                                  unwatched=self.unwatched(self.ENTRY_DOOR))
+
+    def expire_exit(self) -> tuple[int, dict]:
+        with self.lock:
+            if not self.alarm_on() or self.alarm["state"] != "exiting" or self.alarm_timer is None:
+                return 409, {"error": "No exit timer running"}
+            self.alarm_tick(self.alarm_timer[1])
+            return 200, copy.deepcopy(self.alarm)
 
     def fake_alarm(self, query: dict) -> tuple[int, dict]:
         """/fake/alarm?state=…: the alarm straight in a state, for screenshots."""
@@ -867,10 +896,20 @@ class Flat:
         if not self.alarm_on():
             return 404, {"error": "no alarm (--no-alarm)"}
         with self.lock:
-            fields: dict = {"armed_by": None if state == "off" else "manual"}
+            mode = query.get("mode", "away") if state in self.ACTIVE else None
+            armed_by = query.get("armed_by", "manual") if state != "off" else None
+            leaving_next = query.get("next", "home")
+            if mode not in (None, "away", "home") or armed_by not in (None, "manual", "exit_timeout"):
+                return 400, {"error": "Invalid mode or armed_by"}
+            if armed_by == "exit_timeout" and (state != "armed" or mode != "home"):
+                return 400, {"error": "Exit expiry requires armed home"}
+            if leaving_next not in ("home", "away", "none"):
+                return 400, {"error": "Expected next=home|away|none"}
+            fields = {"mode": mode, "armed_by": armed_by, "cause": None}
             timer = None
-            fields["unwatched"] = ([{"device": self.INSTANT_DOOR, "label": self.door_label(self.INSTANT_DOOR),
-                                     "why": "open"}] if query.get("unwatched") == "1" else [])
+            example = self.ENTRY_DOOR if mode == "home" else self.INSTANT_DOOR
+            fields["unwatched"] = ([{"device": example, "label": self.door_label(example), "why": "open"}]
+                                   if query.get("unwatched") == "1" else [])
             if state in ("entry", "alarm"):
                 fields["cause"] = {"device": self.ENTRY_DOOR, "label": self.door_label(self.ENTRY_DOOR),
                                    "at": now_iso()}
@@ -880,10 +919,9 @@ class Flat:
                     fields["cause"].update(at=now_iso(time.time() - 90), note="late report")
             if state == "entry":
                 deadline = time.time() + float(query.get("grace", self.entry_grace))
-                fields["deadline"] = now_iso(deadline)
                 timer = ("alarm", deadline)
-            if state == "exiting":
-                timer = ("off", time.time() + 300)
+            if state == "exiting" and leaving_next != "none":
+                timer = (leaving_next, time.time() + (300 if leaving_next == "home" else 15))
             fields["trouble"] = ([{"device": self.ENTRY_DOOR, "label": self.door_label(self.ENTRY_DOOR),
                                    "since": now_iso()}] if query.get("trouble") == "1" else [])
             report = query.get("report")
@@ -1106,7 +1144,9 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
             if url.path == "/api/scenes":
                 return self.answer(200, {"scenes": list(flat.scenes.values())})
             if url.path == "/api/history":
-                return self.answer(200, {"events": []})
+                with flat.lock:
+                    events = flat.alarm_history[-100:][::-1]
+                return self.answer(200, {"events": events})
             if url.path == "/viewer":
                 # Only the header carries the key here (contract v1.1), as for every other endpoint but the events.
                 try:
@@ -1195,6 +1235,8 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                     ws.close(1013)
             elif path == "/fake/alarm":
                 return self.answer(*flat.fake_alarm(query))
+            elif path == "/fake/alarm-expire":
+                return self.answer(*flat.expire_exit())
             elif path == "/fake/door-open":
                 with flat.lock:
                     door = flat.ENTRY_DOOR
@@ -1435,6 +1477,7 @@ def main() -> None:
                         help="make a new key and certificate, as if flatd had lost its identity")
     parser.add_argument("--identity-dir", type=Path, default=IDENTITY_DIR)
     parser.add_argument("--arrivals", type=Path, help="write TLS and request arrivals as JSON lines")
+    parser.add_argument("--offline-contact", action="store_true", help="start with one door contact offline")
     parser.add_argument("--no-alarm", action="store_true", help="a flatd without an alarm (before v1.11, or none set up)")
     parser.add_argument("--entry-grace", type=float, default=90, help="seconds of the alarm's entry grace (default 90)")
     parser.add_argument("--alarm-report-down", action="store_true", help="the alarm's report.ok false (no remote alerts)")
@@ -1476,7 +1519,7 @@ def main() -> None:
     viewer_file = Path(args.viewer) if args.viewer else None
     flat = Flat(travel=args.travel, extra=args.extra, devices=devices, renames=not args.no_rename,
                 trv_confirm=args.trv_confirm, tiles=not (args.no_tiles or args.no_rename), alarm=not args.no_alarm,
-                entry_grace=args.entry_grace, report_ok=not args.alarm_report_down)
+                entry_grace=args.entry_grace, report_ok=not args.alarm_report_down, offline_contact=args.offline_contact)
     arrival_lock = threading.Lock()
     if args.arrivals:
         args.arrivals.write_text("")

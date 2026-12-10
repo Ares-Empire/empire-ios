@@ -1,10 +1,9 @@
 import Foundation
 
-/// A Turn on that flatd answered with what isn't watched (a door open or offline): asked as "Arm anyway?".
-struct AlarmArmConfirmation: Equatable {
+/// A request to arm that needs confirmation of unwatched contacts.
+nonisolated struct AlarmArmConfirmation: Equatable, Sendable {
     let items: [FlatAlarm.Item]
-    /// It was Arm now (arms at once) rather than Turn on.
-    let now: Bool
+    let mode: AlarmArmMode
     let message: String?
     /// Where the stream stood for the alarm when flatd refused: any alarm event or snapshot since makes it out of date.
     var stamp = FlatStore.Stamp(snapshots: 0, revision: 0)
@@ -34,18 +33,81 @@ enum AlarmDisarmHold: Equatable {
     }
 }
 
-/// The alarm's words on Home, in English and German (pure, so tests pin both languages). Design 423, decision 11
-/// (owner, 2026-12-09): "Alarm system off", "Arming: close the front door", "Armed since 14:02", "Front door opened: turn
-/// off within 1:15", "ALARM 22:31: front door", and never the last known state while there is no connection.
+nonisolated enum AlarmAction: Equatable, Sendable {
+    case turnOn, turnOnAway, stayHome, switchToAway, cancel, turnOff, acknowledge
+
+    var armMode: AlarmArmMode? {
+        switch self {
+        case .turnOn: .leave
+        case .turnOnAway, .switchToAway: .away
+        case .stayHome: .home
+        case .cancel, .turnOff, .acknowledge: nil
+        }
+    }
+
+    var needsHome: Bool { armMode == nil }
+
+    func title(language: AppLanguage = .current) -> String {
+        switch self {
+        case .turnOn: language.string("Turn on")
+        case .turnOnAway: language.string("Turn on (away)")
+        case .stayHome: language.string("Staying home")
+        case .switchToAway: language.string("Switch to away")
+        case .cancel: language.string("Cancel")
+        case .turnOff: language.string("Turn off")
+        case .acknowledge: language.string("It was me: turn off")
+        }
+    }
+}
+
+/// The alarm card's words and available actions, in English and German.
 enum AlarmWords {
+    static func actions(_ alarm: FlatAlarm, route: HomeRoute?) -> [AlarmAction] {
+        switch alarm.state {
+        case .off: [route == .remote ? .turnOnAway : .turnOn]
+        case .exiting: [.stayHome, .cancel]
+        case .armed where alarm.mode == .home && (alarm.armedBy == .exitTimeout || route == .remote):
+            [.switchToAway, .turnOff]
+        case .armed, .unknown: [.turnOff]
+        case .entry, .alarm: [.acknowledge]
+        }
+    }
+
+    static func modeDetails(_ alarm: FlatAlarm, language: AppLanguage = .current) -> String? {
+        if alarm.state == .exiting, alarm.next == .home, let deadline = alarm.deadline {
+            return language.string("Home mode at \(time(deadline, language: language)) if it stays shut")
+        }
+        guard alarm.state == .armed, alarm.mode == .home, alarm.armedBy != .exitTimeout else { return nil }
+        // TODO(api): Name the logged doors once flatd exposes which contacts have that role.
+        return language.string("Entry doors watched. Other alarm doors only logged.")
+    }
+
     /// The card's main line. `live`: the app hears flatd now; otherwise the state is unknown, whatever was last seen.
     static func title(_ alarm: FlatAlarm, live: Bool, names: (String) -> String?, now: Date,
                       language: AppLanguage = .current) -> String {
         guard live else { return language.string("Alarm: unknown (no connection)") }
         switch alarm.state {
         case .off: return language.string("Alarm system off")
-        case .exiting: return language.string("Arming: close the front door")
+        case .exiting:
+            switch alarm.next {
+            case .home: return language.string("Leaving: open and close the front door")
+            case .away:
+                if let deadline = alarm.deadline {
+                    return language.string("Leaving: armed away at \(time(deadline, language: language))")
+                }
+            case .alarm, nil: break
+            }
+            return alarm.reportsNext ? language.string("Leaving: close the front door")
+                : language.string("Arming: close the front door")
         case .armed:
+            if alarm.mode == .home {
+                guard let since = alarm.since else { return language.string("Home mode on") }
+                let clock = time(since, language: language)
+                if alarm.armedBy == .exitTimeout {
+                    return language.string("Home mode since \(clock): the front door didn't open")
+                }
+                return language.string("Home mode since \(clock)")
+            }
             guard let since = alarm.since else { return language.string("Armed") }
             return language.string("Armed since \(time(since, language: language))")
         case .entry:

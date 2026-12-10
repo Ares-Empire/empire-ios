@@ -75,6 +75,14 @@ struct ClimateWordsTests {
         }
     }
 
+    @Test func anOfflineDoorWithALastReadingSaysOfflineInBothLanguages() {
+        for leaf in ["closed", "tilted", "open"] {
+            let offline = DeviceState(fields: ["online": .bool(false), "leaf": .string(leaf)])
+            #expect(ClimateWords.leaf(offline, language: .english) == "Offline")
+            #expect(ClimateWords.leaf(offline, language: .german) == "Offline")
+        }
+    }
+
     /// The climate kinds without flatd's `online` are not shown as live (Codex's review of PR40, finding 6).
     @Test func climateDevicesWithoutOnlineAreNotLive() throws {
         let now = Date()
