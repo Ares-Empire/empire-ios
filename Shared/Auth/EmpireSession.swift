@@ -2,11 +2,20 @@ import Foundation
 import Observation
 import os
 
-/// Which Empire app this is: the service its account must have, and its name for messages.
+/// Which Empire app this is: the service its account must have, its name for messages, and the site whose Privacy and
+/// Imprint pages it links (the hub's unless the app has a site of its own).
 struct EmpireAppIdentity: Equatable, Sendable {
     let service: String
     let name: String
-    static let aresium = EmpireAppIdentity(service: "aresium", name: "Aresium")
+    let legalSite: URL
+
+    init(service: String, name: String, legalSite: URL = LegalPage.hub) {
+        self.service = service
+        self.name = name
+        self.legalSite = legalSite
+    }
+
+    static let aresium = EmpireAppIdentity(service: "aresium", name: "Aresium", legalSite: LegalPage.aresium)
     static let empire = EmpireAppIdentity(service: "empire", name: "Ares Empire")
     static let arestemis = EmpireAppIdentity(service: "arestemis", name: "Arestemis")
     static let aresus = EmpireAppIdentity(service: "aresus", name: "Aresus")
