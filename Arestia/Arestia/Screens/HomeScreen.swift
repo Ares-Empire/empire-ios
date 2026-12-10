@@ -1,28 +1,33 @@
 import SwiftUI
 
-/// The first tab: what the flat is doing and the few things to do about it (owner, 2026-11-19) ("not many buttons and
-/// big menu but just easy navigation"). From the top: the state in one line; cooking while it runs, with Done cooking as
-/// the one big button, else the modes and scenes as three tiles; the fans with their timers; the lights; the blinds;
-/// then the other devices. Ends with the ARESTIA band (`WordmarkScrollView`). A long press on a device renames it
-/// (`DeviceNameViews.swift`). The Automations card at the end is gone (owner, 2026-11-20) ("why are there these text
-/// boxes for automations at the bottom? I dont think we need them.").
+/// What Home pushes: a motion light's page, or the flat's climate.
+enum HomePage: Hashable {
+    case motion(String)
+    case climate
+}
+
 struct HomeScreen: View {
     let store: FlatStore
     let openSettings: () -> Void
     let reconnect: () -> Void
     @State private var editor = RenameEditor()
-    @State private var motionPath: [String] = []
+    @State private var path: [HomePage] = []
     #if DEBUG
     @State private var openedMotion = false
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        NavigationStack(path: $motionPath) {
+        NavigationStack(path: $path) {
             home
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: String.self) { id in
-                    MotionScreen(store: store, id: id)
+                .navigationDestination(for: HomePage.self) { page in
+                    switch page {
+                    case let .motion(id): MotionScreen(store: store, id: id)
+                    // Its places can be renamed as on Home: the same editor.
+                    case .climate: ClimateScreen(store: store).environment(editor)
+                    }
                 }
         }
         .undoBar(Binding(get: { store.offer }, set: { store.offer = $0 }), accent: .arestia)
@@ -35,7 +40,7 @@ struct HomeScreen: View {
                     ArestiaHeader(title: "Arestia") {
                         GlassIconButton(symbol: "gearshape", label: String(localized: "Settings"), action: openSettings)
                     }
-                    content.padding(.horizontal, 18)
+                    content(scroll: proxy).padding(.horizontal, 18)
                         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: store.isCooking)
                         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: store.link)
                 }
@@ -46,14 +51,19 @@ struct HomeScreen: View {
             .refreshable { store.retry() }
             #if DEBUG
             .task(id: store.hasSnapshot) {
-                // Screenshots: `-scrollToEnd` shows the band; `-scrollTo lights|blinds`; `-renameDevice <id>` opens a
-                // device's name for editing (`-renameText <text>` types into it).
+                // Screenshots: `-scrollToEnd` shows the band; `-scrollTo fans|climate|doors|lights|blinds`; `-openClimate`
+                // pushes the Climate screen; `-renameDevice <id>` opens a device's name for editing (`-renameText
+                // <text>` types into it).
                 guard store.hasSnapshot else { return }
                 try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled else { return }
                 if !openedMotion, let id = LaunchArguments.value("-openMotion"), store.motionLight(id) != nil {
                     openedMotion = true
-                    motionPath = [id]
+                    path = [.motion(id)]
+                }
+                if !openedMotion, LaunchArguments.current.contains("-openClimate"), !store.climateSensors.isEmpty {
+                    openedMotion = true
+                    path = [.climate]
                 }
                 if LaunchArguments.current.contains("-scrollToEnd") { proxy.scrollToWordmark() }
                 if let place = LaunchArguments.value("-scrollTo") { proxy.scrollTo(place, anchor: .top) }
@@ -68,7 +78,7 @@ struct HomeScreen: View {
         .background { ProvinceWall(accent: .arestia) }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(scroll: ScrollViewProxy) -> some View {
         StatusSummary(store: store).padding(.top, 14)
         switch (store.link, store.hasSnapshot) {
         case (.refused, _):
@@ -84,22 +94,39 @@ struct HomeScreen: View {
         case (_, false):
             ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(.top, 120)
         default:
-            flat.opacity(store.link == .offline ? 0.72 : 1)
+            flat(scroll: scroll).opacity(store.link == .offline ? 0.72 : 1)
         }
     }
 
-    @ViewBuilder private var flat: some View {
+    @ViewBuilder private func flat(scroll: ScrollViewProxy) -> some View {
+        let actions = HomeActions(modes: store.modes, scenes: store.scenes)
+        let hasSensors = !store.climateSensors.isEmpty
+        if hasSensors || !actions.tiles.isEmpty {
+            let layout = dynamicTypeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(spacing: 10))
+                : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                if hasSensors {
+                    let toRadiator = !store.thermostats.isEmpty
+                    TemperatureTile(temperature: store.flatTemperature, showsRadiator: toRadiator) {
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+                            scroll.scrollTo(toRadiator ? "radiator" : "climate-card", anchor: .top)
+                        }
+                    }
+                }
+                ForEach(actions.tiles) { entry in
+                    HomeActionTile(store: store, entry: entry)
+                }
+            }
+            .padding(.top, 22)
+        }
         if let cooking = store.cooking, cooking.active {
             CookingCard(store: store, mode: cooking).padding(.top, 16)
                 .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
         }
-        let tiles = ModeTiles.tiles(store: store)
-        if !tiles.isEmpty {
-            ModeTiles(store: store, tiles: tiles).padding(.top, store.isCooking ? 14 : 22)
-        }
         if !store.fans.isEmpty {
             SectionTitle(text: String(localized: "Fans"), value: FanCard.countLine(store.fans))
-                .padding(.top, 30).padding(.bottom, 10)
+                .padding(.top, 30).padding(.bottom, 10).id("fans")
             FanCard(store: store)
         }
         if !store.lights.isEmpty {
@@ -110,6 +137,15 @@ struct HomeScreen: View {
         if !store.rollos.isEmpty {
             SectionTitle(text: String(localized: "Blinds")).padding(.top, 30).padding(.bottom, 10).id("blinds")
             BlindCard(store: store)
+        }
+        if hasSensors || !store.thermostats.isEmpty {
+            SectionTitle(text: String(localized: "Climate")).padding(.top, 30).padding(.bottom, 10).id("climate")
+            ClimateCard(store: store).id("climate-card")
+        }
+        if !store.contacts.isEmpty {
+            SectionTitle(text: String(localized: "Doors"), value: ClimateWords.openCount(store.contacts))
+                .padding(.top, 30).padding(.bottom, 10).id("doors")
+            DoorsCard(store: store)
         }
         if !store.others.isEmpty {
             SectionTitle(text: String(localized: "More")).padding(.top, 30).padding(.bottom, 10)
@@ -124,10 +160,7 @@ private struct StatusSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
-                LiveDot(live: store.link == .live)
-                SectionHeading(text: linkWord)
-            }
+            LinkHeading(store: store)
             // While cooking, the cooking card below says it; the line would only repeat it.
             if store.hasSnapshot, !store.isCooking {
                 Text(verbatim: FlatWords.summary(cooking: store.isCooking, fans: store.fans, rollos: store.rollos))
@@ -136,28 +169,11 @@ private struct StatusSummary: View {
                     .foregroundStyle(store.link == .live ? Ink.primary : Ink.secondary)
                     .contentTransition(.opacity)
                     .padding(.top, 6)
-                if store.link != .live, let seen = store.lastSeen {
-                    Text(verbatim: store.link == .offline
-                         ? FlatWords.lastSeen(seen, now: .now) + " · " + FlatdError.unreachable.message()
-                         : FlatWords.lastSeen(seen, now: .now))
-                        .font(AppFont.text(13)).foregroundStyle(Ink.muted).lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-                }
+                LastSeenLine(store: store)
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("arestia.home.connection-status")
-    }
-
-    private var linkWord: String {
-        switch store.link {
-        case .live: String(localized: "Live")
-        // Back from the background or the stream cut: the last state stays, said honestly as not live yet.
-        case .connecting: store.isReconnecting ? String(localized: "Reconnecting…") : String(localized: "Connecting")
-        case .offline: String(localized: "Not reachable")
-        case .refused: String(localized: "Key refused")
-        case .notSetUp: String(localized: "Not connected")
-        }
     }
 }
 
@@ -220,63 +236,90 @@ private struct CookingCard: View {
 
 // MARK: - modes and scenes
 
-/// The modes and scenes as tiles in one row: Cooking (while not cooking), Air out, All down.
-private struct ModeTiles: View {
-    struct Tile: Identifiable, Equatable {
-        enum Kind: Equatable { case mode, scene }
-        let id: String
-        let kind: Kind
-        let title: String
-    }
-
+private struct HomeActionTile: View {
     let store: FlatStore
-    let tiles: [Tile]
+    let entry: HomeActions.Entry
 
-    static func tiles(store: FlatStore) -> [Tile] {
-        store.modes.filter { !$0.active }.map { Tile(id: $0.id, kind: .mode, title: FlatWords.modeTitle($0)) }
-            + store.scenes.map { Tile(id: $0.id, kind: .scene, title: FlatWords.sceneTitle($0)) }
-    }
+    private var busy: Bool { store.isWorking(entry.id) }
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(tiles) { tile in
-                let key = (tile.kind == .mode ? "mode:" : "scene:") + tile.id
-                Button {
-                    #if DEBUG && ARESTIA_GATE
-                    let timing = GateAction.cooking(tile.kind == .mode ? tile.id : nil)
-                    #endif
-                    switch tile.kind {
-                    #if DEBUG && ARESTIA_GATE
-                    case .mode: GateAction.$current.withValue(timing) { store.setMode(tile.id, active: true) }
-                    #else
-                    case .mode: store.setMode(tile.id, active: true)
-                    #endif
-                    case .scene: store.runScene(tile.id, title: tile.title)
-                    }
-                } label: {
-                    VStack(spacing: 9) {
-                        ZStack {
-                            if store.isWorking(key) {
-                                ProgressView().tint(Ink.secondary)
-                            } else {
-                                Image(systemName: FlatWords.symbol(mode: tile.id))
-                                    .font(.system(size: 19, weight: .medium))
-                                    .foregroundStyle(tile.id == FlatMode.cookingID ? AppAccent.arestia.color : Ink.primary)
-                            }
-                        }
-                        .frame(height: 24)
-                        Text(verbatim: tile.title).font(AppFont.text(13, weight: .semibold)).foregroundStyle(Ink.primary)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 82)
-                    .glassCard()
-                    .contentShape(RoundedRectangle(cornerRadius: Ink.cardRadius, style: .continuous))
+        Button(action: run) {
+            HomeTile(title: entry.title) {
+                if busy {
+                    ProgressView().tint(Ink.secondary)
+                } else {
+                    Image(systemName: FlatWords.symbol(mode: entry.actionID))
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(entry.actionID == FlatMode.cookingID ? AppAccent.arestia.color : Ink.primary)
                 }
-                .buttonStyle(PressedScale())
-                .disabled(store.isWorking(key))
-                .accessibilityHint(tile.kind == .mode ? Text("Turns it on") : Text("Runs it once"))
             }
         }
+        .buttonStyle(PressedScale())
+        .disabled(busy)
+        .accessibilityHint(entry.kind == .mode ? Text("Turns it on") : Text("Runs it once"))
+    }
+
+    private func run() {
+        switch entry.kind {
+        case .mode:
+            #if DEBUG && ARESTIA_GATE
+            let timing = GateAction.cooking(entry.actionID)
+            GateAction.$current.withValue(timing) { store.setMode(entry.actionID, active: true) }
+            #else
+            store.setMode(entry.actionID, active: true)
+            #endif
+        case .scene:
+            store.runScene(entry.actionID, title: entry.title)
+        }
+    }
+}
+
+private struct TemperatureTile: View {
+    let temperature: FlatTemperature?
+    /// Where a tap goes: the first radiator, else the Climate card (a flat with sensors only).
+    let showsRadiator: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HomeTile(title: ClimateWords.temperatureTileTitle(), shortTitle: ClimateWords.temperatureTileShortTitle()) {
+                Degrees(celsius: temperature?.celsius, size: 19)
+            }
+        }
+        .buttonStyle(PressedScale())
+        .accessibilityLabel(Text(verbatim: ClimateWords.temperatureTileLabel(temperature)))
+        .accessibilityHint(showsRadiator ? Text("Shows the radiator") : Text("Shows the Climate section"))
+    }
+}
+
+private struct HomeTile<Figure: View>: View {
+    let title: String
+    /// A shorter title for a one-word title too long for the tile: a word can't wrap, so it would break inside itself.
+    var shortTitle: String? = nil
+    @ViewBuilder let figure: () -> Figure
+
+    var body: some View {
+        VStack(spacing: 9) {
+            figure().frame(minHeight: 24).accessibilityHidden(true)
+            if let shortTitle {
+                ViewThatFits(in: .horizontal) {
+                    // The whole word only with a little air to the tile's edges, as the wrapping titles have.
+                    titleText(title).padding(.horizontal, 6)
+                    titleText(shortTitle)
+                }
+            } else {
+                titleText(title)
+            }
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 82)
+        .glassCard()
+        .contentShape(RoundedRectangle(cornerRadius: Ink.cardRadius, style: .continuous))
+    }
+
+    private func titleText(_ text: String) -> some View {
+        Text(verbatim: text).font(AppFont.text(13, weight: .semibold)).foregroundStyle(Ink.primary)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
 }
 

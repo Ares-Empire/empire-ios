@@ -75,7 +75,7 @@ private struct MotionLink: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Ink.rowRadius, style: .continuous)
-        NavigationLink(value: motion.id) {
+        NavigationLink(value: HomePage.motion(motion.id)) {
             HStack(spacing: 10) {
                 Image(systemName: "figure.walk.motion").font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Ink.secondary).frame(width: 20).accessibilityHidden(true)

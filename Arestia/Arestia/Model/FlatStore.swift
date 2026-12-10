@@ -83,6 +83,19 @@ final class FlatStore {
     private var pendingRequest: [String: Int] = [:]
     /// A device's new name sent to flatd, shown (quietly) until flatd confirmed it; never as done before.
     private(set) var renaming: [String: String] = [:]
+    /// A thermostat's target sent, until flatd answered that very request (its state's `pending_target_c` then says
+    /// the rest: on its way until the thermostat reports it).
+    private(set) var sendingTarget: [String: Double] = [:]
+    /// A thermostat's target flatd gave up on (its state's `pending_target_c` back to null without `target_c` reaching
+    /// it): said in its row until the next change of its target. Only for the newest target this phone asked for
+    /// (`targetAsked`), never for a pending target flatd cleared for another reason (Codex's fix check of PR40).
+    private(set) var targetNotTaken: [String: TargetNotTaken] = [:]
+    /// The newest target this phone asked each thermostat for, while flatd may still confirm it or give up on it.
+    private var targetAsked: [String: Double] = [:]
+    private var targetNewest: [String: Int] = [:]
+    private var targetRequests = 0
+    /// A movable sensor's room asked for, until flatd answered (`.some(nil)`: "not placed").
+    private(set) var placing: [String: String?] = [:]
     private var moveRequests = 0
     /// Every command for one thing (a device, "mode:<id>", "scene:<id>") goes to flatd after the ones given for it
     /// before, from Home and the 3D page alike (round 7: two at once could arrive the other way round, an earlier
@@ -225,14 +238,22 @@ final class FlatStore {
     /// The lamps (owner, 2026-11-20) ("put the lamp under 'Lighting' in Arestia").
     var lights: [Device] { devices.filter { $0.kind == .light } }
     var rollos: [Device] { devices.filter { $0.kind == .rollo } }
-    /// Plugs and other devices without a Home section. Read-only sensors linked to a light have their own card there.
+    /// Plugs and other devices without a Home section. Read-only sensors linked to a light have their own card there,
+    /// and the climate devices theirs (Climate, Doors).
     var others: [Device] {
         let linkedSensors = Set(motionLights.compactMap(\.sensor))
         return devices.filter { device in
-            ![.fan, .light, .rollo].contains(device.kind) &&
+            ![.fan, .light, .rollo].contains(device.kind) && !device.isClimate &&
                 !(device.controls.isEmpty && linkedSensors.contains(device.id))
         }
     }
+    /// The temperature and humidity sensors (contract v1.9), in flatd's order.
+    var climateSensors: [Device] { devices.filter(\.isClimateSensor) }
+    var thermostats: [Device] { devices.filter(\.isThermostat) }
+    /// The door and window contacts.
+    var contacts: [Device] { devices.filter(\.isContact) }
+    /// The flat's one temperature (the rule the 3D page shares), nil while no fixed sensor reports.
+    var flatTemperature: FlatTemperature? { FlatTemperature(devices) }
     var cooking: FlatMode? { modes.first { $0.id == FlatMode.cookingID } }
     var isCooking: Bool { cooking?.active == true }
     var hasSnapshot: Bool { lastSeen != nil }
@@ -323,6 +344,10 @@ final class FlatStore {
         scenes = []
         working = []
         settingLevel = [:]
+        sendingTarget = [:]
+        targetNotTaken = [:]
+        targetAsked = [:]
+        placing = [:]
         dragging = [:]
         pending = [:]
         pendingRequest = [:]
@@ -599,6 +624,16 @@ final class FlatStore {
             self.devices = devices
             if let modes { self.modes = modes }
             self.motionLights = motionLights ?? []
+            // A snapshot says what is, not what happened: it keeps a target not taken while that still holds, and never
+            // finds a new one (a pending target gone across a reconnect may as well be flatd's restart).
+            targetNotTaken = targetNotTaken.filter { id, notTaken in
+                devices.first { $0.id == id }.map { notTaken.holds(in: $0.state) } ?? false
+            }
+            // A target asked for stays awaited only while flatd still has it pending (or the request is on its way).
+            targetAsked = targetAsked.filter { id, asked in
+                sendingTarget[id] != nil || devices.first { $0.id == id }?.state.pendingTargetC
+                    .map { ThermostatTarget.same($0, asked) } == true
+            }
             if let pairingID {
                 enqueueNameWrite { connection, hold in connection.remember(devices, for: pairingID, hold: hold) }
             }
@@ -607,7 +642,9 @@ final class FlatStore {
         case let .state(id, patch, _):
             guard let index = devices.firstIndex(where: { $0.id == id }) else { return }
             revisions[id, default: 0] += 1
-            devices[index].state = devices[index].state.merging(patch)
+            let earlier = devices[index].state
+            devices[index].state = earlier.merging(patch)
+            if devices[index].isThermostat { followTarget(id, before: earlier, patch: patch) }
             // flatd confirms the position asked for (as its target, or the blind is there): its state is shown now.
             if let asked = pending[id], patch.target == asked || (patch.position == asked && patch.moving == nil) {
                 pending[id] = nil
@@ -702,6 +739,19 @@ final class FlatStore {
         takeUnlessOlder(device)
     }
 
+    /// After a state event of a thermostat: flatd gave up on the target this phone asked for last (said in its row), an
+    /// earlier give-up no longer holds, or the target asked for is no longer awaited (reported, or replaced elsewhere
+    /// once this phone's request was answered).
+    private func followTarget(_ id: String, before: DeviceState, patch: DeviceState) {
+        guard let state = device(id)?.state else { return }
+        let gaveUp = TargetNotTaken(asked: targetAsked[id], before: before, patch: patch, after: state)
+        targetNotTaken[id] = gaveUp ?? targetNotTaken[id].flatMap { $0.holds(in: state) ? $0 : nil }
+        if let asked = targetAsked[id],
+           gaveUp != nil || (sendingTarget[id] == nil && !TargetNotTaken.stillAwaited(asked, in: state)) {
+            targetAsked[id] = nil
+        }
+    }
+
     /// A device as flatd reported it, unless what is shown is newer by flatd's own `updated_at`.
     private func takeUnlessOlder(_ device: Device) {
         guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return }
@@ -710,6 +760,9 @@ final class FlatStore {
         }
         let before = controlState
         devices[index].state = devices[index].state.merging(device.state)
+        if let notTaken = targetNotTaken[device.id], !notTaken.holds(in: devices[index].state) {
+            targetNotTaken[device.id] = nil
+        }
         tell(.state(id: device.id, state: device.state, source: "api"))
         reloadChangedControls(since: before)
     }
@@ -1154,6 +1207,65 @@ final class FlatStore {
     /// confirmed the name (shown as done then). Renaming waits for the answer: a second name sent meanwhile would find
     /// the first request still holding its place and be dropped unseen (Codex's review of the renaming, finding 2).
     func isRenaming(_ id: String) -> Bool { renaming[id] != nil || working.contains("label:" + id) }
+
+    /// A thermostat's target (contract v1.9): − and + send their last value only (`ThermostatRow` waits for the
+    /// taps to stop), and a newer target replaces one still waiting for its turn, as flatd replaces a pending one. Shown
+    /// as sending until flatd answered, then as its state says (`pending_target_c` until the thermostat reports it). A
+    /// 504 here means flatd could not reach the gateway and sent nothing, so the line says that, not the switches'
+    /// "didn't confirm".
+    func setTarget(_ id: String, celsius: Double) {
+        guard let thermostat = device(id), thermostat.isThermostat else { return }
+        let range = thermostat.state.targetRange
+        let celsius = min(range.upperBound, max(range.lowerBound, celsius))
+        targetRequests += 1
+        let request = targetRequests
+        targetNewest[id] = request
+        sendingTarget[id] = celsius
+        targetAsked[id] = celsius
+        targetNotTaken[id] = nil                         // a new target is the next change
+        let isNewest: @MainActor () -> Bool = { [weak self] in self?.targetNewest[id] == request }
+        let sent = send("target:" + id, affects: id, blocking: false, stillWanted: isNewest) { client in
+            try await client.setTarget(id, celsius: celsius)
+        } done: { device, stamp in
+            self.take(device, since: stamp)
+            guard isNewest() else { return }
+            self.sendingTarget[id] = nil
+            // The stream may have brought the thermostat's report (or another target) before this answer.
+            if let state = self.device(id)?.state, !TargetNotTaken.stillAwaited(celsius, in: state) {
+                self.targetAsked[id] = nil
+            }
+        } failed: {
+            // Not sent (or not taken): nothing of this phone's is pending, so a pending target flatd clears now (a
+            // replacement that couldn't reach the gateway clears the earlier one) says nothing about the thermostat.
+            if isNewest() {
+                self.sendingTarget[id] = nil
+                self.targetAsked[id] = nil
+            }
+        } recover: { error, _, _ in
+            if error == .deviceDidNotAnswer { self.offer = UndoOffer(message: ClimateWords.targetNotSent()) }
+        }
+        if !sent, isNewest() {
+            sendingTarget[id] = nil
+            targetAsked[id] = nil
+        }
+    }
+
+    /// Places a movable sensor in one of its rooms, or nil for "not placed" (contract v1.9: nothing goes to the
+    /// sensor). Shown as on its way until flatd answered; a refusal leaves the room as flatd has it, with the line.
+    func place(_ id: String, inRoom room: String?) {
+        guard let sensor = device(id), sensor.state.isMovable, placing[id] == nil,
+              room.map(sensor.state.roomChoices.contains) ?? true else { return }
+        placing[id] = .some(room)
+        let sent = send("room:" + id, affects: id) { client in
+            try await client.place(id, inRoom: room)
+        } done: { device, stamp in
+            self.placing[id] = nil
+            self.take(device, since: stamp)
+        } failed: {
+            self.placing[id] = nil
+        }
+        if !sent { placing[id] = nil }
+    }
 
     func runScene(_ id: String, title: String) {
         send("scene:" + id, affects: "scene:" + id) { client in

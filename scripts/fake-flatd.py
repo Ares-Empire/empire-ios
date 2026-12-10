@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake flatd for Arestia on the simulator and in screenshots: the flat service's contract v1.8 as the app sees it
+"""A fake flatd for Arestia on the simulator and in screenshots: the flat service's contract v1.9 as the app sees it
 (HTTPS only, with an identity the app pins through a pairing code; REST, the event stream over a WebSocket, Bonjour as
 `_flatd._tcp`) with made-up devices, and a stand-in 3D page at `/viewer` that speaks the viewer's bridge (BRIDGE.md v1).
 The viewer answers with a quoted ETag and Cache-Control: no-store, or an empty 304 for a matching If-None-Match.
@@ -8,6 +8,7 @@ Standard library only; Bonjour through macOS's own `dns-sd`, the identity's key 
     python3 scripts/fake-flatd.py                      # port 8790, Bonjour name "flatd (fake)"
     python3 scripts/fake-flatd.py --port 8791 --no-bonjour --travel 8 --extra
     python3 scripts/fake-flatd.py --no-rename          # as a flatd before v1.3: PATCH answers 405, no default_label
+    python3 scripts/fake-flatd.py --no-tiles           # omit the v1.10 tile field and the Lamp scene
     python3 scripts/fake-flatd.py --pairing            # only print the pairing code (same options), and exit
 
 It prints its pairing code, the JSON the real `flatd pair` shows as a QR code:
@@ -23,7 +24,10 @@ refuse to talk to it until paired again). The test hooks need `curl -k https://�
 Never the real flatd: it runs on its own port (not 8787/8788) with its own key, and no real device is behind it.
 
 Made-up devices: Fan 1, Fan 2 (plugs with timers), Desk lamp (a light), Blind 1 (with a favourite spot), Blind 2
-(without), Corridor light (a dimmer) and Corridor motion (its sensor); `--extra` adds Plug 1. Every device can be renamed (`PATCH /api/devices/{id}` with `{"label": …}`, kept in
+(without), Corridor light (a dimmer) and Corridor motion (its sensor); `--extra` adds Plug 1. The climate devices of
+contract v1.9: four temperature sensors (Desk; Bed, low battery; Kitchen, offline for two hours; Mobile sensor,
+movable, placed with `PATCH {"room": …}`), a radiator thermostat (a target sent is pending for `--trv-confirm` seconds,
+then reported) and two door contacts (Balcony door open, Front door closed with a low battery). Every device can be renamed (`PATCH /api/devices/{id}` with `{"label": …}`, kept in
 memory until a restart or /fake/reset; every stream hears a `device` event). Mode `cooking` (both fans on and Blind 1 up; ended: fans off, Blind 1 to its favourite), scenes `air_out` (both
 fans for 30 min, Blind 1 up) and `all_down`. Blinds travel 100 % in `--travel` seconds and report every second.
 
@@ -34,7 +38,11 @@ listens on 127.0.0.1 only, without Bonjour, and makes up a fresh key (printed) u
 Test hooks (with the key, like everything else): POST /fake/press?id=<rollo>&command=up|down (a wall switch, source
 `device`), POST /fake/switch?id=<fan>&on=1|0 (the plug's own button), POST /fake/online?id=<id>&online=0|1,
 GET or POST /fake/motion?on=1|0 (start or end corridor motion),
-POST /fake/fail?id=<id> (its next command answers 504), POST /fake/drop (closes every event stream),
+POST /fake/fail?id=<id> (its next command answers 504; for the thermostat: not sent, and a target still pending is
+cleared, as flatd does), POST /fake/drop (closes every
+event stream), POST /fake/door?id=<contact>&leaf=closed|tilted|open, POST /fake/pending?id=<trv>&target=<n> (a target
+on its way that is never reported), POST /fake/ignore?id=<trv> (the thermostat never reports the next target: after
+`--trv-confirm` seconds flatd gives up, `pending_target_c` back to null and `target_c` as it was),
 POST /fake/reset (back to the start state, the names too), GET /fake/requests (how many requests arrived so far, this one included).
 """
 from __future__ import annotations
@@ -175,10 +183,13 @@ def validate_motion_patch(body) -> dict:
 class Flat:
     """The made-up flat: devices, modes, scenes, timers and blinds that move."""
 
-    def __init__(self, travel: float, extra: bool, devices: list[dict] | None = None, renames: bool = True):
+    def __init__(self, travel: float, extra: bool, devices: list[dict] | None = None, renames: bool = True,
+                 trv_confirm: float = 8, tiles: bool = True):
         self.travel = travel
+        self.trv_confirm = trv_confirm      # seconds until the made-up thermostat "reports" a target sent to it
         self.extra = extra
         self.renames = renames               # False: a flatd before v1.3 (no renaming, no default_label)
+        self.tiles = tiles
         self.custom = devices                # --devices: ids and names from a local file instead of the made-up ones
         self.lock = threading.RLock()
         self.listeners: list = []          # callables taking an event dict
@@ -238,12 +249,24 @@ class Flat:
                 "air_out": {"id": "air_out", "label": "Air out", "devices": near},
                 "all_down": {"id": "all_down", "label": "All blinds down", "devices": blinds},
             }
+            if self.tiles:
+                self.modes["cooking"]["tile"] = 1
+                for scene in self.scenes.values():
+                    scene["tile"] = None
+                lamp = next((i for i, d in self.devices.items() if d["kind"] == "light"), None)
+                if lamp is not None:
+                    self.scenes["sample_lamp"] = {"id": "sample_lamp", "label": "Lamp", "devices": [lamp], "tile": 2}
             self.motion_lights = {}
             self.fades: dict[str, float] = {}
             if self.custom is None and self.renames:
                 self.seed_motion_light(switch())
+                self.seed_climate()
             self.timers: dict[str, float] = {}       # switch id -> when it goes off
             self.motion: dict[str, dict] = {}        # rollo id -> {"from", "to", "start"}
+            # trv id -> (when flatd hears back, target, whether the thermostat took it, the command's source)
+            self.trv_pending: dict[str, tuple[float, float, bool, str]] = {}
+            self.trv_ignore: set[str] = set()         # thermostats that won't take their next target
+            self.last_packet = time.time()
             self.fail_next.clear()
 
     # --- events ---------------------------------------------------------------------------------------------------
@@ -305,11 +328,15 @@ class Flat:
             device = self.devices.get(device_id)
             if device is None:
                 return 404, {"error": f"unknown device {device_id}"}
-            if device_id in self.fail_next:
+            if device_id in self.fail_next and "target_c" not in device["controls"]:
                 self.fail_next.discard(device_id)
                 return 504, {"error": f"{device['label']} did not answer"}
             if not device["state"].get("online", True):
                 return 504, {"error": f"{device['label']} is offline"}
+            if "target_c" in device["controls"]:
+                return self.set_target(device, body, source)
+            if not device["controls"]:
+                return 400, {"error": "This device is read-only"}
             if "command" in device["controls"]:
                 return self.rollo(device, body, source)
             if "brightness" in device["controls"]:
@@ -540,6 +567,8 @@ class Flat:
             if scene_id == "air_out":
                 steps = [(i, {"on": True, "for_s": 1800} if self.devices[i]["kind"] == "fan" else {"command": "up"})
                          for i in scene["devices"]]
+            elif scene_id == "sample_lamp":
+                steps = [(i, {"on": True}) for i in scene["devices"]]
             else:
                 steps = [(i, {"command": "down"}) for i in scene["devices"]]
             failed = {}
@@ -548,6 +577,108 @@ class Flat:
                 if status != 200:
                     failed[device_id] = answer.get("error", str(status))
             return 200, {**scene, "failed": failed}
+
+    # --- climate (contract v1.9): temperature sensors, a radiator thermostat, door contacts --------------------------
+
+    def seed_climate(self) -> None:
+        """Made-up climate devices with every case the app shows: places online, one offline since a while, one with
+        a low battery, a movable one; a thermostat; one door open, one closed (one with a low battery)."""
+        seen = now_iso()
+        long_ago = now_iso(time.time() - 2 * 3600 - 17 * 60)
+
+        def ht(number, label, room, temp, humidity, battery=100, online=True, last=seen, movable=False):
+            state = {"temp_c": temp, "humidity_pct": humidity, "battery": battery, "rssi": -61, "last_seen": last,
+                     "errors": [], "online": online, "movable": movable, "room": room,
+                     "room_since": now_iso(time.time() - 3 * 3600), "room_note": None, "updated_at": last}
+            if movable:
+                state["room_choices"] = ["living", "kitchen", "hall", "bath", "balcony"]
+            return {"id": f"ht:sensor_{number}", "kind": "ht", "label": label, "default_label": label, "room": room,
+                    "driver": "fake", "controls": [], "state": state}
+
+        def contact(number, label, open_, battery=100):
+            return {"id": f"contact:door_{number}", "kind": "contact", "label": label, "default_label": label,
+                    "room": "living", "driver": "fake", "controls": [],
+                    "state": {"open": open_, "leaf": "open" if open_ else "closed", "tilt_deg": 0.4,
+                              "illuminance_lux": 37, "battery": battery, "rssi": -70, "last_seen": seen, "errors": [],
+                              "online": True, "updated_at": seen}}
+
+        for device in (
+            ht(1, "Desk", "living", 20.4, 48),
+            ht(2, "Bed", "living", 19.8, 51, battery=14),
+            ht(3, "Kitchen", "kitchen", 21.0, 55, online=False, last=long_ago),
+            ht(4, "Mobile sensor", "bath", 22.6, 63, movable=True),
+            {"id": "trv:radiator_1", "kind": "trv", "label": "Radiator", "default_label": "Radiator", "room": "living",
+             "driver": "fake", "controls": ["target_c"],
+             "state": {"target_c": 21.0, "pending_target_c": None, "current_c": 38.5, "valve_pct": 40,
+                       "target_min_c": 4, "target_max_c": 30, "target_step_c": 0.5, "battery": 100, "rssi": -54,
+                       "last_seen": seen, "errors": [], "online": True, "updated_at": seen}},
+            contact(1, "Balcony door", True),
+            contact(2, "Front door", False, battery=12),
+        ):
+            self.devices[device["id"]] = device
+
+    def set_target(self, device: dict, body, source: str) -> tuple[int, dict]:
+        """POST {"target_c": n}: 200 at once with the target pending; the thermostat "reports" it `trv_confirm` s
+        later (target_c, pending null, the valve opening to match). /fake/fail makes the next one 504 (not sent; a target
+        still pending is cleared); /fake/ignore makes flatd give up on the next one instead."""
+        target = body.get("target_c") if isinstance(body, dict) else None
+        if (not isinstance(body, dict) or set(body) != {"target_c"} or isinstance(target, bool)
+                or not isinstance(target, (int, float)) or not 4 <= target <= 30
+                or abs(round(target * 10) - target * 10) > 1e-6):
+            return 400, {"error": 'Expected {"target_c": n}, n from 4 to 30 in steps of 0.1'}
+        if device["id"] in self.fail_next:
+            self.fail_next.discard(device["id"])
+            if device["state"].get("pending_target_c") is not None:
+                # flatd: a replacement that cannot reach the gateway clears the earlier pending target.
+                self.trv_pending.pop(device["id"], None)
+                self.set_state(device["id"], {"pending_target_c": None}, source)
+            return 504, {"error": f"{device['label']} did not answer"}
+        takes = device["id"] not in self.trv_ignore
+        self.trv_ignore.discard(device["id"])
+        self.trv_pending[device["id"]] = (time.time() + self.trv_confirm, float(target), takes, source)
+        self.set_state(device["id"], {"pending_target_c": float(target)}, source)
+        return 200, json.loads(json.dumps(device))
+
+    def place(self, device_id: str, body) -> tuple[int, dict]:
+        """PATCH {"room": …} (an optional "note"): only a movable sensor, only one of its room_choices or null."""
+        with self.lock:
+            device = self.devices.get(device_id)
+            if device is None:
+                return 404, {"error": "Unknown device id"}
+            state = device["state"]
+            if "label" in body:
+                return 400, {"error": "Send either label or room"}
+            if not state.get("movable"):
+                return 400, {"error": "This device's room comes from the config"}
+            room = body.get("room")
+            if room is not None and room not in state.get("room_choices", []):
+                return 400, {"error": "room must be one of room_choices, or null"}
+            note = body.get("note")
+            device["room"] = room
+            self.set_state(device_id, {"room": room, "room_since": now_iso(),
+                                       "room_note": note.strip() if isinstance(note, str) and note.strip() else None},
+                           "api")
+            self.emit({"type": "device", "device": json.loads(json.dumps(device)), "source": "api"})
+            return 200, json.loads(json.dumps(device))
+
+    def climate_tick(self, moment: float) -> None:
+        for device_id, (at, target, takes, source) in list(self.trv_pending.items()):
+            if at <= moment and not takes:
+                # flatd gives up: nothing pending any more, the target as the thermostat reports it.
+                self.trv_pending.pop(device_id)
+                self.set_state(device_id, {"pending_target_c": None}, source)
+            elif at <= moment:
+                self.trv_pending.pop(device_id)
+                current = self.devices[device_id]["state"].get("current_c") or 20
+                valve = 0 if target <= 4 else max(0, min(100, round((target - 18) * 20)))
+                self.set_state(device_id, {"target_c": target, "pending_target_c": None, "valve_pct": valve,
+                                           "current_c": current, "last_seen": now_iso()}, "api")
+        # A packet a minute from everything online (the real sensors send one every 60 s).
+        if moment - self.last_packet >= 60:
+            self.last_packet = moment
+            for device_id, device in self.devices.items():
+                if device["kind"] in ("ht", "trv", "contact") and device["state"].get("online"):
+                    self.set_state(device_id, {"last_seen": now_iso()}, "poll")
 
     # --- time passing ---------------------------------------------------------------------------------------------
 
@@ -572,6 +703,7 @@ class Flat:
                 if now != light["now"]:
                     light["now"] = now
                     self.emit_motion_light(light, "schedule")
+            self.climate_tick(moment)
             for device_id, move in list(self.motion.items()):
                 distance = move["to"] - move["from"]
                 travelled = (moment - move["start"]) / self.travel * 100
@@ -731,7 +863,8 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 # refused this identity must not have added any (ArestiaTests, LiveFlatdTests).
                 return self.answer(200, {"requests": seen})
             if url.path == "/api/health":
-                return self.answer(200, {"ok": True, "version": "1.8.0-fake" if flat.renames else "1.2.0-fake"})
+                version = "1.10.0" if flat.tiles else "1.9.0" if flat.renames else "1.2.0"
+                return self.answer(200, {"ok": True, "version": f"{version}-fake"})
             if not self.authorized(query):
                 return self.refuse()
             if url.path == "/api/remote" and flat.renames:
@@ -816,7 +949,10 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
             if latency:
                 time.sleep(latency)
             if url.path.startswith("/api/devices/"):
-                return self.answer(*flat.rename(unquote(url.path[len("/api/devices/"):]), body))
+                device_id = unquote(url.path[len("/api/devices/"):])
+                if isinstance(body, dict) and "room" in body:
+                    return self.answer(*flat.place(device_id, body))
+                return self.answer(*flat.rename(device_id, body))
             self.answer(405, {"error": "Method Not Allowed"})
 
         def fake(self, path: str, query: dict):
@@ -849,6 +985,21 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 flat.set_state(device_id, {"online": query.get("online") == "1"}, "poll")
             elif path == "/fake/fail":
                 flat.fail_next.add(device_id)
+            elif path == "/fake/ignore":
+                with flat.lock:
+                    flat.trv_ignore.add(device_id)
+            elif path == "/fake/door":
+                leaf = query.get("leaf")
+                if leaf not in ("closed", "tilted", "open"):
+                    return self.answer(400, {"error": "Expected leaf=closed|tilted|open"})
+                flat.set_state(device_id, {"open": leaf != "closed", "leaf": leaf,
+                                           "tilt_deg": 11.8 if leaf == "tilted" else 0.4, "last_seen": now_iso()},
+                               "device")
+            elif path == "/fake/pending":
+                # A target on its way that the thermostat never reports (until another target or a reset).
+                with flat.lock:
+                    flat.trv_pending.pop(device_id, None)
+                    flat.set_state(device_id, {"pending_target_c": float(query.get("target", "22"))}, "mcp")
             else:
                 return self.answer(404, {"error": "unknown hook"})
             self.answer(200, {"ok": True})
@@ -1025,6 +1176,9 @@ def main() -> None:
     parser.add_argument("--travel", type=float, default=20, help="seconds a blind takes from open to closed")
     parser.add_argument("--latency", type=float, default=0, help="seconds every command waits before it answers")
     parser.add_argument("--extra", action="store_true", help="add a plug (More) besides the fans, lamp and blinds")
+    parser.add_argument("--trv-confirm", type=float, default=8,
+                        help="seconds until the thermostat reports a target sent to it (default 8)")
+    parser.add_argument("--no-tiles", action="store_true", help="omit Home tile fields and the Lamp scene")
     parser.add_argument("--no-rename", action="store_true",
                         help="answer as a flatd before v1.3: renaming refused with 405, no default_label")
     parser.add_argument("--viewer", help="serve this HTML file at /viewer instead of the stand-in page "
@@ -1070,7 +1224,8 @@ def main() -> None:
     context.load_cert_chain(cert_file, key_file)
     devices = json.loads(open(args.devices).read()) if args.devices else None
     viewer_file = Path(args.viewer) if args.viewer else None
-    flat = Flat(travel=args.travel, extra=args.extra, devices=devices, renames=not args.no_rename)
+    flat = Flat(travel=args.travel, extra=args.extra, devices=devices, renames=not args.no_rename,
+                trv_confirm=args.trv_confirm, tiles=not (args.no_tiles or args.no_rename))
     arrival_lock = threading.Lock()
     if args.arrivals:
         args.arrivals.write_text("")

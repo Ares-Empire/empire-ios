@@ -268,16 +268,20 @@ nonisolated struct FlatMode: Identifiable, Equatable, Sendable, Codable {
     var since: Date?
     /// The devices it touches (for the app's "what it did" line).
     var devices: [String]
+    let tile: Int?
+    let hasTileKey: Bool
 
-    init(id: String, label: String, active: Bool, since: Date? = nil, devices: [String] = []) {
+    init(id: String, label: String, active: Bool, since: Date? = nil, devices: [String] = [], tile: Int? = nil) {
         self.id = id
         self.label = label
         self.active = active
         self.since = since
         self.devices = devices
+        self.tile = tile
+        hasTileKey = tile != nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, label, active, since, devices }
+    private enum CodingKeys: String, CodingKey { case id, label, active, since, devices, tile }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -286,6 +290,8 @@ nonisolated struct FlatMode: Identifiable, Equatable, Sendable, Codable {
         active = (try? container.decodeIfPresent(Bool.self, forKey: .active)) ?? false
         since = ((try? container.decodeIfPresent(String.self, forKey: .since)) ?? nil).flatMap(FlatdDate.parse)
         devices = (try? container.decodeIfPresent([String].self, forKey: .devices)) ?? []
+        tile = try? container.decodeIfPresent(Int.self, forKey: .tile)
+        hasTileKey = container.contains(.tile)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -295,6 +301,7 @@ nonisolated struct FlatMode: Identifiable, Equatable, Sendable, Codable {
         try container.encode(active, forKey: .active)
         try container.encode(since.map(FlatdDate.string), forKey: .since)
         try container.encode(devices, forKey: .devices)
+        if hasTileKey { try container.encode(tile, forKey: .tile) }
     }
 
     static let cookingID = "cooking"
@@ -305,20 +312,26 @@ nonisolated struct FlatScene: Identifiable, Equatable, Sendable, Decodable {
     let id: String
     let label: String
     var devices: [String]
+    let tile: Int?
+    let hasTileKey: Bool
 
-    init(id: String, label: String, devices: [String] = []) {
+    init(id: String, label: String, devices: [String] = [], tile: Int? = nil) {
         self.id = id
         self.label = label
         self.devices = devices
+        self.tile = tile
+        hasTileKey = tile != nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, label, devices }
+    private enum CodingKeys: String, CodingKey { case id, label, devices, tile }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? id
         devices = (try? container.decodeIfPresent([String].self, forKey: .devices)) ?? []
+        tile = try? container.decodeIfPresent(Int.self, forKey: .tile)
+        hasTileKey = container.contains(.tile)
     }
 
     static let airOutID = "air_out"
