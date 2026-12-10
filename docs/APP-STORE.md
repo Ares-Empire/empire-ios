@@ -227,8 +227,10 @@ URL, privacy policy and the review notes: above.
 **First update** (prepared 2026-12-09): the promotional texts below are live since 2026-12-09 (Apple lets them change
 without a version). The new description and the six captioned screenshots go in with the update's version, since a
 live version's description can't change; the owner approved the texts on 2026-12-09 (short sentences along the
-screenshots' six points). Their drafts are in `drafts/aresium-app-store/store-text/` (local, git-ignored). Not yet
-entered in App Store Connect. Name, subtitle, keywords and copyright are 1.0's, unchanged so far.
+screenshots' six points). Their drafts are in `drafts/aresium-app-store/store-text/` (local, git-ignored). Entered in
+App Store Connect's version 1.1 on 2026-12-10: the description, What's New (the owner's OK the same day) and the six
+screenshots per language in the 6.7/6.9-inch set (`APP_IPHONE_67`), replacing 1.0's six. Name, subtitle, keywords and
+copyright are 1.0's, unchanged so far.
 
 | Field (limit) | en-US | de-DE |
 |---|---|---|
@@ -343,7 +345,7 @@ Two answers could be read otherwise:
 If App Store Connect asks a question not listed here, the answer is None or No as well: Aresium shows only the
 person's own payments, the tour's made-up data and the app's own texts.
 
-**Screenshots** (first update, made 2026-12-10, not yet uploaded): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
+**Screenshots** (first update, made 2026-12-10, in version 1.1 since 2026-12-10): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
 Max simulator on iOS 27.0), which covers every iPhone in App Store Connect. Six per language that tell one story in
 this order, each a screen in a phone frame under a caption: [`app-store/aresium/en/`](app-store/aresium/en/) and
 [`app-store/aresium/de/`](app-store/aresium/de/). (1.0 has six plain screens, no frame and no captions; they are in
