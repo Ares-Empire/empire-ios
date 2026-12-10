@@ -263,8 +263,8 @@ class Flat:
                 self.seed_climate()
             self.timers: dict[str, float] = {}       # switch id -> when it goes off
             self.motion: dict[str, dict] = {}        # rollo id -> {"from", "to", "start"}
-            # trv id -> (when flatd hears back, target, whether the thermostat took it)
-            self.trv_pending: dict[str, tuple[float, float, bool]] = {}
+            # trv id -> (when flatd hears back, target, whether the thermostat took it, the command's source)
+            self.trv_pending: dict[str, tuple[float, float, bool, str]] = {}
             self.trv_ignore: set[str] = set()         # thermostats that won't take their next target
             self.last_packet = time.time()
             self.fail_next.clear()
@@ -328,12 +328,8 @@ class Flat:
             device = self.devices.get(device_id)
             if device is None:
                 return 404, {"error": f"unknown device {device_id}"}
-            if device_id in self.fail_next:
+            if device_id in self.fail_next and "target_c" not in device["controls"]:
                 self.fail_next.discard(device_id)
-                if "target_c" in device["controls"] and device["state"].get("pending_target_c") is not None:
-                    # flatd: a replacement that cannot reach the gateway clears the earlier pending target.
-                    self.trv_pending.pop(device_id, None)
-                    self.set_state(device_id, {"pending_target_c": None}, source)
                 return 504, {"error": f"{device['label']} did not answer"}
             if not device["state"].get("online", True):
                 return 504, {"error": f"{device['label']} is offline"}
@@ -630,9 +626,16 @@ class Flat:
                 or not isinstance(target, (int, float)) or not 4 <= target <= 30
                 or abs(round(target * 10) - target * 10) > 1e-6):
             return 400, {"error": 'Expected {"target_c": n}, n from 4 to 30 in steps of 0.1'}
+        if device["id"] in self.fail_next:
+            self.fail_next.discard(device["id"])
+            if device["state"].get("pending_target_c") is not None:
+                # flatd: a replacement that cannot reach the gateway clears the earlier pending target.
+                self.trv_pending.pop(device["id"], None)
+                self.set_state(device["id"], {"pending_target_c": None}, source)
+            return 504, {"error": f"{device['label']} did not answer"}
         takes = device["id"] not in self.trv_ignore
         self.trv_ignore.discard(device["id"])
-        self.trv_pending[device["id"]] = (time.time() + self.trv_confirm, float(target), takes)
+        self.trv_pending[device["id"]] = (time.time() + self.trv_confirm, float(target), takes, source)
         self.set_state(device["id"], {"pending_target_c": float(target)}, source)
         return 200, json.loads(json.dumps(device))
 
@@ -659,11 +662,11 @@ class Flat:
             return 200, json.loads(json.dumps(device))
 
     def climate_tick(self, moment: float) -> None:
-        for device_id, (at, target, takes) in list(self.trv_pending.items()):
+        for device_id, (at, target, takes, source) in list(self.trv_pending.items()):
             if at <= moment and not takes:
                 # flatd gives up: nothing pending any more, the target as the thermostat reports it.
                 self.trv_pending.pop(device_id)
-                self.set_state(device_id, {"pending_target_c": None}, "api")
+                self.set_state(device_id, {"pending_target_c": None}, source)
             elif at <= moment:
                 self.trv_pending.pop(device_id)
                 current = self.devices[device_id]["state"].get("current_c") or 20

@@ -183,7 +183,9 @@ nonisolated enum ThermostatTarget {
 
 /// A target flatd gave up on (contract v1.9, "Thermostat body"): when nothing confirms a target, flatd sets
 /// `pending_target_c` back to `null` and `target_c` stays what the thermostat reports. The command had answered 200, so
-/// only the state says it; the row says it until the next change of the thermostat's target.
+/// only the state says it; the row says it until the next change of the thermostat's target. Only for the newest target
+/// this phone asked for: flatd also clears a pending target without knowing whether the thermostat took it (when a
+/// replacement can't reach the gateway), and a target someone else set is theirs to follow.
 nonisolated struct TargetNotTaken: Equatable, Sendable {
     /// The target flatd gave up on.
     let asked: Double
@@ -195,10 +197,14 @@ nonisolated struct TargetNotTaken: Equatable, Sendable {
         self.still = still
     }
 
-    /// The give-up in one change of the state: a pending target gone without `target_c` reaching it. Nil for a
-    /// confirmation or any other change.
-    init?(before: DeviceState, after: DeviceState) {
-        guard let asked = before.pendingTargetC, after.pendingTargetC == nil else { return nil }
+    /// The give-up in one change of the state (`patch` laid over `before` makes `after`): the target this phone asked
+    /// for last (`asked`) was pending, is gone, and `target_c` didn't reach it. Nil for a confirmation, any other
+    /// change, a pending target this phone didn't ask for last, and a change older by flatd's `updated_at` than the
+    /// state shown (a status read that crossed the command's answer on the way, not news).
+    init?(asked: Double?, before: DeviceState, patch: DeviceState, after: DeviceState) {
+        guard let asked, let pending = before.pendingTargetC, ThermostatTarget.same(pending, asked),
+              after.pendingTargetC == nil else { return nil }
+        if let sent = patch.updatedAt, let shown = before.updatedAt, sent < shown { return nil }
         if let target = after.targetC, ThermostatTarget.same(target, asked) { return nil }
         self.init(asked: asked, still: after.targetC)
     }
@@ -213,9 +219,14 @@ nonisolated struct TargetNotTaken: Equatable, Sendable {
         }
     }
 
-    /// After one change of a thermostat's state: a new give-up, else the earlier one while it still holds.
-    static func after(_ current: TargetNotTaken?, before: DeviceState, after: DeviceState) -> TargetNotTaken? {
-        TargetNotTaken(before: before, after: after) ?? current.flatMap { $0.holds(in: after) ? $0 : nil }
+    /// Whether flatd may still confirm or give up on `asked`, the target this phone asked for last, after a change
+    /// that was not its give-up: not once the thermostat reports it, nor once flatd waits for another target instead
+    /// (flatd confirms only the newest). A state with neither (no target pending, another target) keeps it: the
+    /// phone's request may still be on its way, or the change was an older status read.
+    static func stillAwaited(_ asked: Double, in state: DeviceState) -> Bool {
+        if let pending = state.pendingTargetC { return ThermostatTarget.same(pending, asked) }
+        if let target = state.targetC, ThermostatTarget.same(target, asked) { return false }
+        return true
     }
 }
 

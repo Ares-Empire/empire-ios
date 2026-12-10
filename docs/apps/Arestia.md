@@ -227,8 +227,13 @@ Offline, the row shows only the target flatd confirmed (`target_c`), never a dra
 not sent yet is dropped. Leaving Home sends what − / + chose but not a slider still under the finger; what is sent is
 compared with the thermostat as it is then (someone else may have set that target meanwhile). When flatd gives up on a
 target (`pending_target_c` back to null without `target_c` reaching it, after a 200), the row says so in the issue colour
-("Didn't take 24.0 °C · still 19.0 °C") until the next change of the target (`FlatStore.targetNotTaken`); a snapshot
-keeps or clears it but never finds one, since a pending target gone across a reconnect may be flatd's restart.
+("Didn't take 24.0 °C · still 19.0 °C") until the next change of the target (`FlatStore.targetNotTaken`). Only for the
+newest target this phone asked for (`targetAsked`): not for a target set elsewhere, not for a pending target flatd
+clears because this phone's replacement couldn't reach the gateway (504), and not for a status read older by
+`updated_at` than the state shown (one that crossed the command's answer). A snapshot keeps or clears it but never finds
+one, since a pending target gone across a reconnect may be flatd's restart. Known limit (accepted): a target queued
+behind this phone's earlier command is checked against the state when queued, not again when sent, so another client
+setting the same value meanwhile makes one extra POST that restarts flatd's confirmation.
 The Climate screen shows how fresh it is as Home does (`LinkHeading`, `LastSeenLine`): not live, the readings are
 quieter, and dimmed while flatd can't be reached. Names wrap at any text size; a door's state goes under its name at
 the accessibility sizes.
