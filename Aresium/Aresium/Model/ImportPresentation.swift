@@ -173,9 +173,10 @@ nonisolated enum ImportPresentation {
                        language: AppLanguage) -> [BookingField] {
         let evidence = ImportBookingEvidence(payment)
         let reference = evidence.references.isEmpty ? nil : evidence.references.sorted().joined(separator: " · ")
-        let balance = evidence.bankBalance.flatMap(Double.init).map {
-            ReceiptAmount.shown($0, currency: payment.currency, language: language)
+        let balances = evidence.shownBalances.map {
+            ReceiptAmount.shown(NSDecimalNumber(decimal: $0).doubleValue, currency: payment.currency, language: language)
         }
+        let balance = balances.isEmpty ? nil : balances.joined(separator: " · ")
         let values: [(ImportBookingEvidence.Field, String?)] = [
             (.day, ReceiptDay.date(payment.bookingDate) == nil ? payment.bookingDate
                 : ReceiptPageWording.shortDate(payment.bookingDate, language: language)),
@@ -235,6 +236,12 @@ nonisolated enum ImportPresentation {
             if !returning.paybacks.isEmpty {
                 let key = payment.amountValue < 0 ? language.string("Paid back") : language.string("Pays back")
                 lines.append([key, String(returning.paybacks.count)].joined(separator: " · "))
+            }
+            if !returning.paidFromReceipts.isEmpty {
+                lines.append([language.string("Paid from"), String(returning.paidFromReceipts.count)].joined(separator: " · "))
+            }
+            if !returning.fixedCostMarks.isEmpty {
+                lines.append([language.string("Fixed costs"), String(returning.fixedCostMarks.count)].joined(separator: " · "))
             }
         }
         return lines

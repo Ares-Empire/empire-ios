@@ -69,6 +69,8 @@ nonisolated struct ImportMergeReactivation: Sendable {
     let payment: LedgerPayment
     let joinedReceipt: LedgerReceipt?
     let paybacks: [ImportPaybackRemoval]
+    let paidFromReceipts: [LedgerReceipt]
+    let fixedCostMarks: [FixedCostMark]
 }
 
 nonisolated struct ImportSortPlan: Sendable {
@@ -198,8 +200,10 @@ extension PhoneLedger {
             var movedEvidence: [Int: [ImportBalanceEvidence]] = [:]
             for (index, collision) in collisions {
                 let suppliers = Set(collision.imports)
-                movedEvidence[index] = collision.payment.balanceEvidence.filter { Set($0.suppliers).isSubset(of: suppliers) }
-                collision.payment.balanceEvidence.removeAll { !suppliers.isDisjoint(with: $0.suppliers) }
+                if !collision.payment.hasMalformedBalanceEvidence {
+                    movedEvidence[index] = collision.payment.balanceEvidence.filter { Set($0.suppliers).isSubset(of: suppliers) }
+                    collision.payment.balanceEvidence.removeAll { !suppliers.isDisjoint(with: $0.suppliers) }
+                }
                 collision.payment.keyImports.removeValue(forKey: rows[index].key)
             }
             for index in firstRows {
@@ -207,13 +211,17 @@ extension PhoneLedger {
                 let imports = (collisions[index]?.imports ?? []) + [attemptID]
                 let bankBalance = bank ? ImportBookingEvidence.bankGivenBalance(txn.balance, raw: txn.raw, format: file.format) : nil
                 let observed = bank ? byKey[key, default: []].compactMap { row -> ImportBalanceEvidence? in
+                    if row.txn.balanceChecked == true, ImportBookingEvidence.hasStatementShape(row.txn.raw),
+                       let balance = row.txn.balance, let cents = ImportBalanceEvidence.exactCents(balance) {
+                        return ImportBalanceEvidence(cents: cents, suppliers: [attemptID], calculated: true)
+                    }
                     let amount = ImportBookingEvidence.bankGivenBalance(row.txn.balance, raw: row.txn.raw, format: file.format)
                     return ImportBalanceEvidence.legacy(amount, suppliers: [attemptID])
                 } : []
                 var seenEvidence = Set<ImportBalanceEvidence>()
                 let evidence = ((movedEvidence[index] ?? []) + observed).filter { seenEvidence.insert($0).inserted }
                 if let payment = matched[index] {
-                    payment.balanceEvidence += evidence
+                    if !payment.hasMalformedBalanceEvidence { payment.balanceEvidence += evidence }
                     payment.keyImports[key, default: []].append(contentsOf: imports)
                     added.already += 1
                     continue
@@ -273,8 +281,8 @@ extension PhoneLedger {
         return true
     }
 
-    func importHistory() throws -> (entries: [ImportListEntry], malformedCount: Int, malformedBalanceData: Bool) {
-        (try importList(), try countedPayments().malformedIDs.count, try hasMalformedBalanceData())
+    func importHistory() throws -> (entries: [ImportListEntry], malformedCount: Int, malformedBalanceCount: Int) {
+        (try importList(), try countedPayments().malformedIDs.count, try malformedBalanceCount())
     }
 
     func importList() throws -> [ImportListEntry] {
@@ -371,7 +379,7 @@ extension PhoneLedger {
         guard memberships.isDisjoint(with: candidate.importIDs) else { throw LedgerError.importsSharePayment }
         guard let plan else { throw BatchChangeError.changed }
         try withImportSave(affectsAdmission: true) {
-            candidate.balanceEvidence += copy.balanceEvidence
+            if !candidate.hasMalformedBalanceEvidence { candidate.balanceEvidence += copy.balanceEvidence }
             candidate.keyImports.merge(copy.keyImports) { existing, incoming in existing + incoming }
             for payment in try fetch(FetchDescriptor<StoredPayment>()) where payment.id != id && !payment.checkAgainst.isEmpty {
                 let sameImport = !memberships.isDisjoint(with: payment.importIDs)
@@ -420,7 +428,9 @@ extension PhoneLedger {
                 }
             }
             reactivation = ImportMergeReactivation(payment: retained,
-                joinedReceipt: try receipt(joinedTo: candidate), paybacks: relatedPaybacks)
+                joinedReceipt: try receipt(joinedTo: candidate), paybacks: relatedPaybacks,
+                paidFromReceipts: try receipts().filter { $0.paidFrom == candidate },
+                fixedCostMarks: try fixedCostMarks().filter { $0.anchor == candidate })
         }
         return ImportMergePlan(copyID: id, candidateID: candidate, effects: effects, reactivation: reactivation)
     }
@@ -493,7 +503,7 @@ extension PhoneLedger {
                     let remaining = imports.filter { $0 != id }
                     return remaining.isEmpty ? nil : remaining
                 }
-                payment.balanceEvidence.removeAll { $0.suppliers.contains(id) }
+                if !payment.hasMalformedBalanceEvidence { payment.balanceEvidence.removeAll { $0.suppliers.contains(id) } }
                 payment.keyImports = remainingKeys
                 // Choose a supported primary key without changing the saved payment ID or original row.
                 if remainingKeys[payment.key] == nil, let primary = remainingKeys.keys.min() { payment.key = primary }

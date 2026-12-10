@@ -41,7 +41,7 @@ extension PhoneLedger {
             return included
         })
         let spans = importSpans(payments: history.0, admission: admission)
-        let context = transferContext(payments: history.0, accounts: export.accounts)
+        let context = transferContext(payments: history.0, accounts: export.accounts, transactionIDs: Set(export.payments.map(\.id)))
         let ledger = EnginePhoneLedger(importSpans: spans, excludedPaymentIds: [], transferContext: context,
                                        accounts: [], balanceObservations: [], balanceBreaks: [])
         let input = PhoneDashboard.input(payments: export.payments, list: list, today: today,

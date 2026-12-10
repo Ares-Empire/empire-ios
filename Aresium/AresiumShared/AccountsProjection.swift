@@ -76,4 +76,19 @@ nonisolated struct AccountsProjection: Codable, Equatable, Sendable {
     let absolutePoints: [AbsolutePoint]
     let changePoints: [ChangePoint]
     let transfersByMonth: [String: [Transfer]]
+
+    private enum CodingKeys: String, CodingKey {
+        case error, latest, months, absolutePoints, changePoints, transfersByMonth
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        error = try values.decodeIfPresent(Failure.self, forKey: .error)
+        latest = try values.decodeIfPresent(Point.self, forKey: .latest)
+            ?? Point(asOf: "", knownCount: 0, accountCount: 0, totalCents: nil, rows: [])
+        months = try values.decodeIfPresent([String: Month].self, forKey: .months) ?? [:]
+        absolutePoints = try values.decodeIfPresent([AbsolutePoint].self, forKey: .absolutePoints) ?? []
+        changePoints = try values.decodeIfPresent([ChangePoint].self, forKey: .changePoints) ?? []
+        transfersByMonth = try values.decodeIfPresent([String: [Transfer]].self, forKey: .transfersByMonth) ?? [:]
+    }
 }

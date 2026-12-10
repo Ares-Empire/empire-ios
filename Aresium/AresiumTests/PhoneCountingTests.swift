@@ -501,7 +501,7 @@ extension PhoneCountingTests {
 }
 
 extension PhoneCountingTests {
-    @Test func transferContextSendsOmittedPayersLinksAndOnlyPayPalRawEvidence() async throws {
+    @Test func transferContextSendsOmittedPayersLinksAndRawOnlyForOmittedBookings() async throws {
         let phone = try await Self.backend()
         let record = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "Fictional friend", "Refund", 1500)]))
         let expenses = ImportAttempt(file: PhoneTest.vrBank([("01.10.2026", "Fictional shop", "Books", -2000)]))
@@ -525,8 +525,14 @@ extension PhoneCountingTests {
         let links = try #require(omitted["paysBack"] as? [[String: Any]])
         #expect(links.count == 1 && links.first?["payment"] as? String == expense && links.first?["amount"] as? Double == 10)
         #expect(!counted.ids.contains(payer) && input.excludedPaymentIds.contains(payer))
-        #expect(rows.filter { $0["source"] as? String == "bank" }.allSatisfy { $0["raw"] == nil })
-        #expect(input.transferContext.first { $0.id == paypal.newIDs.first }?.raw == raw)
+        let catalog = try #require(phone.catalog)
+        let source = PhoneDashboard.input(payments: counted.rows, list: PhoneCategoryList(catalog: catalog, chosen: []),
+                                          today: "2026-10-30", phoneLedger: input)
+        let storedPayer = try #require(try await phone.ledger.allStoredPayment(payer))
+        #expect(storedPayer.raw != nil && input.transferContext.first { $0.id == payer }?.raw == storedPayer.raw)
+        #expect(source.transactions.first { $0.id == expense }?.raw != nil)
+        #expect(source.transactions.first { $0.id == paypal.newIDs.first }?.raw == raw)
+        #expect(input.transferContext.filter { counted.ids.contains($0.id ?? "") }.allSatisfy { $0.raw == nil })
     }
 
     @Test func legacyPaybackValidationGetsTheEarlierImportCoverageItWillRestore() async throws {
@@ -585,5 +591,56 @@ extension PhoneCountingTests {
         #expect(decoded.accounts?.error?.paymentId == failure["paymentId"])
         #expect(decoded.accounts?.error?.monthKey == failure["monthKey"])
         #expect(try Dashboard.decode(JSONEncoder().encode(decoded)).accounts?.error == decoded.accounts?.error)
+    }
+
+    @Test(arguments: [false, true])
+    func accountsFailureAllowsMissingOrNullProjectionFields(useNull: Bool) async throws {
+        let phone = try await Self.backend()
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional shop", "Books", -2000)])])
+        let original = try await phone.dashboard()
+        var fixture = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(original)) as? [String: Any])
+        var accounts: [String: Any] = ["error": ["code": "missingAccountId", "paymentId": "fictional"]]
+        if useNull {
+            for key in ["latest", "months", "absolutePoints", "changePoints", "transfersByMonth"] { accounts[key] = NSNull() }
+        }
+        fixture["accounts"] = accounts
+        let decoded = try Dashboard.decode(JSONSerialization.data(withJSONObject: fixture))
+        #expect(decoded.total.expense == original.total.expense)
+        let projection = try #require(decoded.accounts)
+        #expect(projection.error?.code == "missingAccountId" && projection.error?.paymentId == "fictional")
+        #expect(projection.latest.totalCents == nil && projection.latest.rows.isEmpty && projection.latest.knownCount == 0)
+        #expect(projection.months.isEmpty && projection.absolutePoints.isEmpty && projection.changePoints.isEmpty
+            && projection.transfersByMonth.isEmpty)
+    }
+
+    @Test(arguments: ["camt", "mt940"], [false, true])
+    func onlyCheckedStatementBalancesReachAccountsAndNeverVetoMatching(format: String, checked: Bool) async throws {
+        let phone = try await Self.backend()
+        let account = LedgerAccount(id: "fictional-statements", name: "Fictional Bank")
+        let raw: JSONValue = format == "camt" ? .object(["Amt": .string("20"), "BookgDt": .string("2026-10-01")])
+            : .object([":61:": .string("Fictional statement row")])
+        let statementID = UUID()
+        let statement = BankTxn(externalId: "statement", bookingDate: "2026-10-01", amount: "-20.00", balance: "800.00",
+                                currency: "EUR", description: "Fictional purchase", counterparty: "Fictional Bakery",
+                                raw: raw, balanceChecked: checked ? true : nil)
+        let imported = try await phone.ledger.add(BankFile(format: format, transactions: [statement]), account: account,
+                                                 fileName: "statement", attemptID: statementID)
+        let id = try #require(imported.newIDs.first)
+        let first = try await phone.ledger.enginePhoneLedger(counted: phone.ledger.countedPayments(), stored: phone.ledger.allStoredPayments(),
+            accounts: phone.ledger.accounts(), admission: PaymentAdmission(phone.ledger.importRecords()))
+        #expect(first.balanceObservations.map(\.cents) == (checked ? [80000] : []))
+        let export = try await phone.export()
+        let decoded = try LedgerExport.decode(export.encoded())
+        #expect(decoded.payments.first?.balanceEvidence == (checked ? [.init(cents: 80000, suppliers: [statementID], calculated: true)] : nil))
+
+        let table = BankTxn(externalId: "table", bookingDate: "2026-10-01", amount: "-20.00", balance: "780.00",
+                            currency: "EUR", description: "Fictional purchase", counterparty: "Fictional Bakery")
+        let overlap = try await phone.ledger.add(BankFile(format: "csv", transactions: [table]), account: account, fileName: "table.csv")
+        #expect(overlap.already == 1 && overlap.marked == 0)
+        let both = try await phone.ledger.enginePhoneLedger(counted: phone.ledger.countedPayments(), stored: phone.ledger.allStoredPayments(),
+            accounts: phone.ledger.accounts(), admission: PaymentAdmission(phone.ledger.importRecords()))
+        // Distinct observations on one booking reach the engine, which treats the closing as unknown.
+        #expect(both.balanceObservations.allSatisfy { $0.paymentId == id })
+        #expect(Set(both.balanceObservations.map(\.cents)) == (checked ? [78000, 80000] : [78000]))
     }
 }

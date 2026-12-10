@@ -11,7 +11,7 @@ struct ImportHistoryScreen: View {
     @State private var entries: [ImportListEntry]?
     @State private var problem: String?
     @State private var malformedCount = 0
-    @State private var malformedBalanceData = false
+    @State private var malformedBalanceCount = 0
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -19,9 +19,9 @@ struct ImportHistoryScreen: View {
             if malformedCount > 0 {
                 FormProblem(text: String(localized: "Import membership is damaged for \(malformedCount) payments. They are outside the numbers."))
             }
-            if malformedBalanceData {
-                FormProblem(text: String(localized: "Aresium could not open your data") + " · "
-                    + String(localized: "Balance after booking"))
+            if malformedBalanceCount > 0,
+               let message = LedgerError.unreadableBackupBalances(malformedBalanceCount).errorDescription {
+                FormProblem(text: message)
             }
             if let entries {
                 if entries.isEmpty {
@@ -62,7 +62,7 @@ struct ImportHistoryScreen: View {
             let history = try await phone.ledger.importHistory()
             entries = history.entries
             malformedCount = history.malformedCount
-            malformedBalanceData = history.malformedBalanceData
+            malformedBalanceCount = history.malformedBalanceCount
         }
         catch { problem = error.ledgerFailureMessage }
     }

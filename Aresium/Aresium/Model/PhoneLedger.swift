@@ -197,6 +197,7 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
     case notFound
     case notEmpty
     case invalidExport(String)
+    case unreadableBackupBalances(Int)
     /// An export of a newer version: its schema is above the ones this one reads.
     case newerExport
     case nameTaken
@@ -212,6 +213,8 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
         case .notFound: String(localized: "This payment is no longer on this iPhone.")
         case .notEmpty: String(localized: "An export can only be restored while Aresium has no data on this iPhone.")
         case .invalidExport: String(localized: "This file is not an Aresium export, or it is damaged. Nothing was restored.")
+        case .unreadableBackupBalances(let count):
+            String(localized: "Backup blocked. Balance data could not be read for \(count) entries. See Imports.")
         case .newerExport: String(localized: "This export was made with a newer version of Aresium. Update Aresium, then restore it. Nothing was restored.")
         case .nameTaken: String(localized: "There is already a category with this name.")
         case .emptyName: String(localized: "Type a name for the category.")
@@ -985,15 +988,16 @@ actor PhoneLedger: ModelActor {
     // MARK: export and restore
 
     func export(on date: Date = .now) throws -> LedgerExport {
-        guard try !hasMalformedBalanceData() else { throw LedgerError.invalidExport("unreadable balance data") }
+        let unreadable = try malformedBalanceCount()
+        guard unreadable == 0 else { throw LedgerError.unreadableBackupBalances(unreadable) }
         let export = try ledgerExport(on: date)
         try export.validateImports()
         return export
     }
 
-    func hasMalformedBalanceData() throws -> Bool {
-        try fetch(FetchDescriptor<StoredAccount>()).contains(where: \.hasMalformedTypedBalance)
-            || fetch(FetchDescriptor<StoredPayment>()).contains(where: \.hasMalformedBalanceEvidence)
+    func malformedBalanceCount() throws -> Int {
+        try fetch(FetchDescriptor<StoredAccount>()).count(where: \.hasMalformedTypedBalance)
+            + fetch(FetchDescriptor<StoredPayment>()).count(where: \.hasMalformedBalanceEvidence)
     }
 
     func ledgerExport(on date: Date) throws -> LedgerExport {

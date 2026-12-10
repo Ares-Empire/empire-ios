@@ -340,9 +340,23 @@ extension PhoneStoreTests {
         let counted = try await phone.ledger.countedPayments()
         #expect(counted.ids == ["legacy"])
         #expect(counted.rows.first?.importIDs == [earlier.id])
-        #expect(counted.rows.first?.balanceEvidence == [.init(cents: 8346, suppliers: [earlier.id])])
+        #expect(counted.rows.first?.balanceEvidence == [.init(cents: 8346, suppliers: [earlier.id], calculated: false)])
         #expect(try await phone.dashboard().total.expense == 13.29)
         #expect(try await phone.export().payments.count == 1)
+    }
+
+    @Test func unreadableV9MembershipDoesNotTriggerEarlierImportRecovery() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let row = LedgerPayment(id: "damaged", account: "fictional", source: "bank", externalId: "damaged",
+            bookingDate: "2026-10-10", amount: "-13.29", currency: "EUR", text: "Fictional purchase",
+            categorySource: .none, extraCategories: [], sequence: 0)
+        try await Self.writeV9(storage, payments: [row], corruptMembership: row.id)
+        let phone = try await PhoneTest.backend(storage: storage)
+        #expect(try await phone.ledger.importRecords().isEmpty)
+        #expect(try await phone.ledger.allStoredPayment(row.id)?.keyImports == nil)
+        #expect(try await phone.ledger.countedPayments().malformedIDs == [row.id])
+        #expect(try await phone.ledger.importHistory().malformedCount == 1)
     }
 
     @Test(arguments: [false, true])
@@ -379,9 +393,11 @@ extension PhoneStoreTests {
         let paymentID = try #require(rows.first?.newIDs.first)
         try await phone.ledger.damageBalanceBlob(for: paymentID, accountBlob: accountBlob)
         let history = try await phone.ledger.importHistory()
-        #expect(history.malformedBalanceData && history.malformedCount == 0)
+        #expect(history.malformedBalanceCount == 1 && history.malformedCount == 0)
         #expect(try await phone.dashboard().total.expense == 20.25)
-        await #expect(throws: LedgerError.invalidExport("unreadable balance data")) { try await phone.export() }
+        let failure = LedgerError.unreadableBackupBalances(1)
+        await #expect(throws: failure) { try await phone.export() }
+        #expect(failure.errorDescription == String(localized: "Backup blocked. Balance data could not be read for \(1) entries. See Imports."))
     }
 
     @Test func restoreInvalidatesVersionMarkersBeforeAnAttemptedLedgerSave() async throws {
@@ -399,15 +415,20 @@ extension PhoneStoreTests {
         #expect(try await target.ledger.summary().isEmpty)
     }
 
-    private nonisolated static func writeV9(_ storage: PhoneStorage, payments: [LedgerPayment],
-                                            imports: [LedgerImport] = [], deleted: UUID? = nil) async throws {
+    nonisolated static func writeV9(_ storage: PhoneStorage, payments: [LedgerPayment],
+                                    imports: [LedgerImport] = [], deleted: UUID? = nil,
+                                    account: String = "fictional", corruptMembership: String? = nil) async throws {
         try await Task.detached {
             try FileManager.default.createDirectory(at: storage.directory, withIntermediateDirectories: true)
             let schema = Schema(versionedSchema: LedgerSchemaV9.self)
             let config = ModelConfiguration("Aresium", schema: schema, url: storage.storeURL, cloudKitDatabase: .none)
             let context = ModelContext(try ModelContainer(for: schema, configurations: config))
-            context.insert(LedgerSchemaV9.Account(id: "fictional", name: "Fictional", iban: nil, bank: nil, currency: "EUR"))
-            for payment in payments { context.insert(LedgerSchemaV9.Payment(payment)) }
+            context.insert(LedgerSchemaV9.Account(id: account, name: "Fictional", iban: nil, bank: nil, currency: "EUR"))
+            for payment in payments {
+                let stored = LedgerSchemaV9.Payment(payment)
+                if payment.id == corruptMembership { stored.keyImportsData = Data("invalid".utf8) }
+                context.insert(stored)
+            }
             for record in imports { context.insert(LedgerSchemaV9.ImportRecord(record)) }
             if let deleted { context.insert(LedgerSchemaV9.DeletedImport(id: deleted)) }
             try context.save()
@@ -415,7 +436,7 @@ extension PhoneStoreTests {
     }
 }
 
-private extension PhoneLedger {
+extension PhoneLedger {
     func damageBalanceBlob(for paymentID: String, accountBlob: Bool) throws {
         let payment = try #require(try storedPayment(paymentID))
         if accountBlob {
@@ -425,5 +446,9 @@ private extension PhoneLedger {
             payment.balanceEvidenceData = Data("invalid".utf8)
         }
         try saveChanges()
+    }
+
+    func storedBalanceBlob(for paymentID: String) throws -> Data? {
+        try storedPayment(paymentID)?.balanceEvidenceData
     }
 }

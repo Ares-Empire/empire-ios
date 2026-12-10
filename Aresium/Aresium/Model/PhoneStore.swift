@@ -2188,6 +2188,17 @@ nonisolated enum LedgerSchemaV10: VersionedSchema {
         var markedCount: Int
         var isLeftOut: Bool = false
 
+        fileprivate init(migratingAccount account: String, newCount: Int) {
+            id = UUID()
+            self.account = account
+            fileName = nil
+            importedAt = .distantPast
+            earlier = true
+            self.newCount = newCount
+            alreadyCount = 0
+            markedCount = 0
+        }
+
         init(_ record: LedgerImport) {
             id = record.id
             account = record.account
@@ -2248,6 +2259,58 @@ nonisolated enum LedgerSchemaV10: VersionedSchema {
     }
 }
 
+private extension LedgerSchemaV10 {
+    struct MigratedBalanceEvidence: Encodable {
+        let cents: Int
+        let suppliers: [UUID]
+    }
+
+    static func migrateImportsAndBalances(in context: ModelContext) throws {
+        let payments = try context.fetch(FetchDescriptor<Payment>())
+        var imports = try context.fetch(FetchDescriptor<ImportRecord>())
+        // Builds 33 and 34 saved V9 before assigning Earlier imports. An unreadable payload is damage.
+        if imports.isEmpty, payments.allSatisfy({ $0.keyImportsData == nil || $0.decodedKeyImports?.isEmpty == true }) {
+            for (account, rows) in Dictionary(grouping: payments, by: \.account) {
+                let record = ImportRecord(migratingAccount: account, newCount: rows.count)
+                imports.append(record)
+                context.insert(record)
+                for payment in rows { payment.keyImports = [payment.key: [record.id]] }
+            }
+        }
+        let records = Dictionary(uniqueKeysWithValues: imports.map { ($0.id, $0) })
+        for payment in payments where payment.source == "bank" {
+            let key = [payment.account, payment.source, payment.externalId].joined(separator: "\u{1F}")
+            // Only an Earlier record owning the original key can establish the balance's supplier.
+            guard key == payment.key, let supplier = payment.keyImports[key]?.first(where: { id in
+                records[id]?.earlier == true && records[id]?.account == payment.account
+            }), let amount = payment.bankBalance ?? migrationBankGivenBalance(payment),
+                let cents = migrationExactCents(amount) else { continue }
+            payment.balanceEvidenceData = try JSONEncoder().encode([MigratedBalanceEvidence(cents: cents, suppliers: [supplier])])
+        }
+        if context.hasChanges { try context.save() }
+    }
+
+    static func migrationBankGivenBalance(_ payment: Payment) -> String? {
+        guard let balance = payment.balance,
+              case .object(let fields) = try? JSONDecoder().decode(JSONValue.self, from: payment.raw),
+              fields[":61:"] == nil, !(fields["Amt"] != nil && (fields["BookgDt"] != nil || fields["ValDt"] != nil)),
+              !fields.isEmpty, fields.values.allSatisfy({ if case .string = $0 { return true }; return false })
+        else { return nil }
+        return balance
+    }
+
+    static func migrationExactCents(_ amount: String) -> Int? {
+        guard amount.wholeMatch(of: /-?\d+(\.\d+)?/) != nil else { return nil }
+        let negative = amount.hasPrefix("-")
+        let pieces = amount.dropFirst(negative ? 1 : 0).split(separator: ".")
+        let fraction = pieces.count == 2 ? pieces[1] : ""
+        guard fraction.dropFirst(2).allSatisfy({ $0 == "0" }) else { return nil }
+        let digits = String(pieces[0]) + String(fraction.prefix(2)) + String(repeating: "0", count: max(0, 2 - fraction.count))
+        guard let cents = Int(digits), cents <= 9_007_199_254_740_991 else { return nil }
+        return negative ? -cents : cents
+    }
+}
+
 nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [LedgerSchemaV1.self, LedgerSchemaV2.self, LedgerSchemaV3.self, LedgerSchemaV4.self, LedgerSchemaV5.self, LedgerSchemaV6.self, LedgerSchemaV7.self, LedgerSchemaV8.self, LedgerSchemaV9.self, LedgerSchemaV10.self]
@@ -2276,30 +2339,7 @@ nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
          }),
          .custom(fromVersion: LedgerSchemaV9.self, toVersion: LedgerSchemaV10.self, willMigrate: nil,
                  didMigrate: { context in
-             let payments = try context.fetch(FetchDescriptor<LedgerSchemaV10.Payment>())
-             var imports = try context.fetch(FetchDescriptor<LedgerSchemaV10.ImportRecord>()).map(\.value)
-             // Builds 33 and 34 saved V9 before assigning Earlier imports. Only a wholly untouched
-             // assignment qualifies. An unreadable payload is evidence of damage, even in an empty history.
-             if imports.isEmpty, payments.allSatisfy({ $0.keyImportsData == nil || $0.decodedKeyImports?.isEmpty == true }) {
-                 for (account, rows) in Dictionary(grouping: payments, by: \.account) {
-                     let record = LedgerImport(id: UUID(), account: account, fileName: nil, importedAt: .distantPast,
-                                               earlier: true, newCount: rows.count, alreadyCount: 0, markedCount: 0)
-                     imports.append(record)
-                     context.insert(LedgerSchemaV10.ImportRecord(record))
-                     for payment in rows { payment.keyImports = [payment.key: [record.id]] }
-                 }
-             }
-             let history = PaymentAdmission(imports)
-             for payment in payments where payment.source == "bank" {
-                 let raw = try? JSONDecoder().decode(JSONValue.self, from: payment.raw)
-                 let key = LedgerPayment.key(account: payment.account, source: payment.source, externalId: payment.externalId)
-                 let canonical = payment.bankBalance ?? ImportBookingEvidence.bankGivenBalance(payment.balance, raw: raw)
-                 if let evidence = history.legacyBalance(canonical, account: payment.account, originalKey: key,
-                     primaryKey: payment.key, suppliers: payment.keyImports[key] ?? []) {
-                     payment.balanceEvidence = [evidence]
-                 }
-             }
-             if context.hasChanges { try context.save() }
+             try LedgerSchemaV10.migrateImportsAndBalances(in: context)
          })]
     }
 }

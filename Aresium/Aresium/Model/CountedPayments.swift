@@ -24,6 +24,22 @@ nonisolated struct DeletionGap: Codable, Equatable, Sendable {
 nonisolated struct ImportBalanceEvidence: Codable, Hashable, Sendable {
     let cents: Int
     let suppliers: [UUID]
+    let calculated: Bool
+
+    init(cents: Int, suppliers: [UUID], calculated: Bool = false) {
+        self.cents = cents
+        self.suppliers = suppliers
+        self.calculated = calculated
+    }
+
+    private enum CodingKeys: String, CodingKey { case cents, suppliers, calculated }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        cents = try values.decode(Int.self, forKey: .cents)
+        suppliers = try values.decode([UUID].self, forKey: .suppliers)
+        calculated = try values.decodeIfPresent(Bool.self, forKey: .calculated) ?? false
+    }
 
     static func exactCents(_ amount: String) -> Int? {
         guard LedgerExport.isAmount(amount) else { return nil }
@@ -155,12 +171,12 @@ extension PhoneLedger {
         return (rows, records)
     }
 
-    func transferContext(payments: [LedgerPayment], accounts: [LedgerAccount]) -> [SortingPayment] {
+    func transferContext(payments: [LedgerPayment], accounts: [LedgerAccount],
+                         transactionIDs: Set<String>) -> [SortingPayment] {
         let ibans = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.iban) })
         return payments.map { payment in
-            // Funding, withdrawal and conversion rules inspect PayPal export fields even for omitted bookings.
-            // Admitted bank rows already carry their raw payload on SourcePayment.
-            var evidence = payment.sorting(accountIban: ibans[payment.account] ?? nil, raw: payment.source == "paypal")
+            // The engine adds raw back from SourcePayment for admitted rows. Omitted rows only travel here.
+            var evidence = payment.sorting(accountIban: ibans[payment.account] ?? nil, raw: !transactionIDs.contains(payment.id))
             evidence.id = payment.id
             evidence.paysBack = payment.sourcePaybacks
             return evidence
@@ -221,7 +237,7 @@ extension PhoneLedger {
         }
         return EnginePhoneLedger(importSpans: importSpans(payments: stored, admission: admission),
                                  excludedPaymentIds: stored.filter { !counted.ids.contains($0.id) }.map(\.id),
-                                 transferContext: transferContext(payments: stored, accounts: accounts),
+                                 transferContext: transferContext(payments: stored, accounts: accounts, transactionIDs: counted.ids),
                                  accounts: accounts.map { .init(id: $0.id, typedBalance: $0.typedBalance) },
                                  balanceObservations: observations, balanceBreaks: breaks)
     }

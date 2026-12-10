@@ -68,6 +68,7 @@ nonisolated struct BankTxn: Codable, Equatable, Sendable {
     /// The other party's IBAN (checked, no spaces, upper case), where the file has one: the own-transfer proof.
     var counterpartyIban: String?
     var raw: JSONValue?
+    var balanceChecked: Bool? = nil
 
     /// The booking day, `YYYY-MM-DD`.
     var day: String { String(bookingDate.prefix(10)) }

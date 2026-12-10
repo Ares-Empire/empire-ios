@@ -2516,6 +2516,46 @@
         }
       }
     },
+    "Backup blocked. Balance data could not be read for %lld entries. See Imports." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sicherung blockiert. Bei %lld Eintrag ließ sich der Kontostand nicht lesen. Sieh unter Importe nach."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sicherung blockiert. Bei %lld Einträgen ließ sich der Kontostand nicht lesen. Sieh unter Importe nach."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Backup blocked. Balance data could not be read for %lld entry. See Imports."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Backup blocked. Balance data could not be read for %lld entries. See Imports."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Balance" : {
       "localizations" : {
         "de" : {
