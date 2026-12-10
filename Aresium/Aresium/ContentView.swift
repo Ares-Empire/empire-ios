@@ -196,6 +196,13 @@ struct ContentView: View {
                     place.path.append(list)
                 }
             }
+            // Brief 425: `-sampleForeignList -sampleMonth <YYYY-MM>` the Foreign currency row's list of that month.
+            if arguments.contains("-sampleForeignList"), let index = arguments.firstIndex(of: "-sampleMonth"),
+               arguments.indices.contains(index + 1) {
+                var list = DashboardRoute(category: "", side: side, month: arguments[index + 1])
+                list.foreignCurrency = true
+                place.path = [list]
+            }
             // `-openMonthPage <YYYY-MM>`: that month's page, as a tap on Overview's graph opens it (brief 56).
             if let month = LaunchArguments.value("-openMonthPage") {
                 place.current = false
@@ -805,6 +812,8 @@ struct ContentView: View {
         let arguments = LaunchArguments.current
         do {
             var (phone, storage) = try await PhoneSample.backend(empty: arguments.contains("-samplePhoneEmpty"))
+            // Brief 425: `-sampleForeign` adds made-up card payments in Swiss francs and US dollars.
+            if arguments.contains("-sampleForeign") { _ = try await phone.importFiles([ForeignCurrencySample.file(now: .now)]) }
             if arguments.contains("-sampleImportChecks") {
                 _ = try await phone.importFiles([
                     PhoneSample.importCheckOriginal(includeCounterparty: !arguments.contains("-sampleMergeCheck"))
@@ -1036,8 +1045,10 @@ struct ContentView: View {
                         imports: ScreenHeader.Import? = nil, search: (() -> Void)? = nil, dropPoint: Bool = false,
                         chooseLayout: (() -> Void)? = nil, openSettings: (() -> Void)? = nil) -> some View {
         let store = dashboard ?? store
-        let category = route.flatMap {
-            $0.cash || $0.monthPage != nil || $0.overview || $0.fixedCosts ? nil : store.category($0.category, side: $0.side)
+        let category = route.flatMap { route -> Category? in
+            if route.foreignCurrency { return ForeignCurrencyRow.tile() }                     // brief 425
+            return route.cash || route.monthPage != nil || route.overview || route.fixedCosts ? nil
+                : store.category(route.category, side: route.side)
         }
         let subtitle: String? = route.flatMap { route -> String? in
             if route.search { return nil }                                                   // the search (brief 77)
@@ -1059,6 +1070,7 @@ struct ContentView: View {
             if route.fixedCosts { return FixedCostWords.title(route.side) }
             if let month = route.monthPage { return store.monthTitle(month) }
             if route.overview { return String(localized: "Overview") }
+            if route.foreignCurrency { return ForeignCurrencyRow.title() }                  // brief 425
             return route.name?.title ?? (route.cash ? String(localized: "Cash") : CategoryName.shown(route.category))
         } ?? "Aresium"
         return ScreenHeader(title: title, subtitle: subtitle,

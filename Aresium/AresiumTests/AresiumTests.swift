@@ -163,7 +163,7 @@ struct AresiumTests {
         json["raw"] = ["nested": ["sample": true], "list": [1, 2], "empty": ""]
         let detail = try JSONDecoder().decode(TransactionDetail.self, from: JSONSerialization.data(withJSONObject: json))
         let page = PaymentPage(detail, language: .english)
-        #expect(page.account == nil && page.categoryReason == nil && detail.signedAmount == "−42.50 USD")
+        #expect(page.account == nil && page.categoryReason == nil && detail.signedAmount == ForeignMoney.payment(-42.5, currency: "USD"))
         #expect(page.rows.first { $0.label == "Balance after" }?.value == "€0.00")
         #expect(detail.originalRows?.first { $0.label == "empty" }?.value == "—")
     }

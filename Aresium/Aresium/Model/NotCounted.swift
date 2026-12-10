@@ -4,16 +4,19 @@ import Foundation
 // They count as neither spent nor earned, so no total, graph, average or category has them; this is where each can be
 // seen, opened and corrected. A month's rows (`DashboardStore.notCounted(month:)`) and their list (`DashboardRoute`
 // with `notCounted`) are pieces of their own that take a month; the look is `Screens/NotCountedScreens.swift`.
+// Brief 425: the payments not in euros, whatever their category, have a third row after those two
+// (`foreignCurrency(month:)`, `ForeignCurrency.swift`) and a list of their own (`DashboardRoute.foreignCurrency`).
 
 extension Transaction {
-    /// A payment whose category is one of the two (`transfers`, the dashboard's `transferNames`): the engine lists it, but
-    /// on neither side.
+    /// A payment in euros whose category is one of the two (`transfers`, the dashboard's `transferNames`): the engine
+    /// lists it, but on neither side. One not in euros is the Foreign currency row's, whatever its category (brief 425), so
+    /// no sum of these adds it as euros.
     nonisolated func isNotCounted(_ transfers: Set<String>) -> Bool {
-        countsOnNoSide && transfers.contains(categoryName)
+        countsOnNoSide && !isForeignCurrency && transfers.contains(categoryName)
     }
 
-    /// A row on neither side. Besides the two categories' only a payment of 0, which no list shows; so a row on screen
-    /// with this is one of theirs.
+    /// A row on neither side: the two categories' payments, a payment not in euros (brief 425), and a payment of 0, which
+    /// no list shows; so a row on screen with this is one of the first two.
     nonisolated var countsOnNoSide: Bool { coveredBy == nil && categoriesIn.isEmpty && incomeBuckets.isEmpty }
 }
 
@@ -81,17 +84,35 @@ nonisolated struct NotCountedPayment: Identifiable {
 struct NotCountedCache {
     var revision = -1
     var months: [String: [NotCountedRow]] = [:]
+    /// Each month's payments not in euros, as their row (brief 425); none for a month without any.
+    var foreign: [String: ForeignCurrencyRow] = [:]
 }
 
 extension DashboardStore {
     /// A month's "Not counted": Savings & investing, then Own transfers, each only with payments in that month.
     func notCounted(month: String) -> [NotCountedRow] {
-        guard let dashboard else { return [] }
-        if builtNotCounted.revision != revision {
-            builtNotCounted = NotCountedCache(revision: revision,
-                                              months: Self.notCounted(in: dashboard, ownTransfers: ownTransferNames))
-        }
+        guard buildNotCounted() else { return [] }
         return builtNotCounted.months[month] ?? []
+    }
+
+    /// A month's Foreign currency row, after the two categories' (brief 425); nil in a month without a payment not in
+    /// euros.
+    func foreignCurrency(month: String) -> ForeignCurrencyRow? {
+        guard buildNotCounted() else { return nil }
+        return builtNotCounted.foreign[month]
+    }
+
+    /// The rows of every month, built once per dashboard; false without a dashboard.
+    private func buildNotCounted() -> Bool {
+        guard let dashboard else { return false }
+        if builtNotCounted.revision != revision {
+            let foreign = Dictionary(grouping: dashboard.transactions.filter { $0.isForeignCurrency && $0.coveredBy == nil },
+                                     by: \.month)
+            builtNotCounted = NotCountedCache(revision: revision,
+                                              months: Self.notCounted(in: dashboard, ownTransfers: ownTransferNames),
+                                              foreign: foreign.compactMapValues { ForeignCurrencyRow(payments: $0) })
+        }
+        return true
     }
 
     private static func notCounted(in dashboard: Dashboard, ownTransfers: Set<String>) -> [String: [NotCountedRow]] {
@@ -118,6 +139,7 @@ extension DashboardStore {
     }
 
     /// Whether a payment with this category counts on neither side (its page and change window write the amount in ink).
+    /// A payment not in euros counts on neither side in any category (`TransactionDetailStore.countsOnNoSide`).
     func countsOnNoSide(category: String?) -> Bool {
         category.map { dashboard?.transferNames.contains($0) == true } ?? false
     }
@@ -128,5 +150,19 @@ extension DashboardStore {
         var route = route(category: row.category.name, side: side, scope: .month(month))
         route.notCounted = true
         return route
+    }
+
+    /// The Foreign currency row's list (brief 425): that month's payments not in euros, out and in together. `side` is the
+    /// page it was opened from, which only keeps the list's wall.
+    func foreignCurrencyRoute(month: String, side: DashboardSide) -> DashboardRoute {
+        var route = DashboardRoute(category: "", side: side, month: month)
+        route.foreignCurrency = true
+        return route
+    }
+
+    /// A month's payments not in euros, whatever their category, oldest first as any month's list.
+    func foreignCurrencyPayments(month: String) -> [TransactionRow] {
+        (dashboard?.transactions ?? []).filter { $0.month == month && $0.isForeignCurrency && $0.coveredBy == nil }
+            .sorted(by: Transaction.listOrder).map { TransactionRow(transaction: $0, tagged: false) }
     }
 }

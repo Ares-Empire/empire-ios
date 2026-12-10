@@ -141,9 +141,16 @@ nonisolated struct Transaction: Codable, Identifiable {
     var fixedCostKey: String? = nil
     /// Phone mode only (brief 387): the name of the account a bank payment is from, for the rows of "Not counted".
     var accountName: String? = nil
+    /// A payment in a currency other than the euro (aresium PR 6, brief 425): the engine's mark with the currency's code
+    /// as the bank gave it ("CHF"; an unknown code is kept as it came). `amount` is then in that currency, and the payment
+    /// counts on neither side, in no total. Missing: euros. Kept when the dashboard goes back to the engine (the fixed
+    /// costs and the average leave such payments out).
+    var uncountedCurrency: String? = nil
 
     /// A card receipt counted on its own until its bank payment comes.
     var isWaitingReceipt: Bool { provisional == true }
+    /// Not in euros (`uncountedCurrency`, whatever its code): shown in its own currency, never added to a euro number.
+    var isForeignCurrency: Bool { uncountedCurrency != nil }
 }
 
 /// The Cash page's data (the engine's `cash`, brief 32): each month's numbers and every cash movement from the

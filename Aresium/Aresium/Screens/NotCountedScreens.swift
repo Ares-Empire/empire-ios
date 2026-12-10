@@ -17,43 +17,70 @@ struct NotCountedHeading: View {
 }
 
 /// A month's "Not counted", at the end of its page on both sides: a hairline, the heading and a row for each of the two
-/// categories with payments in that month (nothing at all without any). It takes the month's rows, whatever page shows
-/// them.
+/// categories with payments in that month, then one for the payments not in euros (brief 425); nothing at all without
+/// any. It takes the month's rows, whatever page shows them.
 struct NotCountedSection: View {
     let rows: [NotCountedRow]
+    /// The month's payments not in euros; nil without any.
+    let foreign: ForeignCurrencyRow?
     let palette: Palette
     let open: (NotCountedRow) -> Void
+    let openForeign: () -> Void
 
     var body: some View {
-        if !rows.isEmpty {
+        if !rows.isEmpty || foreign != nil {
             Rectangle().fill(palette.grid).frame(height: 1).padding(.horizontal, 12).padding(.vertical, 6)
             NotCountedHeading(palette: palette).padding(.top, 10).padding(.bottom, 2)
             ForEach(rows) { row in
-                Button { open(row) } label: { NotCountedRowLabel(row: row, palette: palette) }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("notCounted-\(row.meaning)")
+                Button { open(row) } label: {
+                    NotCountedRowLabel(icon: row.category.icon, color: row.category.color, title: row.category.shownName,
+                                       caption: row.caption(), amounts: [Money.total(row.amount)], palette: palette)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("notCounted-\(row.meaning)")
+            }
+            if let foreign {
+                let tile = ForeignCurrencyRow.tile()
+                Button(action: openForeign) {
+                    NotCountedRowLabel(icon: tile.icon, color: tile.color, title: tile.name,
+                                       caption: ForeignCurrencyRow.caption(), amounts: foreign.sums.map { $0.text() },
+                                       palette: palette)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("notCounted-foreignCurrency")
             }
         }
     }
 }
 
-/// One of the two categories: the Cash row's look with the category's tile, what the number says under the name, and the
-/// number in the second ink, since no total has it.
+/// A row of the section: the Cash row's look with the category's tile, what the number says under the name, and the
+/// number in the second ink, since no total has it. The Foreign currency row has a number for each currency, one under
+/// the other (brief 425: two on one line left the name too little room, and wrap badly at the largest text sizes).
 private struct NotCountedRowLabel: View {
-    let row: NotCountedRow
+    let icon: String
+    let color: String
+    let title: String
+    let caption: String
+    let amounts: [String]
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryTile(icon: row.category.icon, color: row.category.color).accessibilityHidden(true)
+            CategoryTile(icon: icon, color: color).accessibilityHidden(true)
             RowColumns {
                 VStack(alignment: .leading, spacing: 3) {
-                    WholeWords(row.category.shownName).font(AppFont.text(14.5, weight: .semibold))
-                    Text(verbatim: row.caption()).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                    WholeWords(title).font(AppFont.text(14.5, weight: .semibold))
+                    Text(verbatim: caption).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             } amount: {
-                Text(Money.total(row.amount)).font(AppFont.number(13.5)).foregroundStyle(palette.secondary).fixedSize()
+                // Below the words at the accessibility sizes (`RowColumns`), where they start at the left edge too.
+                VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
+                    ForEach(amounts, id: \.self) { amount in
+                        Text(verbatim: amount).font(AppFont.number(13.5)).foregroundStyle(palette.secondary).fixedSize()
+                    }
+                }
             }
             Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
                 .accessibilityHidden(true)
@@ -80,7 +107,9 @@ struct NotCountedPaymentLabel: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             } amount: {
-                Text(verbatim: Money.transaction(payment.transaction.amount)).font(AppFont.number(14)).fixedSize()
+                Text(verbatim: ForeignMoney.payment(payment.transaction.amount,
+                                                    currency: payment.transaction.uncountedCurrency))
+                    .font(AppFont.number(14)).fixedSize()
             }
         }
         .foregroundStyle(palette.ink).padding(.horizontal, 12).padding(.vertical, 11)

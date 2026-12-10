@@ -63,6 +63,8 @@ nonisolated enum CategorySymbol {
         "Tent": "tent", "Trophy": "trophy", "Waves": "water.waves", "Wine": "wineglass",
         "Wrench": "wrench.and.screwdriver",
         "Bell": "bell", "Bookmark": "bookmark", "Diamond": "diamond", "Flag": "flag", "Hexagon": "hexagon",
-        "Key": "key", "Lightbulb": "lightbulb", "Shapes": "square.on.circle", "Star": "star"
+        "Key": "key", "Lightbulb": "lightbulb", "Shapes": "square.on.circle", "Star": "star",
+        // The app's own rows (brief 425): Not counted's Foreign currency.
+        "Globe": "globe"
     ]
 }

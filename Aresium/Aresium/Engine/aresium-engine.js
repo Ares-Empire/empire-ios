@@ -2246,7 +2246,7 @@ var __AresiumEngine = (() => {
     OWN_TRANSFERS: () => OWN_TRANSFERS,
     STARTER_RULES: () => STARTER_RULES,
     applyPlan: () => applyPlan,
-    buildDashboard: () => buildDashboard,
+    buildDashboard: () => buildDashboard2,
     buildDashboardSource: () => buildDashboardSource,
     buildLedgerDashboard: () => buildLedgerDashboard,
     cardMerchant: () => cardMerchant,
@@ -5771,6 +5771,22 @@ var __AresiumEngine = (() => {
       ...source.balanceUncertainDays?.length ? { balanceUncertainDays: source.balanceUncertainDays.map((day2) => ({ ...day2 })) } : {},
       ...source.cash ? { cash: source.cash } : {},
       ...source.paybacksIgnored?.length ? { paybacksIgnored: source.paybacksIgnored.map((link) => ({ ...link })) } : {}
+    };
+  }
+
+  // src/engine/dashboard.ts
+  function buildDashboard2(source) {
+    if (!source.transactions.some((row) => row.uncountedCurrency !== void 0)) return buildDashboard(source);
+    const dashboard = buildDashboard({
+      ...source,
+      transactions: source.transactions.map((row) => row.uncountedCurrency === void 0 ? row : { ...row, amount: 0 })
+    });
+    return {
+      ...dashboard,
+      transactions: dashboard.transactions.map((row, i2) => {
+        const { amount: amount2, uncountedCurrency } = source.transactions[i2];
+        return uncountedCurrency === void 0 ? row : { ...row, amount: amount2, uncountedCurrency };
+      })
     };
   }
 
@@ -10417,13 +10433,13 @@ var __AresiumEngine = (() => {
       const purchase = field(row.raw, RELATED_KEYS);
       if (!purchase) continue;
       conversionsByPurchase.set(purchase, [...conversionsByPurchase.get(purchase) ?? [], row]);
-      if (row.currency === EUR) eurLegByPurchase.set(purchase, row);
+      if ((row.currency ?? EUR) === EUR) eurLegByPurchase.set(purchase, row);
     }
     const dropped = /* @__PURE__ */ new Set();
     const replaced = /* @__PURE__ */ new Map();
     const unmatched = [];
     for (const row of rows) {
-      if (row.currency === EUR || isConversion(row) || !row.externalId) continue;
+      if ((row.currency ?? EUR) === EUR || isConversion(row) || !row.externalId) continue;
       const eurLeg = eurLegByPurchase.get(row.externalId);
       if (!eurLeg) {
         unmatched.push(row.externalId);
@@ -11844,7 +11860,7 @@ var __AresiumEngine = (() => {
     const received = /* @__PURE__ */ new Map();
     for (const original of payers) {
       const payer = byId.get(original.id);
-      const payerReason = !payer ? "payer-not-counted" : payer.amount <= 0 ? "payer-not-money-in" : isTransfer(payer) ? "payer-transfer" : payer.currency !== "EUR" ? "payer-not-euros" : null;
+      const payerReason = !payer ? "payer-not-counted" : payer.amount <= 0 ? "payer-not-money-in" : isTransfer(payer) ? "payer-transfer" : (payer.currency ?? "EUR") !== "EUR" ? "payer-not-euros" : null;
       if (!payer || payerReason) {
         for (const link of original.paysBack) ignored.push({ from: original.id, to: link.payment, reason: payerReason ?? "payer-not-counted" });
         continue;
@@ -11852,7 +11868,7 @@ var __AresiumEngine = (() => {
       let paid = 0;
       for (const link of original.paysBack) {
         const target = byId.get(link.payment);
-        const reason = !target ? originalIds.has(link.payment) ? "target-not-counted" : "target-missing" : target.amount >= 0 ? "target-not-money-out" : isTransfer(target) ? "target-transfer" : isCashWithdrawal(target) ? "target-withdrawal" : target.currency !== "EUR" ? "target-not-euros" : !Number.isFinite(link.amount) || link.amount <= 0 || cents2(link.amount) <= 0 || !Number.isSafeInteger(cents2(link.amount)) || Math.abs(link.amount - cents2(link.amount) / 100) > 1e-9 ? "invalid-amount" : null;
+        const reason = !target ? originalIds.has(link.payment) ? "target-not-counted" : "target-missing" : target.amount >= 0 ? "target-not-money-out" : isTransfer(target) ? "target-transfer" : isCashWithdrawal(target) ? "target-withdrawal" : (target.currency ?? "EUR") !== "EUR" ? "target-not-euros" : !Number.isFinite(link.amount) || link.amount <= 0 || cents2(link.amount) <= 0 || !Number.isSafeInteger(cents2(link.amount)) || Math.abs(link.amount - cents2(link.amount) / 100) > 1e-9 ? "invalid-amount" : null;
         if (!target || reason) {
           ignored.push({ from: original.id, to: link.payment, reason: reason ?? "target-missing" });
           continue;
@@ -11984,6 +12000,7 @@ var __AresiumEngine = (() => {
     return [...transactions].sort(byDate);
   }
   var counted = (ordered) => foldPaypalConversions(ordered.filter((p) => !isPaypalBankFunding(p)));
+  var foreignCurrency = (p) => p.currency === "EUR" ? void 0 : p.currency ?? void 0;
   function buildDashboardSource(input) {
     const today = parseDay(input.today);
     if (!today) throw new Error("today is not an ISO date (YYYY-MM-DD)");
@@ -11991,7 +12008,11 @@ var __AresiumEngine = (() => {
     const stored = counted(ordered).rows;
     const paybacks = countPaybacks(input.transactions, stored, input.categories, input.subtractPaybacks !== false);
     const storedPayments = new Set(stored);
-    const fromReceipts = input.receipts ? countReceipts(stored, input.receipts, new Set(input.transactions.map((p) => p.id))) : null;
+    const fromReceipts = input.receipts ? countReceipts(
+      stored.filter((p) => foreignCurrency(p) === void 0),
+      input.receipts,
+      new Set(input.transactions.map((p) => p.id))
+    ) : null;
     const payments = fromReceipts?.rows.length ? withReceiptRows(stored, fromReceipts.rows) : stored;
     const known = new Set(input.categories.map((c) => c.name));
     const nameOf2 = (category) => category != null && known.has(category) ? category : null;
@@ -12001,6 +12022,7 @@ var __AresiumEngine = (() => {
     for (const p of payments) {
       const category = categoryOf(p);
       if (category === null) hasUncategorised = true;
+      if (foreignCurrency(p) !== void 0) continue;
       const name = category ?? UNCATEGORISED.name;
       const amount2 = (storedPayments.has(p) ? paybacks.marks.get(p.id)?.counted : void 0) ?? p.amount;
       net.set(name, (net.get(name) ?? 0) + Math.round(amount2 * 100));
@@ -12022,6 +12044,7 @@ var __AresiumEngine = (() => {
       // extra ("Add") categories: shown there, never re-summed into totals
       place: p.counterparty || p.description,
       city: p.city ?? "",
+      ...foreignCurrency(p) !== void 0 ? { uncountedCurrency: foreignCurrency(p) } : {},
       // Receipts only (briefs 30, 32): marks only when receipts are given, so the server's JSON stays as it was.
       ...p.receiptId !== void 0 ? { receiptId: p.receiptId } : {},
       ...p.provisional ? { provisional: true } : {},
@@ -15646,15 +15669,17 @@ ${line}`;
               }
             }
           }
-          for (const p of remaining2) {
-            const slot = period(p.date, usual);
-            if (ownIDs.has(p.row.id) || reserved.has(p.row.id) || !canCarry(p) || occupied.has(slot))
-              continue;
-            occupied.add(slot);
-            augmented.push({
-              ...p,
-              cents: carriedCents(p)
-            });
+          if (seed.length >= 3) {
+            for (const p of remaining2) {
+              const slot = period(p.date, usual);
+              if (ownIDs.has(p.row.id) || reserved.has(p.row.id) || !canCarry(p) || occupied.has(slot))
+                continue;
+              occupied.add(slot);
+              augmented.push({
+                ...p,
+                cents: carriedCents(p)
+              });
+            }
           }
           augmented.sort(chronological);
           if (cadenceFor(augmented.map((p) => p.date)) !== cadence)
@@ -15689,7 +15714,7 @@ ${line}`;
     );
   }
   function fixedCostEntries(dashboard, marks = []) {
-    const bank = dashboard.transactions.filter((t) => t.receiptId === void 0 && t.coveredBy === void 0);
+    const bank = dashboard.transactions.filter((t) => t.receiptId === void 0 && t.coveredBy === void 0 && t.uncountedCurrency === void 0);
     const reference = bank.map((p) => p.date).sort().at(-1);
     if (!reference)
       return [];
@@ -15791,9 +15816,15 @@ ${line}`;
     };
   }
   function monthlyAverage(dashboard, side) {
-    const earliest = dashboard.transactions.map((t) => t.date).sort()[0];
+    const dates = dashboard.transactions.filter((t) => t.uncountedCurrency === void 0).map((t) => t.date).sort();
+    const hasExcluded = dates.length !== dashboard.transactions.length;
+    if (hasExcluded && !dates.length)
+      return null;
+    const earliest = dates[0];
     const late = Number(earliest?.slice(8)) > 7;
-    const months = dashboard.months.filter((m) => !m.partial && !(late && m.key === earliest.slice(0, 7))).sort((a, b) => a.key.localeCompare(b.key));
+    const from2 = hasExcluded ? earliest?.slice(0, 7) : void 0;
+    const through = hasExcluded ? dates.at(-1)?.slice(0, 7) : void 0;
+    const months = dashboard.months.filter((m) => !m.partial && !(late && m.key === earliest?.slice(0, 7)) && (from2 === void 0 || m.key >= from2) && (through === void 0 || m.key <= through)).sort((a, b) => a.key.localeCompare(b.key));
     if (months.length < 2)
       return null;
     const cents7 = Math.round(
@@ -15853,7 +15884,7 @@ ${line}`;
     learned: {}
   });
   function buildLedgerDashboard(source, payments, settings = emptyLedgerSettings(), today = "") {
-    const dashboard = buildDashboard(source);
+    const dashboard = buildDashboard2(source);
     const keys = payments.map(merchantKey);
     const probes = payments.map((p) => merchantKey({
       counterparty: p.counterparty || p.description

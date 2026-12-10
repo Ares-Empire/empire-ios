@@ -36,9 +36,8 @@ struct TransactionDetail: Codable {
     let externalId: String
     let raw: JSONValue
 
-    var signedAmount: String {
-        Money.transaction(amount) + (currency.isEmpty || currency == "EUR" ? "" : " " + currency)
-    }
+    /// The page's amount: "−42.50", or in its own currency "−USD 42.50" / "−42,50 USD" (brief 425).
+    var signedAmount: String { ForeignMoney.payment(amount, currency: currency.isEmpty ? nil : currency) }
 
     // How the page reads (dates, labels, the category's reason): `PaymentPage`.
 

@@ -202,9 +202,7 @@ nonisolated enum ImportPresentation {
     }
 
     static func amount(_ payment: LedgerPayment, language: AppLanguage = .current) -> String {
-        if payment.currency == "EUR" { return Money.transaction(payment.amountValue, language: language) }
-        let sign = payment.amountValue < 0 ? "−" : "+"
-        return sign + ReceiptAmount.shown(abs(payment.amountValue), currency: payment.currency, language: language)
+        ForeignMoney.payment(payment.amountValue, currency: payment.currency, language: language)
     }
 
     /// The deletion's confirmation in words: the headline (what is deleted, or that only the entry goes), the plan's

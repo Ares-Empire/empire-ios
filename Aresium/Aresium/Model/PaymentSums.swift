@@ -239,6 +239,8 @@ struct PaymentListKey: Hashable {
     let month: String
     /// nil: a category that counts on neither side (`DashboardRoute.notCounted`).
     let side: DashboardSide?
+    /// The month's payments not in euros (`DashboardRoute.foreignCurrency`, brief 425); `category` and `side` unused.
+    var foreignCurrency = false
 }
 
 /// The lists built since the dashboard (`DashboardStore.revision`) or the choices (`PaymentSums.revision`) last changed.
@@ -253,24 +255,39 @@ extension DashboardStore {
     /// for after the dashboard or the choices changed, then kept: the header's icon and the list read the same one.
     /// Reading it makes a view follow both changes.
     func paymentList(category: String, month: String, side: DashboardSide?) -> PaymentList {
+        cachedList(PaymentListKey(category: category, month: month, side: side)) {
+            let categoryKey = sumCategoryKey(category)
+            let choices = sums.choices
+            return PaymentList(rows: transactions(category: category, month: month, side: side), offered: offersSums) {
+                choices.sums(name: $0, category: categoryKey)
+            }
+        }
+    }
+
+    /// A month's payments not in euros (brief 425). Nothing adds up there: one name's payments may be in two currencies,
+    /// and a sum of them would be no amount at all.
+    func foreignCurrencyList(month: String) -> PaymentList {
+        cachedList(PaymentListKey(category: "", month: month, side: nil, foreignCurrency: true)) {
+            PaymentList(rows: foreignCurrencyPayments(month: month), offered: false) { _ in false }
+        }
+    }
+
+    /// The list a category's month page shows (or the Foreign currency row's).
+    func paymentList(_ route: DashboardRoute) -> PaymentList {
+        if route.foreignCurrency { return foreignCurrencyList(month: route.month ?? "") }
+        return paymentList(category: route.category, month: route.month ?? "", side: route.notCounted ? nil : route.side)
+    }
+
+    /// A list built since the dashboard and the choices last changed, or built now and kept.
+    private func cachedList(_ key: PaymentListKey, build: () -> PaymentList) -> PaymentList {
         let revision = revision, sumsRevision = sums.revision
         if builtLists.revision != revision || builtLists.sums != sumsRevision {
             builtLists = PaymentListCache(revision: revision, sums: sumsRevision)
         }
-        let key = PaymentListKey(category: category, month: month, side: side)
         if let list = builtLists.lists[key] { return list }
-        let categoryKey = sumCategoryKey(category)
-        let choices = sums.choices, offered = offersSums
-        let list = PaymentList(rows: transactions(category: category, month: month, side: side), offered: offered) {
-            choices.sums(name: $0, category: categoryKey)
-        }
+        let list = build()
         builtLists.lists[key] = list
         return list
-    }
-
-    /// The list a category's month page shows.
-    func paymentList(_ route: DashboardRoute) -> PaymentList {
-        paymentList(category: route.category, month: route.month ?? "", side: route.notCounted ? nil : route.side)
     }
 
     /// A category's key for the choices: its id (Clothes and Kleidung are one, and one's own category keeps

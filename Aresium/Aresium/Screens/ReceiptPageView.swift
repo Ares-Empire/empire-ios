@@ -188,7 +188,8 @@ struct ReceiptPageView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(verbatim: payment.place)
                         Text(verbatim: [PaymentWording.date(payment.bookingDate) ?? payment.bookingDate,
-                                        Money.transaction(payment.amountValue)].joined(separator: " · "))
+                                        ForeignMoney.payment(payment.amountValue, currency: payment.currency)]
+                                        .joined(separator: " · "))
                             .font(AppFont.text(12.5)).foregroundStyle(Ink.secondary)
                         Button { Task { await model.unjoin() } } label: {
                             BusyLabel(text: Text("Unjoin"), busy: model.working == .unjoin, tint: Ink.primary)
