@@ -11,15 +11,24 @@ struct ForeignCurrencyTests {
     private static let account = "DE02120300000000202051"                                         // made-up test account
     private static let space = "\u{a0}"                                       // Foundation's space between code and number
 
-    /// A VR Bank file whose rows each carry their own currency.
-    private static func bank(_ rows: [(String, String, String, Int, String)]) -> ImportFile {
+    /// A VR Bank file whose rows each carry their own currency, then `more` rows as `line` writes them.
+    private static func bank(_ rows: [(String, String, String, Int, String)], more: [String] = []) -> ImportFile {
         var lines = ["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
         for (day, who, text, cents, currency) in rows {
             let amount = String(format: "%d,%02d", abs(cents) / 100, abs(cents) % 100)
-            lines.append("\(account);\(day);\(day);\(who);Kartenzahlung;\(text);\(amount);\(currency);\(cents < 0 ? "S" : "H");")
+            lines.append(line(day, who, text, amount: amount, debit: cents < 0, currency: currency))
         }
-        return ImportFile(name: "fictional-2051.csv", data: Data((lines.joined(separator: "\n") + "\n").utf8))
+        return ImportFile(name: "fictional-2051.csv", data: Data(((lines + more).joined(separator: "\n") + "\n").utf8))
     }
+
+    /// One row of that file, with its amount as the bank writes it, without a sign ("1,2344").
+    private static func line(_ day: String, _ who: String, _ text: String, amount: String, debit: Bool,
+                             currency: String) -> String {
+        "\(account);\(day);\(day);\(who);Kartenzahlung;\(text);\(amount);\(currency);\(debit ? "S" : "H");"
+    }
+
+    /// An exact decimal ("-120.5"), as the sums hold them.
+    private static func decimal(_ text: String) -> Decimal { Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))! }
 
     private static func euros(_ rows: [(String, String, String, Int)]) -> [(String, String, String, Int, String)] {
         rows.map { ($0.0, $0.1, $0.2, $0.3, "EUR") }
@@ -34,10 +43,10 @@ struct ForeignCurrencyTests {
                                ("08.10.2026", "Fictional Diner", "Card payment", -2_375, "USD"),
                                ("09.10.2026", "Fictional Diner", "Refund", 875, "USD")]
 
-    private func store(_ rows: [(String, String, String, Int, String)],
+    private func store(_ rows: [(String, String, String, Int, String)], more: [String] = [],
                        chosen: [String] = ["groceries", "salary", "rent"]) async throws -> DashboardStore {
         let phone = try await PhoneCountingTests.backend(chosen: chosen)
-        _ = try await phone.importFiles([Self.bank(rows)])
+        _ = try await phone.importFiles([Self.bank(rows, more: more)])
         let store = DashboardStore(phone: phone)
         await store.reload()
         return store
@@ -48,7 +57,7 @@ struct ForeignCurrencyTests {
     @Test func theMarkIsReadLeniently() async throws {
         let dashboard = try #require(try await store(Self.october + Self.trip).dashboard)
         let marked = dashboard.transactions.filter(\.isForeignCurrency)
-        #expect(marked.map { $0.uncountedCurrency ?? "" }.sorted() == ["CHF", "CHF", "USD", "USD"])
+        #expect(marked.map { $0.uncountedCurrency?.code ?? "" }.sorted() == ["CHF", "CHF", "USD", "USD"])
         #expect(marked.allSatisfy { $0.categoriesIn.isEmpty && $0.incomeBuckets.isEmpty && $0.coveredBy == nil },
                 "on no side")
         #expect(marked.first { $0.place.contains("Bergbahnen") }?.amount == -86.4, "its own amount, not converted")
@@ -64,11 +73,34 @@ struct ForeignCurrencyTests {
         let unknown = try decoded("Franken")
         #expect(missing.uncountedCurrency == nil && !missing.isForeignCurrency, "missing: euros")
         #expect(null.uncountedCurrency == nil && !null.isForeignCurrency, "null: euros")
-        #expect(franc.uncountedCurrency == "CHF" && franc.isForeignCurrency)
-        #expect(unknown.uncountedCurrency == "Franken" && unknown.isForeignCurrency, "an unknown code is kept as it came")
-        // Going back to the engine (fixed costs, the average) keeps it.
+        #expect(franc.uncountedCurrency?.code == "CHF" && franc.isForeignCurrency)
+        #expect(unknown.uncountedCurrency?.code == "Franken" && unknown.isForeignCurrency, "an unknown code is kept as it came")
+        // A value that is no text (the engine always writes text) is no reason to fail: still not in euros, under "?".
+        let odds: [Any] = [123, true, ["CHF"], ["code": "CHF"]]
+        for odd in odds {
+            let payment = try decoded(odd)
+            #expect(payment.uncountedCurrency?.code == CurrencyMark.unreadable && payment.isForeignCurrency, "\(odd)")
+        }
+        // Going back to the engine (fixed costs, the average) keeps it, as text, so the engine leaves it out there too.
         let again = try JSONDecoder().decode(Transaction.self, from: JSONEncoder().encode(franc))
-        #expect(again.uncountedCurrency == "CHF")
+        #expect(again.uncountedCurrency?.code == "CHF")
+        let back = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(try decoded(123))) as? [String: Any])
+        #expect(back["uncountedCurrency"] as? String == "?")
+
+        // In the whole dashboard: one payment's odd mark fails nothing; it is still the Foreign currency row's, under "?".
+        let francs = try #require(marked.first { $0.place.contains("Bergbahnen") })
+        var whole = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(dashboard)) as? [String: Any])
+        var rows = try #require(whole["transactions"] as? [[String: Any]])
+        let index = try #require(rows.firstIndex { $0["id"] as? String == francs.id })
+        rows[index]["uncountedCurrency"] = 123
+        whole["transactions"] = rows
+        let read = try Dashboard.decode(JSONSerialization.data(withJSONObject: whole))
+        #expect(read.transactions.count == dashboard.transactions.count)
+        let unreadable = try #require(read.transactions.first { $0.id == francs.id })
+        #expect(unreadable.isForeignCurrency && !unreadable.isNotCounted(read.transferNames))
+        #expect(ForeignCurrencyRow(payments: read.transactions)?.sums.map { $0.text(language: .english) }
+                == ["86.40\(Self.space)?", "CHF\(Self.space)34.10", "USD\(Self.space)15.00"])
+        #expect(PaybackWording.rowAmount(unreadable, language: .german) == "−86,40\(Self.space)?")
     }
 
     // MARK: the row under Not counted
@@ -76,7 +108,7 @@ struct ForeignCurrencyTests {
     @Test func theRowSumsEachCurrencyInItsOwn() async throws {
         let store = try await store(Self.october + Self.trip + Self.euros([("05.09.2026", "REWE Markt GmbH", "REWE", -8_000)]))
         let row = try #require(store.foreignCurrency(month: "2026-10"))
-        #expect(row.sums == [.init(code: "CHF", thousandths: -120_500), .init(code: "USD", thousandths: -15_000)])
+        #expect(row.sums == [.init(code: "CHF", amount: Self.decimal("-120.5")), .init(code: "USD", amount: -15)])
         #expect(row.sums.map { $0.text(language: .english) } == ["CHF\(Self.space)120.50", "USD\(Self.space)15.00"])
         #expect(row.sums.map { $0.text(language: .german) } == ["120,50\(Self.space)CHF", "15,00\(Self.space)USD"])
         #expect(ForeignCurrencyRow.title(language: .english) == "Foreign currency"
@@ -87,8 +119,30 @@ struct ForeignCurrencyTests {
         #expect(store.notCounted(month: "2026-10").isEmpty, "not in the two categories' rows")
 
         // More came in than went out: the sum says so.
-        let refund = ForeignCurrencyRow.Sum(code: "CHF", thousandths: 20_000)
+        let refund = ForeignCurrencyRow.Sum(code: "CHF", amount: 20)
         #expect(refund.text(language: .english) == "+CHF\(Self.space)20.00" && refund.text(language: .german) == "+20,00\(Self.space)CHF")
+    }
+
+    /// The bank reader takes any amount, and the rows of every month are built at once: a huge payment must neither trap
+    /// (that would crash the app on every month's page, not only its own) nor lose a digit, and a currency keeps all its
+    /// decimals (the Chilean UF has four).
+    @Test func theSumsTakeAnyAmountAndKeepEveryDecimal() async throws {
+        let store = try await store(Self.october, more: [
+            Self.line("03.09.2026", "Fiktiv Treuhand AG", "Anzahlung", amount: "10000000000000000,00", debit: true, currency: "CHF"),
+            Self.line("04.09.2026", "Fiktiv Treuhand AG", "Anzahlung", amount: "10000000000000000,00", debit: true, currency: "CHF"),
+            Self.line("05.09.2026", "Fiktiv Notaria", "Arancel", amount: "1,2344", debit: true, currency: "CLF")])
+        #expect(store.foreignCurrency(month: "2026-10") == nil, "another month's page builds them all")
+        let row = try #require(store.foreignCurrency(month: "2026-09"))
+        #expect(row.sums == [.init(code: "CHF", amount: Self.decimal("-20000000000000000")),
+                             .init(code: "CLF", amount: Self.decimal("-1.2344"))])
+        #expect(row.sums.map { $0.text(language: .english) }
+                == ["CHF\(Self.space)20,000,000,000,000,000.00", "CLF\(Self.space)1.2344"])
+        #expect(row.sums.map { $0.text(language: .german) }
+                == ["20.000.000.000.000.000,00\(Self.space)CHF", "1,2344\(Self.space)CLF"])
+        // Beyond what a Decimal reads (no bank writes it): that currency's sum says it is no number, and nothing traps.
+        #expect(ForeignMoney.decimal(1e200).isNaN && ForeignMoney.decimal(-86.4) == Self.decimal("-86.4"))
+        let huge = ForeignCurrencyRow.Sum(code: "CHF", amount: ForeignMoney.decimal(-1e200) + ForeignMoney.decimal(-86.4))
+        #expect(huge.amount.isNaN && huge.text(language: .english).contains("NaN"))
     }
 
     @Test func theRowOpensAListOfThemAll() async throws {
@@ -147,7 +201,7 @@ struct ForeignCurrencyTests {
                 }
             }
         }
-        #expect(with.foreignCurrency(month: "2026-10")?.sums == [.init(code: "CHF", thousandths: -599_300)])
+        #expect(with.foreignCurrency(month: "2026-10")?.sums == [.init(code: "CHF", amount: Self.decimal("-599.3"))])
         for side in DashboardSide.allCases {
             #expect(with.monthlyAverage(side: side) == without.monthlyAverage(side: side))
             let fixed = try #require(with.fixedCosts(side: side)), plain = try #require(without.fixedCosts(side: side))
@@ -172,8 +226,10 @@ struct ForeignCurrencyTests {
     }
 
     /// The fixed costs take their newest day from the bank's payments; one not in euros two months later must not make the
-    /// rent look ended. This needs the mark to go back to the engine with the dashboard.
-    @Test func aLaterPaymentAbroadEndsNoFixedCost() async throws {
+    /// rent look ended. Nor may it stretch the average's months: with the test's day (30 Oct, October partial) November
+    /// and December are whole months, only of that payment, and would count as months of no money. This needs the mark to
+    /// go back to the engine with the dashboard.
+    @Test func aLaterPaymentAbroadChangesNoFixedCostOrAverage() async throws {
         let months = (6...10).map { String(format: "%02d", $0) }
         let ordinary = Self.euros(months.flatMap { month in
             [("01.\(month).2026", "Fiktiv Werke GmbH", "Gehalt", 240_000),
@@ -185,7 +241,12 @@ struct ForeignCurrencyTests {
             let fixed = try #require(with.fixedCosts(side: side)), plain = try #require(without.fixedCosts(side: side))
             #expect(!plain.running.isEmpty && fixed.running.map(\.cents) == plain.running.map(\.cents))
             #expect(fixed.ended.map(\.cents) == plain.ended.map(\.cents) && fixed.monthlyCents == plain.monthlyCents)
+            let average = try #require(with.monthlyAverage(side: side))
+            #expect(average == without.monthlyAverage(side: side))
+            #expect(average.count == 4 && average.first == "2026-06" && average.last == "2026-09", "June to September")
         }
+        let whole = try #require(with.dashboard).months.filter { !$0.partial }.map(\.key)
+        #expect(Array(whole.suffix(2)) == ["2026-11", "2026-12"], "the francs' months are there, and whole")
     }
 
     // MARK: one payment's amount
@@ -237,11 +298,11 @@ struct ForeignCurrencyTests {
 
         let after = try #require(store.dashboard)
         let moved = try #require(after.transactions.first { $0.id == payment.id })
-        #expect(moved.categoryName == "Groceries" && moved.uncountedCurrency == "CHF")
+        #expect(moved.categoryName == "Groceries" && moved.uncountedCurrency?.code == "CHF")
         #expect(moved.categoriesIn.isEmpty && moved.incomeBuckets.isEmpty, "on no side still")
         #expect(after.byMonth["2026-10"]?.expense == before.byMonth["2026-10"]?.expense)
         #expect(after.byMonth["2026-10"]?.totals.categories.map(\.total) == before.byMonth["2026-10"]?.totals.categories.map(\.total))
-        #expect(store.foreignCurrency(month: "2026-10")?.sums.first?.thousandths == -120_500)
+        #expect(store.foreignCurrency(month: "2026-10")?.sums.first?.amount == Self.decimal("-120.5"))
         #expect(store.paymentList(store.foreignCurrencyRoute(month: "2026-10", side: .expenses)).rows
             .first { $0.id == payment.id }?.transaction.foreignLine(language: .english) == "Groceries · VR Bank ••2051")
     }

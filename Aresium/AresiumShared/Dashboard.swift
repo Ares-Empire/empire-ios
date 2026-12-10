@@ -142,15 +142,40 @@ nonisolated struct Transaction: Codable, Identifiable {
     /// Phone mode only (brief 387): the name of the account a bank payment is from, for the rows of "Not counted".
     var accountName: String? = nil
     /// A payment in a currency other than the euro (aresium PR 6, brief 425): the engine's mark with the currency's code
-    /// as the bank gave it ("CHF"; an unknown code is kept as it came). `amount` is then in that currency, and the payment
-    /// counts on neither side, in no total. Missing: euros. Kept when the dashboard goes back to the engine (the fixed
-    /// costs and the average leave such payments out).
-    var uncountedCurrency: String? = nil
+    /// as the bank gave it ("CHF"; an unknown code is kept as it came; `CurrencyMark`). `amount` is then in that
+    /// currency, and the payment counts on neither side, in no total. Missing or null: euros. Kept when the dashboard goes
+    /// back to the engine (the fixed costs and the average leave such payments out).
+    var uncountedCurrency: CurrencyMark? = nil
 
     /// A card receipt counted on its own until its bank payment comes.
     var isWaitingReceipt: Bool { provisional == true }
     /// Not in euros (`uncountedCurrency`, whatever its code): shown in its own currency, never added to a euro number.
     var isForeignCurrency: Bool { uncountedCurrency != nil }
+}
+
+/// The engine's `uncountedCurrency` on a payment not in euros (brief 425), read leniently so one odd value never fails the
+/// whole dashboard: any text is kept as it came, and a value that is no text (the engine always writes text) still marks
+/// the payment as not in euros, under the code "?", so it never lands in a euro total. Missing or null is no mark at all
+/// (`Transaction`'s optional). Written back as its text: the engine leaves any payment with a mark out of the fixed costs
+/// and the average.
+nonisolated struct CurrencyMark: Codable, Equatable, Sendable {
+    /// The code a value that is no text is shown under.
+    static let unreadable = "?"
+
+    /// The currency's code as the bank gave it ("CHF", or text that is no code, "Franken"), or `unreadable`.
+    let code: String
+
+    init(_ code: String) { self.code = code }
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer()
+        code = (try? value.decode(String.self)) ?? Self.unreadable
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var value = encoder.singleValueContainer()
+        try value.encode(code)
+    }
 }
 
 /// The Cash page's data (the engine's `cash`, brief 32): each month's numbers and every cash movement from the

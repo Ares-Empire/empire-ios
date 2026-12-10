@@ -108,7 +108,7 @@ struct NotCountedPaymentLabel: View {
                 .fixedSize(horizontal: false, vertical: true)
             } amount: {
                 Text(verbatim: ForeignMoney.payment(payment.transaction.amount,
-                                                    currency: payment.transaction.uncountedCurrency))
+                                                    currency: payment.transaction.uncountedCurrency?.code))
                     .font(AppFont.number(14)).fixedSize()
             }
         }

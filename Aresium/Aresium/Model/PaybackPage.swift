@@ -193,8 +193,8 @@ nonisolated enum PaybackWording {
     /// counts nothing any more (wholly paid back, or wholly used to pay back) reads "0.00", without a sign. A payment not
     /// in euros (brief 425; never linked) reads its own amount in its own currency, "−CHF 120.50".
     static func rowAmount(_ transaction: Transaction, language: AppLanguage = .current) -> String {
-        if let code = transaction.uncountedCurrency {
-            return ForeignMoney.signed(transaction.amount, code: code, language: language)
+        if let mark = transaction.uncountedCurrency {
+            return ForeignMoney.signed(transaction.amount, code: mark.code, language: language)
         }
         let counted = transaction.countedAmount
         guard Paybacks.cents(abs(counted)) != 0 else { return String(Money.transaction(0, language: language).dropFirst()) }
