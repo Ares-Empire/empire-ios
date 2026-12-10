@@ -1,6 +1,6 @@
 # 435: Aresium, PayPal top-ups on a shop's page say what they are (and the engine bundle after aresium PR18)
 
-Status: draft (build after aresium PR18 and the currency-code fix are on aresium main, and empire-ios PR46 is merged)
+Status: building since 2026-12-10 (aresium main fe09907 carries PR18, PR20, PR21, PR22; empire-ios PR46 merged as e666265)
 Branch: `claude/435-paypal-top-ups` · Worktree: `../empire-ios-435-paypal-top-ups` · Builder: a Claude agent on Opus
 (a small screen-wording change plus one engine export; the look is Claude's, and the review comes from Codex)
 
