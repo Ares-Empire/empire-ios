@@ -12,14 +12,14 @@ struct AlarmCard: View {
     var body: some View {
         let live = store.link == .live
         let state: FlatAlarm.State = live ? alarm.state : .unknown("")
-        let urgent = state == .entry || state == .alarm
+        let urgent = state.isUrgent
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 // The largest text sizes give the words the whole width (the words say the state).
                 if !stacked { AlarmSymbol(state: state) }
                 VStack(alignment: .leading, spacing: 3) {
                     title(state, urgent: urgent)
-                    if live, let details = AlarmWords.armedDetails(alarm, names: names) {
+                    if live, let details = AlarmWords.coverageDetails(alarm, names: names) {
                         Text(verbatim: details)
                             .font(AppFont.text(13)).foregroundStyle(Ink.secondary).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)

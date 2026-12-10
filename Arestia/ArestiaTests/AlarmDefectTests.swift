@@ -5,9 +5,8 @@ import XCTest
 nonisolated final class AlarmDefectTests: XCTestCase {
     func testNestedAlarmEventWithoutStateIsIgnored() {
         let event = FlatEvent.decode(Data(#"{"type":"alarm","alarm":{"cause":"contact:door_1"}}"#.utf8))
-        XCTExpectFailure("B423d defect: A nested alarm event without state replaces the card with Alarm: unknown.") {
-            XCTAssertEqual(event, .other)
-        }
+        // A nested alarm event without a state word is ignored, never shown as "Alarm: unknown".
+        XCTAssertEqual(event, .other)
     }
 
     @MainActor
@@ -30,9 +29,8 @@ nonisolated final class AlarmDefectTests: XCTestCase {
         reply.release()
         guard await eventually({ !flat.store.isWorkingOnAlarm }) else { return XCTFail("The arm request did not finish.") }
         XCTAssertEqual(flat.store.alarm?.state, .armed)
-        XCTExpectFailure("B423d defect: An old arm refusal opens Arm anyway? after flatd has already armed.") {
-            XCTAssertNil(flat.store.armConfirmation)
-        }
+        // An arm refusal older than the armed event opens no "Arm anyway?".
+        XCTAssertNil(flat.store.armConfirmation)
     }
 
     @MainActor
@@ -50,8 +48,7 @@ nonisolated final class AlarmDefectTests: XCTestCase {
         XCTAssertEqual(flat.posts.map { $0.url?.path() }, ["/api/alarm/disarm"])
         let request = try XCTUnwrap(flat.posts.first)
         let body = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
-        XCTExpectFailure("B423d defect: Cancel sends an unrestricted disarm, which can turn off an already armed alarm without authentication.") {
-            XCTAssertEqual(body, ["from": "exiting"])
-        }
+        // Cancel (no Face ID) is limited to arming, so it can never switch off an alarm that has armed meanwhile.
+        XCTAssertEqual(body, ["from": "exiting"])
     }
 }

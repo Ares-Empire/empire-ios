@@ -309,6 +309,26 @@
         }
       }
     },
+    "%@: possible opening (signal gap), turn off now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: möglicherweise geöffnet (Funklücke), jetzt ausschalten"
+          }
+        }
+      }
+    },
+    "%@: possible opening (signal gap), turn off within %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: möglicherweise geöffnet (Funklücke), ausschalten in %@"
+          }
+        }
+      }
+    },
     "%lld fans on" : {
       "localizations" : {
         "de" : {
@@ -485,12 +505,32 @@
         }
       }
     },
+    "ALARM %@: %@, possible opening (signal gap)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALARM %@: %@, möglicherweise geöffnet (Funklücke)"
+          }
+        }
+      }
+    },
     "ALARM: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ALARM: %@"
+          }
+        }
+      }
+    },
+    "ALARM: %@, possible opening (signal gap)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALARM: %@, möglicherweise geöffnet (Funklücke)"
           }
         }
       }
@@ -671,6 +711,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scharf seit %@"
+          }
+        }
+      }
+    },
+    "Arming had already ended, so nothing was cancelled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Scharfschalten war schon vorbei, darum wurde nichts abgebrochen."
           }
         }
       }
@@ -1171,6 +1221,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jeden Tag"
+          }
+        }
+      }
+    },
+    "Face ID and the passcode aren't available right now. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID und der Code sind gerade nicht verfügbar. Versuch es noch mal."
           }
         }
       }
@@ -1691,6 +1751,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Kamera"
+          }
+        }
+      }
+    },
+    "No connection to the flat service, so nothing was sent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Verbindung zum Wohnungsdienst, darum wurde nichts gesendet."
           }
         }
       }
@@ -2501,6 +2571,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die 3D-Wohnung ist gerade nicht da"
+          }
+        }
+      }
+    },
+    "The alarm changed meanwhile, so nothing was sent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Alarm hat sich inzwischen geändert, darum wurde nichts gesendet."
           }
         }
       }

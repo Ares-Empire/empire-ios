@@ -36,27 +36,68 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
             case .off, .unknown: false
             }
         }
+
+        /// The front door's grace runs or the alarm went off.
+        var isUrgent: Bool { self == .entry || self == .alarm }
+
+        /// Turning it off asks for the owner first (Turn off, It was me). Off needs nothing, and Cancel while arming is
+        /// limited to arming by flatd itself (`{"from": "exiting"}`).
+        var needsOwnerToTurnOff: Bool {
+            switch self {
+            case .armed, .entry, .alarm, .unknown: true
+            case .off, .exiting: false
+            }
+        }
     }
 
     /// A device flatd names in the alarm (`cause`, `unwatched`, `trouble`): its id, flatd's name for it when it sent
-    /// one, why (`open`, `offline`, …) and when.
+    /// one, why (`open`, `offline`, …), when, and flatd's note on it (a cause's `"missed packets"`).
     struct Item: Equatable, Sendable, Decodable {
         let id: String?
         let label: String?
         let reason: String?
         let at: Date?
+        let note: String?
 
-        init(id: String?, label: String? = nil, reason: String? = nil, at: Date? = nil) {
+        init(id: String?, label: String? = nil, reason: String? = nil, at: Date? = nil, note: String? = nil) {
             self.id = id
             self.label = label
             self.reason = reason
             self.at = at
+            self.note = note
         }
 
-        private enum Keys: String, CodingKey { case id, device, label, name, reason, why, state, at, time, since }
+        /// flatd saw a gap in the door's packets rather than the door opening (contract v1.11: `cause.note` is
+        /// `"missed packets"`): it may have opened. Read leniently, from the note or the reason; any other word is an
+        /// ordinary opening.
+        var isPacketGap: Bool {
+            [note, reason].contains { text in
+                guard let text = text?.lowercased() else { return false }
+                return text.contains("missed packet") || text.contains("gap")
+            }
+        }
+
+        /// Whether every door in `unwatched` is in `agreed` for the same reason (by id, or by name without one): then
+        /// "Arm anyway" for `agreed` still means what the person was asked; a door or reason not in it is asked again.
+        static func all(_ unwatched: [Item], within agreed: [Item]) -> Bool {
+            let agreed = Set(agreed.map(Door.init))
+            return unwatched.allSatisfy { agreed.contains(Door($0)) }
+        }
+
+        private struct Door: Hashable {
+            let door: String?
+            let reason: String?
+
+            init(_ item: Item) {
+                door = item.id ?? item.label
+                reason = item.reason
+            }
+        }
+
+        private enum Keys: String, CodingKey { case id, device, label, name, reason, why, state, at, time, since, note }
 
         /// A plain string is a device id; an object may name it `id` or `device`, its name `label` or `name`, why
-        /// `reason`, `why` or `state`, when `at`, `time` or `since`.
+        /// `reason`, `why` or `state`, when `at`, `time` or `since`, and add a `note`.
         init(from decoder: Decoder) throws {
             if let single = try? decoder.singleValueContainer(), let id = try? single.decode(String.self) {
                 self.init(id: id)
@@ -71,7 +112,7 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
                 return nil
             }
             self.init(id: text(.id, .device), label: text(.label, .name), reason: text(.reason, .why, .state),
-                      at: text(.at, .time, .since).flatMap(FlatdDate.parse))
+                      at: text(.at, .time, .since).flatMap(FlatdDate.parse), note: text(.note))
         }
     }
 
@@ -147,6 +188,20 @@ nonisolated struct AlarmUnwatchedRefusal: Decodable, Sendable {
             .compactMap { (try? values.decodeIfPresent(String.self, forKey: $0))??.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty }
     }
+}
+
+/// flatd's 409 to a Cancel while arming (`{"from": "exiting"}`): `{"error": "…", "alarm": <the alarm now>}`.
+nonisolated struct AlarmNoLongerArming: Decodable, Sendable {
+    let alarm: FlatAlarm
+}
+
+/// What flatd answered to "Turn off", "It was me" or "Cancel".
+nonisolated enum AlarmDisarmAnswer: Equatable, Sendable {
+    /// flatd took it: the alarm as it is now (off).
+    case done(FlatAlarm)
+    /// Cancel came too late: arming had already ended (armed, or expired back to off). The alarm as flatd has it now;
+    /// nothing was switched off.
+    case noLongerArming(FlatAlarm)
 }
 
 /// What flatd answered to "Turn on".

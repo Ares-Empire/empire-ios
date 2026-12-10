@@ -395,8 +395,9 @@ nonisolated enum FlatEvent: Equatable, Sendable {
         case "device":
             return envelope.device.map { .device($0, source: envelope.source) }
         case "alarm":
-            // `{"type": "alarm", "alarm": {…}}`; the alarm's fields at the top level are read too.
-            if let alarm = envelope.alarm.alarm { return .alarm(alarm) }
+            // `{"type": "alarm", "alarm": {…}}`; the alarm's fields at the top level are read too. An alarm without a
+            // state word is no news of the alarm: ignored (unlike a snapshot's, which stands for the whole state).
+            if envelope.alarm != .absent { return envelope.readAlarm.map(FlatEvent.alarm) ?? .other }
             return (try? JSONDecoder().decode(FlatAlarm.self, from: data)).map(FlatEvent.alarm) ?? .other
         default:
             return .other
@@ -416,6 +417,8 @@ nonisolated enum FlatEvent: Equatable, Sendable {
         let motionLights: [MotionLight]?
         let motionLight: MotionLight?
         let alarm: AlarmSnapshot
+        /// The `alarm` object when it reads as one (it has a state word); nil otherwise.
+        let readAlarm: FlatAlarm?
 
         private enum CodingKeys: String, CodingKey {
             case type, devices, modes, id, state, source, mode, device, alarm
@@ -439,10 +442,13 @@ nonisolated enum FlatEvent: Equatable, Sendable {
             // no alarm and never the last state known.
             if !container.contains(.alarm) || ((try? container.decodeNil(forKey: .alarm)) ?? false) {
                 alarm = .absent
+                readAlarm = nil
             } else if let read = try? container.decode(FlatAlarm.self, forKey: .alarm) {
                 alarm = .present(read)
+                readAlarm = read
             } else {
                 alarm = .present(FlatAlarm(state: .unknown(""), reportOK: nil))
+                readAlarm = nil
             }
         }
     }

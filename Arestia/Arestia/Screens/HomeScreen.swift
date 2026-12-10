@@ -35,7 +35,7 @@ struct HomeScreen: View {
                presenting: store.armConfirmation) { confirmation in
             Button(role: .cancel) { store.armConfirmation = nil } label: { Text("Cancel") }
             // A plain button in the screen's ink, not Apple's filled default (CLAUDE.md → The look).
-            Button { store.armAlarm(now: confirmation.now, acceptUnwatched: true) } label: { Text("Arm anyway") }
+            Button { store.armAnyway(confirmation) } label: { Text("Arm anyway") }
         } message: { confirmation in
             Text(verbatim: AlarmWords.armAnywayMessage(confirmation, names: { store.device($0)?.label },
                                                        reasons: unwatchedReason))
@@ -188,15 +188,19 @@ private struct StatusSummary: View {
                 LiveDot(live: store.link == .live)
                 SectionHeading(text: linkWord)
             }
-            // While cooking, the cooking card below says it; the line would only repeat it. While the front door's grace
-            // runs or the alarm went off, "All quiet" would be wrong: the alarm card right below says what is going on.
-            if store.hasSnapshot, !store.isCooking, !store.alarmIsUrgent {
-                Text(verbatim: FlatWords.summary(cooking: store.isCooking, fans: store.fans, rollos: store.rollos))
-                    .font(AppFont.text(26, weight: .bold))
-                    // Not live: the last known state, quieter, and why it may be old.
-                    .foregroundStyle(store.link == .live ? Ink.primary : Ink.secondary)
-                    .contentTransition(.opacity)
-                    .padding(.top, 6)
+            // While cooking, the cooking card below says it; the line would only repeat it.
+            if store.hasSnapshot, !store.isCooking {
+                // While the front door's grace runs or the alarm went off, "All quiet" would be wrong, and so it is
+                // when that was the last thing heard before the link dropped: the alarm card right below says what is
+                // going on, or that it is unknown without a connection.
+                if !store.alarmHidesAllQuiet {
+                    Text(verbatim: FlatWords.summary(cooking: store.isCooking, fans: store.fans, rollos: store.rollos))
+                        .font(AppFont.text(26, weight: .bold))
+                        // Not live: the last known state, quieter, and why it may be old.
+                        .foregroundStyle(store.link == .live ? Ink.primary : Ink.secondary)
+                        .contentTransition(.opacity)
+                        .padding(.top, 6)
+                }
                 if store.link != .live, let seen = store.lastSeen {
                     Text(verbatim: store.link == .offline
                          ? FlatWords.lastSeen(seen, now: .now) + " · " + FlatdError.unreachable.message()

@@ -64,20 +64,24 @@ struct AlarmStoreTests {
         #expect(flat.store.offer == nil)
     }
 
-    @Test func onlyLiveEntryAndAlarmAreUrgent() async throws {
+    /// Review #5/#7: "All quiet" stays hidden while the last state heard was entry or alarm, also once the link drops.
+    @Test func entryOrAlarmHidesAllQuietLiveOrNot() async throws {
         let flat = try AlarmStoreFixture()
         defer { flat.store.retire() }
         try await flat.start(with: .off)
         for state in [FlatAlarm.State.off, .exiting, .armed, .unknown("maintenance"), .entry, .alarm] {
             flat.events.send(.alarm(FlatAlarm(state: state)))
             try #require(await eventually { flat.store.alarm?.state == state })
-            #expect(flat.store.alarmIsUrgent == (state == .entry || state == .alarm))
+            #expect(flat.store.alarmHidesAllQuiet == (state == .entry || state == .alarm))
         }
         flat.store.stop()
+        #expect(flat.store.link != .live)
         #expect(flat.store.alarm?.state == .alarm)
-        #expect(!flat.store.alarmIsUrgent)
+        #expect(flat.store.alarmHidesAllQuiet)
         flat.store.apply(.alarm(FlatAlarm(state: .entry)))
-        #expect(!flat.store.alarmIsUrgent)
+        #expect(flat.store.alarmHidesAllQuiet)
+        flat.store.apply(.alarm(FlatAlarm(state: .armed)))
+        #expect(!flat.store.alarmHidesAllQuiet)
     }
 
     @Test(arguments: [false, true])
@@ -95,22 +99,23 @@ struct AlarmStoreTests {
         #expect(flat.store.alarm?.state == .off)
         #expect(flat.posts.map { $0.url?.path() } == ["/api/alarm/arm"])
 
-        flat.transport.answer("POST /api/alarm/arm", body: ["state": now ? "armed" : "exiting"])
-        flat.store.armAlarm(now: confirmation.now, acceptUnwatched: true)
+        // flatd still names the same door: only then the yes goes, as one more arm with accept_unwatched.
+        let transport = flat.transport
+        flat.refuseArmForOpenDoor {
+            transport.answer("POST /api/alarm/arm", body: ["state": now ? "armed" : "exiting"])
+        }
+        flat.store.armAnyway(confirmation)
         try #require(await eventually { !flat.store.isWorkingOnAlarm })
         #expect(flat.store.armConfirmation == nil)
         #expect(flat.store.alarm?.state == (now ? .armed : .exiting))
-        #expect(flat.posts.map { $0.url?.path() } == ["/api/alarm/arm", "/api/alarm/arm"])
-        let bodies = try flat.posts.map {
-            try JSONDecoder().decode([String: Bool].self, from: #require($0.httpBody))
-        }
-        #expect(bodies == [["now": now, "accept_unwatched": false], ["now": now, "accept_unwatched": true]])
+        #expect(flat.armBodies == [["now": now, "accept_unwatched": false], ["now": now, "accept_unwatched": false],
+                                   ["now": now, "accept_unwatched": true]])
     }
 }
 
 @MainActor
 struct AlarmDisarmTests {
-    @Test(arguments: [OwnerCheck.cancelled, .unavailable])
+    @Test(arguments: [OwnerCheck.cancelled, .unavailable, .notNow])
     func decliningOrUnavailableAuthenticationSendsNothing(result: OwnerCheck) async throws {
         try await AppLanguage.$scoped.withValue(.english) {
             let flat = try AlarmStoreFixture()
@@ -123,7 +128,12 @@ struct AlarmDisarmTests {
             #expect(owner.reasons == ["Switch the alarm off"])
             #expect(flat.posts.isEmpty)
             #expect(flat.store.alarm?.state == .armed)
-            let offer = result == .unavailable ? "Set a passcode on your iPhone to turn the alarm off here." : nil
+            let offer: String? = switch result {
+            case .unavailable: "Set a passcode on your iPhone to turn the alarm off here."
+            // Review #14: Face ID not available or not interactive is not about a passcode.
+            case .notNow: "Face ID and the passcode aren't available right now. Try again."
+            default: nil
+            }
             #expect(flat.store.offer?.message == offer)
         }
     }
@@ -199,7 +209,9 @@ struct AlarmDisarmTests {
         }
     }
 
-    @Test func aRemoteRouteChosenAfterAuthenticationSendsNoDisarm() async throws {
+    /// Review #4: the link dropped while Face ID was up. The disarm waits for nothing and goes nowhere, not even home:
+    /// the alarm may have changed unseen.
+    @Test func aLinkThatDroppedDuringAuthenticationSendsNoDisarm() async throws {
         try await AppLanguage.$scoped.withValue(.english) {
             let flat = try AlarmStoreFixture()
             let prompt = AsyncStep()
@@ -219,14 +231,12 @@ struct AlarmDisarmTests {
             // choose a route for itself.
             try #require(await eventually { flat.events.sent.count == 2 && flat.events.sent.last?.url?.host() == flat.away })
             #expect(flat.store.activeRoute == nil)
-            let probes = flat.remoteHealthChecks
             prompt.release()
 
             try #require(await eventually { !flat.store.isWorkingOnAlarm })
-            #expect(flat.remoteHealthChecks > probes)
             #expect(owner.reasons == ["Switch the alarm off"])
             #expect(flat.posts.isEmpty)
-            #expect(flat.store.offer?.message == "Turning off works on the home Wi-Fi")
+            #expect(flat.store.offer?.message == "No connection to the flat service, so nothing was sent.")
         }
     }
 
@@ -245,6 +255,68 @@ struct AlarmDisarmTests {
         #expect(flat.store.alarm?.state == .armed)
     }
 
+    enum Change: CaseIterable { case sameStateAnew, otherState, switchedOff }
+
+    /// Review #4: after Face ID or the passcode the disarm goes only for the alarm the person was asked about.
+    @Test(arguments: Change.allCases)
+    func aDisarmConfirmedForAnAlarmThatChangedMeanwhileSendsNothing(change: Change) async throws {
+        try await AppLanguage.$scoped.withValue(.english) {
+            let flat = try AlarmStoreFixture()
+            let prompt = AsyncStep()
+            defer {
+                prompt.release()
+                flat.store.retire()
+            }
+            try await flat.start(with: .off)
+            let armedAt = Date(timeIntervalSince1970: 1_767_225_600)
+            flat.events.send(.alarm(FlatAlarm(state: .armed, since: armedAt)))
+            try #require(await eventually { flat.store.alarm?.since == armedAt })
+            let owner = OwnerCheckStub(flat.store, result: .confirmed, prompt: prompt)
+            flat.transport.answer("POST /api/alarm/disarm", body: ["state": "off"])
+
+            flat.store.disarmAlarm()
+            try #require(await eventually { prompt.entered })
+            let later = armedAt.addingTimeInterval(30)
+            let newer = switch change {
+            case .sameStateAnew: FlatAlarm(state: .armed, since: later)     // disarmed and armed again elsewhere
+            case .otherState: FlatAlarm(state: .entry, since: later)
+            case .switchedOff: FlatAlarm(state: .off, since: later)
+            }
+            flat.events.send(.alarm(newer))
+            try #require(await eventually { flat.store.alarm == newer })
+            prompt.release()
+
+            try #require(await eventually { !flat.store.isWorkingOnAlarm })
+            #expect(owner.reasons == ["Switch the alarm off"])
+            #expect(flat.posts.isEmpty)
+            #expect(flat.store.alarm == newer)
+            #expect(flat.store.offer?.message == "The alarm changed meanwhile, so nothing was sent.")
+        }
+    }
+
+    /// Cancel while arming is limited to arming; when it lost the race flatd's 409 brings the alarm as it is now.
+    @Test func aCancelThatCameTooLateShowsFlatdsAlarmAndSwitchesNothingOff() async throws {
+        try await AppLanguage.$scoped.withValue(.english) {
+            let flat = try AlarmStoreFixture()
+            defer { flat.store.retire() }
+            try await flat.start(with: .exiting)
+            let owner = OwnerCheckStub(flat.store, result: .confirmed)
+            flat.transport.answer("POST /api/alarm/disarm", status: 409, body: [
+                "error": "The alarm is no longer arming",
+                "alarm": ["state": "armed", "since": "2026-01-01T00:00:15Z"]
+            ])
+
+            flat.store.disarmAlarm()
+            try #require(await eventually { !flat.store.isWorkingOnAlarm })
+            #expect(owner.reasons.isEmpty)
+            let body = try JSONDecoder().decode([String: String].self, from: #require(flat.posts.first?.httpBody))
+            #expect(body == ["from": "exiting"])
+            #expect(flat.store.alarm?.state == .armed)
+            #expect(flat.store.alarm?.since == Date(timeIntervalSince1970: 1_767_225_615))
+            #expect(flat.store.offer?.message == "Arming had already ended, so nothing was cancelled.")
+        }
+    }
+
     @Test func aStaleAlarmCannotBeDisarmed() async throws {
         let flat = try AlarmStoreFixture()
         defer { flat.store.retire() }
@@ -259,6 +331,117 @@ struct AlarmDisarmTests {
         #expect(owner.reasons.isEmpty)
         #expect(flat.posts.isEmpty)
         #expect(flat.store.offer == nil)
+    }
+}
+
+/// Review #1, #3, #12 and the late-409 defect: "Arm anyway?" holds only for what the person was shown, while nothing
+/// newer of the alarm came, and for a minute at most; its yes goes only while flatd still names what it named.
+@MainActor
+struct AlarmArmAnywayTests {
+    @Test func armAnywayAsksAgainWhenSomethingNewIsUnwatched() async throws {
+        let flat = try AlarmStoreFixture()
+        defer { flat.store.retire() }
+        try await flat.start(with: .off)
+        flat.refuseArmForOpenDoor()
+        flat.store.armAlarm()
+        try #require(await eventually { flat.store.armConfirmation != nil })
+        let asked = try #require(flat.store.armConfirmation)
+
+        // Meanwhile the front door's sensor went offline: flatd names it too.
+        let front = ["device": "contact:door_2", "label": "Front door", "why": "offline"]
+        flat.refuseArmForOpenDoor(also: [front])
+        flat.store.armAnyway(asked)
+        try #require(await eventually { flat.store.armConfirmation != nil })
+        try #require(await eventually { !flat.store.isWorkingOnAlarm })
+        #expect(flat.store.armConfirmation?.items == [.init(id: "contact:door_1", label: "Side door", reason: "open"),
+                                                      .init(id: "contact:door_2", label: "Front door", reason: "offline")])
+        #expect(flat.armBodies == [["now": false, "accept_unwatched": false], ["now": false, "accept_unwatched": false]])
+        #expect(flat.store.alarm?.state == .off)
+    }
+
+    @Test func armAnywayWhenNothingIsUnwatchedAnyMoreArmsWithoutAccepting() async throws {
+        let flat = try AlarmStoreFixture()
+        defer { flat.store.retire() }
+        try await flat.start(with: .off)
+        flat.refuseArmForOpenDoor()
+        flat.store.armAlarm()
+        try #require(await eventually { flat.store.armConfirmation != nil })
+        let asked = try #require(flat.store.armConfirmation)
+
+        flat.transport.answer("POST /api/alarm/arm", body: ["state": "exiting"])
+        flat.store.armAnyway(asked)
+        try #require(await eventually { !flat.store.isWorkingOnAlarm })
+        #expect(flat.store.alarm?.state == .exiting)
+        #expect(flat.store.armConfirmation == nil)
+        #expect(flat.armBodies == [["now": false, "accept_unwatched": false], ["now": false, "accept_unwatched": false]])
+    }
+
+    enum Newer: CaseIterable { case alarmEvent, snapshot, droppedLink }
+
+    @Test(arguments: Newer.allCases)
+    func theQuestionClosesOnNewerNewsAndItsYesSendsNothing(newer: Newer) async throws {
+        let flat = try AlarmStoreFixture()
+        defer { flat.store.retire() }
+        try await flat.start(with: .off)
+        flat.refuseArmForOpenDoor()
+        flat.store.armAlarm()
+        try #require(await eventually { flat.store.armConfirmation != nil })
+        try #require(await eventually { !flat.store.isWorkingOnAlarm })
+        let asked = try #require(flat.store.armConfirmation)
+
+        switch newer {
+        case .alarmEvent:
+            // Armed elsewhere and back to off: the state reads the same, but what is unwatched may not.
+            flat.events.send(.alarm(FlatAlarm(state: .off, since: .now)))
+        case .snapshot:
+            flat.events.send(.snapshot(devices: [], modes: [], alarm: .present(FlatAlarm(state: .off))))
+        case .droppedLink:
+            flat.store.stop()
+        }
+        try #require(await eventually { flat.store.armConfirmation == nil })
+        flat.store.armAnyway(asked)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!flat.store.isWorkingOnAlarm)
+        #expect(flat.armBodies == [["now": false, "accept_unwatched": false]])
+        #expect(flat.store.armConfirmation == nil)
+    }
+
+    @Test func theQuestionClosesByItselfAfterAMinute() async throws {
+        let clock = RouteClock()
+        let flat = try AlarmStoreFixture(loopClock: clock.clock)
+        defer { flat.store.retire() }
+        try await flat.start(with: .off)
+        flat.refuseArmForOpenDoor()
+        flat.store.armAlarm()
+        try #require(await eventually { flat.store.armConfirmation != nil })
+        let asked = try #require(flat.store.armConfirmation)
+        try #require(await eventually { clock.sleepers(after: .seconds(60)) == 1 })
+
+        clock.advance(by: .seconds(59))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(flat.store.armConfirmation == asked)
+        clock.advance(by: .seconds(1))
+        try #require(await eventually { flat.store.armConfirmation == nil })
+        flat.store.armAnyway(asked)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(flat.armBodies == [["now": false, "accept_unwatched": false]])
+    }
+
+    @Test func aRefusalHeardWhileNotLiveAsksNothing() async throws {
+        let flat = try AlarmStoreFixture()
+        let reply = AsyncStep()
+        defer {
+            reply.release()
+            flat.store.retire()
+        }
+        try await flat.start(with: .off)
+        flat.refuseArmForOpenDoor { await reply.wait() }
+        flat.store.armAlarm()
+        try #require(await eventually { reply.entered })
+        flat.store.stop()
+        reply.release()
+        try #require(await eventually { !flat.store.isWorkingOnAlarm })
+        #expect(flat.store.armConfirmation == nil)
     }
 }
 
@@ -284,7 +467,7 @@ struct AlarmStoreFixture {
     let home: String
     private let route: HomeRoute
 
-    init(route: HomeRoute = .home) throws {
+    init(route: HomeRoute = .home, loopClock: Deadline.Clock = .continuous) throws {
         self.route = route
         let connection = Flat.connection(linked: false)
         var pairing = Flat.pairing()
@@ -298,7 +481,7 @@ struct AlarmStoreFixture {
         transport.answer("GET /api/remote", status: 404)
         store = FlatStore(pairing: pairing, connection: connection, transport: transport, eventSource: events,
                           rediscover: { [] }, paths: { AsyncStream { $0.yield(FlatNetworkPath(wifi: route == .home)) } },
-                          marker: RemoteMarker(read: { true }), reloadControl: { _ in })
+                          marker: RemoteMarker(read: { true }), loopClock: loopClock, reloadControl: { _ in })
     }
 
     func start(with state: FlatAlarm.State) async throws {
@@ -309,16 +492,17 @@ struct AlarmStoreFixture {
         try #require(await eventually { store.activeRoute == route && store.alarm?.state == state })
     }
 
-    func refuseArmForOpenDoor(beforeReply: (@Sendable () async -> Void)? = nil) {
+    func refuseArmForOpenDoor(also more: [[String: String]] = [], beforeReply: (@Sendable () async -> Void)? = nil) {
         transport.answer("POST /api/alarm/arm", status: 409, body: [
             "error": "Some alarm contacts are unwatched",
-            "unwatched": [["device": "contact:door_1", "label": "Side door", "why": "open"]]
+            "unwatched": [["device": "contact:door_1", "label": "Side door", "why": "open"]] + more
         ], beforeReply: beforeReply)
     }
 
     var posts: [URLRequest] { transport.sent.filter { $0.httpMethod == "POST" } }
 
-    var remoteHealthChecks: Int {
-        transport.requests(to: away).filter { $0.url?.path() == "/api/health" }.count
+    var armBodies: [[String: Bool]] {
+        posts.filter { $0.url?.path() == "/api/alarm/arm" }
+            .compactMap { $0.httpBody.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) } }
     }
 }

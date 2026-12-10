@@ -6,6 +6,32 @@ struct AlarmArmConfirmation: Equatable {
     /// It was Arm now (arms at once) rather than Turn on.
     let now: Bool
     let message: String?
+    /// Where the stream stood for the alarm when flatd refused: any alarm event or snapshot since makes it out of date.
+    var stamp = FlatStore.Stamp(snapshots: 0, revision: 0)
+    /// When it was asked (the store's clock): the question holds for `lifetime`, then it closes by itself.
+    var askedAt = ContinuousClock.now
+
+    static let lifetime = Duration.seconds(60)
+
+    func isFresh(at now: ContinuousClock.Instant) -> Bool { now >= askedAt && now < askedAt + Self.lifetime }
+}
+
+/// Why a disarm the owner confirmed is not sent after all: the alarm is not the one they were asked about.
+enum AlarmDisarmHold: Equatable {
+    /// The app no longer hears flatd live.
+    case noConnection
+    /// Another state, or the same state started anew (a different `since`), or nothing left to turn off.
+    case changed
+
+    /// After Face ID or the passcode, and again just before it is sent (design 423, decision 5; review #4): the disarm
+    /// goes only while the link is live and the alarm is still the one asked about (`asked`): the same state with the
+    /// same `since`, one that needs the owner to turn it off. nil: send it.
+    static func check(asked: FlatAlarm, now current: FlatAlarm?, live: Bool) -> AlarmDisarmHold? {
+        guard live else { return .noConnection }
+        guard let current, current.state == asked.state, current.since == asked.since,
+              current.state.needsOwnerToTurnOff else { return .changed }
+        return nil
+    }
 }
 
 /// The alarm's words on Home, in English and German (pure, so tests pin both languages). Design 423, decision 11
@@ -24,12 +50,25 @@ enum AlarmWords {
             return language.string("Armed since \(time(since, language: language))")
         case .entry:
             let door = causeName(alarm, names: names, language: language)
-            guard let deadline = alarm.deadline else { return language.string("\(door) opened: turn off now") }
-            return language.string("\(door) opened: turn off within \(countdown(until: deadline, now: now))")
+            // A gap in the door's packets: flatd treats it as an opening, the words say it may have been one.
+            let gap = alarm.cause?.isPacketGap == true
+            guard let deadline = alarm.deadline else {
+                return gap ? language.string("\(door): possible opening (signal gap), turn off now")
+                    : language.string("\(door) opened: turn off now")
+            }
+            let left = countdown(until: deadline, now: now)
+            return gap ? language.string("\(door): possible opening (signal gap), turn off within \(left)")
+                : language.string("\(door) opened: turn off within \(left)")
         case .alarm:
             let door = causeName(alarm, names: names, language: language)
-            guard let at = alarm.cause?.at ?? alarm.since else { return language.string("ALARM: \(door)") }
-            return language.string("ALARM \(time(at, language: language)): \(door)")
+            let gap = alarm.cause?.isPacketGap == true
+            guard let at = alarm.cause?.at ?? alarm.since else {
+                return gap ? language.string("ALARM: \(door), possible opening (signal gap)")
+                    : language.string("ALARM: \(door)")
+            }
+            let clock = time(at, language: language)
+            return gap ? language.string("ALARM \(clock): \(door), possible opening (signal gap)")
+                : language.string("ALARM \(clock): \(door)")
         case .unknown: return language.string("Alarm: unknown")
         }
     }
@@ -41,13 +80,15 @@ enum AlarmWords {
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
-    /// Under "Armed since …": what isn't watched and whether alerts reach the iPhone away from home
-    /// ("Not watched: Balcony door", "No remote alerts", one per line); nil when all is well.
-    static func armedDetails(_ alarm: FlatAlarm, names: (String) -> String?,
-                             language: AppLanguage = .current) -> String? {
-        guard alarm.state == .armed else { return nil }
+    /// Under "Armed since …": what isn't watched and whether alerts reach the iPhone away from home ("Not watched:
+    /// Balcony door", "No remote alerts", one per line; design 423, decision 3); nil when all is well. While arming only
+    /// "No remote alerts", so the person learns it before leaving (flatd's list of what isn't watched changes then as
+    /// the front door opens and closes on the way out).
+    static func coverageDetails(_ alarm: FlatAlarm, names: (String) -> String?,
+                                language: AppLanguage = .current) -> String? {
+        guard alarm.state == .armed || alarm.state == .exiting else { return nil }
         var parts: [String] = []
-        if !alarm.unwatched.isEmpty {
+        if alarm.state == .armed, !alarm.unwatched.isEmpty {
             let list = alarm.unwatched.map { name($0, names: names, language: language) }.joined(separator: ", ")
             parts.append(language.string("Not watched: \(list)"))
         }
@@ -99,6 +140,24 @@ enum AlarmWords {
 
     static func ownerCheckUnavailable(language: AppLanguage = .current) -> String {
         language.string("Set a passcode on your iPhone to turn the alarm off here.")
+    }
+
+    /// iOS could not ask for Face ID or the passcode just now (`OwnerCheck.notNow`).
+    static func ownerCheckNotNow(language: AppLanguage = .current) -> String {
+        language.string("Face ID and the passcode aren't available right now. Try again.")
+    }
+
+    /// After Face ID or the passcode, the alarm was no longer the one the person turned off (`AlarmDisarmHold`).
+    static func disarmHeld(_ hold: AlarmDisarmHold, language: AppLanguage = .current) -> String {
+        switch hold {
+        case .noConnection: language.string("No connection to the flat service, so nothing was sent.")
+        case .changed: language.string("The alarm changed meanwhile, so nothing was sent.")
+        }
+    }
+
+    /// Cancel while arming came after arming had ended (flatd's 409): the card shows what flatd has now.
+    static func armingAlreadyEnded(language: AppLanguage = .current) -> String {
+        language.string("Arming had already ended, so nothing was cancelled.")
     }
 
     // MARK: pieces

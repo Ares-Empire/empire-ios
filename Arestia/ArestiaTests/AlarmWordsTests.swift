@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Testing
 @testable import Arestia
 
@@ -45,7 +46,7 @@ struct AlarmWordsTests {
         }
     }
 
-    @Test func armedDetailsShowMissingCoverageAndReportingInBothLanguages() {
+    @Test func coverageDetailsShowMissingCoverageAndReportingInBothLanguages() {
         let details: [(FlatAlarm, String?, String?)] = [
             (.init(state: .armed, unwatched: [door]), "Not watched: Side door", "Nicht überwacht: Side door"),
             (.init(state: .armed, reportOK: false), "No remote alerts", "Keine Meldung aufs iPhone"),
@@ -53,11 +54,48 @@ struct AlarmWordsTests {
              "Not watched: Side door\nNo remote alerts", "Nicht überwacht: Side door\nKeine Meldung aufs iPhone"),
             (.init(state: .armed), nil, nil),
             (.init(state: .armed, reportOK: nil), nil, nil),
-            (.init(state: .entry, unwatched: [door], reportOK: false), nil, nil)
+            (.init(state: .entry, unwatched: [door], reportOK: false), nil, nil),
+            // Review #8: while arming too, so the person learns it before leaving (decision 3). flatd's list of what
+            // isn't watched changes while the front door opens and closes on the way out, so it waits for armed.
+            (.init(state: .exiting, reportOK: false), "No remote alerts", "Keine Meldung aufs iPhone"),
+            (.init(state: .exiting, unwatched: [door], reportOK: false), "No remote alerts", "Keine Meldung aufs iPhone"),
+            (.init(state: .exiting, unwatched: [door]), nil, nil),
+            (.init(state: .off, reportOK: false), nil, nil)
         ]
         for (alarm, english, german) in details {
-            #expect(AlarmWords.armedDetails(alarm, names: names, language: .english) == english)
-            #expect(AlarmWords.armedDetails(alarm, names: names, language: .german) == german)
+            #expect(AlarmWords.coverageDetails(alarm, names: names, language: .english) == english)
+            #expect(AlarmWords.coverageDetails(alarm, names: names, language: .german) == german)
+        }
+    }
+
+    /// Review #9: an entry or alarm flatd started from a gap in the door's packets reads as a possible opening.
+    @Test func aPacketGapReadsAsAPossibleOpeningInBothLanguages() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let at = try #require(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 22, minute: 31)))
+        let gap = FlatAlarm.Item(id: "contact:door_1", at: at, note: "missed packets")
+        let deadline = at.addingTimeInterval(75)
+        let titles: [(FlatAlarm, String, String)] = [
+            (.init(state: .entry, deadline: deadline, cause: gap),
+             "Side door: possible opening (signal gap), turn off within 1:15",
+             "Side door: möglicherweise geöffnet (Funklücke), ausschalten in 1:15"),
+            (.init(state: .entry, cause: gap),
+             "Side door: possible opening (signal gap), turn off now",
+             "Side door: möglicherweise geöffnet (Funklücke), jetzt ausschalten"),
+            (.init(state: .alarm, cause: gap),
+             "ALARM 22:31: Side door, possible opening (signal gap)",
+             "ALARM 22:31: Side door, möglicherweise geöffnet (Funklücke)"),
+            (.init(state: .alarm, cause: .init(id: "contact:door_1", note: "missed packets")),
+             "ALARM: Side door, possible opening (signal gap)",
+             "ALARM: Side door, möglicherweise geöffnet (Funklücke)"),
+            // A note this app does not know is an ordinary opening.
+            (.init(state: .entry, deadline: deadline, cause: .init(id: "contact:door_1", note: "tamper")),
+             "Side door opened: turn off within 1:15", "Side door geöffnet: ausschalten in 1:15")
+        ]
+        for (alarm, english, german) in titles {
+            #expect(AlarmWords.title(alarm, live: true, names: names, now: at, language: .english) == english)
+            #expect(AlarmWords.title(alarm, live: true, names: names, now: at, language: .german) == german)
+            #expect(AlarmWords.title(alarm, live: false, names: names, now: at, language: .english)
+                    == "Alarm: unknown (no connection)")
         }
     }
 
@@ -94,5 +132,85 @@ struct AlarmWordsTests {
                 == "Set a passcode on your iPhone to turn the alarm off here.")
         #expect(AlarmWords.ownerCheckUnavailable(language: .german)
                 == "Lege einen Code auf deinem iPhone fest, um den Alarm hier auszuschalten.")
+        #expect(AlarmWords.ownerCheckNotNow(language: .english)
+                == "Face ID and the passcode aren't available right now. Try again.")
+        #expect(AlarmWords.ownerCheckNotNow(language: .german)
+                == "Face ID und der Code sind gerade nicht verfügbar. Versuch es noch mal.")
+        #expect(AlarmWords.disarmHeld(.changed, language: .english)
+                == "The alarm changed meanwhile, so nothing was sent.")
+        #expect(AlarmWords.disarmHeld(.changed, language: .german)
+                == "Der Alarm hat sich inzwischen geändert, darum wurde nichts gesendet.")
+        #expect(AlarmWords.disarmHeld(.noConnection, language: .english)
+                == "No connection to the flat service, so nothing was sent.")
+        #expect(AlarmWords.disarmHeld(.noConnection, language: .german)
+                == "Keine Verbindung zum Wohnungsdienst, darum wurde nichts gesendet.")
+        #expect(AlarmWords.armingAlreadyEnded(language: .english)
+                == "Arming had already ended, so nothing was cancelled.")
+        #expect(AlarmWords.armingAlreadyEnded(language: .german)
+                == "Das Scharfschalten war schon vorbei, darum wurde nichts abgebrochen.")
+    }
+
+    /// Review #14: only a missing passcode asks for one; Face ID not available or no prompt possible says so.
+    @Test func authenticationErrorsMapToWhatThePersonCanDo() {
+        #expect(AlarmAuthentication.outcome(of: .passcodeNotSet) == .unavailable)
+        #expect(AlarmAuthentication.outcome(of: .biometryNotAvailable) == .notNow)
+        #expect(AlarmAuthentication.outcome(of: .notInteractive) == .notNow)
+        for code in [LAError.Code.userCancel, .appCancel, .systemCancel, .authenticationFailed, .userFallback] {
+            #expect(AlarmAuthentication.outcome(of: code) == .cancelled)
+        }
+    }
+}
+
+/// Review #4: the disarm the owner confirmed goes only for the alarm they were asked about, while live.
+struct AlarmDisarmHoldTests {
+    private let since = Date(timeIntervalSince1970: 1_767_225_600)
+
+    @Test func onlyTheSameLiveAlarmThatNeedsTheOwnerIsTurnedOff() {
+        let asked = FlatAlarm(state: .entry, since: since)
+        #expect(AlarmDisarmHold.check(asked: asked, now: asked, live: true) == nil)
+        // Its countdown and lists may change; the state and its start may not.
+        #expect(AlarmDisarmHold.check(asked: asked, now: FlatAlarm(state: .entry, since: since, trouble: [.init(id: "x")]),
+                                      live: true) == nil)
+        #expect(AlarmDisarmHold.check(asked: asked, now: asked, live: false) == .noConnection)
+        #expect(AlarmDisarmHold.check(asked: asked, now: nil, live: true) == .changed)
+        let later = since.addingTimeInterval(1)
+        for current in [FlatAlarm(state: .alarm, since: later), FlatAlarm(state: .entry, since: later),
+                        FlatAlarm(state: .alarm, since: since), FlatAlarm(state: .off, since: later),
+                        FlatAlarm(state: .entry)] {
+            #expect(AlarmDisarmHold.check(asked: asked, now: current, live: true) == .changed)
+        }
+        // A state that needs no owner is never turned off this way, even unchanged.
+        for state in [FlatAlarm.State.off, .exiting] {
+            let alarm = FlatAlarm(state: state, since: since)
+            #expect(AlarmDisarmHold.check(asked: alarm, now: alarm, live: true) == .changed)
+        }
+        let unknown = FlatAlarm(state: .unknown("maintenance"))
+        #expect(AlarmDisarmHold.check(asked: unknown, now: unknown, live: true) == nil)
+    }
+}
+
+/// Review #1, #3, #12: "Arm anyway?" for a minute, and its yes only for what it named.
+struct AlarmArmConfirmationTests {
+    private let side = FlatAlarm.Item(id: "contact:door_1", label: "Side door", reason: "open")
+    private let front = FlatAlarm.Item(id: "contact:door_2", label: "Front door", reason: "offline")
+
+    @Test func theQuestionHoldsForAMinute() {
+        let asked = ContinuousClock.now
+        let confirmation = AlarmArmConfirmation(items: [side], now: false, message: nil, askedAt: asked)
+        #expect(confirmation.isFresh(at: asked))
+        #expect(confirmation.isFresh(at: asked + .seconds(59)))
+        #expect(!confirmation.isFresh(at: asked + .seconds(60)))
+        #expect(!confirmation.isFresh(at: asked - .seconds(1)))
+    }
+
+    @Test func itsYesCoversWhatItNamedOrLess() {
+        #expect(FlatAlarm.Item.all([side], within: [side]))
+        #expect(FlatAlarm.Item.all([side], within: [side, front]))
+        #expect(FlatAlarm.Item.all([], within: [side]))
+        // flatd's label may differ from the one asked with; the door and the reason count.
+        #expect(FlatAlarm.Item.all([.init(id: "contact:door_1", reason: "open")], within: [side]))
+        #expect(!FlatAlarm.Item.all([side, front], within: [side]))
+        #expect(!FlatAlarm.Item.all([.init(id: "contact:door_1", reason: "offline")], within: [side]))
+        #expect(!FlatAlarm.Item.all([front], within: [side]))
     }
 }

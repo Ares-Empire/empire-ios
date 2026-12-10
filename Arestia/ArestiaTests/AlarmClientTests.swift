@@ -41,10 +41,31 @@ struct AlarmClientTests {
 
     @Test func disarmIsMarkedAsComingFromArestia() async throws {
         transport.answer("POST /api/alarm/disarm", body: ["state": "off"])
-        #expect(try await client.disarmAlarm().state == .off)
+        #expect(try await client.disarmAlarm() == .done(FlatAlarm(state: .off, reportOK: nil)))
         let request = try #require(transport.sent.first)
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path() == "/api/alarm/disarm")
         #expect(request.value(forHTTPHeaderField: "X-Flatd-Client") == "arestia")
+        #expect(request.httpBody == Data("{}".utf8))
+    }
+
+    @Test func cancelWhileArmingIsLimitedToArmingAndReadsFlatdsRefusal() async throws {
+        transport.answer("POST /api/alarm/disarm", status: 409, body: [
+            "error": "The alarm is no longer arming", "alarm": ["state": "armed", "report": ["ok": true]]
+        ])
+        #expect(try await client.disarmAlarm(fromExiting: true) == .noLongerArming(FlatAlarm(state: .armed)))
+        let request = try #require(transport.sent.first)
+        let body = try JSONDecoder().decode([String: String].self, from: #require(request.httpBody))
+        #expect(body == ["from": "exiting"])
+
+        transport.answer("POST /api/alarm/disarm", body: ["state": "off"])
+        #expect(try await client.disarmAlarm(fromExiting: true) == .done(FlatAlarm(state: .off, reportOK: nil)))
+    }
+
+    @Test func a409ToAPlainDisarmOrWithoutAnAlarmIsNotPossible() async {
+        transport.answer("POST /api/alarm/disarm", status: 409, body: ["error": "Busy", "alarm": ["state": "armed"]])
+        await #expect(throws: FlatdError.notPossible) { try await client.disarmAlarm() }
+        transport.answer("POST /api/alarm/disarm", status: 409, body: ["error": "The alarm is no longer arming"])
+        await #expect(throws: FlatdError.notPossible) { try await client.disarmAlarm(fromExiting: true) }
     }
 }

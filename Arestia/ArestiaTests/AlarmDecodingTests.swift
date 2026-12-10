@@ -83,5 +83,28 @@ struct AlarmDecodingTests {
 
     @Test func alarmEventWithoutStateIsIgnored() {
         #expect(FlatEvent.decode(Data(#"{"type":"alarm","cause":"contact:door_1"}"#.utf8)) == .other)
+        #expect(FlatEvent.decode(Data(#"{"type":"alarm","alarm":{"cause":"contact:door_1"}}"#.utf8)) == .other)
+        #expect(FlatEvent.decode(Data(#"{"type":"alarm","alarm":{"state":7}}"#.utf8)) == .other)
+        // A state word this app does not know is still news: shown as unknown.
+        #expect(FlatEvent.decode(Data(#"{"type":"alarm","alarm":{"state":"maintenance"}}"#.utf8))
+                == .alarm(FlatAlarm(state: .unknown("maintenance"), reportOK: nil)))
+    }
+
+    /// Review #9: flatd marks a cause from a gap in the door's packets with `note: "missed packets"`.
+    @Test func aPacketGapCauseIsReadLeniently() throws {
+        let alarm = try Flat.decode(FlatAlarm.self, [
+            "state": "entry",
+            "cause": ["device": "contact:door_1", "label": "Side door", "at": "2026-01-01T00:00:00Z",
+                      "note": "missed packets"]
+        ])
+        let cause = try #require(alarm.cause)
+        #expect(cause.note == "missed packets")
+        #expect(cause.isPacketGap)
+        #expect(FlatAlarm.Item(id: "contact:door_1", reason: "Missed packets").isPacketGap)
+        #expect(FlatAlarm.Item(id: "contact:door_1", note: "packet gap").isPacketGap)
+        #expect(!FlatAlarm.Item(id: "contact:door_1", note: "tamper").isPacketGap)
+        #expect(!FlatAlarm.Item(id: "contact:door_1").isPacketGap)
+        let odd = try Flat.decode(FlatAlarm.self, ["state": "alarm", "cause": ["device": "contact:door_1", "note": 3]])
+        #expect(odd.cause == .init(id: "contact:door_1"))
     }
 }
