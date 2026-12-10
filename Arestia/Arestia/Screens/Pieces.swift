@@ -435,3 +435,42 @@ struct LiveDot: View {
             .accessibilityHidden(true)
     }
 }
+
+/// How fresh the state on a screen is, as Home says it first: the light and Live, Reconnecting…, Not reachable. The
+/// Climate screen shows it the same way.
+struct LinkHeading: View {
+    let store: FlatStore
+
+    var body: some View {
+        HStack(spacing: 7) {
+            LiveDot(live: store.link == .live)
+            SectionHeading(text: word)
+        }
+    }
+
+    private var word: String {
+        switch store.link {
+        case .live: String(localized: "Live")
+        // Back from the background or the stream cut: the last state stays, said honestly as not live yet.
+        case .connecting: store.isReconnecting ? String(localized: "Reconnecting…") : String(localized: "Connecting")
+        case .offline: String(localized: "Not reachable")
+        case .refused: String(localized: "Key refused")
+        case .notSetUp: String(localized: "Not connected")
+        }
+    }
+}
+
+/// While not live, under what the state says: when flatd was last heard, and that it can't be reached when it can't.
+struct LastSeenLine: View {
+    let store: FlatStore
+
+    var body: some View {
+        if store.link != .live, let seen = store.lastSeen {
+            Text(verbatim: store.link == .offline
+                 ? FlatWords.lastSeen(seen, now: .now) + " · " + FlatdError.unreachable.message()
+                 : FlatWords.lastSeen(seen, now: .now))
+                .font(AppFont.text(13)).foregroundStyle(Ink.muted).lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+        }
+    }
+}

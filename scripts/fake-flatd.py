@@ -38,9 +38,11 @@ listens on 127.0.0.1 only, without Bonjour, and makes up a fresh key (printed) u
 Test hooks (with the key, like everything else): POST /fake/press?id=<rollo>&command=up|down (a wall switch, source
 `device`), POST /fake/switch?id=<fan>&on=1|0 (the plug's own button), POST /fake/online?id=<id>&online=0|1,
 GET or POST /fake/motion?on=1|0 (start or end corridor motion),
-POST /fake/fail?id=<id> (its next command answers 504; for the thermostat: not sent), POST /fake/drop (closes every
+POST /fake/fail?id=<id> (its next command answers 504; for the thermostat: not sent, and a target still pending is
+cleared, as flatd does), POST /fake/drop (closes every
 event stream), POST /fake/door?id=<contact>&leaf=closed|tilted|open, POST /fake/pending?id=<trv>&target=<n> (a target
-on its way that is never reported),
+on its way that is never reported), POST /fake/ignore?id=<trv> (the thermostat never reports the next target: after
+`--trv-confirm` seconds flatd gives up, `pending_target_c` back to null and `target_c` as it was),
 POST /fake/reset (back to the start state, the names too), GET /fake/requests (how many requests arrived so far, this one included).
 """
 from __future__ import annotations
@@ -261,7 +263,9 @@ class Flat:
                 self.seed_climate()
             self.timers: dict[str, float] = {}       # switch id -> when it goes off
             self.motion: dict[str, dict] = {}        # rollo id -> {"from", "to", "start"}
-            self.trv_pending: dict[str, tuple[float, float]] = {}   # trv id -> (when it confirms, target)
+            # trv id -> (when flatd hears back, target, whether the thermostat took it)
+            self.trv_pending: dict[str, tuple[float, float, bool]] = {}
+            self.trv_ignore: set[str] = set()         # thermostats that won't take their next target
             self.last_packet = time.time()
             self.fail_next.clear()
 
@@ -326,6 +330,10 @@ class Flat:
                 return 404, {"error": f"unknown device {device_id}"}
             if device_id in self.fail_next:
                 self.fail_next.discard(device_id)
+                if "target_c" in device["controls"] and device["state"].get("pending_target_c") is not None:
+                    # flatd: a replacement that cannot reach the gateway clears the earlier pending target.
+                    self.trv_pending.pop(device_id, None)
+                    self.set_state(device_id, {"pending_target_c": None}, source)
                 return 504, {"error": f"{device['label']} did not answer"}
             if not device["state"].get("online", True):
                 return 504, {"error": f"{device['label']} is offline"}
@@ -615,13 +623,16 @@ class Flat:
 
     def set_target(self, device: dict, body, source: str) -> tuple[int, dict]:
         """POST {"target_c": n}: 200 at once with the target pending; the thermostat "reports" it `trv_confirm` s
-        later (target_c, pending null, the valve opening to match). /fake/fail makes the next one 504 (not sent)."""
+        later (target_c, pending null, the valve opening to match). /fake/fail makes the next one 504 (not sent; a target
+        still pending is cleared); /fake/ignore makes flatd give up on the next one instead."""
         target = body.get("target_c") if isinstance(body, dict) else None
         if (not isinstance(body, dict) or set(body) != {"target_c"} or isinstance(target, bool)
                 or not isinstance(target, (int, float)) or not 4 <= target <= 30
                 or abs(round(target * 10) - target * 10) > 1e-6):
             return 400, {"error": 'Expected {"target_c": n}, n from 4 to 30 in steps of 0.1'}
-        self.trv_pending[device["id"]] = (time.time() + self.trv_confirm, float(target))
+        takes = device["id"] not in self.trv_ignore
+        self.trv_ignore.discard(device["id"])
+        self.trv_pending[device["id"]] = (time.time() + self.trv_confirm, float(target), takes)
         self.set_state(device["id"], {"pending_target_c": float(target)}, source)
         return 200, json.loads(json.dumps(device))
 
@@ -648,8 +659,12 @@ class Flat:
             return 200, json.loads(json.dumps(device))
 
     def climate_tick(self, moment: float) -> None:
-        for device_id, (at, target) in list(self.trv_pending.items()):
-            if at <= moment:
+        for device_id, (at, target, takes) in list(self.trv_pending.items()):
+            if at <= moment and not takes:
+                # flatd gives up: nothing pending any more, the target as the thermostat reports it.
+                self.trv_pending.pop(device_id)
+                self.set_state(device_id, {"pending_target_c": None}, "api")
+            elif at <= moment:
                 self.trv_pending.pop(device_id)
                 current = self.devices[device_id]["state"].get("current_c") or 20
                 valve = 0 if target <= 4 else max(0, min(100, round((target - 18) * 20)))
@@ -967,6 +982,9 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 flat.set_state(device_id, {"online": query.get("online") == "1"}, "poll")
             elif path == "/fake/fail":
                 flat.fail_next.add(device_id)
+            elif path == "/fake/ignore":
+                with flat.lock:
+                    flat.trv_ignore.add(device_id)
             elif path == "/fake/door":
                 leaf = query.get("leaf")
                 if leaf not in ("closed", "tilted", "open"):

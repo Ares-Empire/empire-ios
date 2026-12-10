@@ -6,7 +6,7 @@ import Testing
 struct ClimateWordsTests {
     @Test func temperaturesAndTileTextInBothLanguages() throws {
         let sensors = try Flat.devices([
-            ["id": "ht:sample", "kind": "ht", "state": ["temp_c": 18.7, "online": true]],
+            ["id": "ht:sample", "kind": "ht", "state": ["temp_c": 18.7, "online": true, "movable": false]],
         ])
         let flat = try #require(FlatTemperature(sensors))
         #expect(ClimateWords.target(4, language: .english) == "Off")
@@ -24,7 +24,7 @@ struct ClimateWordsTests {
     /// Sensors but none reporting: VoiceOver still says what the tile is (the visible title is replaced by the label).
     @Test func temperatureTileLabelWithoutAReadingNamesTheTile() throws {
         let sensors = try Flat.devices([
-            ["id": "ht:sample", "kind": "ht", "state": ["temp_c": 18.7, "online": false]],
+            ["id": "ht:sample", "kind": "ht", "state": ["temp_c": 18.7, "online": false, "movable": false]],
         ])
         #expect(FlatTemperature(sensors) == nil)
         #expect(ClimateWords.temperatureTileLabel(FlatTemperature(sensors), language: .english)
@@ -73,5 +73,58 @@ struct ClimateWordsTests {
             #expect(ClimateWords.thermostatStatus(state, sending: sending, now: now, language: .english) == english)
             #expect(ClimateWords.thermostatStatus(state, sending: sending, now: now, language: .german) == german)
         }
+    }
+
+    /// The climate kinds without flatd's `online` are not shown as live (Codex's review of PR40, finding 6).
+    @Test func climateDevicesWithoutOnlineAreNotLive() throws {
+        let now = Date()
+        let partial = DeviceState(fields: ["pending_target_c": .number(22), "valve_pct": .number(40),
+                                           "open": .bool(true), "leaf": .string("open")])
+        #expect(ClimateWords.thermostatStatus(partial, sending: 21, now: now, language: .english) == "Offline")
+        #expect(!ClimateWords.thermostatIsActive(partial, sending: 21))
+        #expect(ClimateWords.leaf(partial, language: .english) == "Offline")
+        #expect(ClimateWords.leaf(partial, language: .german) == "Offline")
+        let contacts = try Flat.devices([
+            ["id": "contact:test_a", "kind": "contact", "state": ["open": true, "leaf": "open"]],
+            ["id": "contact:test_b", "kind": "contact", "state": ["online": true, "open": true]],
+        ])
+        #expect(ClimateWords.openCount(contacts, language: .english) == "1 open")
+        let sensor = try Flat.decode(Device.self, ["id": "ht:sample", "kind": "ht", "state": ["temp_c": 20.1]])
+        #expect(ClimateWords.placeLine(sensor, now: now, language: .english) == "Offline · never seen")
+        #expect(ClimateWords.placeLine(sensor, now: now, language: .german) == "Offline · nie gesehen")
+    }
+
+    /// The row's line after flatd gave up on a target (Codex's review of PR40, finding 5).
+    @Test func targetNotTakenInBothLanguages() {
+        let cases: [(TargetNotTaken, String, String)] = [
+            (TargetNotTaken(asked: 24, still: 19), "Didn't take 24.0\u{202F}°C · still 19.0\u{202F}°C",
+             "24,0\u{202F}°C nicht übernommen · noch 19,0\u{202F}°C"),
+            (TargetNotTaken(asked: 24, still: nil), "Didn't take 24.0\u{202F}°C",
+             "24,0\u{202F}°C nicht übernommen"),
+            (TargetNotTaken(asked: 4, still: 19), "Didn't turn off · still 19.0\u{202F}°C",
+             "Nicht ausgeschaltet · noch 19,0\u{202F}°C"),
+            (TargetNotTaken(asked: 4, still: nil), "Didn't turn off", "Nicht ausgeschaltet"),
+            (TargetNotTaken(asked: 21, still: 4), "Didn't take 21.0\u{202F}°C · still off",
+             "21,0\u{202F}°C nicht übernommen · noch aus"),
+        ]
+        for (notTaken, english, german) in cases {
+            #expect(ClimateWords.targetNotTaken(notTaken, language: .english) == english)
+            #expect(ClimateWords.targetNotTaken(notTaken, language: .german) == german)
+        }
+    }
+
+    /// VoiceOver hears what Home's flat temperature row shows (Codex's review of PR40, finding 7).
+    @Test func flatTemperatureValueCarriesTheReadingOfflineAndBattery() throws {
+        let sensors = try Flat.devices([
+            ["id": "ht:test_a", "kind": "ht", "state": ["temp_c": 20, "online": true, "movable": false]],
+            ["id": "ht:test_b", "kind": "ht", "state": ["temp_c": 20.2, "online": true, "movable": false]],
+        ])
+        let flat = FlatTemperature(sensors)
+        #expect(ClimateWords.flatTemperatureValue(flat, offline: 1, lowBattery: ["Bed"], language: .english)
+                == "20.1\u{202F}°C, Mean of 2 places · 1 offline, Battery low: Bed")
+        #expect(ClimateWords.flatTemperatureValue(flat, offline: 1, lowBattery: ["Bed"], language: .german)
+                == "20,1\u{202F}°C, Mittel aus 2 Orten · 1 offline, Batterie schwach: Bed")
+        #expect(ClimateWords.flatTemperatureValue(nil, offline: 0, lowBattery: [], language: .english)
+                == "No place reporting")
     }
 }

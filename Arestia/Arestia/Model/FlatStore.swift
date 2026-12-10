@@ -86,6 +86,9 @@ final class FlatStore {
     /// A thermostat's target sent, until flatd answered that very request (its state's `pending_target_c` then says
     /// the rest: on its way until the thermostat reports it).
     private(set) var sendingTarget: [String: Double] = [:]
+    /// A thermostat's target flatd gave up on (its state's `pending_target_c` back to null without `target_c` reaching
+    /// it), whoever sent it: said in its row until the next change of its target.
+    private(set) var targetNotTaken: [String: TargetNotTaken] = [:]
     private var targetNewest: [String: Int] = [:]
     private var targetRequests = 0
     /// A movable sensor's room asked for, until flatd answered (`.some(nil)`: "not placed").
@@ -339,6 +342,7 @@ final class FlatStore {
         working = []
         settingLevel = [:]
         sendingTarget = [:]
+        targetNotTaken = [:]
         placing = [:]
         dragging = [:]
         pending = [:]
@@ -616,6 +620,11 @@ final class FlatStore {
             self.devices = devices
             if let modes { self.modes = modes }
             self.motionLights = motionLights ?? []
+            // A snapshot says what is, not what happened: it keeps a target not taken while that still holds, and never
+            // finds a new one (a pending target gone across a reconnect may as well be flatd's restart).
+            targetNotTaken = targetNotTaken.filter { id, notTaken in
+                devices.first { $0.id == id }.map { notTaken.holds(in: $0.state) } ?? false
+            }
             if let pairingID {
                 enqueueNameWrite { connection, hold in connection.remember(devices, for: pairingID, hold: hold) }
             }
@@ -624,7 +633,11 @@ final class FlatStore {
         case let .state(id, patch, _):
             guard let index = devices.firstIndex(where: { $0.id == id }) else { return }
             revisions[id, default: 0] += 1
-            devices[index].state = devices[index].state.merging(patch)
+            let earlier = devices[index].state
+            devices[index].state = earlier.merging(patch)
+            if devices[index].isThermostat {
+                targetNotTaken[id] = TargetNotTaken.after(targetNotTaken[id], before: earlier, after: devices[index].state)
+            }
             // flatd confirms the position asked for (as its target, or the blind is there): its state is shown now.
             if let asked = pending[id], patch.target == asked || (patch.position == asked && patch.moving == nil) {
                 pending[id] = nil
@@ -727,6 +740,9 @@ final class FlatStore {
         }
         let before = controlState
         devices[index].state = devices[index].state.merging(device.state)
+        if let notTaken = targetNotTaken[device.id], !notTaken.holds(in: devices[index].state) {
+            targetNotTaken[device.id] = nil
+        }
         tell(.state(id: device.id, state: device.state, source: "api"))
         reloadChangedControls(since: before)
     }
@@ -1185,6 +1201,7 @@ final class FlatStore {
         let request = targetRequests
         targetNewest[id] = request
         sendingTarget[id] = celsius
+        targetNotTaken[id] = nil                         // a new target is the next change
         let isNewest: @MainActor () -> Bool = { [weak self] in self?.targetNewest[id] == request }
         let sent = send("target:" + id, affects: id, blocking: false, stillWanted: isNewest) { client in
             try await client.setTarget(id, celsius: celsius)

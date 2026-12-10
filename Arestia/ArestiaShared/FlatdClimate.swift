@@ -40,6 +40,14 @@ nonisolated extension DeviceState {
     }
     /// A sensor that can be placed in a room (`PATCH {"room": …}`); today only the mobile one.
     var isMovable: Bool { if case .bool(true)? = fields["movable"] { true } else { false } }
+    /// A sensor flatd says is fixed (`movable: false`). Only these count for the flat's temperature: one without the
+    /// field may be the movable one, so it is not taken as fixed.
+    var isFixed: Bool { if case .bool(false)? = fields["movable"] { true } else { false } }
+
+    /// Online for the climate kinds (`ht`, `trv`, `contact`): only when flatd says `online: true`. Their state always
+    /// carries the field (contract v1.9), so one without it is not shown as live or counted (unlike the switches'
+    /// `online`, which takes a missing field as online).
+    var isReportedOnline: Bool { if case .bool(true)? = fields["online"] { true } else { false } }
     /// The rooms a movable sensor can be placed in, in flatd's order (room ids, named by the app).
     var roomChoices: [String] {
         guard case let .array(values)? = fields["room_choices"] else { return [] }
@@ -106,7 +114,8 @@ nonisolated enum DoorLeaf: String, Equatable, Sendable {
 }
 
 /// The flat's one temperature, the rule both clients share (contract v1.9, "BLU devices in Arestia and the 3D viewer"):
-/// the mean of `temp_c` of every `ht` sensor that is online and not movable, rounded to 0.1 °C; none without one.
+/// the mean of `temp_c` of every `ht` sensor with `online: true` and `movable: false`, rounded to 0.1 °C; none without
+/// one. A sensor without either field is left out (a partial state is not taken as a current, fixed reading).
 nonisolated struct FlatTemperature: Equatable, Sendable {
     let celsius: Double
     /// How many sensors the mean is of.
@@ -114,7 +123,7 @@ nonisolated struct FlatTemperature: Equatable, Sendable {
 
     init?(_ devices: [Device]) {
         let readings = devices.compactMap { device -> Double? in
-            guard device.isClimateSensor, device.state.online, !device.state.isMovable else { return nil }
+            guard device.isClimateSensor, device.state.isReportedOnline, device.state.isFixed else { return nil }
             return device.state.temperatureC
         }
         guard !readings.isEmpty else { return nil }
@@ -150,6 +159,63 @@ nonisolated enum ThermostatTarget {
     static func body(_ celsius: Double) -> Data {
         let tenths = (celsius * 10).rounded() / 10
         return (try? JSONEncoder().encode(["target_c": tenths])) ?? Data()
+    }
+
+    /// Two targets are the same to the tenth flatd works in.
+    static func same(_ one: Double, _ other: Double) -> Bool { abs(one - other) < 0.05 }
+
+    /// The target a thermostat's row shows. Online: the one chosen on the phone and not sent yet (`draft`), else the
+    /// one being sent (`sending`), else flatd's pending one, else the confirmed one. Offline: only the target flatd
+    /// confirmed (`target_c`, or nothing), never a draft or a request on its way, which would read as confirmed there.
+    static func shown(draft: Double?, sending: Double?, state: DeviceState) -> Double? {
+        guard state.isReportedOnline else { return state.targetC }
+        return draft ?? sending ?? state.pendingTargetC ?? state.targetC
+    }
+
+    /// Whether a target chosen on the phone still has to go to flatd: not when flatd is already making it the target
+    /// (the request being sent, else flatd's pending target, else the confirmed one). `state` is the thermostat's state
+    /// at the moment of sending, not as it was when − or + was tapped: someone else may have set it meanwhile.
+    static func needsSending(_ celsius: Double, sending: Double?, state: DeviceState) -> Bool {
+        guard let asked = sending ?? state.pendingTargetC ?? state.targetC else { return true }
+        return !same(asked, celsius)
+    }
+}
+
+/// A target flatd gave up on (contract v1.9, "Thermostat body"): when nothing confirms a target, flatd sets
+/// `pending_target_c` back to `null` and `target_c` stays what the thermostat reports. The command had answered 200, so
+/// only the state says it; the row says it until the next change of the thermostat's target.
+nonisolated struct TargetNotTaken: Equatable, Sendable {
+    /// The target flatd gave up on.
+    let asked: Double
+    /// The target the thermostat kept (nil when unknown).
+    let still: Double?
+
+    init(asked: Double, still: Double?) {
+        self.asked = asked
+        self.still = still
+    }
+
+    /// The give-up in one change of the state: a pending target gone without `target_c` reaching it. Nil for a
+    /// confirmation or any other change.
+    init?(before: DeviceState, after: DeviceState) {
+        guard let asked = before.pendingTargetC, after.pendingTargetC == nil else { return nil }
+        if let target = after.targetC, ThermostatTarget.same(target, asked) { return nil }
+        self.init(asked: asked, still: after.targetC)
+    }
+
+    /// Whether it is still so in `state`: nothing new on its way, and the thermostat's target what it was.
+    func holds(in state: DeviceState) -> Bool {
+        guard state.pendingTargetC == nil else { return false }
+        switch (still, state.targetC) {
+        case (nil, nil): return true
+        case let (kept?, now?): return ThermostatTarget.same(kept, now)
+        default: return false
+        }
+    }
+
+    /// After one change of a thermostat's state: a new give-up, else the earlier one while it still holds.
+    static func after(_ current: TargetNotTaken?, before: DeviceState, after: DeviceState) -> TargetNotTaken? {
+        TargetNotTaken(before: before, after: after) ?? current.flatMap { $0.holds(in: after) ? $0 : nil }
     }
 }
 
