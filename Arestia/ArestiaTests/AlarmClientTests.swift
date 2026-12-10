@@ -38,7 +38,7 @@ struct AlarmClientTests {
         #expect(request.value(forHTTPHeaderField: "X-Flatd-Client") == "arestia")
         let data = try #require(request.httpBody)
         let body = try #require(JSONSerialization.jsonObject(with: data) as? NSDictionary)
-        #expect(body == ["mode": mode.rawValue, "accept_unwatched": false])
+        #expect(body.isEqual(to: ["mode": mode.rawValue, "accept_unwatched": false]))
     }
 
     @Test func disarmIsMarkedAsComingFromArestia() async throws {

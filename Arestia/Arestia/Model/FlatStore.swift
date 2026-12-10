@@ -752,7 +752,7 @@ final class FlatStore {
     }
 
     /// Where the stream stood for a device or mode when a command was sent.
-    struct Stamp: Equatable, Sendable {
+    nonisolated struct Stamp: Equatable, Sendable {
         let snapshots: Int
         let revision: Int
     }
