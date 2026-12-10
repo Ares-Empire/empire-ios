@@ -73,9 +73,11 @@ nonisolated struct NotCountedPayment: Identifiable {
     /// "14 Oct 2026" / "14. Okt. 2026".
     func day(language: AppLanguage = .current) -> String { ReceiptPageWording.shortDate(transaction.date, language: language) }
 
-    /// "Savings & investing · VR Bank".
+    /// "Savings & investing · VR Bank". A PayPal top-up (brief 435): "PayPal top-up · the purchase counts", so a shop's
+    /// page paid through PayPal does not read as if the purchase were not counted (its PayPal row is the counted one).
     func line(language: AppLanguage = .current) -> String {
-        [CategoryName.shown(category.name, language: language), transaction.accountName].compactMap { $0 }
+        if transaction.paypalTopUp == true { return language.string("PayPal top-up · the purchase counts") }
+        return [CategoryName.shown(category.name, language: language), transaction.accountName].compactMap { $0 }
             .joined(separator: " · ")
     }
 }

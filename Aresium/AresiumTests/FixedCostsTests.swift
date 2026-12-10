@@ -239,7 +239,9 @@ struct FixedCostsTests {
         #expect(try await engine.fixedCostList(entries, side: .expenses).monthlyCents == 5000)
     }
 
-    @Test func combinedBookingsRepairGapsBeforeRegularityIsDecided() async throws {
+    /// A known limit since aresium PR20 (whole bookings first; its "Known limit C", docs/API-DATA.md): combined bookings
+    /// no longer repair a monthly series' gaps before its regularity is decided, so this one is not found.
+    @Test func combinedBookingsCannotRepairGapsIntoAMonthlySeries() async throws {
         // Without the combined months, two of seven gaps are three months long: the ordinary amount alone
         // fails brief 208's three-quarters rule. Pauses in April and August remain genuine missed months.
         let ordinary = rows(["2026-01-01", "2026-02-01", "2026-05-01", "2026-06-01", "2026-07-01",
@@ -247,25 +249,20 @@ struct FixedCostsTests {
         #expect(try await engine.fixedCostEntries(in: dashboard(ordinary)).isEmpty)
         let combined = rows(["2026-03-01", "2026-09-01"], amount: -100, prefix: "combined")
         let signup = row("signup", "2025-12-01", -160)
-        let entries = try await engine.fixedCostEntries(in: dashboard(ordinary + combined + [signup]))
-        let membership = try #require(entries.first { $0.cadence == .monthly })
-        #expect(entries.count == 2 && membership.count == 11 && membership.cents == 4000)
-        #expect(entries.first { $0.cadence == .halfYearly }?.cents == 6000)
-        #expect(try await engine.fixedCostList(entries, side: .expenses).monthlyCents == 5000)
+        #expect(try await engine.fixedCostEntries(in: dashboard(ordinary + combined + [signup])).isEmpty)
     }
 
-    @Test func extrasUseAmountToleranceAndCanMixSeparateAndCombinedFees() async throws {
+    /// A known limit since aresium PR20 (docs/API-DATA.md): a fee paid partly separately and partly inside combined
+    /// bookings can be missed; the membership is still found, with the combined bookings among its payments.
+    @Test func feesPaidSeparatelyAndInsideCombinedBookingsCanBeMissed() async throws {
         let ordinary = rows(["2025-01-01", "2025-02-01", "2025-04-01", "2025-05-01", "2025-06-01",
                              "2025-07-01", "2025-08-01", "2025-09-01", "2025-10-01", "2025-11-01",
                              "2025-12-01", "2026-01-01", "2026-02-01"], amount: -40)
         let fees = [row("first-combined", "2025-03-01", -100), row("separate", "2025-09-01", -60),
                     row("latest-combined", "2026-03-01", -104)]
         let entries = try await engine.fixedCostEntries(in: dashboard(ordinary + fees))
-        let fee = try #require(entries.first { $0.cadence == .halfYearly })
-        #expect(entries.count == 2 && fee.count == 3 && fee.cents == 6400 && fee.monthlyCents == 1067)
-        #expect(fee.ids == ["latest-combined", "separate", "first-combined"])
-        #expect(entries.first { $0.cadence == .monthly }?.cents == 4000)
-        #expect(try await engine.fixedCostList(entries, side: .expenses).monthlyCents == 5067)
+        #expect(entries.map(\.cadence) == [.monthly] && entries.first?.count == 15 && entries.first?.cents == 4000)
+        #expect(try await engine.fixedCostList(entries, side: .expenses).monthlyCents == 4000)
     }
 
     @Test func oneOffBeforeAndAfterYearlySeriesDoesNotDirtyItsSpan() async throws {

@@ -36,7 +36,7 @@ struct ShopIdentityTests {
                 shop: "Fictional Receipt Shop", total: "2.00", currency: "EUR", euroAmount: nil, method: .cash,
                 category: nil, categorySource: .none, rows: [], from: "text", paymentID: nil, created: .now))
         let engine = try AresiumEngine(script: """
-        let merchantCalls = 0, identityCalls = 0, cardCalls = 0;
+        let merchantCalls = 0, identityCalls = 0, cardCalls = 0, topUpCalls = 0;
         globalThis.AresiumEngine = {
             merchantKey: row => {
                 const index = merchantCalls++;
@@ -59,10 +59,18 @@ struct ShopIdentityTests {
                     throw new Error("Expected one complete identity universe");
                 }
                 return keys.map(key => key === "receipt key" ? "receipt shop" : "payment shop");
+            },
+            // Brief 435: one check over the name job's full rows; a receipt's answer (after the payments) is never kept.
+            paypalTopUps: rows => {
+                if (++topUpCalls !== 1 || rows.length !== 2 || rows[0].counterparty !== "Fictional Payment Service") {
+                    throw new Error("Expected one PayPal top-up check over the payments and receipts");
+                }
+                return [true, true];
             }
         };
         """)
         let snapshot = try await phone.ledger.shopSnapshot(engine: engine)
+        #expect(snapshot.paypalTopUps == Set(snapshot.payments.map(\.id)))
         #expect(snapshot.paymentKeys == ["payment key"] && snapshot.receiptKeys == ["receipt key"])
         #expect(snapshot.bankLineIdentities == ["payment shop"])
         #expect(snapshot.shops.byKey == ["payment key": "payment shop", "receipt key": "receipt shop"],
@@ -313,6 +321,7 @@ struct ShopIdentityTests {
             counted.transactions[index].fixedCostKey = nil
             counted.transactions[index].purpose = nil           // brief 99's text, added after counting too
             counted.transactions[index].accountName = nil       // and brief 387's account name
+            counted.transactions[index].paypalTopUp = nil       // and brief 435's PayPal top-up
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

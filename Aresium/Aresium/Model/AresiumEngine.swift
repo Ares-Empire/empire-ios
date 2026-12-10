@@ -202,11 +202,13 @@ actor AresiumEngine {
         return keys
     }
 
-    /// Full merchant keys plus line-only keys and card-statement checks, in one name-job bridge call.
+    /// Full merchant keys plus line-only keys, card-statement checks and the PayPal top-ups (brief 435), in one name-job
+    /// bridge call. `payments` are all of the person's: the PayPal rule's dates come from PayPal's rows among them.
     func nameKeys(_ payments: [SortingPayment], lines: [SortingPayment]) throws -> NameKeys {
         let answer = try call("nameKeys", NameKeyInput(payments: payments, lines: lines), as: NameKeys.self)
         guard answer.keys.count == payments.count, answer.lineKeys.count == lines.count,
-              answer.cardLines.count == lines.count else { throw EngineError.invalidAnswer("nameKeys: wrong count") }
+              answer.cardLines.count == lines.count, answer.paypalTopUps.count == payments.count
+        else { throw EngineError.invalidAnswer("nameKeys: wrong count") }
         return answer
     }
 
@@ -316,6 +318,7 @@ actor AresiumEngine {
           keys: input.payments.map((payment) => E.merchantKey(payment)),
           lineKeys: input.lines.map((payment) => E.merchantKey(payment)),
           cardLines: input.lines.map((payment) => E.cardMerchant(payment.counterparty) !== null),
+          paypalTopUps: E.paypalTopUps(input.payments),
         }),
         shopIdentities: (keys) => E.shopIdentities(keys),
         shareableLayout: (layout) => E.shareableLayout(layout),
