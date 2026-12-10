@@ -25,11 +25,11 @@ struct TransactionDetail: Codable {
     var bookingDate: String
     let valueDate: String?
     let balance: Double?
-    let category: String
-    let categoryColor: String
+    var category: String
+    var categoryColor: String
     let tags: [String]
-    let categorySource: String?
-    let categorized: Bool
+    var categorySource: String?
+    var categorized: Bool
     let description: String
     let counterparty: String?
     let account: String?
@@ -131,10 +131,16 @@ nonisolated struct PaybackDetailLink: Codable, Equatable, Identifiable, Sendable
 }
 
 extension TransactionDetail {
-    mutating func applyPaybacks(from dashboard: Dashboard) {
+    mutating func applyDashboard(from dashboard: Dashboard) {
         let rows = Dictionary(dashboard.transactions.filter { $0.receiptId == nil && $0.coveredBy == nil }
             .map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         guard let row = rows[id] else { return }
+        if dashboard.categoryChangedPaymentIds?.contains(id) == true {
+            category = row.categoryName
+            categoryColor = dashboard.categories.first { $0.name == category }?.color ?? PhoneDashboard.uncategorised.color
+            categorized = category != CategoryName.uncategorised
+            categorySource = nil
+        }
         counted = row.counted
         paidBack = row.paidBack
         func links(_ links: [PaymentLink]?) -> [PaybackDetailLink]? {

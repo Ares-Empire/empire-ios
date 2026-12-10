@@ -97,7 +97,7 @@ struct ResultMonthsTests {
     private func agree(_ store: DashboardStore, lists: Bool = true) throws {
         let dashboard = try #require(store.dashboard), months = try #require(store.resultMonths)
         let rows = months.years.flatMap(\.rows)
-        #expect(rows.count == dashboard.months.count)
+        #expect(Set(rows.map(\.month)) == Set(dashboard.barMonthKeys))
         for row in rows {
             let scope = DashboardScope.month(row.month)
             let totals = try #require(store.totals(scope)), result = try #require(store.result(scope))

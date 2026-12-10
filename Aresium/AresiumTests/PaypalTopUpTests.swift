@@ -9,27 +9,25 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PaypalTopUpTests {
-    // MARK: the engine's flag
+    @Test func leavingOutPaypalUpdatesTheDetailAndCategoryEditor() async throws {
+        let store = try await store()
+        let phone = try #require(store.phone)
+        let topUp = try #require(store.dashboard?.transactions.first { $0.paypalTopUp == true })
+        let paypal = try #require(try await phone.export().imports.first { $0.fileName == Self.paypalFile.name })
+        try await phone.setImportLeftOut(paypal.id, to: true)
 
-    private static func payment(_ who: String, _ text: String, source: String = "bank", amount: Double,
-                                date: String = "2026-10-02") -> SortingPayment {
-        SortingPayment(counterparty: who, description: text, source: source, account: source == "paypal" ? "paypal" : "giro",
-                       amount: amount, currency: "EUR", date: date)
-    }
-
-    /// The name job's one bridge call answers it beside the names: only the bank's line out to PayPal, within the dates
-    /// of PayPal's own rows.
-    @Test func theNameJobMarksOnlyTheBanksLineOutToPaypal() async throws {
-        let engine = try PhoneTest.engine()
-        let topUp = Self.payment("PayPal Europe S.a.r.l. et Cie S.C.A", "Ihr Einkauf bei Fiktiv Stream", amount: -9.99)
-        let purchase = Self.payment("Fiktiv Stream", "Fiktiv Stream", source: "paypal", amount: -9.99, date: "2026-10-01")
-        let payout = Self.payment("PayPal Europe S.a.r.l. et Cie S.C.A", "PayPal Auszahlung", amount: 25)
-        let ordinary = Self.payment("REWE Markt GmbH", "Kartenzahlung", amount: -12.40)
-        let checked = try await engine.nameKeys([topUp, purchase, payout, ordinary], lines: [])
-        #expect(checked.paypalTopUps == [true, false, false, false])
-        // Without PayPal's own file the bank's line is the only record of the purchase: it counts, so it is no top-up.
-        #expect(try await engine.nameKeys([topUp, ordinary], lines: []).paypalTopUps == [false, false])
-        #expect(try await engine.nameKeys([], lines: []).paypalTopUps.isEmpty)
+        let dashboard = try #require(store.dashboard)
+        #expect(dashboard.categoryChangedPaymentIds?.contains(topUp.id) == true)
+        let row = try #require(dashboard.transactions.first { $0.id == topUp.id })
+        let detail = store.transactionDetailStore(for: row)
+        await detail.load()
+        #expect(detail.detail?.categorized == false)
+        detail.beginRecategorisation(mode: .add)
+        #expect(detail.mode == .add && detail.currentCategory == CategoryName.uncategorised)
+        detail.select("Groceries")
+        await detail.save()
+        #expect(detail.saveError == nil && detail.detail?.category == "Groceries")
+        #expect(try await phone.transactionDetail(id: topUp.id).category == "Groceries")
     }
 
     // MARK: the shop's page

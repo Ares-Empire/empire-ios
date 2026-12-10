@@ -203,12 +203,11 @@ actor AresiumEngine {
         return keys
     }
 
-    /// Full merchant keys plus line-only keys, card-statement checks and the PayPal top-ups (brief 435), in one name-job
-    /// bridge call. `payments` are all of the person's: the PayPal rule's dates come from PayPal's rows among them.
+    /// Full merchant keys plus line-only keys and card-statement checks in one name-job bridge call.
     func nameKeys(_ payments: [SortingPayment], lines: [SortingPayment]) throws -> NameKeys {
         let answer = try call("nameKeys", NameKeyInput(payments: payments, lines: lines), as: NameKeys.self)
         guard answer.keys.count == payments.count, answer.lineKeys.count == lines.count,
-              answer.cardLines.count == lines.count, answer.paypalTopUps.count == payments.count
+              answer.cardLines.count == lines.count
         else { throw EngineError.invalidAnswer("nameKeys: wrong count") }
         return answer
     }
@@ -295,23 +294,8 @@ actor AresiumEngine {
       const calls = {
         catalog: () => ({ defaults: E.DEFAULT_CATEGORIES, builtIns: E.BUILT_IN_CATEGORIES,
                           looks: E.CATEGORY_LOOK, custom: E.CUSTOM_CATEGORY_LOOK }),
-        dashboard: (input) => {
-          if (input.phoneLedger && typeof E.validatePaybackLinks !== "function") {
-            const excluded = new Set(input.phoneLedger.excludedPaymentIds);
-            for (const payment of input.transactions) {
-              if (payment.date > input.today) excluded.add(payment.id);
-            }
-            for (const payment of input.transactions) {
-              payment.paysBack = excluded.has(payment.id)
-                ? undefined : payment.paysBack?.filter((link) => !excluded.has(link.payment));
-            }
-          }
-          return E.buildDashboard(E.buildDashboardSource(input));
-        },
-        validatePaybackLinks: (input) => {
-          if (typeof E.validatePaybackLinks === "function") return E.validatePaybackLinks(input);
-          return E.buildDashboardSource(input).paybacksIgnored ?? [];
-        },
+        dashboard: (input) => E.buildDashboard(E.buildDashboardSource(input)),
+        validatePaybackLinks: (input) => E.validatePaybackLinks(input),
         fixedCostAnalysis: (input) => {
           const entries = input.includeFixedCosts ? E.fixedCostEntries(input.dashboard, input.marks) : [];
           const lists = {}, averages = {};
@@ -340,7 +324,6 @@ actor AresiumEngine {
           keys: input.payments.map((payment) => E.merchantKey(payment)),
           lineKeys: input.lines.map((payment) => E.merchantKey(payment)),
           cardLines: input.lines.map((payment) => E.cardMerchant(payment.counterparty) !== null),
-          paypalTopUps: E.paypalTopUps(input.payments),
         }),
         shopIdentities: (keys) => E.shopIdentities(keys),
         shareableLayout: (layout) => E.shareableLayout(layout),

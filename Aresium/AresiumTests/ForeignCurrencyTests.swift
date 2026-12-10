@@ -44,8 +44,10 @@ struct ForeignCurrencyTests {
                                ("09.10.2026", "Fictional Diner", "Refund", 875, "USD")]
 
     private func store(_ rows: [(String, String, String, Int, String)], more: [String] = [],
-                       chosen: [String] = ["groceries", "salary", "rent"]) async throws -> DashboardStore {
+                       chosen: [String] = ["groceries", "salary", "rent"],
+                       today: String = "2026-10-30") async throws -> DashboardStore {
         let phone = try await PhoneCountingTests.backend(chosen: chosen)
+        phone.today = { today }
         _ = try await phone.importFiles([Self.bank(rows, more: more)])
         let store = DashboardStore(phone: phone)
         await store.reload()
@@ -226,24 +228,23 @@ struct ForeignCurrencyTests {
     }
 
     /// The fixed costs take their newest day from the bank's payments; one not in euros two months later must not make the
-    /// rent look ended. Nor may it stretch the average's months: with the test's day (30 Oct, October partial) November
-    /// and December are whole months, only of that payment, and would count as months of no money. This needs the mark to
-    /// go back to the engine with the dashboard.
+    /// rent look ended. Nor may it stretch the euro average into November and December, even after both months end.
     @Test func aLaterPaymentAbroadChangesNoFixedCostOrAverage() async throws {
         let months = (6...10).map { String(format: "%02d", $0) }
         let ordinary = Self.euros(months.flatMap { month in
             [("01.\(month).2026", "Fiktiv Werke GmbH", "Gehalt", 240_000),
              ("12.\(month).2026", "Fiktiv Hausverwaltung", "Miete", -70_000)]
         })
-        let with = try await store(ordinary + [("15.12.2026", "Fiktiv Bergbahnen AG", "Tageskarte", -8_640, "CHF")])
-        let without = try await store(ordinary)
+        let with = try await store(ordinary + [("15.12.2026", "Fiktiv Bergbahnen AG", "Tageskarte", -8_640, "CHF")],
+                                   today: "2027-01-01")
+        let without = try await store(ordinary, today: "2027-01-01")
         for side in DashboardSide.allCases {
             let fixed = try #require(with.fixedCosts(side: side)), plain = try #require(without.fixedCosts(side: side))
             #expect(!plain.running.isEmpty && fixed.running.map(\.cents) == plain.running.map(\.cents))
             #expect(fixed.ended.map(\.cents) == plain.ended.map(\.cents) && fixed.monthlyCents == plain.monthlyCents)
             let average = try #require(with.monthlyAverage(side: side))
             #expect(average == without.monthlyAverage(side: side))
-            #expect(average.count == 4 && average.first == "2026-06" && average.last == "2026-09", "June to September")
+            #expect(average.count == 5 && average.first == "2026-06" && average.last == "2026-10", "June to October")
         }
         let whole = try #require(with.dashboard).months.filter { !$0.partial }.map(\.key)
         #expect(Array(whole.suffix(2)) == ["2026-11", "2026-12"], "the francs' months are there, and whole")

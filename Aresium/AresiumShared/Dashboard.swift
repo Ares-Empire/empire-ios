@@ -26,6 +26,7 @@ nonisolated struct Dashboard: Codable {
     var suspendedPaybacks: [SuspendedPayback]? = nil
     var accounts: AccountsProjection? = nil
 
+    var accountNames: [String: String] = [:]
     var ledgerRevision: LedgerRevision? = nil
     var reviewAccounts: [String: Set<String>]? = nil
 
@@ -59,6 +60,14 @@ nonisolated struct CategoryChoices: Codable {
 }
 
 extension Dashboard {
+    /// Static sample dashboards predate phone coverage. Their months are all eligible.
+    nonisolated var barMonthKeys: [String] { overview.barMonthKeys ?? months.filter { !$0.isLeftOut }.map(\.key) }
+
+    nonisolated var barMonths: [Month] {
+        let eligible = Set(barMonthKeys)
+        return months.filter { eligible.contains($0.key) && !$0.isLeftOut }
+    }
+
     func recategorisationChoices(amount: Double) -> [Category] {
         (Self.picksIncome(amount: amount) ? pick.income : pick.spend).compactMap { name in
             categories.first { $0.name == name }
@@ -80,7 +89,9 @@ nonisolated struct Month: Codable, Identifiable {
     let month: Int
     let days: Int
     let partial: Bool
-    var coverage: String? = nil
+    enum Coverage: String, Codable { case normal, leftOut }
+    var coverage: Coverage? = nil
+    var isLeftOut: Bool { coverage == .leftOut }
     var id: String { key }
 
     /// The month in the app's language: the server's "Sep 2025", or German "Sept. 2025".
@@ -250,6 +261,7 @@ nonisolated struct Overview: Codable {
     let expense: [Double]
     let income: [Double]
     let balance: [Double?]
+    var barMonthKeys: [String]? = nil
 }
 
 nonisolated struct CategoryTotal: Codable, Identifiable {

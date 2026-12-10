@@ -63,7 +63,7 @@ struct PickerScrollTests {
         #expect(await picker.flush())
     }
 
-    @Test func workerDashboardMatchesThePreviousMainActorInputInBothLanguages() async throws {
+    @Test func workerDashboardMatchesTheDirectEngineCallInBothLanguages() async throws {
         let phone = try await PhoneCountingTests.backend(chosen: ["groceries", "rent"])
         _ = try await phone.importFiles([CategoryCountsTests.bankFile])
         let encoder = JSONEncoder()
@@ -71,9 +71,13 @@ struct PickerScrollTests {
         for language in [AppLanguage.english, .german] {
             try await AppLanguage.$scoped.withValue(language) {
                 let list = try await phone.categories()
-                let payments = try await phone.ledger.payments()
+                let counted = try await phone.ledger.countedPayments()
+                let stored = try await phone.ledger.allStoredPayments()
+                let context = try await phone.ledger.enginePhoneLedger(counted: counted, stored: stored,
+                    accounts: phone.ledger.accounts(), admission: PaymentAdmission(phone.ledger.importRecords()))
                 let receipts = try await phone.ledger.receipts()
-                let input = PhoneDashboard.input(payments: payments, list: list, today: phone.today(), receipts: receipts)
+                let input = PhoneDashboard.input(payments: counted.rows, list: list, today: phone.today(),
+                                                 receipts: receipts, phoneLedger: context)
                 let reference = try await phone.engine.dashboard(input)
                 var worker = try await phone.dashboard()
                 // Brief 43 adds phone-only presentation metadata after the engine. Compare the original engine
@@ -88,7 +92,6 @@ struct PickerScrollTests {
                     worker.transactions[index].fixedCostKey = nil
                     worker.transactions[index].purpose = nil   // brief 99: the bank's text for the quick sort
                     worker.transactions[index].accountName = nil   // brief 387: the lists of payments that count nowhere
-                    worker.transactions[index].paypalTopUp = nil   // brief 435: a PayPal top-up on a name's page
                 }
                 #expect(try encoder.encode(reference) == encoder.encode(worker))
             }

@@ -12,6 +12,7 @@ struct DashboardRoute: Hashable {
     /// A month's page (brief 56): that month (`YYYY-MM`) as Current shows this month, opened from Overview's graph;
     /// `side` is the page it opens on, `category` is unused (`init(monthPage:side:)`).
     var monthPage: String? = nil
+    var accountsMonth: String? = nil
     /// The search (brief 77): its field and the names it finds; `category` and `side` are unused (`.search`).
     var search = false
     /// The fixed costs page of `side` (brief 209: Regular income on the income side); `category` is unused
@@ -34,6 +35,10 @@ extension DashboardRoute {
     /// A month's page (brief 56), opening on `side` (the page Overview showed).
     init(monthPage key: String, side: DashboardSide) {
         self.init(category: "", side: side, monthPage: key)
+    }
+
+    static func accounts(month: String) -> DashboardRoute {
+        DashboardRoute(category: "", side: .expenses, accountsMonth: month)
     }
 
     /// Overview's page, opening on `side`.
@@ -207,6 +212,8 @@ struct DashboardStack<Top: View, Root: View>: View {
                     } else if route.fixedCosts {
                         FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
                                          shortcuts: rows, pick: open)
+                    } else if let month = route.accountsMonth {
+                        AccountsMonthScreen(store: store, month: month, palette: palette)
                     } else if let month = route.monthPage {
                         pages(.month(month), opensOn: route.side)
                     } else if route.overview {

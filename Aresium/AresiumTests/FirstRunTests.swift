@@ -227,6 +227,7 @@ struct FirstRunTests {
 
     @Test func theQuickSortsOfferWaitsForACategory() async throws {
         let phone = try await PhoneTest.backend()
+        phone.today = { "2026-11-02" }
         let store = DashboardStore(phone: phone)
         let imports = ImportStore(dashboard: store, background: PhoneActivity())
         func moment() -> QuickSortOffer.Moment {

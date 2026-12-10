@@ -70,7 +70,7 @@ struct RangeLine: View {
     }
 
     @ViewBuilder private var range: some View {
-        if picksMonth, scope.isCurrent, let months = store.dashboard?.months, months.count > 1,
+        if picksMonth, scope.isCurrent, let months = store.dashboard?.barMonths, months.count > 1,
            let shown = store.month(scope) {
             MonthMenu(months: months, shown: shown, palette: palette) { store.showCurrent(month: $0) }
         } else {

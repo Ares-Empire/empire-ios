@@ -293,6 +293,13 @@ final class DashboardStore {
         await reload()
     }
 
+    /// Passing nil clears the typed closing. The edit is bound to the displayed ledger revision.
+    func setTypedBalance(_ balance: TypedBalance?, accountID: String, matching token: LedgerRevision) async throws {
+        guard let phone, token == currentLedgerRevision else { throw BatchChangeError.changed }
+        guard try await phone.setTypedBalance(balance, accountID: accountID, matching: token), phone === self.phone else { return }
+        await reloadAfterImport()
+    }
+
     func reloadAfterImport() async {
         // Supersede a fetch started before the import, preserving the visible dashboard meanwhile.
         fetchGeneration += 1
@@ -398,10 +405,10 @@ final class DashboardStore {
 
     /// The month Current shows: one chosen (`currentChoice`) while it is in the data, else the one it opens on.
     var currentMonth: Month? {
-        guard let months = dashboard?.months else { return nil }
+        guard let months = dashboard?.barMonths else { return nil }
         switch currentChoice {
         case let .month(key)?: if let month = months.first(where: { $0.key == key }) { return month }
-        case .newest?: return months.last { $0.coverage != "leftOut" }
+        case .newest?: return months.last
         case nil: break
         }
         return openingMonth
@@ -409,7 +416,7 @@ final class DashboardStore {
 
     /// The month Current opens on: the rule's (`CurrentMonth`: in a month's first days the month before), else the newest.
     var openingMonth: Month? {
-        guard let months = dashboard?.months.filter({ $0.coverage != "leftOut" }), let newest = months.last else { return nil }
+        guard let months = dashboard?.barMonths, let newest = months.last else { return nil }
         guard let openedOn, let key = CurrentMonth.opening(months: months.map(\.key), openedOn: openedOn) else {
             return newest
         }
@@ -421,7 +428,7 @@ final class DashboardStore {
     var currentOtherMonth: Month? { otherMonth(.current) }
 
     func otherMonth(_ scope: DashboardScope) -> Month? {
-        guard let months = dashboard?.months.filter({ $0.coverage != "leftOut" }), let shown = monthKey(scope),
+        guard let months = dashboard?.barMonths, let shown = monthKey(scope),
               let key = CurrentMonth.other(months: months.map(\.key), shown: shown, openedOn: openedOn) else {
             return nil
         }
@@ -530,7 +537,7 @@ final class DashboardStore {
     func totals(_ scope: DashboardScope) -> Totals? {
         guard let dashboard else { return nil }
         guard scope.isMonth else { return dashboard.total }
-        guard let key = monthKey(scope) else { return nil }
+        guard let key = monthKey(scope), month(scope)?.isLeftOut != true else { return nil }
         return dashboard.byMonth[key]?.totals
     }
 
@@ -590,9 +597,12 @@ final class DashboardStore {
     func startChart(side: DashboardSide, scope: DashboardScope) -> [ChartPoint] {
         guard let dashboard else { return [] }
         guard scope.isMonth else {
-            return monthPoints(side == .income ? dashboard.overview.income : dashboard.overview.expense)
+            return monthPoints(dashboard.months.map { month in
+                guard let data = dashboard.byMonth[month.key] else { return nil }
+                return side == .income ? data.income : data.expense
+            })
         }
-        guard let key = monthKey(scope), let month = dashboard.byMonth[key] else { return [] }
+        guard let key = monthKey(scope), month(scope)?.isLeftOut != true, let month = dashboard.byMonth[key] else { return [] }
         let values = side == .income ? month.dayIncome : month.dayExpense
         let titles = ChartReading.dayTitles(month: key, count: values.count)
         return values.enumerated().map {
@@ -604,7 +614,7 @@ final class DashboardStore {
     func balanceChart(_ scope: DashboardScope) -> [ChartPoint] {
         guard let dashboard else { return [] }
         guard scope.isMonth else { return monthPoints(dashboard.overview.balance) }
-        guard let key = monthKey(scope), let month = dashboard.byMonth[key] else { return [] }
+        guard let key = monthKey(scope), month(scope)?.isLeftOut != true, let month = dashboard.byMonth[key] else { return [] }
         let titles = ChartReading.dayTitles(month: key, count: month.dayBalance.count)
         return ChartBalances.points(month.dayBalance) { index, value, segment in
             ChartPoint(index: index, label: String(index + 1), value: value, title: titles[index], segment: segment)
@@ -617,7 +627,9 @@ final class DashboardStore {
 
     private func monthPoints(_ values: [Double?]) -> [ChartPoint] {
         let months = dashboard?.months ?? []
-        return ChartBalances.points(Array(values.prefix(months.count))) { index, value, segment in
+        let eligible = Set(dashboard?.barMonths.map(\.key) ?? [])
+        let visible = zip(months, values).map { month, value in eligible.contains(month.key) ? value : nil }
+        return ChartBalances.points(visible) { index, value, segment in
             let month = months[index]
             return ChartPoint(index: index, label: month.shortTitle(), value: value, title: month.title(),
                               running: month.partial, segment: segment)

@@ -292,12 +292,13 @@ extension PhoneStoreTests {
         let point = TypedBalance(day: "2026-10-04", cents: -12_345)
         #expect(ImportBalanceEvidence.exactCents("-123.450") == -12345)
         #expect(ImportBalanceEvidence.exactCents("123.451") == nil)
+        let token = await source.ledger.batchObserver().token
         await #expect(throws: LedgerError.self) {
             try await source.ledger.setTypedBalance(TypedBalance(day: "2026-10-05", cents: 100), accountID: account,
-                                                    today: "2026-10-04")
+                                                    today: "2026-10-04", matching: token)
         }
         #expect(throws: LedgerError.self) { try TypedBalance(day: "2026-02-29", cents: 100).validate() }
-        try await source.ledger.setTypedBalance(point, accountID: account, today: "2026-10-04")
+        try await source.ledger.setTypedBalance(point, accountID: account, today: "2026-10-04", matching: token)
         let exported = try await source.export()
         #expect(exported.schema == 12 && exported.accounts.first?.typedBalance == point)
         let restored = try await PhoneCountingTests.backend(engine: source.engine)
@@ -382,7 +383,10 @@ extension PhoneStoreTests {
             let exported = try await phone.export()
             #expect(exported.payments.first?.id == "booking" && exported.payments.first?.balance == "83.46")
             #expect(exported.payments.first?.balanceEvidence == nil)
-            #expect(try await phone.dashboard().total.expense == 13.29)
+            let dashboard = try await phone.dashboard()
+            #expect(dashboard.total.expense == 13.29)
+            #expect(dashboard.accounts?.months["2026-10"]?.bookedChangeCents == -1329)
+            #expect(dashboard.accounts?.latest.knownCount == 0)
         }
     }
 

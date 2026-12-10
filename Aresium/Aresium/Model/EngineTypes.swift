@@ -266,9 +266,6 @@ nonisolated struct NameKeys: Decodable {
     let lineKeys: [String]
     /// The engine's cardMerchant(line) is non-null: the line describes a particular card payment.
     let cardLines: [Bool]
-    /// The engine's `paypalTopUps(payments)` (brief 435), one per payment in `keys`' order: money out on a bank account
-    /// that its PayPal rule makes an own transfer, the bank paying PayPal for a purchase PayPal's own file counts.
-    let paypalTopUps: [Bool]
 }
 
 /// One payment's category from `sortPayments`, and the layer that chose it ("structural", "learned", "starter"), or
