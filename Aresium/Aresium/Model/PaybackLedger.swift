@@ -29,9 +29,10 @@ extension PhoneLedger {
                                   includeReservedLinks: true)
     }
 
+    @discardableResult
     func validatePaybackGraph(_ export: LedgerExport, engine: AresiumEngine, catalog: CategoryCatalog,
-                              today: String) async throws {
-        guard export.payments.contains(where: { !($0.paysBack ?? []).isEmpty }) else { return }
+                              today: String) async throws -> Set<String> {
+        guard export.payments.contains(where: { !($0.paysBack ?? []).isEmpty }) else { return [] }
         let list = PhoneCategoryList(catalog: catalog, chosen: export.categories)
         try Paybacks.validateStored(payments: export.payments, transferIDs: Set(list.sortingIDs.filter(list.isTransfer)))
         let history = export.schema < 11 ? earlierImportHistory(export.payments) : (export.payments, export.imports)
@@ -46,7 +47,12 @@ extension PhoneLedger {
                                        accounts: [], balanceObservations: [], balanceBreaks: [])
         let input = PhoneDashboard.input(payments: export.payments, list: list, today: today,
                                          receipts: export.receipts, phoneLedger: ledger)
-        guard try await engine.validatePaybackLinks(input).isEmpty else { throw PaybackError.invalidPayment }
+        // The stored graph above checks directions, endpoints and reserves every linked cent. All-date
+        // normalization can make an otherwise valid bank booking a PayPal transfer, suspending its links.
+        let ignored = try await engine.validatePaybackLinks(input)
+        guard ignored.allSatisfy({ $0.reason == "target-transfer" || $0.reason == "payer-transfer" })
+        else { throw PaybackError.invalidPayment }
+        return Set(ignored.map { $0.reason == "target-transfer" ? $0.to : $0.from })
     }
 
     /// No awaited work after the revision check: validation and one save are an atomic ledger operation.

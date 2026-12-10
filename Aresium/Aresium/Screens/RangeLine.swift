@@ -70,7 +70,7 @@ struct RangeLine: View {
     }
 
     @ViewBuilder private var range: some View {
-        if picksMonth, scope.isCurrent, let months = store.dashboard?.barMonths, months.count > 1,
+        if picksMonth, scope.isCurrent, let months = store.dashboard?.selectableMonths, months.count > 1,
            let shown = store.month(scope) {
             MonthMenu(months: months, shown: shown, palette: palette) { store.showCurrent(month: $0) }
         } else {
@@ -93,7 +93,8 @@ private struct MonthMenu: View {
             } label: { EmptyView() }
             .pickerStyle(.inline)
         } label: {
-            CapsLink(text: shown.title(), chevron: .bottom, palette: palette)
+            CapsLink(text: shown.isLeftOut ? CurrentMonthWording.other(shown) : shown.title(),
+                     chevron: .bottom, palette: palette)
         }
         .menuOrder(.fixed)
         .accessibilityLabel(Text("Month"))

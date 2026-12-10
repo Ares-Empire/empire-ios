@@ -33,6 +33,14 @@ final class RoutedTransport: HTTPTransport {
     }
 }
 
+extension PhoneBackend {
+    /// Direct-edit tests read the revision that a category editor would show first.
+    func saveTags(id: String, categories: [String], dropCurrent: Bool) async throws -> SwitchResult {
+        let revision = try #require(try await transactionDetail(id: id).ledgerRevision)
+        return try await saveTags(id: id, categories: categories, dropCurrent: dropCurrent, expectedRevision: revision)
+    }
+}
+
 @MainActor
 enum PhoneTest {
     static func defaults() -> UserDefaults {

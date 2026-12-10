@@ -210,9 +210,18 @@ extension PhoneLedger {
                 let (key, txn) = rows[index]
                 let imports = (collisions[index]?.imports ?? []) + [attemptID]
                 let bankBalance = bank ? ImportBookingEvidence.bankGivenBalance(txn.balance, raw: txn.raw, format: file.format) : nil
+                let existing = matched[index]
+                let bookedAmount = existing?.amount ?? txn.amount
+                let booked = BankBookingGroup(day: existing?.bookingDate ?? txn.day, amount: bookedAmount,
+                                              currency: existing?.currency ?? txn.currency)
                 let observed = bank ? byKey[key, default: []].compactMap { row -> ImportBalanceEvidence? in
                     if row.txn.balanceChecked == true, ImportBookingEvidence.hasStatementShape(row.txn.raw),
                        let balance = row.txn.balance, let cents = ImportBalanceEvidence.exactCents(balance) {
+                        let locale = Locale(identifier: "en_US_POSIX")
+                        guard let booked, BankBookingGroup(day: row.txn.day, amount: row.txn.amount,
+                                                           currency: row.txn.currency) == booked,
+                              Decimal(string: row.txn.amount, locale: locale) == Decimal(string: bookedAmount, locale: locale)
+                        else { return nil }
                         return ImportBalanceEvidence(cents: cents, suppliers: [attemptID], calculated: true)
                     }
                     let amount = ImportBookingEvidence.bankGivenBalance(row.txn.balance, raw: row.txn.raw, format: file.format)
@@ -220,7 +229,7 @@ extension PhoneLedger {
                 } : []
                 var seenEvidence = Set<ImportBalanceEvidence>()
                 let evidence = ((movedEvidence[index] ?? []) + observed).filter { seenEvidence.insert($0).inserted }
-                if let payment = matched[index] {
+                if let payment = existing {
                     if !payment.hasMalformedBalanceEvidence { payment.balanceEvidence += evidence }
                     payment.keyImports[key, default: []].append(contentsOf: imports)
                     added.already += 1

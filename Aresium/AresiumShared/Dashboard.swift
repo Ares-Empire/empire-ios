@@ -68,6 +68,24 @@ extension Dashboard {
         return months.filter { eligible.contains($0.key) && !$0.isLeftOut }
     }
 
+    nonisolated var selectableMonths: [Month] {
+        let eligible = Set(barMonthKeys)
+        return months.filter { $0.isLeftOut ? hasLeftOutResult($0) : eligible.contains($0.key) }
+    }
+
+    nonisolated func hasLeftOutResult(_ month: Month) -> Bool {
+        guard month.isLeftOut, let data = byMonth[month.key] else { return false }
+        return data.income != 0 || data.expense != 0
+    }
+
+    nonisolated var effectivelyUncategorisedPayments: Set<String> {
+        let changed = Set(categoryChangedPaymentIds ?? [])
+        return Set(transactions.lazy.filter {
+            changed.contains($0.id) && $0.receiptId == nil && $0.coveredBy == nil
+                && $0.categoryName == CategoryName.uncategorised
+        }.map(\.id))
+    }
+
     func recategorisationChoices(amount: Double) -> [Category] {
         (Self.picksIncome(amount: amount) ? pick.income : pick.spend).compactMap { name in
             categories.first { $0.name == name }

@@ -37,6 +37,13 @@ struct TransactionDetail: Codable {
     let source: String
     let externalId: String
     let raw: JSONValue
+    var ledgerRevision: LedgerRevision? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case id, place, bankName, isOwnName, ownNameSource, nameKey, amount, counted, paidBack, paidBackBy, paysBack
+        case currency, bookingDate, valueDate, balance, category, categoryColor, tags, categorySource, categorized
+        case description, counterparty, account, iban, source, externalId, raw
+    }
 
     /// The page's amount: "−42.50", or in its own currency "−USD 42.50" / "−42,50 USD" (brief 425).
     var signedAmount: String { ForeignMoney.payment(amount, currency: currency.isEmpty ? nil : currency) }

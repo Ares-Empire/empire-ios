@@ -259,9 +259,12 @@ extension DashboardStore {
                        offerOnOtherSide: Set<String> = []) async throws -> BatchChangeResult {
         guard let phone else { throw BatchChangeError.unavailable }
         try validateSelection(ids)
+        guard let revision = currentLedgerRevision, expectedRevision == nil || expectedRevision == revision
+        else { throw BatchChangeError.changed }
+        let promote = dashboard?.effectivelyUncategorisedPayments.intersection(ids) ?? []
         return await publishBatch(try await phone.batch(ids: ids,
-            action: .editCategories(added: names, removed: removing, dropCurrent: removingCurrent),
-            expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide))
+            action: .editCategories(added: names, removed: removing, dropCurrent: removingCurrent, promote: promote),
+            expectedRevision: revision, offerOnOtherSide: offerOnOtherSide))
     }
 
     func prepareAddCategories(ids: Set<String>, names: [String], currentCategory: String,

@@ -235,6 +235,7 @@ struct BatchChangesTests {
         #expect(try await result.undo.perform() == .unavailable, "revision catches a change even after its values are put back")
         await #expect(throws: BatchChangeError.unavailable) { _ = try await question.apply() }
         #expect(try await snapshot(phone) == unchanged)
+        await store.reload()
         let second = try await store.addCategory(ids: ["p1"], name: "Hobbies")
         _ = try await phone.importFiles([PhoneTest.vrBank([("10.10.2026", "Fictional Other Shop", "Purchase", -123)])])
         let imported = try await snapshot(phone)

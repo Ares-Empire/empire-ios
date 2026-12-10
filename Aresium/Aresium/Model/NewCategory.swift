@@ -45,7 +45,8 @@ final class NewCategoryModel {
     /// Create (or the keyboard's Return): the category is made from the typed name, then `offer` puts it among the
     /// window's choices and picks it, given its id and its name as the windows show it; `offer` answers why it could not,
     /// or nil. A name problem (empty, built-in or reserved) makes nothing and keeps the typed name.
-    func create(in phone: PhoneBackend, side: CategorySide, offer: (_ id: String, _ name: String) async -> String?) async {
+    func create(in phone: PhoneBackend, side: CategorySide, beforeUse: () async throws -> Void = {},
+                offer: (_ id: String, _ name: String) async -> String?) async {
         guard !isMaking else { return }
         let typed = name
         isMaking = true
@@ -55,6 +56,7 @@ final class NewCategoryModel {
             #if DEBUG
             await DebugLaunch.holdWork()
             #endif
+            try await beforeUse()
             let result = try await phone.useCategory(named: typed, side: side)
             let id = result.id
             name = ""

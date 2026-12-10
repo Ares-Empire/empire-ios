@@ -124,6 +124,7 @@ final class DashboardStore {
     /// widget shows the newest month).
     enum CurrentChoice: Equatable {
         case month(String)
+        case review(String)
         case newest
     }
     private(set) var currentChoice: CurrentChoice?
@@ -407,7 +408,9 @@ final class DashboardStore {
     var currentMonth: Month? {
         guard let months = dashboard?.barMonths else { return nil }
         switch currentChoice {
-        case let .month(key)?: if let month = months.first(where: { $0.key == key }) { return month }
+        case let .month(key)?:
+            if let month = dashboard?.selectableMonths.first(where: { $0.key == key }) { return month }
+        case let .review(key)?: if let month = months.first(where: { $0.key == key }) { return month }
         case .newest?: return months.last
         case nil: break
         }
@@ -437,7 +440,7 @@ final class DashboardStore {
 
     /// A notification opens this month's totals, categories and graph on the existing dashboard root; nil: Current's
     /// own month again (`CurrentMonth`).
-    func showReview(month: String?) { currentChoice = month.map(CurrentChoice.month) }
+    func showReview(month: String?) { currentChoice = month.map(CurrentChoice.review) }
 
     /// A month chosen for the start screen (the range line's other month, brief 215, and its menu; a row of Numbers' months):
     /// Current shows it until the app goes to the background.
@@ -521,14 +524,14 @@ final class DashboardStore {
 
     /// The line above a page's heading: the scope's month, or Overview's first to last month.
     func rangeLabel(_ scope: DashboardScope) -> String {
-        guard let first = dashboard?.months.first, let last = dashboard?.months.last else {
+        if scope.isMonth {
+            if let month = month(scope), month.isLeftOut { return CurrentMonthWording.other(month) }
+            return monthKey(scope).map { monthTitle($0) } ?? String(localized: "No payments")
+        }
+        guard let months = dashboard?.barMonths, let first = months.first, let last = months.last else {
             return String(localized: "No payments")
         }
-        guard scope.isMonth else {
-            // One month of data: "February 2026", not "February 2026 – February 2026".
-            return first.key == last.key ? last.title() : "\(first.title()) – \(last.title())"
-        }
-        return monthKey(scope).map { monthTitle($0) } ?? String(localized: "No payments")
+        return first.key == last.key ? last.title() : "\(first.title()) – \(last.title())"
     }
 
     func totals(current: Bool) -> Totals? { totals(DashboardScope(current: current)) }
@@ -537,7 +540,8 @@ final class DashboardStore {
     func totals(_ scope: DashboardScope) -> Totals? {
         guard let dashboard else { return nil }
         guard scope.isMonth else { return dashboard.total }
-        guard let key = monthKey(scope), month(scope)?.isLeftOut != true else { return nil }
+        guard let key = monthKey(scope) else { return nil }
+        if let month = month(scope), month.isLeftOut, !dashboard.hasLeftOutResult(month) { return nil }
         return dashboard.byMonth[key]?.totals
     }
 
@@ -565,11 +569,18 @@ final class DashboardStore {
     }
 
     func months(category: String, side: DashboardSide) -> [MonthRow] {
-        guard let dashboard, let values = series(category, side: side)?.months else { return [] }
-        return dashboard.months.enumerated().compactMap { index, month in
-            guard values.indices.contains(index), values[index] > 0 else { return nil }
-            return MonthRow(month: month, total: values[index])
+        guard let dashboard else { return [] }
+        return dashboard.barMonths.compactMap { month in
+            guard let amount = categoryTotal(category, side: side, month: dashboard.byMonth[month.key]), amount > 0
+            else { return nil }
+            return MonthRow(month: month, total: amount)
         }
+    }
+
+    private func categoryTotal(_ category: String, side: DashboardSide, month: MonthData?) -> Double? {
+        guard let month else { return nil }
+        let rows = side == .income ? month.incomeBuckets : month.categories
+        return rows.first { $0.name == category }?.total ?? 0
     }
 
     /// A category's payments in one month on a side. `side` nil: one that counts on neither (Own transfers, Savings &
@@ -602,7 +613,7 @@ final class DashboardStore {
                 return side == .income ? data.income : data.expense
             })
         }
-        guard let key = monthKey(scope), month(scope)?.isLeftOut != true, let month = dashboard.byMonth[key] else { return [] }
+        guard let key = monthKey(scope), totals(scope) != nil, let month = dashboard.byMonth[key] else { return [] }
         let values = side == .income ? month.dayIncome : month.dayExpense
         let titles = ChartReading.dayTitles(month: key, count: values.count)
         return values.enumerated().map {
@@ -622,7 +633,8 @@ final class DashboardStore {
     }
 
     func categoryChart(_ name: String, side: DashboardSide) -> [ChartPoint] {
-        monthPoints(series(name, side: side)?.months ?? [])
+        guard let dashboard, series(name, side: side) != nil else { return [] }
+        return monthPoints(dashboard.months.map { categoryTotal(name, side: side, month: dashboard.byMonth[$0.key]) })
     }
 
     private func monthPoints(_ values: [Double?]) -> [ChartPoint] {

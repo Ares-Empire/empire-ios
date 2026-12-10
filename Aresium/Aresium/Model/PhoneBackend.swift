@@ -203,14 +203,14 @@ final class PhoneBackend {
         try checkActive()
     }
 
-    private func sortIfNeeded() async throws {
+    private func sortIfNeeded(preservingPaybackPayments: Set<String> = []) async throws {
         let version = try engineVersion()
         let rebuild = defaults.string(forKey: Self.learnedVersionKey) != version
         let due = defaults.integer(forKey: Self.sortingRevisionKey) < Self.sortingRevision
         guard rebuild || due else { return }
         // Keep old rules and add current keys from manual corrections for shops without a saved rule.
         if rebuild { try await ledger.rebuildMerchantRules(engine: engine) }
-        try await sort()
+        try await sort(preservingPaybackPayments: preservingPaybackPayments)
         // A launch or restore cut short leaves the unfinished sort due at the next launch.
         try checkActive()
         if rebuild { defaults.set(version, forKey: Self.learnedVersionKey) }
@@ -308,21 +308,24 @@ final class PhoneBackend {
                 let dormant = links.filter { link in !active.contains { $0.payment == link.payment } }
                 if !dormant.isEmpty { detail.paysBack = active + dormant }
             }
+            detail.ledgerRevision = token
             return detail
         }
         throw BatchChangeError.changed
     }
 
     /// Moves the payment by hand and asks before changing what its shop teaches when there is a conflict.
-    func switchCategory(id: String, to category: String) async throws -> SwitchResult {
+    func switchCategory(id: String, to category: String, expectedRevision: LedgerRevision? = nil,
+                        offerOnOtherSide: Set<String> = []) async throws -> SwitchResult {
         #if DEBUG
         try await beforeWork?(.change)
         #endif
-        return try await changeCategory(id: id, to: category, extras: nil)
+        return try await changeCategory(id: id, to: category, extras: nil,
+                                        expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
     }
 
     private func changeCategory(id: String, to category: String, extras: [String]?,
-                                expectedRevision: LedgerRevision? = nil) async throws -> SwitchResult {
+                                expectedRevision: LedgerRevision?, offerOnOtherSide: Set<String>) async throws -> SwitchResult {
         let result: BatchChangeResult
         if let extras {
             let list = try await categories()
@@ -330,9 +333,11 @@ final class PhoneBackend {
             let kept = extras.compactMap { list.name(of: $0) }
             let removed = payment.extraCategories.filter { !extras.contains($0) }.compactMap { list.name(of: $0) }
             result = try await batch(ids: [id], action: .editCategories(added: [category] + kept, removed: removed,
-                                        dropCurrent: payment.category.flatMap { list.name(of: $0) }), expectedRevision: expectedRevision)
+                                        dropCurrent: payment.category.flatMap { list.name(of: $0) }),
+                                     expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
         } else {
-            result = try await switchCategory(ids: [id], to: category)
+            result = try await batch(ids: [id], action: .switchCategory(category),
+                                     expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
         }
         let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
@@ -345,18 +350,19 @@ final class PhoneBackend {
     }
 
     /// Add's saved answer. Promoting an extra shares Switch's mutation, learning and follow-up code above.
-    func saveTags(id: String, categories names: [String], dropCurrent: Bool) async throws -> SwitchResult {
+    func saveTags(id: String, categories names: [String], dropCurrent: Bool, expectedRevision: LedgerRevision,
+                  offerOnOtherSide: Set<String> = []) async throws -> SwitchResult {
         #if DEBUG
         try await beforeWork?(.change)
         #endif
         let observer = await ledger.batchObserver()
-        let token = observer.token
+        guard observer.token == expectedRevision else { throw BatchChangeError.changed }
         let list = try await categories()
-        guard let payment = try await ledger.countedPayment(id) else { throw LedgerError.notFound }
+        let stored = try await ledger.countedPayment(id)
         let dashboard = try await buildDashboard()
-        guard dashboard.ledgerRevision == token else { throw BatchChangeError.changed }
-        let becameUncategorised = dashboard.categoryChangedPaymentIds?.contains(id) == true
-            && dashboard.transactions.first { $0.id == id }?.categoryName == CategoryName.uncategorised
+        guard dashboard.ledgerRevision == expectedRevision else { throw BatchChangeError.changed }
+        guard let payment = stored else { throw LedgerError.notFound }
+        let becameUncategorised = dashboard.effectivelyUncategorisedPayments.contains(id)
         // Own transfers and Savings & investing are never added as an extra; one a payment has from before may stay.
         let ids = try names.map { name in
             guard let id = list.id(named: name),
@@ -369,12 +375,13 @@ final class PhoneBackend {
            let first = ids.firstIndex(where: { !CategoryCatalog.alwaysThere.contains($0) }) {
             var extras = ids
             extras.remove(at: first)
-            return try await changeCategory(id: id, to: names[first], extras: extras, expectedRevision: token)
+            return try await changeCategory(id: id, to: names[first], extras: extras,
+                                            expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
         }
         let added = zip(names, ids).filter { !payment.extraCategories.contains($0.1) && payment.category != $0.1 }.map(\.0)
         let removed = payment.extraCategories.filter { !ids.contains($0) }.compactMap { list.name(of: $0) }
         let result = try await batch(ids: [id], action: .editCategories(added: added, removed: removed, dropCurrent: nil),
-                                     expectedRevision: token)
+                                     expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
         let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
             MerchantFollowUp(shop: payment.place, category: question.category, count: question.count,
@@ -533,13 +540,14 @@ final class PhoneBackend {
     /// Sorts with the engine and applies it: every payment in `fresh`, the unsorted ones, and those whose own-transfer
     /// status changed. Returns the new categories of `fresh`.
     @discardableResult
-    func sort(fresh: Set<String> = []) async throws -> [String: String?] {
+    func sort(fresh: Set<String> = [], preservingPaybackPayments: Set<String> = []) async throws -> [String: String?] {
         #if DEBUG
         try await beforeSort?()
         #endif
         let interval = PickerTiming.begin("sort")
         defer { interval.end() }
-        return try await ledger.sort(engine: engine, catalog: catalogValue(), fresh: fresh, today: today())
+        return try await ledger.sort(engine: engine, catalog: catalogValue(), fresh: fresh, today: today(),
+                                     preservingPaybackPayments: preservingPaybackPayments)
     }
 
     // MARK: categories (the picker)
@@ -691,8 +699,10 @@ final class PhoneBackend {
         let export = try LedgerExport.decode(data)
         let catalog = try await catalogValue()
         try export.validate(catalog: catalog)
-        do { try await ledger.validatePaybackGraph(export, engine: engine, catalog: catalog, today: today()) }
+        let suspended: Set<String>
+        do { suspended = try await ledger.validatePaybackGraph(export, engine: engine, catalog: catalog, today: today()) }
         catch is PaybackError { throw LedgerError.invalidExport("ignored payback") }
+        catch is EngineError { throw LedgerError.invalidExport("ignored payback") }
         try checkActive()
         defaults.removeObject(forKey: Self.learnedVersionKey)
         defaults.removeObject(forKey: Self.sortingRevisionKey)
@@ -700,7 +710,7 @@ final class PhoneBackend {
         restoredPaymentCountAwaitingRefresh = export.payments.count
         restoreRefreshProblem = nil
         // The backup is restored as soon as the ledger saves. Keep follow-up failures separate.
-        do { try await sortIfNeeded() }
+        do { try await sortIfNeeded(preservingPaybackPayments: suspended) }
         catch { restoreRefreshProblem = String(localized: "Restored. Sorting will be retried.") }
         for _ in 0..<2 {
             do {

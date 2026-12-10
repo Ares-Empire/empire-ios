@@ -51,6 +51,27 @@ struct AccountsIntegrationTests {
         #expect(try await restored.dashboard().accounts == accounts)
     }
 
+    @Test func aCheckedStatementCannotAnchorARedatedBookingWithTheSameReference() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([statement(checked: false)])
+        let checked = ImportFile(name: "redated.xml", data: Data("""
+            <Document><BkToCstmrStmt><Stmt>
+              <Acct><Id><IBAN>DE55120300000000556699</IBAN></Id><Ccy>EUR</Ccy></Acct>
+              <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">120.01</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+              <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">107.67</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+              <Ntry><Amt Ccy="EUR">12.34</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-10-05</Dt></BookgDt>
+                <AcctSvcrRef>FICT-OUT</AcctSvcrRef><AddtlNtryInf>Fictional books</AddtlNtryInf></Ntry>
+            </Stmt></BkToCstmrStmt></Document>
+            """.utf8))
+        let parsed = try await phone.engine.readBankFile(checked.data, layouts: [])
+        #expect(parsed.transactions.first?.balanceChecked == true)
+        let result = try #require(try await phone.importFiles([checked]).first)
+        #expect(result.added == 0 && result.already == 1)
+        let accounts = try #require(try await phone.dashboard().accounts)
+        #expect(accounts.latest.knownCount == 0 && accounts.latest.totalCents == nil)
+        #expect(accounts.months["2026-10"]?.bookedChangeCents == 767)
+    }
+
     @Test func typedClosingEditsUseDisplayedRevisionAndRebuildAccounts() async throws {
         let phone = try await PhoneCountingTests.backend()
         let imported = try #require(try await phone.importFiles([statement(checked: false)]).first)
@@ -104,14 +125,19 @@ struct AccountsIntegrationTests {
         #expect(dashboard.overview.barMonthKeys == ["2026-06", "2026-09"])
         #expect(store.currentMonth?.key == "2026-09" && store.result(.current)?.value == -56.78)
         #expect(store.result(.month("2026-10")) == nil)
+        #expect(store.rangeLabel(.overview) == "\(store.monthTitle("2026-06")) – \(store.monthTitle("2026-09"))")
         let points = store.startChart(side: .expenses, scope: .overview)
         #expect(points.map(\.value) == [12.34, 56.78])
         #expect(points.map { store.monthKey(atChartIndex: $0.index) } == ["2026-06", "2026-09"])
         let shop = try #require(dashboard.transactions.first?.nameKey)
         #expect(store.namePage(shop)?.chart.map(\.value) == [12.34, 56.78])
+        let category = try #require(dashboard.transactions.first?.categoryName)
+        let categoryMonths = store.months(category: category, side: .expenses)
+        #expect(categoryMonths.map(\.month.key) == ["2026-06", "2026-09"])
+        #expect(categoryMonths.map(\.total) == [12.34, 56.78])
         let leftOut = try #require(store.resultMonths?.years.first?.rows.filter(\.leftOut))
         #expect(leftOut.map(\.month) == ["2026-10", "2026-07"])
-        #expect(leftOut.allSatisfy { !$0.showsAmount })
+        #expect(leftOut.allSatisfy { !$0.canSelect })
         #expect(store.monthlyAverage(side: .expenses)?.count == 2)
         #expect(store.monthlyAverage(side: .expenses)?.cents == 3456)
         let snapshot = try #require(WidgetSnapshot(dashboard: dashboard))
@@ -119,10 +145,20 @@ struct AccountsIntegrationTests {
 
         _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 4.03,
                                                        date: "2026-07-04", what: "Fictional books"))
+        _ = try await phone.saveReceipt(ReceiptDraft(date: "2026-07-05", shop: "Fictional bookshop",
+            total: 2, currency: "EUR", method: .card, category: nil, categorySource: .none, rows: [], from: "text"))
         await store.reload()
         let july = try #require(store.resultMonths?.years.first?.rows.first { $0.month == "2026-07" })
-        #expect(july.leftOut && july.showsAmount && july.result.value == -4.03)
-        #expect(store.dashboard?.accounts?.months["2026-07"]?.receiptAndCashEntriesCents == 403)
+        #expect(july.leftOut && july.canSelect && july.result.value == -6.03)
+        #expect(store.currentMonth?.key == "2026-09")
+        store.showReview(month: "2026-07")
+        #expect(store.currentMonth?.key == "2026-09")
+        store.showCurrent(month: "2026-07")
+        #expect(store.currentMonth?.key == "2026-07" && store.result(.current)?.value == -6.03)
+        #expect(store.monthResult(.month("2026-07"))?.expense == 6.03)
+        #expect(store.startChart(side: .expenses, scope: .month("2026-07")).map(\.value).reduce(0, +) == 6.03)
+        #expect(store.months(category: category, side: .expenses).map(\.month.key) == ["2026-06", "2026-09"])
+        #expect(store.dashboard?.accounts?.months["2026-07"]?.receiptAndCashEntriesCents == 603)
         #expect(store.monthlyAverage(side: .expenses)?.cents == 3456)
     }
 

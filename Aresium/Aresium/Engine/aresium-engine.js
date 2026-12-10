@@ -14185,6 +14185,7 @@ var __AresiumEngine = (() => {
     if (!amount2) return null;
     return node2.CdtDbtInd === "DBIT" ? negate(amount2) : amount2;
   }
+  var amountCurrency = (node2) => currencyCode(node2.Amt?.["@_Ccy"]);
   function vrCamtId(ntry) {
     const isDebit = ntry.CdtDbtInd === "DBIT";
     const amount2 = `${isDebit ? "-" : ""}${parseAmount(textOf2(ntry.Amt))}`;
@@ -14213,8 +14214,9 @@ var __AresiumEngine = (() => {
       const code = textOf2(bal?.Tp?.CdOrPrtry?.Cd).toUpperCase();
       const amount2 = signedAmount(bal);
       if (!amount2) continue;
-      if ((code === "OPBD" || code === "PRCD") && out.opening === void 0) out.opening = amount2;
-      if (code === "CLBD") out.closing = amount2;
+      const balance = { amount: amount2, currency: amountCurrency(bal) };
+      if ((code === "OPBD" || code === "PRCD") && out.opening === void 0) out.opening = balance;
+      if (code === "CLBD") out.closing = balance;
     }
     return out;
   }
@@ -14232,21 +14234,32 @@ var __AresiumEngine = (() => {
     const transactions = [];
     const candidates = [];
     let iban = "", bic = "", bankName2 = "", currency = "EUR", skipped = 0;
+    const accountIds = /* @__PURE__ */ new Set();
     for (const stmt of statements) {
-      iban || (iban = ibanOf(stmt.Acct));
+      const statementIban = ibanOf(stmt.Acct);
+      iban || (iban = statementIban);
+      accountIds.add(statementIban.toUpperCase() || textOf2(stmt.Acct?.Id?.Othr?.Id).trim());
       bic || (bic = textOf2(stmt.Acct?.Svcr?.FinInstnId?.BIC ?? stmt.Acct?.Svcr?.FinInstnId?.BICFI));
       bankName2 || (bankName2 = cleanText(textOf2(stmt.Acct?.Svcr?.FinInstnId?.Nm)));
       currency = currencyCode(textOf2(stmt.Acct?.Ccy)) ?? currency;
     }
     const vr = isVrBank(iban, bic);
+    const oneAccount = accountIds.size === 1 && (!accountIds.has("") || statements.length === 1);
     for (const stmt of statements) {
       const { opening, closing: closing2 } = balances(stmt);
+      const statementCurrency = currencyCode(textOf2(stmt.Acct?.Ccy)) ?? currency;
+      let clean2 = oneAccount && statementCurrency === currency;
       const start = transactions.length;
       for (const ntry of arr3(stmt.Ntry)) {
+        if (PENDING.has(statusOf(ntry))) {
+          skipped++;
+          continue;
+        }
         const amount2 = signedAmount(ntry);
         const bookingDate2 = dateOnly(ntry.BookgDt?.Dt ?? ntry.BookgDt?.DtTm) ?? dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm);
-        if (PENDING.has(statusOf(ntry)) || !amount2 || !bookingDate2) {
+        if (!amount2 || !bookingDate2) {
           skipped++;
+          clean2 = false;
           continue;
         }
         const out = amount2.startsWith("-");
@@ -14259,12 +14272,13 @@ var __AresiumEngine = (() => {
         const counterpartyIban = ibanOf(out ? parties.CdtrAcct : parties.DbtrAcct);
         const checkedIban = entryCounterpartyIban(ntry);
         const description = batchText(details.map(remittance)) || cleanText(textOf2(ntry.AddtlNtryInf)) || "(no description)";
-        const ccy = currencyCode(ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : void 0) ?? currency;
+        const ccy = amountCurrency(ntry);
+        if (ccy !== statementCurrency) clean2 = false;
         transactions.push({
           bookingDate: bookingDate2,
           valueDate: dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm),
           amount: amount2,
-          currency: ccy,
+          currency: ccy ?? currency,
           description,
           counterparty,
           ...checkedIban ? { counterpartyIban: checkedIban } : {},
@@ -14285,10 +14299,10 @@ var __AresiumEngine = (() => {
         }
       }
       const own = transactions.slice(start);
-      if (opening !== void 0 && closing2 !== void 0 && own.length > 0 && own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) {
-        let running = opening;
+      if (clean2 && opening?.currency === statementCurrency && closing2?.currency === statementCurrency && own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) {
+        let running = opening.amount;
         const after = own.map((t) => running = addAmounts(running, t.amount));
-        if (sameAmount(running, closing2)) own.forEach((t, i2) => {
+        if (sameAmount(running, closing2.amount)) own.forEach((t, i2) => {
           t.balance = after[i2];
           t.balanceChecked = true;
         });
@@ -14659,6 +14673,8 @@ ${line}`;
     let iban, accountNumber = "", currency = "EUR", skipped = 0;
     let statement = -1, intraday = false;
     const openings = /* @__PURE__ */ new Map(), closings = /* @__PURE__ */ new Map();
+    const accountIds = /* @__PURE__ */ new Set(), unreadableStatements = /* @__PURE__ */ new Set();
+    const fundsCodes = /* @__PURE__ */ new Map();
     const intradayStatements = /* @__PURE__ */ new Set();
     let last2 = null;
     for (const field2 of list2) {
@@ -14674,6 +14690,7 @@ ${line}`;
       }
       if (field2.tag === "25") {
         const value = field2.value.trim();
+        accountIds.add(value.replace(/\s/g, "").toUpperCase());
         iban ?? (iban = findIban(value));
         accountNumber || (accountNumber = value.split("/").pop().replace(/[^0-9]/g, ""));
       } else if (field2.tag === "34F" || field2.tag === "13D" || field2.tag === "13") {
@@ -14682,12 +14699,12 @@ ${line}`;
       } else if (field2.tag === "60F" || field2.tag === "60M") {
         const bal = balanceOf(field2.value);
         if (bal) {
-          openings.set(statement, bal.amount);
+          openings.set(statement, bal);
           currency = bal.currency;
         }
       } else if (field2.tag === "62F" || field2.tag === "62M") {
-        const bal = balanceOf(field2.value);
-        if (bal) closings.set(statement, bal.amount);
+        const bal = field2.tag === "62F" ? balanceOf(field2.value) : null;
+        if (bal) closings.set(statement, bal);
         last2 = null;
       } else if (field2.tag === "61") {
         last2 = null;
@@ -14697,7 +14714,13 @@ ${line}`;
         const amount2 = m ? amountOf(m[5]) : null;
         if (!m || !valueDate || !amount2 || intraday) {
           skipped++;
+          if (!intraday) unreadableStatements.add(statement);
           continue;
+        }
+        if (m[4]) {
+          const codes = fundsCodes.get(statement) ?? /* @__PURE__ */ new Set();
+          codes.add(m[4]);
+          fundsCodes.set(statement, codes);
         }
         const debit = m[3] === "D" || m[3] === "RC";
         last2 = {
@@ -14724,12 +14747,14 @@ ${line}`;
     }
     for (const [index, opening] of openings) {
       const closing2 = closings.get(index);
-      if (closing2 === void 0 || intradayStatements.has(index)) continue;
+      if (accountIds.size > 1 || closing2?.currency !== currency || opening.currency !== currency || intradayStatements.has(index) || unreadableStatements.has(index)) continue;
+      const codes = fundsCodes.get(index);
+      if (codes && (codes.size !== 1 || !codes.has(currency.slice(-1)))) continue;
       const own = transactions.filter((t) => t.statement === index);
-      if (!own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) continue;
-      let running = opening;
+      if (!own.every((t, i2) => t.currency === currency && (i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate))) continue;
+      let running = opening.amount;
       const after = own.map((t) => running = addAmounts(running, t.amount));
-      if (sameAmount(running, closing2)) own.forEach((t, i2) => {
+      if (sameAmount(running, closing2.amount)) own.forEach((t, i2) => {
         t.balance = after[i2];
         t.balanceChecked = true;
       });

@@ -402,6 +402,60 @@ struct PaybackTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func paypalCoverageDoesNotMakeAnExportOrLaterPaybackWriteInvalid(suspended: Bool) async throws {
+        var debit = payment("debit", "-40.00", day: "2026-10-02", name: "PayPal Europe",
+                            category: "groceries")
+        debit.categorySource = .learned
+        let (phone, _) = try await setup([
+            debit, payment("payer", "50.00", day: "2026-10-03"),
+            payment("other-expense", "-30.00", day: "2026-10-02"),
+            payment("other-payer", "30.00", day: "2026-10-03")
+        ])
+        phone.today = { "2026-10-03" }
+        _ = try await phone.setPayback(from: "payer", to: "debit", amount: 20)
+        let file = ImportFile(name: "fictional-paypal.csv", data: Data("""
+            Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben
+            04.10.2026,Fictional Books,Allgemeine Zahlung,EUR,"-40,00","-40,00",FICTIONAL-PURCHASE,Debit
+            """.utf8))
+        let imported = try #require(try await phone.importFiles([file]).first)
+        #expect(imported.added == 1)
+        let today = suspended ? "2026-10-04" : "2026-10-03"
+        phone.today = { today }
+        let expected = suspended ? [SuspendedPayback(from: "payer", to: "debit")] : []
+        #expect(try await phone.dashboard().suspendedPaybacks == expected)
+        _ = try await phone.setPayback(from: "other-payer", to: "other-expense", amount: 10)
+
+        let backup = try await phone.export()
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        restored.today = { today }
+        try await restored.restore(backup.encoded())
+        let dashboard = try await restored.dashboard()
+        #expect(dashboard.suspendedPaybacks == expected && dashboard.paybacksIgnored?.isEmpty != false)
+        #expect(try await restored.export().payments.first { $0.id == "payer" }?.paysBack ==
+                [LedgerPayback(payment: "debit", amount: "20.00")])
+        #expect(dashboard.transactions.first { $0.id == "other-payer" }?.paysBack?.first?.amount == 10)
+    }
+
+    @Test func anEngineExceptionDuringRestoreValidationBecomesAnInvalidBackup() async throws {
+        let (phone, _) = try await setup([
+            payment("expense", "-40.00"),
+            payment("payer", "50.00", links: [LedgerPayback(payment: "expense", amount: "20.00")])
+        ])
+        let bundle = try String(contentsOf: #require(AresiumEngine.bundledScriptURL()), encoding: .utf8)
+        let broken = try AresiumEngine(script: bundle + """
+
+            globalThis.AresiumEngine = {
+              ...globalThis.AresiumEngine,
+              validatePaybackLinks() { throw new Error("Fictional validation failure"); }
+            };
+            """)
+        let empty = try await PhoneCountingTests.backend(engine: broken)
+        let backup = try await phone.export().encoded()
+        await #expect(throws: LedgerError.invalidExport("ignored payback")) { try await empty.restore(backup) }
+        #expect(try await empty.ledger.summary().isEmpty)
+    }
+
     @Test func receiptCashRowsAndForeignCurrencyCannotParticipate() async throws {
         let (phone, store) = try await setup([payment("out", "-120.00"), payment("in", "60.00")])
         _ = try await phone.saveReceipt(ReceiptDraft(date: "2026-10-10", shop: "Fictional Receipt", total: 20,

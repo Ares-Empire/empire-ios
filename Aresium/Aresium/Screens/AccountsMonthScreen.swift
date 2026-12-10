@@ -9,7 +9,7 @@ struct AccountsMonthScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let accounts = store.dashboard?.accounts, accounts.error == nil, let data = accounts.months[month] {
-                    if store.dashboard?.months.first(where: { $0.key == month })?.isLeftOut != true {
+                    if store.result(.month(month)) != nil {
                         RowColumns { Text("Result") } amount: { amount(data.resultCents) }
                     }
                     RowColumns { Text("Booked change") } amount: { amount(data.bookedChangeCents) }

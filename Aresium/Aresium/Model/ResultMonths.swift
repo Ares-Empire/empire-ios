@@ -12,7 +12,7 @@ nonisolated struct ResultMonths: Equatable {
         /// The month still runs: it stands quietly, without a bar, as its result isn't final.
         let running: Bool
         var leftOut = false
-        var showsAmount: Bool { !leftOut || ResultScale.isShown(result.value) }
+        var canSelect: Bool { !leftOut || result.income != 0 || result.expense != 0 }
         var id: String { month }
     }
 

@@ -322,7 +322,7 @@ private struct MonthsList: View {
     var body: some View {
         let byKey = Dictionary(names.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         let columns = ResultColumns(width: width - 4 * Self.margin, names: names.map { CurrentMonthWording.other($0) },
-                                    amounts: months.years.flatMap(\.rows).filter(\.showsAmount).map { Money.signedTotal($0.result.value) },
+                                    amounts: months.years.flatMap(\.rows).filter(\.canSelect).map { Money.signedTotal($0.result.value) },
                                     typeSize: typeSize)
         VStack(spacing: 0) {
             heading.padding(.horizontal, 18).padding(.bottom, 8)
@@ -338,7 +338,7 @@ private struct MonthsList: View {
                         if let month = byKey[row.month] {
                             ResultRow(month: month, row: row, scale: months.scale, columns: columns,
                                       picked: row.month == shown, palette: palette) { show(row.month) }
-                                .disabled(row.leftOut)
+                                .disabled(!row.canSelect)
                                 .tourAnchor(.month(row.month))
                         }
                     }
@@ -426,8 +426,8 @@ private struct ResultRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: row.showsAmount ? ResultWording.spoken(month, result: row.result) : CurrentMonthWording.other(month)))
-        .accessibilityHint(month.isLeftOut ? Text("") : Text("Shows its numbers above."))
+        .accessibilityLabel(Text(verbatim: row.canSelect ? ResultWording.spoken(month, result: row.result) : CurrentMonthWording.other(month)))
+        .accessibilityHint(row.canSelect ? Text("Shows its numbers above.") : Text(""))
         .accessibilityAddTraits(picked ? .isSelected : [])
         .accessibilityIdentifier("month-" + month.key)
     }
@@ -438,7 +438,7 @@ private struct ResultRow: View {
     }
 
     @ViewBuilder private var amount: some View {
-        if row.showsAmount {
+        if row.canSelect {
             Text(verbatim: Money.signedTotal(row.result.value)).font(AppFont.number(13.5))
                 .foregroundStyle(month.partial ? palette.secondary : palette.ink).lineLimit(1).fixedSize()
         }

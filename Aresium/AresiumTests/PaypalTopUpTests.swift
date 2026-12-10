@@ -30,6 +30,56 @@ struct PaypalTopUpTests {
         #expect(try await phone.transactionDetail(id: topUp.id).category == "Groceries")
     }
 
+    @Test func batchAddPromotesAnEffectivelyUncategorisedPaypalDebit() async throws {
+        let store = try await store()
+        let phone = try #require(store.phone)
+        let topUp = try #require(store.dashboard?.transactions.first { $0.paypalTopUp == true })
+        let paypal = try #require(try await phone.export().imports.first { $0.fileName == Self.paypalFile.name })
+        try await phone.setImportLeftOut(paypal.id, to: true)
+        let row = try #require(store.dashboard?.transactions.first { $0.id == topUp.id })
+        #expect(row.categoryName == CategoryName.uncategorised)
+        #expect(try await phone.ledger.countedPayment(row.id)?.category == CategoryCatalog.ownTransfers)
+
+        let request = try store.prepareAddCategories(ids: [row.id], names: ["Groceries"],
+                                                     currentCategory: CategoryName.uncategorised)
+        #expect(request.question == nil)
+        _ = try await request.save()
+        let saved = try #require(try await phone.ledger.countedPayment(row.id))
+        #expect(saved.category == "groceries" && saved.extraCategories.isEmpty)
+        #expect(store.dashboard?.transactions.first { $0.id == row.id }?.categoryName == "Groceries")
+    }
+
+    @Test(arguments: [RecategorisationMode.switchCategory, .add])
+    func categorySaveRefusesTheRevisionThatChangedWhileEditing(mode: RecategorisationMode) async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["selling-things", "groceries"])
+        _ = try await phone.importFiles([PhoneTest.vrBank([("02.10.2026", "Fictional books", "Order", -1234)])])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let row = try #require(store.dashboard?.transactions.first)
+        let editor = store.transactionDetailStore(for: row)
+        await editor.load()
+        editor.beginRecategorisation(mode: mode)
+        try #require(editor.otherSideChoices.contains { $0.name == "Selling things" })
+        editor.pickFromOtherSide("Selling things")
+        #expect(editor.canSave)
+        let shownCategory = editor.currentCategory
+
+        _ = try await phone.switchCategory(id: row.id, to: "Groceries")
+        await editor.refresh()
+        #expect(editor.currentCategory == shownCategory)
+        let observer = await phone.ledger.batchObserver()
+        let revision = observer.token
+        let before = try await phone.export()
+        await editor.save()
+        #expect(editor.saveError == BatchChangeError.changed.errorDescription)
+        #expect(editor.showsRecategorisation && observer.token == revision)
+        #expect(try await phone.export() == before)
+        #expect(try await phone.categories().hasOtherSide("selling-things") == false)
+
+        await editor.retrySave()
+        #expect(editor.currentCategory == "Groceries" && editor.target == nil && editor.extras.isEmpty)
+    }
+
     // MARK: the shop's page
 
     /// Three months of a made-up streaming subscription paid through PayPal, each topped up from the giro account, and
