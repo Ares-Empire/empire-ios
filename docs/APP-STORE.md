@@ -48,6 +48,8 @@ For every app: **"Do you or your third-party partners collect data from this app
 *linked to the user's identity:* **Yes**, except Aresium's Other User Content (**No**; Aresium's only type); *used for
 tracking:* **No**; *purposes:* **App Functionality** only.
 **Privacy Policy URL:** `https://www.ares-empire.de/privacy` (a German localization, if added, gets `/datenschutz`).
+Aresium has its own pages from version 1.1 on (App Store and TestFlight, 2026-12-10): `https://aresium.de/privacy`, German
+`https://aresium.de/datenschutz`.
 
 | App | Data types to tick (App Store Connect's names) |
 |---|---|
@@ -137,7 +139,7 @@ Beta App Description (English; German in brackets for a German localization):
   Home-Bildschirm.*)
 
 **Aresium's Test Information for the first App Store version.** *Sign-in required* **No**, no demo account; feedback email and privacy policy
-as in the table above (German localization `https://www.ares-empire.de/datenschutz`); a description in de-DE and en-US
+as in the table above, Aresium's own pages since 2026-12-10 (`https://aresium.de/privacy`, German `https://aresium.de/datenschutz`); a description in de-DE and en-US
 (sorts the bank file's payments into categories and adds them up, everything stays on the iPhone, no account; CSV,
 CAMT and MT940 from Files, the share sheet or a drop; receipts read with the camera; money paid back linked). Review
 notes: no account and no sign-in, nothing about the money is sent; the quickest way to see every screen is **Start
