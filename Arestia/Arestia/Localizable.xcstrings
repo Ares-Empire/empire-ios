@@ -137,6 +137,46 @@
         }
       }
     },
+    "%@ opened %@ (reported late): turn off now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ um %@ geöffnet (spät gemeldet): jetzt ausschalten"
+          }
+        }
+      }
+    },
+    "%@ opened %@ (reported late): turn off within %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ um %@ geöffnet (spät gemeldet): ausschalten in %@"
+          }
+        }
+      }
+    },
+    "%@ opened (reported late): turn off now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ geöffnet (spät gemeldet): jetzt ausschalten"
+          }
+        }
+      }
+    },
+    "%@ opened (reported late): turn off within %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ geöffnet (spät gemeldet): ausschalten in %@"
+          }
+        }
+      }
+    },
     "%@ opened: turn off now" : {
       "localizations" : {
         "de" : {
@@ -305,26 +345,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: Position unbekannt"
-          }
-        }
-      }
-    },
-    "%@: possible opening (signal gap), turn off now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@: vielleicht geöffnet (Funklücke), jetzt ausschalten"
-          }
-        }
-      }
-    },
-    "%@: possible opening (signal gap), turn off within %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@: vielleicht geöffnet (Funklücke), ausschalten in %@"
           }
         }
       }
@@ -505,12 +525,12 @@
         }
       }
     },
-    "ALARM %@: %@, possible opening (signal gap)" : {
+    "ALARM %@: %@ (reported late)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ALARM %@: %@, vielleicht geöffnet (Funklücke)"
+            "value" : "ALARM %@: %@ (spät gemeldet)"
           }
         }
       }
@@ -525,12 +545,12 @@
         }
       }
     },
-    "ALARM: %@, possible opening (signal gap)" : {
+    "ALARM: %@ (reported late)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ALARM: %@, vielleicht geöffnet (Funklücke)"
+            "value" : "ALARM: %@ (spät gemeldet)"
           }
         }
       }

@@ -90,20 +90,27 @@ struct AlarmDecodingTests {
                 == .alarm(FlatAlarm(state: .unknown("maintenance"), reportOK: nil)))
     }
 
-    /// Review #9: flatd marks a cause from a gap in the door's packets with `note: "missed packets"`.
-    @Test func aPacketGapCauseIsReadLeniently() throws {
+    /// flatd marks an opening it heard of late (after arming) with `note: "late report"` and `at` the time the door
+    /// opened (flatd alarm API after B423a round 2).
+    @Test func aLateReportCauseIsReadLeniently() throws {
         let alarm = try Flat.decode(FlatAlarm.self, [
             "state": "entry",
             "cause": ["device": "contact:door_1", "label": "Side door", "at": "2026-01-01T00:00:00Z",
-                      "note": "missed packets"]
+                      "note": "late report"]
         ])
         let cause = try #require(alarm.cause)
-        #expect(cause.note == "missed packets")
-        #expect(cause.isPacketGap)
-        #expect(FlatAlarm.Item(id: "contact:door_1", reason: "Missed packets").isPacketGap)
-        #expect(FlatAlarm.Item(id: "contact:door_1", note: "packet gap").isPacketGap)
-        #expect(!FlatAlarm.Item(id: "contact:door_1", note: "tamper").isPacketGap)
-        #expect(!FlatAlarm.Item(id: "contact:door_1").isPacketGap)
+        #expect(cause.note == "late report")
+        #expect(cause.at == Date(timeIntervalSince1970: 1_767_225_600))
+        #expect(cause.isLateReport)
+        #expect(FlatAlarm.Item(id: "contact:door_1", note: "Late Report").isLateReport)
+        #expect(FlatAlarm.Item(id: "contact:door_1", note: "reported late").isLateReport)
+        #expect(FlatAlarm.Item(id: "contact:door_1", note: "late_report").isLateReport)
+        #expect(!FlatAlarm.Item(id: "contact:door_1", note: "tamper").isLateReport)
+        #expect(!FlatAlarm.Item(id: "contact:door_1", note: "stale reading").isLateReport)
+        // The old packet-gap note is gone from flatd and reads as an ordinary opening.
+        #expect(!FlatAlarm.Item(id: "contact:door_1", note: "missed packets").isLateReport)
+        #expect(!FlatAlarm.Item(id: "contact:door_1", reason: "late").isLateReport)
+        #expect(!FlatAlarm.Item(id: "contact:door_1").isLateReport)
         let odd = try Flat.decode(FlatAlarm.self, ["state": "alarm", "cause": ["device": "contact:door_1", "note": 3]])
         #expect(odd.cause == .init(id: "contact:door_1"))
     }

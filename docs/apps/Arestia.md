@@ -258,9 +258,10 @@ On Home, right under the status line and above the tiles, one card:
   each second, and the one big button **It was me: turn off**; the status line's "All quiet" is hidden then, and stays
   hidden while entry or alarm was the last state heard and the link is down;
 - alarm: "ALARM 22:31: Front door" (the cause's name and time), the same button;
-- a cause flatd took from a gap in the door's packets (`cause.note` "missed packets") reads as a possible opening:
-  "Front door: possible opening (signal gap), turn off within 1:15", "ALARM 22:31: Front door, possible opening (signal
-  gap)";
+- an opening flatd heard of late (its radio frame came out of order, after arming; `cause.note` "late report",
+  `cause.at` the time the door opened) is a real opening with its own time: "Front door opened 22:46 (reported late):
+  turn off within 1:15", "ALARM 22:46: Front door (reported late)". flatd no longer alarms on a gap in a door's packets
+  (owner, 2026-12-10), so the app has no words for one;
 - not live (connecting, reconnecting, not reachable): "Alarm: unknown (no connection)", no buttons.
 
 Turn on posts arm; a 409 naming what isn't watched asks "Arm anyway?" with one line per door and why (open,
@@ -287,8 +288,8 @@ after the Front door closed, or back to off after 300 s. Items as flatd sends th
 label, since}`, `{device, label, at}`); Cancel's `{"from": "exiting"}` answers 409 with the alarm once arming has
 ended; a door accepted as unwatched triggers nothing and is watched again once it reads closed. `--no-alarm` (no
 alarm), `--alarm-report-down` (`report.ok` false), `--remote-listener` (disarm answers 403 with the remote listener's
-sentence). Hooks: `/fake/alarm?state=…` (with `&unwatched=1`, `&trouble=1`, `&report=0|1`, `&grace=<s>`, `&gap=1`
-for a cause from a packet gap), `/fake/door-open` (the Front door opens).
+sentence). Hooks: `/fake/alarm?state=…` (with `&unwatched=1`, `&trouble=1`, `&report=0|1`, `&grace=<s>`, `&late=1`
+for a late report of the Front door opening 90 s earlier), `/fake/door-open` (the Front door opens).
 
 Known limits (full review of PR41, round 1): an `alarm` event delayed on the socket behind an HTTP answer can briefly
 show the older state until the next event (flatd sends its own event for the change first, on the same ordered socket);

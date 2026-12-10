@@ -50,24 +50,28 @@ enum AlarmWords {
             return language.string("Armed since \(time(since, language: language))")
         case .entry:
             let door = causeName(alarm, names: names, language: language)
-            // A gap in the door's packets: flatd treats it as an opening, the words say it may have been one.
-            let gap = alarm.cause?.isPacketGap == true
-            guard let deadline = alarm.deadline else {
-                return gap ? language.string("\(door): possible opening (signal gap), turn off now")
-                    : language.string("\(door) opened: turn off now")
+            let left = alarm.deadline.map { countdown(until: $0, now: now) }
+            guard let cause = alarm.cause, cause.isLateReport else {
+                guard let left else { return language.string("\(door) opened: turn off now") }
+                return language.string("\(door) opened: turn off within \(left)")
             }
-            let left = countdown(until: deadline, now: now)
-            return gap ? language.string("\(door): possible opening (signal gap), turn off within \(left)")
-                : language.string("\(door) opened: turn off within \(left)")
+            // flatd heard of the opening late (its radio frame came out of order, after arming): a real opening, said
+            // with the time the door opened (`cause.at`), not when flatd heard of it.
+            guard let at = cause.at else {
+                guard let left else { return language.string("\(door) opened (reported late): turn off now") }
+                return language.string("\(door) opened (reported late): turn off within \(left)")
+            }
+            let opened = time(at, language: language)
+            guard let left else { return language.string("\(door) opened \(opened) (reported late): turn off now") }
+            return language.string("\(door) opened \(opened) (reported late): turn off within \(left)")
         case .alarm:
             let door = causeName(alarm, names: names, language: language)
-            let gap = alarm.cause?.isPacketGap == true
+            let late = alarm.cause?.isLateReport == true
             guard let at = alarm.cause?.at ?? alarm.since else {
-                return gap ? language.string("ALARM: \(door), possible opening (signal gap)")
-                    : language.string("ALARM: \(door)")
+                return late ? language.string("ALARM: \(door) (reported late)") : language.string("ALARM: \(door)")
             }
             let clock = time(at, language: language)
-            return gap ? language.string("ALARM \(clock): \(door), possible opening (signal gap)")
+            return late ? language.string("ALARM \(clock): \(door) (reported late)")
                 : language.string("ALARM \(clock): \(door)")
         case .unknown: return language.string("Alarm: unknown")
         }

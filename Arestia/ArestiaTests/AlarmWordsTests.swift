@@ -68,33 +68,44 @@ struct AlarmWordsTests {
         }
     }
 
-    /// Review #9: an entry or alarm flatd started from a gap in the door's packets reads as a possible opening.
-    @Test func aPacketGapReadsAsAPossibleOpeningInBothLanguages() throws {
+    /// flatd heard of the opening late (its frame came after arming; flatd alarm API after B423a round 2): a real
+    /// opening, with the time the door opened (`cause.at`), not when flatd heard of it.
+    @Test func aLateReportReadsAsAnOpeningWithItsOwnTimeInBothLanguages() throws {
         let calendar = Calendar(identifier: .gregorian)
-        let at = try #require(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 22, minute: 31)))
-        let gap = FlatAlarm.Item(id: "contact:door_1", at: at, note: "missed packets")
-        let deadline = at.addingTimeInterval(75)
+        let opened = try #require(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 22, minute: 46)))
+        let heard = opened.addingTimeInterval(90)
+        let late = FlatAlarm.Item(id: "contact:door_1", at: opened, note: "late report")
+        let deadline = heard.addingTimeInterval(75)
         let titles: [(FlatAlarm, String, String)] = [
-            (.init(state: .entry, deadline: deadline, cause: gap),
-             "Side door: possible opening (signal gap), turn off within 1:15",
-             "Side door: vielleicht geöffnet (Funklücke), ausschalten in 1:15"),
-            (.init(state: .entry, cause: gap),
-             "Side door: possible opening (signal gap), turn off now",
-             "Side door: vielleicht geöffnet (Funklücke), jetzt ausschalten"),
-            (.init(state: .alarm, cause: gap),
-             "ALARM 22:31: Side door, possible opening (signal gap)",
-             "ALARM 22:31: Side door, vielleicht geöffnet (Funklücke)"),
-            (.init(state: .alarm, cause: .init(id: "contact:door_1", note: "missed packets")),
-             "ALARM: Side door, possible opening (signal gap)",
-             "ALARM: Side door, vielleicht geöffnet (Funklücke)"),
+            (.init(state: .entry, since: heard, deadline: deadline, cause: late),
+             "Side door opened 22:46 (reported late): turn off within 1:15",
+             "Side door um 22:46 geöffnet (spät gemeldet): ausschalten in 1:15"),
+            (.init(state: .entry, since: heard, cause: late),
+             "Side door opened 22:46 (reported late): turn off now",
+             "Side door um 22:46 geöffnet (spät gemeldet): jetzt ausschalten"),
+            (.init(state: .alarm, since: deadline, cause: late),
+             "ALARM 22:46: Side door (reported late)",
+             "ALARM 22:46: Side door (spät gemeldet)"),
+            // Read leniently: any note that says "late"; without the opening's time, no time is made up for it.
+            (.init(state: .entry, since: heard, deadline: deadline, cause: .init(id: "contact:door_1", note: "Late")),
+             "Side door opened (reported late): turn off within 1:15",
+             "Side door geöffnet (spät gemeldet): ausschalten in 1:15"),
+            (.init(state: .entry, cause: .init(id: "contact:door_1", note: "late report")),
+             "Side door opened (reported late): turn off now",
+             "Side door geöffnet (spät gemeldet): jetzt ausschalten"),
+            (.init(state: .alarm, cause: .init(id: "contact:door_1", note: "late report")),
+             "ALARM: Side door (reported late)",
+             "ALARM: Side door (spät gemeldet)"),
             // A note this app does not know is an ordinary opening.
             (.init(state: .entry, deadline: deadline, cause: .init(id: "contact:door_1", note: "tamper")),
-             "Side door opened: turn off within 1:15", "Side door geöffnet: ausschalten in 1:15")
+             "Side door opened: turn off within 1:15", "Side door geöffnet: ausschalten in 1:15"),
+            (.init(state: .alarm, cause: .init(id: "contact:door_1", at: opened, note: "tamper")),
+             "ALARM 22:46: Side door", "ALARM 22:46: Side door")
         ]
         for (alarm, english, german) in titles {
-            #expect(AlarmWords.title(alarm, live: true, names: names, now: at, language: .english) == english)
-            #expect(AlarmWords.title(alarm, live: true, names: names, now: at, language: .german) == german)
-            #expect(AlarmWords.title(alarm, live: false, names: names, now: at, language: .english)
+            #expect(AlarmWords.title(alarm, live: true, names: names, now: heard, language: .english) == english)
+            #expect(AlarmWords.title(alarm, live: true, names: names, now: heard, language: .german) == german)
+            #expect(AlarmWords.title(alarm, live: false, names: names, now: heard, language: .english)
                     == "Alarm: unknown (no connection)")
         }
     }

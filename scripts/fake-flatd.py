@@ -53,9 +53,10 @@ Arming waits for the Front door to open and close (armed 15 s after it closed, b
 `--no-alarm`: a flatd without an alarm (no `alarm` in the snapshot, 404 on /api/alarm).
 `--remote-listener`: answers as the remote listener (disarm refused with 403 and its sentence).
 `--alarm-report-down`: `report.ok` false ("no remote alerts"). Hooks: POST /fake/alarm?state=off|exiting|armed|entry|alarm
-(optional `&unwatched=1`, `&trouble=1`, `&report=0`, `&grace=<s>` for entry, `&gap=1` for entry or alarm: the cause is a
-gap in the Front door's packets, `note: "missed packets"`), POST /fake/door-open (the Front door opens: while armed it
-starts the entry grace; /fake/door?id=contact:door_2&leaf=closed closes it again).
+(optional `&unwatched=1`, `&trouble=1`, `&report=0`, `&grace=<s>` for entry, `&late=1` for entry or alarm: the cause is
+a late report of the Front door opening, `note: "late report"` with `at` 90 s earlier, when the door opened), POST
+/fake/door-open (the Front door opens: while armed it starts the entry grace; /fake/door?id=contact:door_2&leaf=closed
+closes it again).
 """
 from __future__ import annotations
 
@@ -855,9 +856,10 @@ class Flat:
             if state in ("entry", "alarm"):
                 fields["cause"] = {"device": self.ENTRY_DOOR, "label": self.door_label(self.ENTRY_DOOR),
                                    "at": now_iso()}
-                if query.get("gap") == "1":
-                    # A gap in the door's packets while armed counts as a possible opening.
-                    fields["cause"]["note"] = "missed packets"
+                if query.get("late") == "1":
+                    # The door's opening reached flatd late (its frame came out of order, after arming): a real
+                    # opening, `at` the time the door opened.
+                    fields["cause"].update(at=now_iso(time.time() - 90), note="late report")
             if state == "entry":
                 deadline = time.time() + float(query.get("grace", self.entry_grace))
                 fields["deadline"] = now_iso(deadline)

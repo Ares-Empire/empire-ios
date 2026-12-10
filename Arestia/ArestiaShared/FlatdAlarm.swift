@@ -1,9 +1,10 @@
 import Foundation
 
-// flatd's alarm (contract v1.11): `GET /api/alarm`, `POST /api/alarm/arm`, `POST /api/alarm/disarm`, the snapshot's
-// `alarm` field and an `alarm` event per change. flatd decides everything (states, timers, what is watched); the app
-// shows what flatd says and sends the person's choice. Read leniently: an unknown state is `.unknown`, a missing field
-// is nil or empty, a device named by id only shows under the name the app knows for it.
+// flatd's alarm (contract v1.11, as after B423a round 2): `GET /api/alarm`, `POST /api/alarm/arm`,
+// `POST /api/alarm/disarm`, the snapshot's `alarm` field and an `alarm` event per change. flatd decides everything
+// (states, timers, what is watched); the app shows what flatd says and sends the person's choice. Read leniently: an
+// unknown state is `.unknown`, a missing field is nil or empty, a device named by id only shows under the name the app
+// knows for it.
 
 /// The alarm as flatd has it now.
 nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
@@ -51,7 +52,7 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
     }
 
     /// A device flatd names in the alarm (`cause`, `unwatched`, `trouble`): its id, flatd's name for it when it sent
-    /// one, why (`open`, `offline`, …), when, and flatd's note on it (a cause's `"missed packets"`).
+    /// one, why (`open`, `offline`, …), when, and flatd's note on it (a cause's `"late report"`).
     struct Item: Equatable, Sendable, Decodable {
         let id: String?
         let label: String?
@@ -67,14 +68,13 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
             self.note = note
         }
 
-        /// flatd saw a gap in the door's packets rather than the door opening (contract v1.11: `cause.note` is
-        /// `"missed packets"`): it may have opened. Read leniently, from the note or the reason; any other word is an
-        /// ordinary opening.
-        var isPacketGap: Bool {
-            [note, reason].contains { text in
-                guard let text = text?.lowercased() else { return false }
-                return text.contains("missed packet") || text.contains("gap")
-            }
+        /// The door's opening reached flatd late (its radio frame came out of order, after arming), and flatd took it
+        /// as a real opening (flatd alarm API after B423a round 2: `cause.note` is `"late report"`, `cause.at` the time
+        /// the door opened). Read leniently: any note with the word "late" in any case ("Late", "late_report"), but not
+        /// a word that merely contains it ("stale"); any other note is an ordinary opening.
+        var isLateReport: Bool {
+            guard let note else { return false }
+            return note.lowercased().split(whereSeparator: { !$0.isLetter }).contains("late")
         }
 
         /// Whether every door in `unwatched` is in `agreed` for the same reason (by id, or by name without one): then
