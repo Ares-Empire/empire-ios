@@ -80,9 +80,10 @@ For the accounts page (whenever it ships):
 
 ## For the owner
 
-- **One update or two:** two seats advise leave-out first, then the accounts page (the accounts calculation is where a
-  miss shows a plausible wrong number and will take its own review rounds); V10 and export 12 ship with the first and
-  already carry the typed-balance and gap records. One seat would ship both together after reviewing the boundary first.
+- **One update or two:** two seats advised leave-out first, then the accounts page (the accounts calculation is where a
+  miss shows a plausible wrong number and will take its own review rounds); one seat would ship both together after
+  reviewing the boundary first. **Both ship in one update (owner, 2026-12-10).** So the read boundary and store V10 get
+  their own full review before the accounts part is joined to them.
 - The reconciliation's last line is named when the accounts screen is drawn (it is now an attributed sum).
 - The tour's update waits for the shorter tour's design, so it is not rewritten twice.
 
