@@ -214,8 +214,10 @@ arguments with `-openMotion <id>`: `-openPhase <plan>:<index>`, `-changeMode <mo
 flatd 1.9's climate devices (`ht` temperature and humidity sensors, `trv` radiator thermostats, `contact` door and
 window contacts) read through accessors in `ArestiaShared/FlatdClimate.swift` over the state the app already keeps
 (everything the app needs is in `state` or `room`): the flat's one temperature (`FlatTemperature`: the mean of the
-online, fixed sensors, to 0.1 °C, the 3D page's rule), the thermostat's − / + stepping on its `target_step_c` grid in
-tenths (`ThermostatTarget`), a door's `leaf` (from `open` when the word is missing or new). On Home:
+sensors with `online: true` and `movable: false`, to 0.1 °C, the 3D page's rule; a sensor missing either field is left
+out), the thermostat's − / + stepping on its `target_step_c` grid in tenths (`ThermostatTarget`), a door's `leaf` (from
+`open` when the word is missing or new). The three kinds count as online only with flatd's `online: true`
+(`isReportedOnline`; the switches still take a missing field as online). On Home:
 **Climate**, one card with the flat's temperature big (how many places it is the mean of, how many are offline, any low
 battery), which opens the **Climate screen** (each place with its temperature, humidity and when it was last seen; an
 offline one muted with "Offline · last seen 18:35", never in the issue colour; the movable sensor with its room and a
@@ -224,10 +226,25 @@ Room menu of its `room_choices`, sent as `PATCH {"room": …}`), then each radia
 when let go, through the device POST path (`FlatdClient.setTarget`, 20 s for the gateway); the target is in the ember
 while it is on its way: "Sending 22.0 °C…" until flatd answered, "Setting to 22.0 °C…" while `pending_target_c` is set,
 then the confirmed target. A 504 there means flatd sent nothing, so the line says that instead of "didn't confirm".
+Offline, the row shows only the target flatd confirmed (`target_c`), never a draft or a request on its way, and a draft
+not sent yet is dropped. Leaving Home sends what − / + chose but not a slider still under the finger; what is sent is
+compared with the thermostat as it is then (someone else may have set that target meanwhile). When flatd gives up on a
+target (`pending_target_c` back to null without `target_c` reaching it, after a 200), the row says so in the issue colour
+("Didn't take 24.0 °C · still 19.0 °C") until the next change of the target (`FlatStore.targetNotTaken`). Only for the
+newest target this phone asked for (`targetAsked`): not for a target set elsewhere, not for a pending target flatd
+clears because this phone's replacement couldn't reach the gateway (504), and not for a status read older by
+`updated_at` than the state shown (one that crossed the command's answer). A snapshot keeps or clears it but never finds
+one, since a pending target gone across a reconnect may be flatd's restart. Known limit (accepted): a target queued
+behind this phone's earlier command is checked against the state when queued, not again when sent, so another client
+setting the same value meanwhile makes one extra POST that restarts flatd's confirmation.
+The Climate screen shows how fresh it is as Home does (`LinkHeading`, `LastSeenLine`): not live, the readings are
+quieter, and dimmed while flatd can't be reached. Names wrap at any text size; a door's state goes under its name at
+the accessibility sizes.
 **Doors**: each contact Closed, Tilted or Open (open in the ember), offline with its last seen time. A battery shows
 only below 20 %. The kinds stay out of More. The pinned readings client can fetch measured samples, time buckets
 and sensor placements for future charts. The fake flatd has four sensors (one offline, one with a low battery, one movable),
-a thermostat (a target pending for `--trv-confirm` seconds; `/fake/pending`, `/fake/fail` for a 504) and two doors
+a thermostat (a target pending for `--trv-confirm` seconds; `/fake/pending`, `/fake/fail` for a 504 that also clears a
+pending target, `/fake/ignore` for a target flatd gives up on) and two doors
 (`/fake/door`). DEBUG launch arguments: `-openClimate`, `-scrollTo climate|doors`.
 
 Home shows temperature and flatd's chosen tiles first, then active Cooking, Fans, Lighting, Blinds, Climate, Doors and More. Home hides untiled actions when flatd supplies tile fields (owner, 2026-12-09).

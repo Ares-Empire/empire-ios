@@ -53,6 +53,28 @@ enum ClimateWords {
             : language.string("Mean of \(temperature.places) places")
     }
 
+    /// Home's line under the flat's temperature: how it is made, and how many places are offline ("Mean of 2 places ·
+    /// 1 offline").
+    static func flatSummary(_ temperature: FlatTemperature?, offline: Int, language: AppLanguage = .current) -> String {
+        [flatLine(temperature, language: language), offline > 0 ? language.string("\(offline) offline") : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "Battery low: Bed, Hall": the sensors whose battery is low, by name; nil when none.
+    static func lowBatteryNames(_ names: [String], language: AppLanguage = .current) -> String? {
+        names.isEmpty ? nil : language.string("Battery low: \(names.joined(separator: ", "))")
+    }
+
+    /// VoiceOver's value for Home's flat temperature, everything the row shows: "20.1 °C, Mean of 2 places · 1 offline,
+    /// Battery low: Bed".
+    static func flatTemperatureValue(_ temperature: FlatTemperature?, offline: Int, lowBattery: [String],
+                                     language: AppLanguage = .current) -> String {
+        [temperature.map { self.temperature($0.celsius, language: language) },
+         flatSummary(temperature, offline: offline, language: language),
+         lowBatteryNames(lowBattery, language: language)]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
     /// A place's second line: where a movable sensor is, and when it was last seen. Offline it says so first, calmly:
     /// "Offline · last seen 18:40". "Not placed" for a movable sensor without a room.
     static func placeLine(_ sensor: Device, now: Date, language: AppLanguage = .current) -> String {
@@ -61,12 +83,12 @@ enum ClimateWords {
         if state.isMovable {
             parts.append(sensor.placedRoom.map { roomName($0, language: language) } ?? language.string("Not placed"))
         }
-        if !state.online {
+        if !state.isReportedOnline {
             parts.append(language.string("Offline"))
         }
         if let seen = state.sensorLastSeen {
             parts.append(language.string("last seen \(FlatWords.moment(seen, now: now, language: language))"))
-        } else if !state.online {
+        } else if !state.isReportedOnline {
             parts.append(language.string("never seen"))
         }
         return sentenceStart(parts.joined(separator: " · "), language: language)
@@ -114,7 +136,7 @@ enum ClimateWords {
     /// closed", "Offline · last seen 18:40".
     static func thermostatStatus(_ state: DeviceState, sending: Double?, now: Date,
                                  language: AppLanguage = .current) -> String {
-        guard state.online else {
+        guard state.isReportedOnline else {
             guard let seen = state.sensorLastSeen else { return language.string("Offline") }
             return language.string("Offline · last seen \(FlatWords.moment(seen, now: now, language: language))")
         }
@@ -133,13 +155,26 @@ enum ClimateWords {
 
     /// Whether the thermostat's line is in the ember: something on its way, or the valve open (heating is "on").
     static func thermostatIsActive(_ state: DeviceState, sending: Double?) -> Bool {
-        guard state.online else { return false }
+        guard state.isReportedOnline else { return false }
         return sending != nil || state.pendingTargetC != nil || (state.valvePercent ?? 0) > 0
     }
 
     /// "17.0 °C at the radiator": the thermostat's own reading, which is not the room's.
     static func atRadiator(_ celsius: Double, language: AppLanguage = .current) -> String {
         language.string("\(temperature(celsius, language: language)) at the radiator")
+    }
+
+    /// The row's line after flatd gave up on a target: "Didn't take 24.0 °C · still 19.0 °C"; "Didn't turn off" for
+    /// frost protection; without the kept target only what was not taken.
+    static func targetNotTaken(_ notTaken: TargetNotTaken, language: AppLanguage = .current) -> String {
+        let off = ThermostatTarget.isOff(notTaken.asked)
+        let asked = temperature(notTaken.asked, language: language)
+        guard let still = notTaken.still else {
+            return off ? language.string("Didn't turn off") : language.string("Didn't take \(asked)")
+        }
+        if off { return language.string("Didn't turn off · still \(temperature(still, language: language))") }
+        if ThermostatTarget.isOff(still) { return language.string("Didn't take \(asked) · still off") }
+        return language.string("Didn't take \(asked) · still \(temperature(still, language: language))")
     }
 
     /// A 504 for a thermostat: flatd could not reach the gateway, so the target was not sent.
@@ -151,7 +186,7 @@ enum ClimateWords {
 
     /// "Closed", "Tilted", "Open", "Offline", "Unknown".
     static func leaf(_ state: DeviceState, language: AppLanguage = .current) -> String {
-        guard state.online else { return language.string("Offline") }
+        guard state.isReportedOnline else { return language.string("Offline") }
         switch state.leaf {
         case .closed: return language.string("Closed")
         case .tilted: return language.string("Tilted")
@@ -162,7 +197,7 @@ enum ClimateWords {
 
     /// The Doors heading's figure: "1 open", "2 open", nil while all are closed (or unknown).
     static func openCount(_ contacts: [Device], language: AppLanguage = .current) -> String? {
-        let open = contacts.filter { $0.state.online && $0.state.isOpen == true }.count
+        let open = contacts.filter { $0.state.isReportedOnline && $0.state.isOpen == true }.count
         return open == 0 ? nil : language.string("\(open) open")
     }
 

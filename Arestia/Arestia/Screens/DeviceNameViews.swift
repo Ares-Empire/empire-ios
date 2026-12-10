@@ -62,10 +62,11 @@ struct DeviceName: View {
             field
         } else {
             let sending = store.renaming[device.id]
+            // A long name wraps onto more lines, never cut off: two places named alike must stay apart.
             Text(verbatim: sending ?? device.label)
                 .font(AppFont.text(size, weight: .semibold))
                 .foregroundStyle(sending == nil ? Ink.primary : Ink.muted)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
         }
     }

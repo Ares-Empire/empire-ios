@@ -87,19 +87,240 @@ struct ClimateTests {
 
     @Test func meanUsesOnlyOnlineFixedSensorsWithReadings() throws {
         let devices = try Flat.devices([
-            device("ht:test_a", state: ["temp_c": 18.2, "online": true]),
-            device("ht:test_b", state: ["temp_c": 18.5, "online": true]),
-            device("ht:test_c", state: ["temp_c": 27, "online": false]),
+            device("ht:test_a", state: ["temp_c": 18.2, "online": true, "movable": false]),
+            device("ht:test_b", state: ["temp_c": 18.5, "online": true, "movable": false]),
+            device("ht:test_c", state: ["temp_c": 27, "online": false, "movable": false]),
             device("ht:test_d", state: ["temp_c": 28, "online": true, "movable": true]),
-            device("ht:test_e", state: ["online": true]),
-            device("ht:test_f", state: ["temp_c": NSNull(), "online": true]),
-            device(Self.trv, kind: "trv", state: ["temp_c": 40, "online": true]),
+            device("ht:test_e", state: ["online": true, "movable": false]),
+            device("ht:test_f", state: ["temp_c": NSNull(), "online": true, "movable": false]),
+            device(Self.trv, kind: "trv", state: ["temp_c": 40, "online": true, "movable": false]),
         ])
         let mean = try #require(FlatTemperature(devices))
         #expect(mean.celsius == 18.4)
         #expect(mean.places == 2)
         #expect(FlatTemperature(Array(devices.dropFirst(2))) == nil)
         #expect(FlatTemperature([]) == nil)
+    }
+
+    /// The contract's rule needs `online: true` and `movable: false` said: a partial state (a reading without
+    /// `online`, or without `movable`) is not a current, fixed reading (Codex's review of PR40, finding 6).
+    @Test func meanLeavesOutSensorsWithoutOnlineOrMovable() throws {
+        let fixed = try Flat.devices([device("ht:test_a", state: ["temp_c": 20, "online": true, "movable": false])])
+        let partial = try Flat.devices([
+            device("ht:test_b", state: ["temp_c": 30, "movable": false]),
+            device("ht:test_c", state: ["temp_c": 30, "online": true]),
+            device("ht:test_d", state: ["temp_c": 30, "online": NSNull(), "movable": NSNull()]),
+        ])
+        #expect(FlatTemperature(fixed + partial) == FlatTemperature(fixed))
+        #expect(FlatTemperature(fixed)?.celsius == 20)
+        #expect(FlatTemperature(partial) == nil)
+        #expect(partial.map(\.state.isReportedOnline) == [false, true, false])
+        #expect(partial.map(\.state.isFixed) == [true, false, false])
+        // Switches keep their own reading: no `online` there is online.
+        #expect(DeviceState(fields: [:]).online)
+        #expect(!DeviceState(fields: [:]).isReportedOnline)
+    }
+
+    /// Offline, the row shows only the target flatd confirmed: never a draft, a request on its way or a pending
+    /// target (Codex's review of PR40, finding 1).
+    @Test func offlineThermostatShowsOnlyTheConfirmedTarget() {
+        let offline = DeviceState(fields: ["online": .bool(false), "target_c": .number(21),
+                                           "pending_target_c": .number(25)])
+        #expect(ThermostatTarget.shown(draft: 23, sending: 25, state: offline) == 21)
+        #expect(ThermostatTarget.shown(draft: nil, sending: nil, state: offline) == 21)
+        let unknown = DeviceState(fields: ["target_c": .number(21), "pending_target_c": .number(25)])
+        #expect(ThermostatTarget.shown(draft: 23, sending: 25, state: unknown) == 21)
+        let never = DeviceState(fields: ["online": .bool(false), "target_c": .null, "pending_target_c": .number(25)])
+        #expect(ThermostatTarget.shown(draft: 23, sending: 25, state: never) == nil)
+
+        let online = DeviceState(fields: ["online": .bool(true), "target_c": .number(21),
+                                          "pending_target_c": .number(25)])
+        #expect(ThermostatTarget.shown(draft: 23, sending: 24, state: online) == 23)
+        #expect(ThermostatTarget.shown(draft: nil, sending: 24, state: online) == 24)
+        #expect(ThermostatTarget.shown(draft: nil, sending: nil, state: online) == 25)
+        let settled = DeviceState(fields: ["online": .bool(true), "target_c": .number(21)])
+        #expect(ThermostatTarget.shown(draft: nil, sending: nil, state: settled) == 21)
+    }
+
+    /// − / + wait before sending; meanwhile someone else may set the same target. What is sent is compared with the
+    /// thermostat as it is when sending, so the same target is not sent again (Codex's review of PR40, finding 3).
+    @Test func aTargetAlreadyOnItsWayOrSetIsNotSentAgain() {
+        let tapped = DeviceState(fields: ["online": .bool(true), "target_c": .number(21)])
+        #expect(ThermostatTarget.needsSending(21.5, sending: nil, state: tapped))
+        #expect(!ThermostatTarget.needsSending(21, sending: nil, state: tapped))
+        let setElsewhere = DeviceState(fields: ["online": .bool(true), "target_c": .number(21.5)])
+        #expect(!ThermostatTarget.needsSending(21.5, sending: nil, state: setElsewhere))
+        let pendingElsewhere = DeviceState(fields: ["online": .bool(true), "target_c": .number(21),
+                                                    "pending_target_c": .number(21.5)])
+        #expect(!ThermostatTarget.needsSending(21.5, sending: nil, state: pendingElsewhere))
+        #expect(ThermostatTarget.needsSending(21, sending: nil, state: pendingElsewhere))
+        #expect(!ThermostatTarget.needsSending(21.5, sending: 21.5, state: tapped))
+        #expect(ThermostatTarget.needsSending(21.5, sending: 22, state: setElsewhere))
+        #expect(ThermostatTarget.needsSending(20, sending: nil, state: DeviceState(fields: [:])))
+    }
+
+    /// A thermostat state event with flatd's `updated_at` at `second` (08:30:<second>).
+    private func trvEvent(_ fields: [String: JSONValue], at second: Int) -> FlatEvent {
+        var fields = fields
+        fields["updated_at"] = .string(String(format: "2026-03-16T08:30:%02dZ", second))
+        return .state(id: Self.trv, state: DeviceState(fields: fields), source: "api")
+    }
+
+    /// This phone asks for a target; flatd answers with it pending (`updated_at` at `second`).
+    private func ask(_ store: FlatStore, _ transport: FakeTransport, _ celsius: Double, from target: Double,
+                     at second: Int) async throws {
+        transport.answer(post, body: radiator(target: target, pending: celsius, at: second))
+        store.setTarget(Self.trv, celsius: celsius)
+        try #require(await eventually { store.sendingTarget[Self.trv] == nil })
+        #expect(store.device(Self.trv)?.state.pendingTargetC == celsius)
+    }
+
+    /// flatd gives up on a target by clearing `pending_target_c` while `target_c` stays (the POST had answered 200):
+    /// the store keeps that until the next change of the target (Codex's review of PR40, finding 5).
+    @Test func aTargetFlatdGaveUpOnIsKeptUntilTheNextChange() async throws {
+        let (store, transport, _, _) = Flat.store()
+        defer { store.retire() }
+        store.apply(.snapshot(devices: try Flat.devices([radiator(target: 19)]), modes: nil))
+
+        try await ask(store, transport, 24, from: 19, at: 20)
+        store.apply(trvEvent(["pending_target_c": .null], at: 21))
+        #expect(store.targetNotTaken[Self.trv] == TargetNotTaken(asked: 24, still: 19))
+        // A packet that changes nothing about the target keeps it; so does a snapshot that still shows it.
+        store.apply(trvEvent(["current_c": .number(30), "valve_pct": .number(0)], at: 22))
+        #expect(store.targetNotTaken[Self.trv] == TargetNotTaken(asked: 24, still: 19))
+        store.apply(.snapshot(devices: try Flat.devices([radiator(target: 19, at: 23)]), modes: nil))
+        #expect(store.targetNotTaken[Self.trv] == TargetNotTaken(asked: 24, still: 19))
+        // The thermostat reports the target late: that is the next change.
+        store.apply(trvEvent(["target_c": .number(24)], at: 24))
+        #expect(store.targetNotTaken.isEmpty)
+
+        // A confirmation is no give-up.
+        try await ask(store, transport, 22, from: 24, at: 25)
+        store.apply(trvEvent(["target_c": .number(22), "pending_target_c": .null], at: 26))
+        #expect(store.targetNotTaken.isEmpty)
+
+        // Given up again; a new target from the app clears it at once.
+        try await ask(store, transport, 26, from: 22, at: 27)
+        store.apply(trvEvent(["pending_target_c": .null], at: 28))
+        #expect(store.targetNotTaken[Self.trv] == TargetNotTaken(asked: 26, still: 22))
+        try await ask(store, transport, 23, from: 22, at: 29)
+        #expect(store.targetNotTaken.isEmpty)
+
+        // A new target from elsewhere clears it too, and a snapshot with another target.
+        store.apply(trvEvent(["pending_target_c": .null], at: 30))
+        #expect(store.targetNotTaken[Self.trv] == TargetNotTaken(asked: 23, still: 22))
+        store.apply(trvEvent(["pending_target_c": .number(20)], at: 31))
+        #expect(store.targetNotTaken.isEmpty)
+        try await ask(store, transport, 21, from: 22, at: 32)
+        store.apply(trvEvent(["pending_target_c": .null], at: 33))
+        #expect(store.targetNotTaken[Self.trv] == TargetNotTaken(asked: 21, still: 22))
+        store.apply(.snapshot(devices: try Flat.devices([radiator(target: 20, at: 34)]), modes: nil))
+        #expect(store.targetNotTaken.isEmpty)
+    }
+
+    /// Only the newest target this phone asked for: a target someone else set that flatd gives up on is theirs, and a
+    /// snapshot never finds a give-up (a pending target gone across a reconnect may be flatd's restart).
+    @Test func onlyThisPhonesNewestTargetCanBeNotTaken() async throws {
+        let (store, transport, _, _) = Flat.store()
+        defer { store.retire() }
+        store.apply(.snapshot(devices: try Flat.devices([radiator(target: 19, pending: 24)]), modes: nil))
+        store.apply(trvEvent(["pending_target_c": .null], at: 20))
+        #expect(store.targetNotTaken.isEmpty)
+
+        try await ask(store, transport, 22, from: 19, at: 21)
+        store.apply(.snapshot(devices: try Flat.devices([radiator(target: 19, at: 22)]), modes: nil))
+        #expect(store.targetNotTaken.isEmpty)
+        // Asked before the reconnect: a give-up after it is not this phone's to report.
+        store.apply(trvEvent(["pending_target_c": .number(22)], at: 23))
+        store.apply(trvEvent(["pending_target_c": .null], at: 24))
+        #expect(store.targetNotTaken.isEmpty)
+
+        // Someone else replaced this phone's target: their give-up is not said here either.
+        try await ask(store, transport, 23, from: 19, at: 25)
+        store.apply(trvEvent(["pending_target_c": .number(25)], at: 26))
+        store.apply(trvEvent(["pending_target_c": .null], at: 27))
+        #expect(store.targetNotTaken.isEmpty)
+    }
+
+    /// A replacement that can't reach the gateway (504) makes flatd clear the earlier pending target without knowing
+    /// whether the thermostat took it: no "Didn't take" for it, whichever of the 504 and the clearing comes first
+    /// (Codex's fix check of PR40, finding 1).
+    @Test(arguments: [false, true])
+    func aPendingTargetClearedByAFailedReplacementIsNotNotTaken(clearedFirst: Bool) async throws {
+        let (store, transport, _, _) = Flat.store()
+        defer { store.retire() }
+        store.apply(.snapshot(devices: try Flat.devices([radiator(target: 21)]), modes: nil))
+        try await ask(store, transport, 22, from: 21, at: 20)
+
+        let reply = AsyncStream<Void>.makeStream()
+        defer { reply.continuation.finish() }
+        transport.answer(post, status: 504, body: ["error": "Gateway unavailable"]) {
+            for await _ in reply.stream {}
+        }
+        store.setTarget(Self.trv, celsius: 23)
+        try #require(await eventually { transport.bodies(for: post).count == 2 })
+        if clearedFirst { store.apply(trvEvent(["pending_target_c": .null], at: 21)) }
+        reply.continuation.finish()
+        try #require(await eventually { !store.isWorking("target:" + Self.trv) })
+        #expect(store.offer?.message == ClimateWords.targetNotSent())
+        if !clearedFirst { store.apply(trvEvent(["pending_target_c": .null], at: 21)) }
+        #expect(store.device(Self.trv)?.state.pendingTargetC == nil)
+        #expect(store.targetNotTaken.isEmpty)
+        // Nor later: the thermostat's next packet, or its report of 22 after all.
+        store.apply(trvEvent(["valve_pct": .number(10)], at: 22))
+        #expect(store.targetNotTaken.isEmpty)
+    }
+
+    /// A status read that crossed the command's answer on the way (older by flatd's `updated_at`, still without the
+    /// pending target) is not flatd giving up (Codex's fix check of PR40, finding 3).
+    @Test func anOlderEventAfterTheAnswerIsNoGiveUp() async throws {
+        let (store, transport, _, _) = Flat.store()
+        defer { store.retire() }
+        store.apply(.snapshot(devices: try Flat.devices([radiator(target: 19)]), modes: nil))
+        try await ask(store, transport, 24, from: 19, at: 30)
+        store.apply(trvEvent(["target_c": .number(19), "pending_target_c": .null], at: 29))
+        #expect(store.targetNotTaken.isEmpty)
+        // The target is still awaited: flatd's own pending event, then its give-up, is said.
+        store.apply(trvEvent(["target_c": .number(19), "pending_target_c": .number(24)], at: 30))
+        store.apply(trvEvent(["pending_target_c": .null], at: 50))
+        #expect(store.targetNotTaken[Self.trv] == TargetNotTaken(asked: 24, still: 19))
+    }
+
+    @Test func givingUpIsReadFromOneChangeOfTheState() {
+        func state(target: Double?, pending: Double?, at second: Int = 10) -> DeviceState {
+            DeviceState(fields: ["target_c": target.map(JSONValue.number) ?? .null,
+                                 "pending_target_c": pending.map(JSONValue.number) ?? .null,
+                                 "updated_at": .string(String(format: "2026-03-16T08:30:%02dZ", second))])
+        }
+        func gaveUp(asked: Double?, _ before: DeviceState, _ after: DeviceState) -> TargetNotTaken? {
+            TargetNotTaken(asked: asked, before: before, patch: after, after: after)
+        }
+        let pending = state(target: 19, pending: 24)
+        #expect(gaveUp(asked: 24, pending, state(target: 19, pending: nil, at: 20)) == TargetNotTaken(asked: 24, still: 19))
+        #expect(gaveUp(asked: 24, pending, state(target: nil, pending: nil, at: 20)) == TargetNotTaken(asked: 24, still: nil))
+        #expect(gaveUp(asked: 24, pending, state(target: 24, pending: nil, at: 20)) == nil)
+        #expect(gaveUp(asked: 24, pending, state(target: 19, pending: 25, at: 20)) == nil)
+        #expect(gaveUp(asked: 24, state(target: 19, pending: nil), state(target: 18, pending: nil, at: 20)) == nil)
+        // Not this phone's newest target, or none asked: nothing to say.
+        #expect(gaveUp(asked: 23, pending, state(target: 19, pending: nil, at: 20)) == nil)
+        #expect(gaveUp(asked: nil, pending, state(target: 19, pending: nil, at: 20)) == nil)
+        // Older than the state shown: a crossed status read. A change without `updated_at` counts as news.
+        #expect(gaveUp(asked: 24, pending, state(target: 19, pending: nil, at: 5)) == nil)
+        let undated = DeviceState(fields: ["target_c": .number(19), "pending_target_c": .null])
+        #expect(TargetNotTaken(asked: 24, before: pending, patch: undated, after: pending.merging(undated))
+                == TargetNotTaken(asked: 24, still: 19))
+
+        let notTaken = TargetNotTaken(asked: 24, still: 19)
+        #expect(notTaken.holds(in: state(target: 19, pending: nil)))
+        #expect(!notTaken.holds(in: state(target: 19, pending: 24)))
+        #expect(!notTaken.holds(in: state(target: 20, pending: nil)))
+        #expect(TargetNotTaken(asked: 24, still: nil).holds(in: state(target: nil, pending: nil)))
+        #expect(!TargetNotTaken(asked: 24, still: nil).holds(in: state(target: 19, pending: nil)))
+
+        #expect(TargetNotTaken.stillAwaited(24, in: state(target: 19, pending: 24)))
+        #expect(TargetNotTaken.stillAwaited(24, in: state(target: 19, pending: nil)))
+        #expect(!TargetNotTaken.stillAwaited(24, in: state(target: 24, pending: nil)))
+        #expect(!TargetNotTaken.stillAwaited(24, in: state(target: 19, pending: 25)))
     }
 
     @Test func thermostatRangeAndStepping() {

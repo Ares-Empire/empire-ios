@@ -131,10 +131,10 @@ struct HomeScreen: View {
                 : AnyLayout(HStackLayout(spacing: 10))
             layout {
                 if hasSensors {
-                    TemperatureTile(temperature: store.flatTemperature) {
-                        let destination = store.thermostats.isEmpty ? "climate-card" : "radiator"
+                    let toRadiator = !store.thermostats.isEmpty
+                    TemperatureTile(temperature: store.flatTemperature, showsRadiator: toRadiator) {
                         withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
-                            scroll.scrollTo(destination, anchor: .top)
+                            scroll.scrollTo(toRadiator ? "radiator" : "climate-card", anchor: .top)
                         }
                     }
                 }
@@ -184,10 +184,7 @@ private struct StatusSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
-                LiveDot(live: store.link == .live)
-                SectionHeading(text: linkWord)
-            }
+            LinkHeading(store: store)
             // While cooking, the cooking card below says it; the line would only repeat it.
             if store.hasSnapshot, !store.isCooking {
                 // While the front door's grace runs or the alarm went off, "All quiet" would be wrong, and so it is
@@ -201,28 +198,11 @@ private struct StatusSummary: View {
                         .contentTransition(.opacity)
                         .padding(.top, 6)
                 }
-                if store.link != .live, let seen = store.lastSeen {
-                    Text(verbatim: store.link == .offline
-                         ? FlatWords.lastSeen(seen, now: .now) + " · " + FlatdError.unreachable.message()
-                         : FlatWords.lastSeen(seen, now: .now))
-                        .font(AppFont.text(13)).foregroundStyle(Ink.muted).lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-                }
+                LastSeenLine(store: store)
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("arestia.home.connection-status")
-    }
-
-    private var linkWord: String {
-        switch store.link {
-        case .live: String(localized: "Live")
-        // Back from the background or the stream cut: the last state stays, said honestly as not live yet.
-        case .connecting: store.isReconnecting ? String(localized: "Reconnecting…") : String(localized: "Connecting")
-        case .offline: String(localized: "Not reachable")
-        case .refused: String(localized: "Key refused")
-        case .notSetUp: String(localized: "Not connected")
-        }
     }
 }
 
@@ -325,6 +305,8 @@ private struct HomeActionTile: View {
 
 private struct TemperatureTile: View {
     let temperature: FlatTemperature?
+    /// Where a tap goes: the first radiator, else the Climate card (a flat with sensors only).
+    let showsRadiator: Bool
     let action: () -> Void
 
     var body: some View {
@@ -335,7 +317,7 @@ private struct TemperatureTile: View {
         }
         .buttonStyle(PressedScale())
         .accessibilityLabel(Text(verbatim: ClimateWords.temperatureTileLabel(temperature)))
-        .accessibilityHint(Text("Shows the radiator"))
+        .accessibilityHint(showsRadiator ? Text("Shows the radiator") : Text("Shows the Climate section"))
     }
 }
 

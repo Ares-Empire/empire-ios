@@ -87,7 +87,7 @@ SHOTS = [
          "light", 12, NUMBERS),
     Shot("aresium", "03-overview-dark", "Three months of spending by category, with the monthly chart",
          "dark", 6, ("-sampleData", "-sampleOverview")),
-    Shot("aresium", "04-red-mode", "Red mode: the overview with its chart, scrolled down to the ARESIUM band",
+    Shot("aresium", "04-red-mode", "The overview with its chart, scrolled down to the ARESIUM band",
          "dark", 6, ("-sampleData", "-sampleRed", "-sampleOverview", "-scrollToEnd")),
     Shot("aresium", "05-income-dark", "The income side: where the money came from over three months",
          "dark", 6, ("-sampleData", "-sampleIncome", "-sampleOverview")),

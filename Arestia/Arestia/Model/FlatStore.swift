@@ -98,6 +98,12 @@ final class FlatStore {
     /// A thermostat's target sent, until flatd answered that very request (its state's `pending_target_c` then says
     /// the rest: on its way until the thermostat reports it).
     private(set) var sendingTarget: [String: Double] = [:]
+    /// A thermostat's target flatd gave up on (its state's `pending_target_c` back to null without `target_c` reaching
+    /// it): said in its row until the next change of its target. Only for the newest target this phone asked for
+    /// (`targetAsked`), never for a pending target flatd cleared for another reason (Codex's fix check of PR40).
+    private(set) var targetNotTaken: [String: TargetNotTaken] = [:]
+    /// The newest target this phone asked each thermostat for, while flatd may still confirm it or give up on it.
+    private var targetAsked: [String: Double] = [:]
     private var targetNewest: [String: Int] = [:]
     private var targetRequests = 0
     /// A movable sensor's room asked for, until flatd answered (`.some(nil)`: "not placed").
@@ -351,6 +357,8 @@ final class FlatStore {
         working = []
         settingLevel = [:]
         sendingTarget = [:]
+        targetNotTaken = [:]
+        targetAsked = [:]
         placing = [:]
         dragging = [:]
         pending = [:]
@@ -637,6 +645,16 @@ final class FlatStore {
             self.motionLights = motionLights ?? []
             self.alarm = alarm.alarm
             armConfirmation = nil
+            // A snapshot says what is, not what happened: it keeps a target not taken while that still holds, and never
+            // finds a new one (a pending target gone across a reconnect may as well be flatd's restart).
+            targetNotTaken = targetNotTaken.filter { id, notTaken in
+                devices.first { $0.id == id }.map { notTaken.holds(in: $0.state) } ?? false
+            }
+            // A target asked for stays awaited only while flatd still has it pending (or the request is on its way).
+            targetAsked = targetAsked.filter { id, asked in
+                sendingTarget[id] != nil || devices.first { $0.id == id }?.state.pendingTargetC
+                    .map { ThermostatTarget.same($0, asked) } == true
+            }
             if let pairingID {
                 enqueueNameWrite { connection, hold in connection.remember(devices, for: pairingID, hold: hold) }
             }
@@ -645,7 +663,9 @@ final class FlatStore {
         case let .state(id, patch, _):
             guard let index = devices.firstIndex(where: { $0.id == id }) else { return }
             revisions[id, default: 0] += 1
-            devices[index].state = devices[index].state.merging(patch)
+            let earlier = devices[index].state
+            devices[index].state = earlier.merging(patch)
+            if devices[index].isThermostat { followTarget(id, before: earlier, patch: patch) }
             // flatd confirms the position asked for (as its target, or the blind is there): its state is shown now.
             if let asked = pending[id], patch.target == asked || (patch.position == asked && patch.moving == nil) {
                 pending[id] = nil
@@ -746,6 +766,19 @@ final class FlatStore {
         takeUnlessOlder(device)
     }
 
+    /// After a state event of a thermostat: flatd gave up on the target this phone asked for last (said in its row), an
+    /// earlier give-up no longer holds, or the target asked for is no longer awaited (reported, or replaced elsewhere
+    /// once this phone's request was answered).
+    private func followTarget(_ id: String, before: DeviceState, patch: DeviceState) {
+        guard let state = device(id)?.state else { return }
+        let gaveUp = TargetNotTaken(asked: targetAsked[id], before: before, patch: patch, after: state)
+        targetNotTaken[id] = gaveUp ?? targetNotTaken[id].flatMap { $0.holds(in: state) ? $0 : nil }
+        if let asked = targetAsked[id],
+           gaveUp != nil || (sendingTarget[id] == nil && !TargetNotTaken.stillAwaited(asked, in: state)) {
+            targetAsked[id] = nil
+        }
+    }
+
     /// A device as flatd reported it, unless what is shown is newer by flatd's own `updated_at`.
     private func takeUnlessOlder(_ device: Device) {
         guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return }
@@ -754,6 +787,9 @@ final class FlatStore {
         }
         let before = controlState
         devices[index].state = devices[index].state.merging(device.state)
+        if let notTaken = targetNotTaken[device.id], !notTaken.holds(in: devices[index].state) {
+            targetNotTaken[device.id] = nil
+        }
         tell(.state(id: device.id, state: device.state, source: "api"))
         reloadChangedControls(since: before)
     }
@@ -1343,18 +1379,33 @@ final class FlatStore {
         let request = targetRequests
         targetNewest[id] = request
         sendingTarget[id] = celsius
+        targetAsked[id] = celsius
+        targetNotTaken[id] = nil                         // a new target is the next change
         let isNewest: @MainActor () -> Bool = { [weak self] in self?.targetNewest[id] == request }
         let sent = send("target:" + id, affects: id, blocking: false, stillWanted: isNewest) { client in
             try await client.setTarget(id, celsius: celsius)
         } done: { device, stamp in
-            if isNewest() { self.sendingTarget[id] = nil }
             self.take(device, since: stamp)
+            guard isNewest() else { return }
+            self.sendingTarget[id] = nil
+            // The stream may have brought the thermostat's report (or another target) before this answer.
+            if let state = self.device(id)?.state, !TargetNotTaken.stillAwaited(celsius, in: state) {
+                self.targetAsked[id] = nil
+            }
         } failed: {
-            if isNewest() { self.sendingTarget[id] = nil }
+            // Not sent (or not taken): nothing of this phone's is pending, so a pending target flatd clears now (a
+            // replacement that couldn't reach the gateway clears the earlier one) says nothing about the thermostat.
+            if isNewest() {
+                self.sendingTarget[id] = nil
+                self.targetAsked[id] = nil
+            }
         } recover: { error, _, _ in
             if error == .deviceDidNotAnswer { self.offer = UndoOffer(message: ClimateWords.targetNotSent()) }
         }
-        if !sent, isNewest() { sendingTarget[id] = nil }
+        if !sent, isNewest() {
+            sendingTarget[id] = nil
+            targetAsked[id] = nil
+        }
     }
 
     /// Places a movable sensor in one of its rooms, or nil for "not placed" (contract v1.9: nothing goes to the

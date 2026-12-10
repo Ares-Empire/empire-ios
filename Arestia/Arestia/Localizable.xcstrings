@@ -1175,6 +1175,62 @@
         }
       }
     },
+    "Didn't take %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ nicht übernommen"
+          }
+        }
+      }
+    },
+    "Didn't take %@ · still %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ nicht übernommen · noch %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Didn't take %1$@ · still %2$@"
+          }
+        }
+      }
+    },
+    "Didn't take %@ · still off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ nicht übernommen · noch aus"
+          }
+        }
+      }
+    },
+    "Didn't turn off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht ausgeschaltet"
+          }
+        }
+      }
+    },
+    "Didn't turn off · still %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht ausgeschaltet · noch %@"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "de" : {
@@ -2441,6 +2497,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zeigt jeden Ort"
+          }
+        }
+      }
+    },
+    "Shows the Climate section" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt den Bereich Klima"
           }
         }
       }
