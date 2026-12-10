@@ -33,7 +33,7 @@ enum AlarmDisarmHold: Equatable {
     }
 }
 
-enum AlarmAction: Equatable {
+nonisolated enum AlarmAction: Equatable, Sendable {
     case turnOn, turnOnAway, stayHome, switchToAway, cancel, turnOff, acknowledge
 
     var armMode: AlarmArmMode? {

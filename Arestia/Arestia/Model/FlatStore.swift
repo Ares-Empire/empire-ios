@@ -74,6 +74,7 @@ final class FlatStore {
     /// flatd's alarm as the stream and the alarm's answers brought it (contract v1.11); nil: flatd has none (an older
     /// flatd, or no `[alarm]` in its config), so Home shows nothing of it. Shown as live only while the link is.
     private(set) var alarm: FlatAlarm?
+    private var tappedAlarmAction: AlarmAction?
     /// A Turn on that flatd answered with what isn't watched: the alert "Arm anyway?" until the person chose, the alarm
     /// changed (an `alarm` event, a snapshot, a reply), the link dropped, or a minute passed.
     var armConfirmation: AlarmArmConfirmation?
@@ -1200,9 +1201,28 @@ final class FlatStore {
     /// While Face ID or the passcode is asked before turning off.
     static let alarmCheckKey = "alarm-owner"
 
+    var alarmActions: [AlarmAction] {
+        guard link == .live, let alarm else { return [] }
+        return AlarmWords.actions(alarm, route: activeRoute)
+    }
+
+    var spinningAlarmAction: AlarmAction? { isWorkingOnAlarm ? tappedAlarmAction : nil }
+
+    func canPerformAlarmAction(_ action: AlarmAction) -> Bool {
+        !isWorkingOnAlarm && alarmActions.contains(action) && !(action.needsHome && alarmOffNeedsHome)
+    }
+
+    func performAlarmAction(_ action: AlarmAction) {
+        guard canPerformAlarmAction(action) else { return }
+        if let mode = action.armMode { armAlarm(mode: mode) }
+        else { disarmAlarm() }
+        tappedAlarmAction = action
+    }
+
     /// Requests the mode selected on the card. Only the server's reply changes what the card shows.
     func armAlarm(mode: AlarmArmMode = .leave) {
         guard link == .live, !isWorkingOnAlarm else { return }
+        tappedAlarmAction = nil
         armConfirmation = nil
         arm(mode: mode, accepting: nil)
     }
@@ -1211,7 +1231,8 @@ final class FlatStore {
     /// than a minute ago); otherwise nothing is sent and the card shows the alarm as it is.
     func armAnyway(_ confirmation: AlarmArmConfirmation) {
         armConfirmation = nil
-        guard canConfirmArm(confirmation) else { return }
+        guard !isWorkingOnAlarm, canConfirmArm(confirmation) else { return }
+        tappedAlarmAction = nil
         arm(mode: confirmation.mode, accepting: confirmation)
     }
 
@@ -1277,6 +1298,7 @@ final class FlatStore {
             offer = UndoOffer(message: AlarmWords.offNeedsHome())
             return
         }
+        tappedAlarmAction = nil
         guard alarm.state != .exiting else {
             sendDisarm(asked: nil)
             return

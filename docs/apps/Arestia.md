@@ -251,12 +251,20 @@ Home shows temperature and flatd's chosen tiles first, then active Cooking, Fans
 
 ### The alarm (B423d, B443c)
 
-The card on Home reads the live alarm from flatd. Home mode and the route-specific Turn on button require flatd
-1.13 or later. Older alarm responses keep their original state wording, and an absent alarm removes the card.
+The card on Home reads the live alarm from flatd. Plain **Turn on** uses the server's default and works with older
+flatd versions that support alarms. **Turn on (away)**, **Staying home**, and **Switch to away** require flatd 1.13 or
+later. The app keeps the original wording when older responses omit the mode and leaving-phase information.
+
+The app reads the cause, unwatched contacts and trouble as device IDs or as objects that can include an ID,
+a label, a reason or a timestamp. It uses the reported label when present and looks up a bare ID in the device list. An unfamiliar state shows "Alarm:
+unknown". An unreadable alarm in a snapshot also shows an unknown state. An event without a readable state is
+ignored. A snapshot with no alarm removes the card.
 
 - **Turn on** at home starts the leaving phase. **Turn on (away)** on the remote route arms away immediately.
 - During the leaving phase the card shows the current instruction and any time flatd supplies. **Staying home**
-  arms home immediately. **Cancel** remains limited to the leaving phase and the home route.
+  arms home immediately. **Cancel** works on the home route without Face ID because its request only cancels arming
+  during the leaving phase. If the alarm has armed by the time the request arrives, the app leaves it armed, shows
+  the returned state and explains that cancellation was too late.
 - The armed card shows when protection started, with separate wording for home mode. **Switch to away** is
   available remotely in home mode and on both routes after an exit expiry. The home-mode coverage line describes
   contacts by role until flatd exposes their labels by role. Unwatched contacts, missing remote alerts and trouble

@@ -13,7 +13,7 @@ struct AlarmCard: View {
         let live = store.link == .live
         let state: FlatAlarm.State = live ? alarm.state : .unknown("")
         let urgent = state.isUrgent
-        let actions = live ? AlarmWords.actions(alarm, route: store.activeRoute) : []
+        let actions = store.alarmActions
         let small = actions.count == 1 && actions.first != .acknowledge ? actions.first : nil
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
@@ -84,29 +84,20 @@ struct AlarmCard: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func perform(_ action: AlarmAction) {
-        if let mode = action.armMode { store.armAlarm(mode: mode) }
-        else { store.disarmAlarm() }
-    }
-
-    private func enabled(_ action: AlarmAction) -> Bool {
-        !(action.needsHome && store.alarmOffNeedsHome)
-    }
-
     private func smallButton(_ action: AlarmAction) -> some View {
-        AlarmSmallButton(title: action.title(), busy: store.isWorkingOnAlarm, enabled: enabled(action)) {
-            perform(action)
+        AlarmSmallButton(title: action.title(), busy: store.spinningAlarmAction == action,
+                         enabled: store.canPerformAlarmAction(action)) {
+            store.performAlarmAction(action)
         }
     }
 
     private func formButton(_ action: AlarmAction, primary: Bool) -> some View {
-        let working = store.isWorkingOnAlarm
-        let spinning = action == .acknowledge ? working : primary && store.isWorking(FlatStore.alarmKey)
-        return Button { perform(action) } label: {
+        let spinning = store.spinningAlarmAction == action
+        return Button { store.performAlarmAction(action) } label: {
             wrapping(BusyLabel(text: Text(verbatim: action.title()), busy: spinning))
         }
         .buttonStyle(FormButtonStyle(kind: primary ? .primary : .secondary, accent: .arestia, busy: spinning))
-        .disabled(working || !enabled(action))
+        .disabled(!store.canPerformAlarmAction(action))
     }
 
     /// A button's words wrap onto more lines at the largest text sizes instead of being cut or shrunk (the form

@@ -406,12 +406,17 @@ and a stand-in viewer at `/viewer`.
 
 ### Fake alarm and door checks
 
-Use the fake pairing code for each simulator run. Set a card directly with
+Use the fake pairing code for each simulator run. The fake Front door starts a 90-second entry countdown when
+armed. The fake Balcony door triggers immediately in away mode, and home mode records its openings in history.
+During the leaving phase the fake arms away 15 seconds after the Front door closes. It arms home after five
+minutes if the door stays shut. Use `--entry-grace` to change the fake entry countdown.
+
+Set a card directly with
 `POST /fake/alarm?state=off|exiting|armed|entry|alarm`. Add `mode=home` for armed home, `armed_by=exit_timeout`
 for the expiry copy, or `next=home|none|away` to stage the leaving-phase variants. The hook also accepts
 `unwatched=1`, `trouble=1`, `report=0|1`, `grace=<seconds>` for entry and `late=1` for a late opening.
 `POST /fake/alarm-expire` finishes the current exit timer. Use `POST /fake/door-open` to open the fake entry door
 or `POST /fake/door?id=contact:door_2&leaf=closed` to close it. Use
 `POST /fake/online?id=contact:door_1&online=0` to show an offline contact, including its last seen time.
-Start with `--offline-contact` to get that fixture immediately. `--no-alarm` hides the card, `--alarm-report-down` simulates missing remote alerts, and `--remote-listener`
-refuses disarm on the fake remote listener.
+Start with `--offline-contact` to get that fixture immediately. `--no-alarm` hides the card, `--alarm-report-down`
+simulates missing remote alerts, and `--remote-listener` refuses disarm on the fake remote listener.

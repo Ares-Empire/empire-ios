@@ -74,16 +74,18 @@ struct AlarmWordsTests {
              "Side door opened: turn off now", "Side door geöffnet: jetzt ausschalten", nil, nil,
              [.acknowledge], [.acknowledge]),
             (.init(state: .alarm, since: clock, cause: door, mode: .away), "ALARM 14:02: Side door",
-             "ALARM 14:02: Side door", nil, nil, [.acknowledge], [.acknowledge])
+             "ALARM 14:02: Side door", nil, nil, [.acknowledge], [.acknowledge]),
+            (.init(state: .unknown("maintenance")), "Alarm: unknown", "Alarm: unbekannt",
+             nil, nil, [.turnOff], [.turnOff])
         ]
         for (alarm, english, german, detailEN, detailDE, home, remote) in cases {
             for (route, expected) in [(HomeRoute.home, home), (.remote, remote)] {
                 let actions = AlarmWords.actions(alarm, route: route)
+                // Pin the complete list so adding an obsolete action changes this assertion.
                 #expect(actions == expected)
                 for (language, title, detail) in [(AppLanguage.english, english, detailEN), (.german, german, detailDE)] {
                     #expect(AlarmWords.title(alarm, live: true, names: names, now: clock, language: language) == title)
                     #expect(AlarmWords.modeDetails(alarm, language: language) == detail)
-                    #expect(actions.allSatisfy { !["Arm now", "Jetzt scharf"].contains($0.title(language: language)) })
                 }
                 #expect(actions.filter(\.needsHome) == expected.filter { [.turnOff, .cancel, .acknowledge].contains($0) })
             }

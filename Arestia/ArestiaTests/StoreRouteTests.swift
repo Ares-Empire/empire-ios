@@ -145,6 +145,54 @@ struct StoreRouteTests {
         try await flat.snapshot(on: .home, stream: 3)
     }
 
+    @Test func alarmActionsAndAvailabilityFollowTheLiveRoute() async throws {
+        let flat = try Fixture()
+        let store = flat.store
+        defer { store.stop() }
+        let off = FlatAlarm(state: .off)
+        let leaving = FlatAlarm(state: .exiting)
+        let manualHome = FlatAlarm(state: .armed, mode: .home, armedBy: .manual)
+        let expiredHome = FlatAlarm(state: .armed, mode: .home, armedBy: .exitTimeout)
+        store.start()
+        try await flat.snapshot(on: .home, stream: 1, event: .snapshot(devices: [], modes: [], alarm: .present(off)))
+        #expect(store.alarmActions == [.turnOn])
+        #expect(store.canPerformAlarmAction(.turnOn))
+
+        flat.paths.yield(FlatNetworkPath(wifi: false))
+        try await flat.snapshot(on: .remote, stream: 2, event: .snapshot(devices: [], modes: [], alarm: .present(off)))
+        #expect(store.alarmActions == [.turnOnAway])
+        #expect(store.canPerformAlarmAction(.turnOnAway))
+        #expect(!store.canPerformAlarmAction(.turnOn))
+
+        store.apply(.alarm(leaving))
+        #expect(store.alarmActions == [.stayHome, .cancel])
+        #expect(store.canPerformAlarmAction(.stayHome))
+        #expect(!store.canPerformAlarmAction(.cancel))
+        store.performAlarmAction(.cancel)
+
+        for alarm in [manualHome, expiredHome] {
+            store.apply(.alarm(alarm))
+            #expect(store.alarmActions == [.switchToAway, .turnOff])
+            #expect(store.canPerformAlarmAction(.switchToAway))
+            #expect(!store.canPerformAlarmAction(.turnOff))
+            store.performAlarmAction(.turnOff)
+        }
+        #expect(flat.transport.sent.allSatisfy { $0.httpMethod != "POST" })
+        #expect(store.alarmOffNeedsHome)
+
+        flat.paths.yield(FlatNetworkPath(wifi: true))
+        try await flat.snapshot(on: .home, stream: 3, event: .snapshot(devices: [], modes: [], alarm: .present(expiredHome)))
+        #expect(store.alarmActions == [.switchToAway, .turnOff])
+        #expect(store.canPerformAlarmAction(.switchToAway))
+        #expect(store.canPerformAlarmAction(.turnOff))
+        #expect(!store.alarmOffNeedsHome)
+        store.apply(.alarm(manualHome))
+        #expect(store.alarmActions == [.turnOff])
+        store.apply(.alarm(leaving))
+        #expect(store.alarmActions == [.stayHome, .cancel])
+        #expect(store.canPerformAlarmAction(.cancel))
+    }
+
     @Test func commandInFlightIsNeverSentAgainAfterRouteSwitch() async throws {
         let flat = try Fixture()
         let reply = AsyncStep()
