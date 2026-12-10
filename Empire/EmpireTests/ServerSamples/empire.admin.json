@@ -32,7 +32,7 @@
       "state": "open",
       "live": "€1,339 spent in October",
       "app": "aresium://",
-      "install": null,
+      "install": "https://aresium.de/app",
       "access": "granted"
     },
     {
@@ -177,6 +177,66 @@
   ],
   "addable": [],
   "chronicle": [
+    {
+      "at": "2026-12-07",
+      "project": "empire",
+      "text": "New Ares accounts are harder to misuse: one network can create at most 5 accounts an hour and ask for at most 5 confirmation and 5 password-reset emails, so nobody can make the Empire mail strangers' addresses in bulk. The owner now hears of a new account only once it has confirmed its email address, and the hub's sign-up and password pages say when a limit stopped the email."
+    },
+    {
+      "at": "2026-12-07",
+      "project": "aresium",
+      "text": "Aresium 1.0 is with Apple for review, the first Empire app sent to the App Store. Its privacy label lists one thing: a bank's file format, shared only if the person chooses to, and not linked to anyone. When Apple approves it, it goes live only once it is released by hand."
+    },
+    {
+      "at": "2026-12-07",
+      "project": "aresium",
+      "text": "Aresium 1.0 build 33 is on TestFlight, the first upload signed without Xcode's own login, so an upload no longer waits for an unlocked Mac. It brings what was asked for after trying 1.0 on the iPhone: imports named by their day, a sideways swipe between Expenses and Income on Overview and a month's page, and a tidier Numbers screen (a smaller € sign, the cards closer to the number). And the account server no longer writes anyone's IP address into its logs."
+    },
+    {
+      "at": "2026-12-06",
+      "project": "aresium",
+      "text": "Before the App Store, everything Aresium sends was checked for what it gives away. Contact & support without a login now asks for a name and shows the exact line that goes with the message (app, version, iOS, language). A bank's layout is shared only when its first line really is a header, so no payment's text can go with it; the server refuses any other and no longer keeps the app's version or language with it. Both changes come with the next build. In App Store Connect, Aresium is set to free in 174 countries, released by hand after Apple's review."
+    },
+    {
+      "at": "2026-12-06",
+      "project": "aresium",
+      "text": "Aresium 1.0 is on TestFlight (build 32), the version meant for the App Store. Settings lists every import, and any import can be deleted again with the payments it added; when a new payment matches one already there only by day and amount, Aresium asks whether it is the same. And a sort that fails after an update no longer locks anyone out: the app opens with the payments as they were stored."
+    },
+    {
+      "at": "2026-12-06",
+      "project": "empire",
+      "text": "The contact form and the bank sends are ready for strangers before Aresium goes to the App Store: each kind of send takes at most 300 a day and the owner gets at most 30 emails a day from them, records delete themselves after 12 months, and every email to the owner is built in one place, so nothing a sender types can pass for the server's own lines."
+    },
+    {
+      "at": "2026-12-05",
+      "project": "aresium",
+      "text": "Aresium's layout chooser now swipes as the lock screen's wallpapers do (build 31): its row of cards is the iPhone's own scrolling, one card a swipe, springing back at the ends, instead of a gesture and spring of its own."
+    },
+    {
+      "at": "2026-12-05",
+      "project": "aresium",
+      "text": "A receipt is now joined to a bank payment only while that payment is still free (build 30). If another receipt took it in the meantime, or the receipt was changed, Aresium says so and joins nothing; questions that no longer fit go away. In German the month's “Ergebnis” is now “Summe”, and the layout chooser swipes more lightly: a quarter of the way or a short flick turns to the next layout."
+    },
+    {
+      "at": "2026-12-05",
+      "project": "aresium",
+      "text": "Aresium has three layouts to choose from (build 29). It opens on Numbers: the month's result in large, income and expenses, and every month below with its bar. Categories shows three numbers above one list, and Graph is the screen as it was. They are switched the way iPhone wallpapers are: hold an empty spot, swipe, use. The cards in the chooser are the real screens with one's own data. The tour explains the layout in use. A widget or a message now leads to the right page even when a window is open, and waits while something is being typed there."
+    },
+    {
+      "at": "2026-12-05",
+      "project": "arestia",
+      "text": "The flat's hall got a light that turns on by itself: an LED rail in a corner, which the flat service dims up when the motion sensor sees someone and off again soon after. Each part of the day has its own brightness and time to stay on (a little brighter in the evening, very low at night, only when it is dark). Arestia build 7 shows it with a brightness slider and a Motion screen where these phases are set on a 24-hour bar."
+    },
+    {
+      "at": "2026-12-04",
+      "project": "aresium",
+      "text": "Aresium shows everything now and runs entirely on the iPhone (build 28). Each month ends with \"Not counted\": transfers between one's own accounts and money put into savings or investments, with their lists, so a wrongly sorted one can be found and corrected. Under the month's heading stand the other total and whether the month ended up or down. Categories can be searched, and correcting one can apply to this payment and new ones only. Trade Republic's files are read, and salaries are sorted better. The app no longer has a login or any connection to a server. It is the first build on the way to the App Store."
+    },
+    {
+      "at": "2026-12-03",
+      "project": "aresus",
+      "text": "The always-on computer in the flat is now on Aresus's overview: whether it is connected and whether its flat service is running, with its history behind a tap. And a question from Claude can carry a command or text with its own copy button (Aresus build 13)."
+    },
     {
       "at": "2026-11-19",
       "project": "aresium",
@@ -485,7 +545,7 @@
     {
       "at": "2026-10-25",
       "project": "empire",
-      "text": "Every Empire app got light mode: Settings → Appearance (like the iPhone, light or dark) in each app, with every colour shared as a light and a dark value, so each future app has both from its first screen. Aresium keeps its red mode on top of either; the Empire app becomes a marble hall by day (ivory wall, antique gold, the bust as a faint relief); the widgets follow the home screen."
+      "text": "Every Empire app got light mode: Settings → Appearance (like the iPhone, light or dark) in each app, with every colour shared as a light and a dark value, so each future app has both from its first screen. The Empire app becomes a marble hall by day (ivory wall, antique gold, the bust as a faint relief); the widgets follow the home screen."
     },
     {
       "at": "2026-10-25",
@@ -550,7 +610,7 @@
     {
       "at": "2026-10-23",
       "project": "aresium",
-      "text": "The Aresium iPhone app grew to the full mobile site: transaction detail and recategorise, import (button and share sheet), the red Aresium mode with the ARESIUM band and intro, and two home-screen widgets (this month's spending line; Groceries + Drogerie). The server now also sends the recategorise choices and each month's running total; the old browser calculation and the paint animation are gone."
+      "text": "The Aresium iPhone app grew to the full mobile site: transaction detail and recategorise, import (button and share sheet), and two home-screen widgets (this month's spending line; Groceries + Drogerie). The server now also sends the recategorise choices and each month's running total; the old browser calculation and the paint animation are gone."
     },
     {
       "at": "2026-10-23",
