@@ -2445,12 +2445,32 @@
         }
       }
     },
+    "Temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperatur"
+          }
+        }
+      }
+    },
     "Temperature, %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temperatur, %@"
+          }
+        }
+      }
+    },
+    "Temperature, no place reporting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperatur, kein Ort meldet sich"
           }
         }
       }

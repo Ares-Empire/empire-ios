@@ -11,16 +11,21 @@ enum ClimateWords {
         number(celsius, language: language) + "\u{202F}°C"
     }
 
+    /// Home's temperature tile: "Temperature" ("Temperatur").
     static func temperatureTileTitle(language: AppLanguage = .current) -> String {
+        language.string("Temperature")
+    }
+
+    /// The tile's title where the whole word doesn't fit on one line (the four-tile row of a flatd without tiles):
+    /// "Temp.", in both languages.
+    static func temperatureTileShortTitle(language: AppLanguage = .current) -> String {
         language.string("Temp.")
     }
 
-    static func temperatureTileValue(_ flat: FlatTemperature?, language: AppLanguage = .current) -> String {
-        flat.map { temperature($0.celsius, language: language) } ?? "–"
-    }
-
+    /// VoiceOver's label for the tile, which always says what the tile is: "Temperature, 20.4 °C", or "Temperature,
+    /// no place reporting" while no fixed sensor reports.
     static func temperatureTileLabel(_ flat: FlatTemperature?, language: AppLanguage = .current) -> String {
-        guard let flat else { return language.string("No place reporting") }
+        guard let flat else { return language.string("Temperature, no place reporting") }
         return language.string("Temperature, \(temperature(flat.celsius, language: language))")
     }
 

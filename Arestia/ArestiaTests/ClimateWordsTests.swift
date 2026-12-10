@@ -11,14 +11,25 @@ struct ClimateWordsTests {
         let flat = try #require(FlatTemperature(sensors))
         #expect(ClimateWords.target(4, language: .english) == "Off")
         #expect(ClimateWords.target(4, language: .german) == "Aus")
-        #expect(ClimateWords.temperatureTileTitle(language: .english) == "Temp.")
-        #expect(ClimateWords.temperatureTileTitle(language: .german) == "Temp.")
-        #expect(ClimateWords.temperatureTileValue(flat, language: .english) == "18.7\u{202F}°C")
-        #expect(ClimateWords.temperatureTileValue(flat, language: .german) == "18,7\u{202F}°C")
-        #expect(ClimateWords.temperatureTileValue(nil, language: .english) == "–")
-        #expect(ClimateWords.temperatureTileValue(nil, language: .german) == "–")
+        #expect(ClimateWords.temperatureTileTitle(language: .english) == "Temperature")
+        #expect(ClimateWords.temperatureTileTitle(language: .german) == "Temperatur")
+        #expect(ClimateWords.temperatureTileShortTitle(language: .english) == "Temp.")
+        #expect(ClimateWords.temperatureTileShortTitle(language: .german) == "Temp.")
+        #expect(ClimateWords.number(flat.celsius, language: .english) == "18.7")
+        #expect(ClimateWords.number(flat.celsius, language: .german) == "18,7")
         #expect(ClimateWords.temperatureTileLabel(flat, language: .english) == "Temperature, 18.7\u{202F}°C")
         #expect(ClimateWords.temperatureTileLabel(flat, language: .german) == "Temperatur, 18,7\u{202F}°C")
+    }
+
+    /// Sensors but none reporting: VoiceOver still says what the tile is (the visible title is replaced by the label).
+    @Test func temperatureTileLabelWithoutAReadingNamesTheTile() throws {
+        let sensors = try Flat.devices([
+            ["id": "ht:sample", "kind": "ht", "state": ["temp_c": 18.7, "online": false]],
+        ])
+        #expect(FlatTemperature(sensors) == nil)
+        #expect(ClimateWords.temperatureTileLabel(FlatTemperature(sensors), language: .english)
+                == "Temperature, no place reporting")
+        #expect(ClimateWords.temperatureTileLabel(nil, language: .german) == "Temperatur, kein Ort meldet sich")
     }
 
     @Test func placeLinesAndOpenCountInBothLanguages() throws {
