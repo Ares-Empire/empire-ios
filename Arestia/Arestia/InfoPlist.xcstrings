@@ -52,6 +52,23 @@
         }
       }
     },
+    "NSFaceIDUsageDescription" : {
+      "comment" : "Why Arestia asks for Face ID (Home → the alarm → Turn off)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID bestätigt, dass du es bist, bevor die Alarmanlage der Wohnung ausgeschaltet wird."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Face ID confirms it's you before the flat's alarm is switched off."
+          }
+        }
+      }
+    },
     "NSLocalNetworkUsageDescription" : {
       "comment" : "Why Arestia asks for the local network (finding flatd, switching devices)",
       "localizations" : {

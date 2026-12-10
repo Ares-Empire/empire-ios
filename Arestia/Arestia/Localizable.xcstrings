@@ -137,6 +137,66 @@
         }
       }
     },
+    "%@ opened %@ (reported late): turn off now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ um %@ geöffnet (spät gemeldet): jetzt ausschalten"
+          }
+        }
+      }
+    },
+    "%@ opened %@ (reported late): turn off within %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ um %@ geöffnet (spät gemeldet): ausschalten in %@"
+          }
+        }
+      }
+    },
+    "%@ opened (reported late): turn off now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ geöffnet (spät gemeldet): jetzt ausschalten"
+          }
+        }
+      }
+    },
+    "%@ opened (reported late): turn off within %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ geöffnet (spät gemeldet): ausschalten in %@"
+          }
+        }
+      }
+    },
+    "%@ opened: turn off now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ geöffnet: jetzt ausschalten"
+          }
+        }
+      }
+    },
+    "%@ opened: turn off within %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ geöffnet: ausschalten in %@"
+          }
+        }
+      }
+    },
     "%@ until %@" : {
       "localizations" : {
         "de" : {
@@ -425,6 +485,16 @@
         }
       }
     },
+    "A door" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Tür"
+          }
+        }
+      }
+    },
     "A new code from the same flatd" : {
       "localizations" : {
         "de" : {
@@ -445,6 +515,46 @@
         }
       }
     },
+    "ALARM %@: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALARM %@: %@"
+          }
+        }
+      }
+    },
+    "ALARM %@: %@ (reported late)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALARM %@: %@ (spät gemeldet)"
+          }
+        }
+      }
+    },
+    "ALARM: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALARM: %@"
+          }
+        }
+      }
+    },
+    "ALARM: %@ (reported late)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALARM: %@ (spät gemeldet)"
+          }
+        }
+      }
+    },
     "Add phase" : {
       "localizations" : {
         "de" : {
@@ -461,6 +571,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lüften"
+          }
+        }
+      }
+    },
+    "Alarm system off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarmanlage aus"
+          }
+        }
+      }
+    },
+    "Alarm: unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarm: unbekannt"
+          }
+        }
+      }
+    },
+    "Alarm: unknown (no connection)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarm: unbekannt (keine Verbindung)"
           }
         }
       }
@@ -541,6 +681,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arestia spricht mit flatd, dem Wohnungsdienst in deinem Heimnetz. Kein Konto, nur der Kopplungscode von flatd."
+          }
+        }
+      }
+    },
+    "Arm anyway" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem scharf schalten"
+          }
+        }
+      }
+    },
+    "Arm anyway?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem scharf schalten?"
+          }
+        }
+      }
+    },
+    "Arm now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt scharf"
+          }
+        }
+      }
+    },
+    "Armed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scharf"
+          }
+        }
+      }
+    },
+    "Armed since %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scharf seit %@"
+          }
+        }
+      }
+    },
+    "Arming had already ended, so nothing was cancelled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Scharfschalten war schon vorbei, darum wurde nichts abgebrochen."
+          }
+        }
+      }
+    },
+    "Arming: close the front door" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scharf schalten: Wohnungstür schließen"
           }
         }
       }
@@ -1091,6 +1301,16 @@
         }
       }
     },
+    "Face ID and the passcode aren't available right now. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID und der Code sind gerade nicht verfügbar. Versuch es noch mal."
+          }
+        }
+      }
+    },
     "Fans" : {
       "localizations" : {
         "de" : {
@@ -1307,6 +1527,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Heller"
+          }
+        }
+      }
+    },
+    "It was me: turn off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich war’s: ausschalten"
           }
         }
       }
@@ -1601,6 +1831,16 @@
         }
       }
     },
+    "No connection to the flat service, so nothing was sent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Verbindung zum Wohnungsdienst, darum wurde nichts gesendet."
+          }
+        }
+      }
+    },
     "No one is holding the light on" : {
       "localizations" : {
         "de" : {
@@ -1627,6 +1867,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kein Ort meldet sich"
+          }
+        }
+      }
+    },
+    "No remote alerts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Meldung aufs iPhone"
           }
         }
       }
@@ -1677,6 +1927,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht eingerichtet"
+          }
+        }
+      }
+    },
+    "Not watched while the alarm is on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht überwacht, solange der Alarm an ist."
+          }
+        }
+      }
+    },
+    "Not watched: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht überwacht: %@"
           }
         }
       }
@@ -1777,6 +2047,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Offline · zuletzt gesehen %@"
+          }
+        }
+      }
+    },
+    "Offline: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline: %@"
           }
         }
       }
@@ -2171,6 +2451,16 @@
         }
       }
     },
+    "Set a passcode on your iPhone to turn the alarm off here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege einen Code auf deinem iPhone fest, um den Alarm hier auszuschalten."
+          }
+        }
+      }
+    },
     "Setting to %@…" : {
       "localizations" : {
         "de" : {
@@ -2257,6 +2547,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopp"
+          }
+        }
+      }
+    },
+    "Switch the alarm off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarm ausschalten"
           }
         }
       }
@@ -2357,6 +2657,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die 3D-Wohnung ist gerade nicht da"
+          }
+        }
+      }
+    },
+    "The alarm changed meanwhile, so nothing was sent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Alarm hat sich inzwischen geändert, darum wurde nichts gesendet."
           }
         }
       }
@@ -2497,6 +2807,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "${fan} für ${minutes} Minuten einschalten"
+          }
+        }
+      }
+    },
+    "Turn off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschalten"
+          }
+        }
+      }
+    },
+    "Turn on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschalten"
+          }
+        }
+      }
+    },
+    "Turning off works on the home Wi-Fi" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschalten geht nur im WLAN zu Hause"
           }
         }
       }
@@ -2661,12 +3001,32 @@
         }
       }
     },
+    "offline" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
+          }
+        }
+      }
+    },
     "only when dark" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "nur bei Dunkelheit"
+          }
+        }
+      }
+    },
+    "open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offen"
           }
         }
       }

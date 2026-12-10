@@ -407,6 +407,46 @@ nonisolated struct FlatdClient: Sendable {
         return try decode(Device.self, data)
     }
 
+    // MARK: the alarm (contract v1.11)
+
+    // The app reads the alarm from the event stream only (the snapshot and its `alarm` events), so `GET /api/alarm` has
+    // no caller here.
+
+    /// `POST /api/alarm/arm`. A 409 that names what isn't watched is an answer, not a failure: the app asks "Arm
+    /// anyway?" and only then sends `accept_unwatched: true`. Works on both routes.
+    func armAlarm(now: Bool, acceptUnwatched: Bool) async throws -> AlarmArmAnswer {
+        let body = try JSONEncoder().encode(["now": now, "accept_unwatched": acceptUnwatched])
+        let (data, reply) = try await response(to: alarmRequest("api/alarm/arm", body: body))
+        if reply.statusCode == 409, let refusal = try? JSONDecoder().decode(AlarmUnwatchedRefusal.self, from: data),
+           !refusal.unwatched.isEmpty {
+            return .unwatched(refusal.unwatched, message: refusal.sentence)
+        }
+        guard (200..<300).contains(reply.statusCode) else { throw Self.rejection(reply.statusCode, data: data) }
+        return .done(try decode(FlatAlarm.self, data))
+    }
+
+    /// `POST /api/alarm/disarm`, marked as the app's (flatd records the source and reports every disarm off-site).
+    /// Callers send it only after a fresh Face ID or passcode and only on the home route; the remote listener refuses it
+    /// with a 403 and its own sentence (`.failed(status: 403, message:)`). `fromExiting`: Cancel while arming, which
+    /// needs no Face ID, so flatd is told to switch off only while it is still arming (`{"from": "exiting"}`); once
+    /// arming has ended flatd answers 409 with the alarm as it is now (`.noLongerArming`) and switches nothing off.
+    func disarmAlarm(fromExiting: Bool = false) async throws -> AlarmDisarmAnswer {
+        let body = try fromExiting ? JSONEncoder().encode(["from": "exiting"]) : Data("{}".utf8)
+        let (data, reply) = try await response(to: alarmRequest("api/alarm/disarm", body: body))
+        if fromExiting, reply.statusCode == 409,
+           let refusal = try? JSONDecoder().decode(AlarmNoLongerArming.self, from: data) {
+            return .noLongerArming(refusal.alarm)
+        }
+        guard (200..<300).contains(reply.statusCode) else { throw Self.rejection(reply.statusCode, data: data) }
+        return .done(try decode(FlatAlarm.self, data))
+    }
+
+    private func alarmRequest(_ path: String, body: Data) -> URLRequest {
+        var request = request(path, method: "POST", body: body, timeout: commandTimeout)
+        request.setValue("arestia", forHTTPHeaderField: "X-Flatd-Client")
+        return request
+    }
+
     /// A device command with a body as the 3D page sent it (BRIDGE.md: `request.body` is exactly flatd's body).
     func send(body: Data, to id: String) async throws -> Device {
         let timeout = Self.isLevelCommand(body) ? 45 : commandTimeout

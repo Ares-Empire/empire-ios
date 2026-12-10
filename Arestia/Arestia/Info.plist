@@ -22,6 +22,9 @@
 	<!-- Scanning the QR code flatd shows, once, to connect. -->
 	<key>NSCameraUsageDescription</key>
 	<string>Arestia reads the flat service's QR code to connect. Nothing is recorded.</string>
+	<!-- Turning the flat's alarm off asks for Face ID or the passcode each time (Model/AlarmAuthentication.swift). German in InfoPlist.xcstrings. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID confirms it's you before the flat's alarm is switched off.</string>
 	<!-- arestia://home and arestia://flat. Never a link with flatd's key: another app may claim the same scheme. -->
 	<key>CFBundleURLTypes</key>
 	<array>

@@ -341,13 +341,17 @@ nonisolated struct FlatScene: Identifiable, Equatable, Sendable, Decodable {
 /// One message of flatd's event stream (`/api/events`): a snapshot on connect, then one message per change, whoever
 /// made it (the app, Claude, a wall button, a timer).
 nonisolated enum FlatEvent: Equatable, Sendable {
-    case snapshot(devices: [Device], modes: [FlatMode]?, motionLights: [MotionLight]? = nil)
+    /// `alarm`: what the snapshot says of flatd's alarm (contract v1.11; absent from an older flatd or one without
+    /// `[alarm]` in its config).
+    case snapshot(devices: [Device], modes: [FlatMode]?, motionLights: [MotionLight]? = nil, alarm: AlarmSnapshot = .absent)
     case state(id: String, state: DeviceState, source: String?)
     case mode(FlatMode)
     case motionLight(MotionLight, source: String?)
     /// A device's own details changed (v1.3: it was renamed), whoever did it (`source`, "api" or "mcp"): its new
     /// `label` and `default_label`.
     case device(Device, source: String?)
+    /// The alarm changed (contract v1.11), whoever changed it.
+    case alarm(FlatAlarm)
     /// A message type this app does not know (newer flatd): ignored.
     case other
 
@@ -355,7 +359,7 @@ nonisolated enum FlatEvent: Equatable, Sendable {
     var json: Data? {
         let encoder = JSONEncoder()
         switch self {
-        case let .snapshot(devices, modes, _):
+        case let .snapshot(devices, modes, _, _):
             return try? encoder.encode(SnapshotOut(devices: devices, modes: modes ?? []))
         case let .state(id, state, source):
             return try? encoder.encode(StateOut(id: id, state: state, source: source))
@@ -363,7 +367,8 @@ nonisolated enum FlatEvent: Equatable, Sendable {
             return try? encoder.encode(ModeOut(mode: mode))
         case let .device(device, source):
             return try? encoder.encode(DeviceOut(device: device, source: source))
-        case .motionLight, .other:
+        // The 3D page has no part in the alarm.
+        case .motionLight, .alarm, .other:
             return nil
         }
     }
@@ -378,7 +383,8 @@ nonisolated enum FlatEvent: Equatable, Sendable {
         switch envelope.type {
         case "snapshot":
             guard let devices = envelope.devices else { return nil }
-            return .snapshot(devices: devices, modes: envelope.modes, motionLights: envelope.motionLights)
+            return .snapshot(devices: devices, modes: envelope.modes, motionLights: envelope.motionLights,
+                             alarm: envelope.alarm)
         case "state":
             guard let id = envelope.id, let state = envelope.state else { return nil }
             return .state(id: id, state: state, source: envelope.source)
@@ -388,6 +394,11 @@ nonisolated enum FlatEvent: Equatable, Sendable {
             return envelope.motionLight.map { .motionLight($0, source: envelope.source) }
         case "device":
             return envelope.device.map { .device($0, source: envelope.source) }
+        case "alarm":
+            // `{"type": "alarm", "alarm": {…}}`; the alarm's fields at the top level are read too. An alarm without a
+            // state word is no news of the alarm: ignored (unlike a snapshot's, which stands for the whole state).
+            if envelope.alarm != .absent { return envelope.readAlarm.map(FlatEvent.alarm) ?? .other }
+            return (try? JSONDecoder().decode(FlatAlarm.self, from: data)).map(FlatEvent.alarm) ?? .other
         default:
             return .other
         }
@@ -405,9 +416,12 @@ nonisolated enum FlatEvent: Equatable, Sendable {
 
         let motionLights: [MotionLight]?
         let motionLight: MotionLight?
+        let alarm: AlarmSnapshot
+        /// The `alarm` object when it reads as one (it has a state word); nil otherwise.
+        let readAlarm: FlatAlarm?
 
         private enum CodingKeys: String, CodingKey {
-            case type, devices, modes, id, state, source, mode, device
+            case type, devices, modes, id, state, source, mode, device, alarm
             case motionLights = "motion_lights"
             case motionLight = "motion_light"
         }
@@ -424,6 +438,18 @@ nonisolated enum FlatEvent: Equatable, Sendable {
             device = try? container.decodeIfPresent(Device.self, forKey: .device)
             motionLights = try? container.decodeIfPresent([MotionLight].self, forKey: .motionLights)
             motionLight = try? container.decodeIfPresent(MotionLight.self, forKey: .motionLight)
+            // No `alarm` (or null): flatd has none. One this app cannot read is an alarm in an unknown state, never
+            // no alarm and never the last state known.
+            if !container.contains(.alarm) || ((try? container.decodeNil(forKey: .alarm)) ?? false) {
+                alarm = .absent
+                readAlarm = nil
+            } else if let read = try? container.decode(FlatAlarm.self, forKey: .alarm) {
+                alarm = .present(read)
+                readAlarm = read
+            } else {
+                alarm = .present(FlatAlarm(state: .unknown(""), reportOK: nil))
+                readAlarm = nil
+            }
         }
     }
 }

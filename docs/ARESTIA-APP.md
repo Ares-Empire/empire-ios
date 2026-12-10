@@ -137,8 +137,9 @@ loaded with the key and never bundled.
   page is flatd's own, fetched from the proven flatd, and is trusted as that); and someone who can read flatd's
   machine (its `key.pem` and config) or this iPhone's Keychain, or who photographs the QR code while it is on screen:
   they have what flatd or the phone has.
-- **Two tabs and the gear** ("not many buttons and big menu"). **Home** shows the status, the top row,
-  the Cooking card while Cooking is active, then Fans, Lighting, Blinds, Climate, Doors and More.
+- **Two tabs and the gear** ("not many buttons and big menu"). **Home** shows the status, the alarm card when flatd
+  has an alarm (B423d), the top row, the Cooking card while Cooking is active, then Fans, Lighting, Blinds, Climate,
+  Doors and More.
   Fans have on/off, timers and time left. Blinds show their position and support dragging, up, favourite, down and
   stop. Climate opens the sensor places and holds the radiator thermostat. More holds plugs and other devices.
   **Flat** is the full-bleed 3D model. Settings holds the flat service's state and identity, Pair again, Forget this
@@ -395,11 +396,13 @@ Each round's cases are fixed in the private viewer with a phone test that fails 
 - Control Center controls: yes (above). Siri and Shortcuts: yes, also the way to NFC tags.
 - Home and lock screen widgets: not yet (owner, 2026-11-19).
 - Live Activities: a good fit later (cooking on the lock screen with Done cooking); not built.
-- Share sheet, Spotlight, Maps, Calendar, Face ID, on-device AI: none fit. The camera only reads flatd's QR code.
+- Face ID: only before turning the flat's alarm off (B423d), each time. Share sheet, Spotlight, Maps, Calendar,
+  on-device AI: none fit. The camera only reads flatd's QR code.
 
 ## Not in this repo
 
 flatd (its code and contract), the flat's model and the viewer stay private, in the owner's own folders. The fake flatd
 here has made-up devices only (Fan 1, Fan 2, Desk lamp, Blind 1, Blind 2, Plug 1, a corridor dimmer and motion sensor, and
-since B421 four temperature sensors, a radiator thermostat and two door contacts) and a stand-in page at `/viewer` that
-speaks the same bridge.
+since B421 four temperature sensors, a radiator thermostat and two door contacts; since B423d the alarm on those two
+doors, Front door for the entry grace and Balcony door at once) and a stand-in page at `/viewer` that speaks the same
+bridge.
