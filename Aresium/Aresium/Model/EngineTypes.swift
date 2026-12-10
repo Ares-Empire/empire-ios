@@ -251,6 +251,7 @@ nonisolated struct SortingPayment: Codable, Equatable, Sendable {
     /// which the own-transfer rules then leave out as the dashboard does.
     var externalId: String? = nil
     var id: String? = nil
+    var paysBack: [PaymentLink]? = nil
 }
 
 /// One name job: the full payment/receipt inputs and the bank lines checked on their own.

@@ -113,7 +113,7 @@ extension PhoneLedger {
     func changeBatch(ids: Set<String>, action: BatchLedgerAction, engine: AresiumEngine, catalog: CategoryCatalog,
                      language: AppLanguage = .current, span: BatchSpan = .oneMonth,
                      learnImmediately: Bool = false, ticking: String? = nil,
-                     expectedRevision: LedgerRevision? = nil) async throws -> BatchLedgerResult {
+                     expectedRevision: LedgerRevision? = nil, offerOnOtherSide: Set<String> = []) async throws -> BatchLedgerResult {
         assert(!Thread.isMainThread)
         let timing = PickerTiming.begin("batch.change")
         defer { timing.end() }
@@ -203,6 +203,10 @@ extension PhoneLedger {
         let source: CategorySource = followUp != nil && !learnImmediately ? .single : .manual
         do {
             if let ticking { insertChosen(ticking, after: try fetch(FetchDescriptor<StoredChosen>())) }
+            for name in offerOnOtherSide {
+                guard let id = list.id(named: name) else { throw LedgerError.notFound }
+                try setOtherSide(true, for: id, saving: false)
+            }
             // Both Switch and Add/Remove use this same mutation, learning and shop-follow-up path.
             for payment in payments where switching.contains(payment.id) {
                 payment.category = target

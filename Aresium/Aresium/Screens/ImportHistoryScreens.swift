@@ -11,12 +11,17 @@ struct ImportHistoryScreen: View {
     @State private var entries: [ImportListEntry]?
     @State private var problem: String?
     @State private var malformedCount = 0
+    @State private var malformedBalanceData = false
     @Environment(\.locale) private var locale
 
     var body: some View {
         ScrollView {
             if malformedCount > 0 {
                 FormProblem(text: String(localized: "Import membership is damaged for \(malformedCount) payments. They are outside the numbers."))
+            }
+            if malformedBalanceData {
+                FormProblem(text: String(localized: "Aresium could not open your data") + " · "
+                    + String(localized: "Balance after booking"))
             }
             if let entries {
                 if entries.isEmpty {
@@ -57,6 +62,7 @@ struct ImportHistoryScreen: View {
             let history = try await phone.ledger.importHistory()
             entries = history.entries
             malformedCount = history.malformedCount
+            malformedBalanceData = history.malformedBalanceData
         }
         catch { problem = error.ledgerFailureMessage }
     }
@@ -379,8 +385,9 @@ struct ImportReviewScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { plan in
-            Text(verbatim: ImportPresentation.deletion(plan.effects, earlier: false, language: language)
-                .items.joined(separator: "\n"))
+            let list = model.phone.catalog.map { PhoneCategoryList(catalog: $0, chosen: model.phone.summary.chosen,
+                                                                     language: language) }
+            Text(verbatim: ImportPresentation.merge(plan, list: list, language: language).joined(separator: "\n"))
         }
     }
 

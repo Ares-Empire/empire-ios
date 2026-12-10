@@ -34,18 +34,14 @@ extension PhoneLedger {
         guard export.payments.contains(where: { !($0.paysBack ?? []).isEmpty }) else { return }
         let list = PhoneCategoryList(catalog: catalog, chosen: export.categories)
         try Paybacks.validateStored(payments: export.payments, transferIDs: Set(list.sortingIDs.filter(list.isTransfer)))
-        let admission = PaymentAdmission(export.imports.map { record in
+        let history = export.schema < 11 ? earlierImportHistory(export.payments) : (export.payments, export.imports)
+        let admission = PaymentAdmission(history.1.map { record in
             var included = record
             included.isLeftOut = false
             return included
         })
-        let spans = importSpans(payments: export.payments, admission: admission)
-        let ibans = Dictionary(uniqueKeysWithValues: export.accounts.map { ($0.id, $0.iban) })
-        let context = export.payments.map { payment in
-            var row = payment.sorting(accountIban: ibans[payment.account] ?? nil)
-            row.id = payment.id
-            return row
-        }
+        let spans = importSpans(payments: history.0, admission: admission)
+        let context = transferContext(payments: history.0, accounts: export.accounts)
         let ledger = EnginePhoneLedger(importSpans: spans, excludedPaymentIds: [], transferContext: context,
                                        accounts: [], balanceObservations: [], balanceBreaks: [])
         let input = PhoneDashboard.input(payments: export.payments, list: list, today: today,

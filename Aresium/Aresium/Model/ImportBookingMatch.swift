@@ -31,7 +31,7 @@ nonisolated struct ImportBookingEvidence {
     let iban: String
     let name: [String]
     let text: [String]
-    private let balance: Decimal?
+    private let balances: Set<Decimal>
     private let textLength: Int
 
     private static func isTableField(_ value: JSONValue) -> Bool {
@@ -40,6 +40,11 @@ nonisolated struct ImportBookingEvidence {
     }
 
     init(text: String, name: String?, iban: String?, bankBalance: String?, raw: JSONValue?) {
+        let balance = bankBalance.flatMap { Decimal(string: $0, locale: Locale(identifier: "en_US_POSIX")) }
+        self.init(text: text, name: name, iban: iban, balances: Set(balance.map { [$0] } ?? []), raw: raw)
+    }
+
+    private init(text: String, name: String?, iban: String?, balances: Set<Decimal>, raw: JSONValue?) {
         let labels = Array(text.matches(of: Self.referenceLabels))
         var references = Self.camtReferences(in: raw)
         for (index, label) in labels.enumerated() where label.1.uppercased() == "EREF" {
@@ -47,8 +52,8 @@ nonisolated struct ImportBookingEvidence {
             if let value = Self.reference(String(text[label.range.upperBound..<end])) { references.insert(value) }
         }
         self.references = references
-        self.bankBalance = bankBalance
-        balance = bankBalance.flatMap { Decimal(string: $0, locale: Locale(identifier: "en_US_POSIX")) }
+        self.balances = balances
+        bankBalance = balances.count == 1 ? balances.first.map { NSDecimalNumber(decimal: $0).stringValue } : nil
         self.iban = (iban ?? "").filter { !$0.isWhitespace }.uppercased()
         self.name = Self.words(name ?? "")
         // Reference segments extend to the next label, or to the end of the field.
@@ -58,8 +63,7 @@ nonisolated struct ImportBookingEvidence {
 
     init(_ payment: LedgerPayment) {
         self.init(text: payment.text, name: payment.counterparty, iban: payment.counterpartyIban,
-                  bankBalance: payment.bankBalance ?? Self.bankGivenBalance(payment.balance, raw: payment.raw),
-                  raw: payment.raw)
+                  balances: Set((payment.balanceEvidence ?? []).map { Decimal($0.cents) / 100 }), raw: payment.raw)
     }
 
     /// The table readers take balances from a column. CAMT and MT940 calculate them from statement totals.
@@ -80,7 +84,7 @@ nonisolated struct ImportBookingEvidence {
     func conflicts(with other: Self) -> [Field] {
         var fields: [Field] = []
         if !references.isEmpty, !other.references.isEmpty, references != other.references { fields.append(.reference) }
-        if let balance, let otherBalance = other.balance, balance != otherBalance { fields.append(.balance) }
+        if !balances.isEmpty, !other.balances.isEmpty, balances.union(other.balances).count > 1 { fields.append(.balance) }
         if !iban.isEmpty, !other.iban.isEmpty, iban != other.iban { fields.append(.iban) }
         if !name.isEmpty, !other.name.isEmpty, !Self.contains(name, other.name) { fields.append(.counterparty) }
         return fields
@@ -88,7 +92,7 @@ nonisolated struct ImportBookingEvidence {
 
     func strength(with other: Self) -> Strength? {
         guard conflicts(with: other).isEmpty else { return nil }
-        if (!references.isEmpty && references == other.references) || (balance != nil && balance == other.balance) {
+        if (!references.isEmpty && references == other.references) || (balances.count == 1 && balances == other.balances) {
             return .strong
         }
         if (!iban.isEmpty && iban == other.iban) || Self.contains(name, other.name)
@@ -101,7 +105,7 @@ nonisolated struct ImportBookingEvidence {
         if name != other.name { fields.insert(.counterparty) }
         if iban != other.iban { fields.insert(.iban) }
         if references != other.references { fields.insert(.reference) }
-        if balance != other.balance { fields.insert(.balance) }
+        if balances != other.balances { fields.insert(.balance) }
         if text != other.text { fields.insert(.text) }
         return fields
     }

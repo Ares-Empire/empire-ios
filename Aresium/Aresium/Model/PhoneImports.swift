@@ -62,12 +62,19 @@ nonisolated struct ImportMergePlan: Sendable {
     let copyID: String
     let candidateID: String
     let effects: ImportDeletionPlan
+    let reactivation: ImportMergeReactivation?
+}
+
+nonisolated struct ImportMergeReactivation: Sendable {
+    let payment: LedgerPayment
+    let joinedReceipt: LedgerReceipt?
+    let paybacks: [ImportPaybackRemoval]
 }
 
 nonisolated struct ImportSortPlan: Sendable {
     var ids: [String] = []
     var results: [SortResult] = []
-    var categories = 0
+    var changedCategories: [String: String?] = [:]
     var paybacks: [ImportPaybackRemoval] = []
 }
 
@@ -266,8 +273,8 @@ extension PhoneLedger {
         return true
     }
 
-    func importHistory() throws -> (entries: [ImportListEntry], malformedCount: Int) {
-        (try importList(), try countedPayments().malformedIDs.count)
+    func importHistory() throws -> (entries: [ImportListEntry], malformedCount: Int, malformedBalanceData: Bool) {
+        (try importList(), try countedPayments().malformedIDs.count, try hasMalformedBalanceData())
     }
 
     func importList() throws -> [ImportListEntry] {
@@ -314,34 +321,6 @@ extension PhoneLedger {
             }
             guard !candidates.isEmpty else { return nil }
             return ImportMark(payment: booking, record: payment.importIDs.first.flatMap { records[$0] }, candidates: candidates)
-        }
-    }
-
-    /// Called inside restore's transaction and on open for a migrated store.
-    func assignEarlierImports() throws {
-        let withoutImports = try fetch(FetchDescriptor<StoredPayment>()).filter { $0.keyImports.isEmpty }
-        guard !withoutImports.isEmpty else { return }
-        let earlier = Dictionary(try importRecords().filter(\.earlier).map { ($0.account, $0.id) },
-                                 uniquingKeysWith: { first, _ in first })
-        for (account, payments) in Dictionary(grouping: withoutImports, by: \.account) {
-            let id: UUID
-            if let existing = earlier[account] {
-                id = existing
-            } else {
-                id = UUID()
-                modelContext.insert(StoredImport(LedgerImport(id: id, account: account, fileName: nil,
-                    importedAt: .distantPast, earlier: true, newCount: payments.count, alreadyCount: 0, markedCount: 0)))
-            }
-            for payment in payments {
-                payment.keyImports = [payment.key: [id]]
-                if payment.source == "bank" {
-                    let raw = try? JSONDecoder().decode(JSONValue.self, from: payment.raw)
-                    let balance = ImportBookingEvidence.bankGivenBalance(payment.balance, raw: raw)
-                    if let evidence = ImportBalanceEvidence.legacy(balance, suppliers: [id]) {
-                        payment.balanceEvidence = [evidence]
-                    }
-                }
-            }
         }
     }
 
@@ -423,7 +402,27 @@ extension PhoneLedger {
                                                   engine: engine, catalog: catalog, today: today)
         guard token == batchObserver().token else { throw BatchChangeError.changed }
         let effects = try removalEffects(id: mark.record?.id ?? UUID(), token: token, deleted: [id], sort: sort)
-        return ImportMergePlan(copyID: id, candidateID: candidate, effects: effects)
+        let admission = PaymentAdmission(try importRecords())
+        let counted = try countedPayments().ids
+        var retained = target.payment
+        let wasCounted = counted.contains(candidate)
+        retained.keyImports?.merge(mark.payment.keyImports ?? [:]) { $0 + $1 }
+        var reactivation: ImportMergeReactivation?
+        if !wasCounted, let membership = admission.membership(retained), admission.includes(membership) {
+            if let category = sort.changedCategories[candidate] { retained.category = category }
+            let removedLinks = sort.paybacks
+            let relatedPaybacks = try allStoredPayments().flatMap { payer in
+                (payer.paysBack ?? []).compactMap { link -> ImportPaybackRemoval? in
+                    let other = payer.id == candidate ? link.payment : link.payment == candidate ? payer.id : nil
+                    guard let other, other != id, counted.contains(other) else { return nil }
+                    let pair = ImportPaybackRemoval(payer: payer.id, expense: link.payment)
+                    return removedLinks.contains(pair) ? nil : pair
+                }
+            }
+            reactivation = ImportMergeReactivation(payment: retained,
+                joinedReceipt: try receipt(joinedTo: candidate), paybacks: relatedPaybacks)
+        }
+        return ImportMergePlan(copyID: id, candidateID: candidate, effects: effects, reactivation: reactivation)
     }
 
     func deletionPlan(_ id: UUID, engine: AresiumEngine, catalog: CategoryCatalog,
@@ -475,7 +474,7 @@ extension PhoneLedger {
             declinedReferences: receipts.reduce(0) { $0 + $1.declined.filter(deleted.contains).count },
             paidFromReferences: receipts.count { $0.paidFrom.map(deleted.contains) ?? false },
             paybacks: paybacks, fixedCostMarks: try fixedCostMarks().count { deleted.contains($0.anchor) },
-            resorted: sort.categories, resortedPaybacks: sort.paybacks,
+            resorted: sort.changedCategories.count, resortedPaybacks: sort.paybacks,
             provisionalReceipts: receipts.count { $0.isEuro && ($0.paymentID.map(deleted.contains) ?? false) }, sort: sort)
     }
 
@@ -499,13 +498,25 @@ extension PhoneLedger {
                 // Choose a supported primary key without changing the saved payment ID or original row.
                 if remainingKeys[payment.key] == nil, let primary = remainingKeys.keys.min() { payment.key = primary }
             }
-            let removedRows = members.filter { deleted.contains($0.id) }
-            for (currency, rows) in Dictionary(grouping: removedRows, by: \.currency) {
-                let days = rows.map(\.bookingDate)
-                guard let first = days.min(), let last = days.max() else { continue }
-                modelContext.insert(StoredDeletionGap(DeletionGap(account: accountID, currency: currency,
-                                                                 firstDay: first, lastDay: last)))
+            let ordered = payments.sorted {
+                ($0.bookingDate, $0.sequence, $0.id) < ($1.bookingDate, $1.sequence, $1.id)
             }
+            var run: [String: (first: String, last: String)] = [:]
+            func saveRun() {
+                for (currency, days) in run {
+                    modelContext.insert(StoredDeletionGap(DeletionGap(account: accountID, currency: currency,
+                                                                     firstDay: days.first, lastDay: days.last)))
+                }
+                run.removeAll()
+            }
+            for payment in ordered {
+                if deleted.contains(payment.id) {
+                    run[payment.currency] = (run[payment.currency]?.first ?? payment.bookingDate, payment.bookingDate)
+                } else {
+                    saveRun()
+                }
+            }
+            saveRun()
             try removeImportedPayments(deleted)
             modelContext.delete(record)
             if try fetch(FetchDescriptor<StoredDeletedImport>(predicate: #Predicate { $0.id == id })).isEmpty {

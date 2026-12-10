@@ -255,16 +255,17 @@ extension DashboardStore {
     }
 
     func addCategories(ids: Set<String>, names: [String], removing: [String] = [],
-                       removingCurrent: String? = nil, expectedRevision: LedgerRevision? = nil) async throws -> BatchChangeResult {
+                       removingCurrent: String? = nil, expectedRevision: LedgerRevision? = nil,
+                       offerOnOtherSide: Set<String> = []) async throws -> BatchChangeResult {
         guard let phone else { throw BatchChangeError.unavailable }
         try validateSelection(ids)
         return await publishBatch(try await phone.batch(ids: ids,
             action: .editCategories(added: names, removed: removing, dropCurrent: removingCurrent),
-            expectedRevision: expectedRevision))
+            expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide))
     }
 
     func prepareAddCategories(ids: Set<String>, names: [String], currentCategory: String,
-                              removing: [String] = []) throws -> BatchAddRequest {
+                              removing: [String] = [], offerOnOtherSide: Set<String> = []) throws -> BatchAddRequest {
         guard phone != nil else { throw BatchChangeError.unavailable }
         try validateSelection(ids)
         let rows = selectionRows(ids)
@@ -272,11 +273,12 @@ extension DashboardStore {
         let question: RemoveCurrentQuestion? = currentCategory != CategoryName.uncategorised
             && !names.contains(currentCategory) && !adds.isEmpty && rows.contains { $0.categoryName == currentCategory }
             ? RemoveCurrentQuestion(category: currentCategory, categories: names, selection: true) : nil
-        let revision = currentLedgerRevision
+        guard let revision = currentLedgerRevision else { throw BatchChangeError.changed }
         return BatchAddRequest(question: question) { [weak self] remove in
             guard let self else { throw BatchChangeError.unavailable }
             return try await self.addCategories(ids: ids, names: names, removing: removing,
-                                               removingCurrent: remove && question != nil ? currentCategory : nil, expectedRevision: revision)
+                                               removingCurrent: remove && question != nil ? currentCategory : nil, expectedRevision: revision,
+                                               offerOnOtherSide: offerOnOtherSide)
         }
     }
 
@@ -335,11 +337,12 @@ extension PhoneBackend {
 
     func batch(ids: Set<String>, action: BatchLedgerAction, span: BatchSpan = .oneMonth,
                learnImmediately: Bool = false, ticking: String? = nil,
-               expectedRevision: LedgerRevision? = nil) async throws -> BatchChangeResult {
+               expectedRevision: LedgerRevision? = nil, offerOnOtherSide: Set<String> = []) async throws -> BatchChangeResult {
         // `load` normally fills this; querying the engine here also supports the tour's in-memory ledger.
         let catalog = try await engine.catalog()
         let saved = try await ledger.changeBatch(ids: ids, action: action, engine: engine, catalog: catalog, span: span,
-                                                 learnImmediately: learnImmediately, ticking: ticking, expectedRevision: expectedRevision)
+                                                 learnImmediately: learnImmediately, ticking: ticking, expectedRevision: expectedRevision,
+                                                 offerOnOtherSide: offerOnOtherSide)
         try await refresh()
         let undo = BatchUndo(token: saved.undo, phone: self)
         let followUp = saved.followUp.map { BatchMerchantFollowUp(plan: $0, phone: self, undo: undo) }

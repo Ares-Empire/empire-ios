@@ -96,19 +96,20 @@ Import counts record what happened at the time, and open checks are counted live
 Each key records the imports that supplied it. A payment's memberships are the union of those imports. Deleting
 an import drops unsupported keys. If the primary key expires and another key survives, a surviving key becomes the
 primary key and the payment keeps its ID and original row. Schema 12 exports include the memberships and the
-required inclusion flag for every import. The V8 migration and pre-11 restore assign Earlier imports. Malformed
-memberships in newer stores appear as a problem in Imports and the affected payments stay outside the numbers.
-Export validates memberships before writing a backup.
+required inclusion flag for every import. The V8 migration and pre-11 restore assign Earlier imports. The V9
+upgrade also assigns them when there are no import records and every payment has absent or empty membership.
+Malformed memberships appear in Imports and the affected payments stay outside the numbers. Unreadable balances
+also appear in Imports. Export checks both before writing a backup.
 
 Leaving out a file preserves the file, payment edits, receipts and links. A booking counts once while any valid
 membership belongs to an included import. Automatic sorting and matching can use all stored bookings. Manual
 financial choices use the counted ledger. A duplicate-only import can bring a booking back into the numbers.
 
-Each bank balance observation keeps the import that supplied it. A legacy observation with several possible
-suppliers requires all of them to count. The dashboard receives individual import spans, the original admitted
-bookings and balance evidence. Deletion saves the inclusive day range of each removed account and currency
-group. Those gaps can outlive an account record and travel with a backup. Imports deleted before V10 and
-periods never imported leave no gap record.
+Each bank balance observation keeps the import that supplied it. Upgrading a legacy balance requires an Earlier
+import that owns the original booking key. The dashboard receives individual import spans, the original admitted
+bookings and balance evidence. Deletion saves the inclusive day range of each consecutive run of removed bookings
+in the account, separately by currency. Those gaps can outlive an account record and travel with a backup. Imports
+deleted before V10 and periods never imported leave no gap record.
 
 A file's initial save records pending sorting and receipt matching. Retry preserves its inclusion flag and
 resumes due work. Deletion and merge apply the sort and link effects shown in the confirmation in one save.

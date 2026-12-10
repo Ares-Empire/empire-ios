@@ -65,13 +65,13 @@ extension PhoneLedger {
                 linked.formUnion(links.map(\.payment))
             }
         }
-        var categories = 0
+        var changedCategories: [String: String?] = [:]
         var transfers = Set<String>()
         for (id, result) in zip(snapshot.ids, results) {
             guard let payment = byID[id] else { continue }
             let applies = sortSource(for: payment, result: result, fresh: false, linked: linked) != nil
             let category = applies ? result.categoryId : payment.category
-            if payment.category != category { categories += 1 }
+            if payment.category != category { changedCategories.updateValue(category, forKey: id) }
             if let category, transferCategoryIDs.contains(category) { transfers.insert(id) }
         }
         let paybacks = remaining.flatMap { payment in
@@ -81,7 +81,7 @@ extension PhoneLedger {
                 ImportPaybackRemoval(payer: payment.id, expense: $0.payment)
             }
         }
-        return ImportSortPlan(ids: snapshot.ids, results: results, categories: categories, paybacks: paybacks)
+        return ImportSortPlan(ids: snapshot.ids, results: results, changedCategories: changedCategories, paybacks: paybacks)
     }
 
     func categoryCounts(engine: AresiumEngine, catalog: CategoryCatalog, today: String = LedgerExport.day(.now)) async throws -> [String: Int] {

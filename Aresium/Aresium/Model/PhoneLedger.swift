@@ -87,6 +87,10 @@ nonisolated struct LedgerPayment: Codable, Equatable, Sendable {
     /// Where it was spent or who paid: the counterparty, else the text (as the dashboard's `place`).
     var place: String { counterparty.flatMap { $0.isEmpty ? nil : $0 } ?? text }
 
+    var sourcePaybacks: [PaymentLink]? {
+        paysBack?.map { PaymentLink(payment: $0.payment, amount: Double($0.amount) ?? 0) }
+    }
+
     /// The payment as the sorting rules see it. `accountIban`: its account's IBAN; `raw`: false for the merchant key
     /// alone, which reads only the texts.
     func sorting(accountIban: String? = nil, raw: Bool = true) -> SortingPayment {
@@ -414,12 +418,12 @@ actor PhoneLedger: ModelActor {
         try saveChanges()
     }
 
-    func setOtherSide(_ on: Bool, for id: String) throws {
+    func setOtherSide(_ on: Bool, for id: String, saving: Bool = true) throws {
         guard let category = try fetch(FetchDescriptor<StoredChosen>(predicate: #Predicate { $0.id == id })).first
         else { throw LedgerError.notFound }
         category.otherSide = on
         category.sidesAssigned = true
-        try saveChanges()
+        if saving { try saveChanges() }
     }
 
     /// Only the name changes; every reference, look and choice stays on the stable id. Savings & investing is always
@@ -981,9 +985,15 @@ actor PhoneLedger: ModelActor {
     // MARK: export and restore
 
     func export(on date: Date = .now) throws -> LedgerExport {
+        guard try !hasMalformedBalanceData() else { throw LedgerError.invalidExport("unreadable balance data") }
         let export = try ledgerExport(on: date)
         try export.validateImports()
         return export
+    }
+
+    func hasMalformedBalanceData() throws -> Bool {
+        try fetch(FetchDescriptor<StoredAccount>()).contains(where: \.hasMalformedTypedBalance)
+            || fetch(FetchDescriptor<StoredPayment>()).contains(where: \.hasMalformedBalanceEvidence)
     }
 
     func ledgerExport(on date: Date) throws -> LedgerExport {
@@ -1016,18 +1026,23 @@ actor PhoneLedger: ModelActor {
             }
             for gap in try fetch(FetchDescriptor<StoredDeletionGap>()) { modelContext.delete(gap) }
             for gap in export.deletionGaps { modelContext.insert(StoredDeletionGap(gap)) }
-            for var record in export.imports {
+            let history = export.schema < 11 ? earlierImportHistory(export.payments) : (export.payments, export.imports)
+            let imports = history.1.map { record in
+                var record = record
                 if export.schema < 12 { record.isLeftOut = false }
-                modelContext.insert(StoredImport(record))
+                return record
             }
-            for var payment in export.payments {
-                if export.schema == 11, payment.source == "bank" {
+            let admission = PaymentAdmission(imports)
+            for record in imports { modelContext.insert(StoredImport(record)) }
+            for var payment in history.0 {
+                if export.schema < 12, payment.source == "bank" {
+                    let originalKey = LedgerPayment.key(account: payment.account, source: payment.source, externalId: payment.externalId)
                     let canonical = payment.bankBalance ?? ImportBookingEvidence.bankGivenBalance(payment.balance, raw: payment.raw)
-                    payment.balanceEvidence = ImportBalanceEvidence.legacy(canonical, suppliers: payment.importIDs ?? []).map { [$0] }
+                    payment.balanceEvidence = admission.legacyBalance(canonical, account: payment.account, originalKey: originalKey,
+                        primaryKey: payment.key, suppliers: payment.keyImports?[originalKey] ?? []).map { [$0] }
                 }
                 modelContext.insert(StoredPayment(payment))
             }
-            if export.schema < 11 { try assignEarlierImports() }
             for category in export.categories {
                 // Only one's own keep a look, and only one the app can draw; the others get theirs below.
                 let look = category.look.flatMap {

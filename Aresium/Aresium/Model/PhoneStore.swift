@@ -1910,6 +1910,8 @@ nonisolated enum LedgerSchemaV10: VersionedSchema {
         var currency: String?
         var typedBalanceData: Data? = nil
 
+        var hasMalformedTypedBalance: Bool { typedBalanceData != nil && typedBalance == nil }
+
         var typedBalance: TypedBalance? {
             get { typedBalanceData.flatMap { try? JSONDecoder().decode(TypedBalance.self, from: $0) } }
             set { typedBalanceData = newValue.flatMap { try? JSONEncoder().encode($0) } }
@@ -1963,8 +1965,14 @@ nonisolated enum LedgerSchemaV10: VersionedSchema {
 
         var balanceEvidenceData: Data? = nil
 
+        var decodedBalanceEvidence: [ImportBalanceEvidence]? {
+            balanceEvidenceData.flatMap { try? JSONDecoder().decode([ImportBalanceEvidence].self, from: $0) }
+        }
+
+        var hasMalformedBalanceEvidence: Bool { balanceEvidenceData != nil && decodedBalanceEvidence == nil }
+
         var balanceEvidence: [ImportBalanceEvidence] {
-            get { balanceEvidenceData.flatMap { try? JSONDecoder().decode([ImportBalanceEvidence].self, from: $0) } ?? [] }
+            get { decodedBalanceEvidence ?? [] }
             set { balanceEvidenceData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
         }
 
@@ -2244,7 +2252,7 @@ nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [LedgerSchemaV1.self, LedgerSchemaV2.self, LedgerSchemaV3.self, LedgerSchemaV4.self, LedgerSchemaV5.self, LedgerSchemaV6.self, LedgerSchemaV7.self, LedgerSchemaV8.self, LedgerSchemaV9.self, LedgerSchemaV10.self]
     }
-    /// Versions 2 and 8 only add a model; versions 3–7 add attributes with defaults (3 and 5 also a model): SwiftData moves the
+    /// Earlier stages are lightweight. Versions 2 and 8 only add a model; versions 3–7 add attributes with defaults (3 and 5 also a model): SwiftData moves the
     /// store on by itself, one stage after the other. Version 4's looks are chosen when the store is opened
     /// (`PhoneLedger.giveOwnCategoriesLooks`), since a lightweight stage cannot compute them.
     static var stages: [MigrationStage] {
@@ -2255,7 +2263,7 @@ nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
          .lightweight(fromVersion: LedgerSchemaV5.self, toVersion: LedgerSchemaV6.self),
          .lightweight(fromVersion: LedgerSchemaV6.self, toVersion: LedgerSchemaV7.self),
          .lightweight(fromVersion: LedgerSchemaV7.self, toVersion: LedgerSchemaV8.self),
-          .custom(fromVersion: LedgerSchemaV8.self, toVersion: LedgerSchemaV9.self, willMigrate: nil,
+         .custom(fromVersion: LedgerSchemaV8.self, toVersion: LedgerSchemaV9.self, willMigrate: nil,
                  didMigrate: { context in
              let payments = try context.fetch(FetchDescriptor<LedgerSchemaV9.Payment>())
              for (account, rows) in Dictionary(grouping: payments, by: \.account) {
@@ -2268,10 +2276,26 @@ nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
          }),
          .custom(fromVersion: LedgerSchemaV9.self, toVersion: LedgerSchemaV10.self, willMigrate: nil,
                  didMigrate: { context in
-             for payment in try context.fetch(FetchDescriptor<StoredPayment>()) where payment.source == "bank" {
+             let payments = try context.fetch(FetchDescriptor<LedgerSchemaV10.Payment>())
+             var imports = try context.fetch(FetchDescriptor<LedgerSchemaV10.ImportRecord>()).map(\.value)
+             // Builds 33 and 34 saved V9 before assigning Earlier imports. Only a wholly untouched
+             // assignment qualifies. An unreadable payload is evidence of damage, even in an empty history.
+             if imports.isEmpty, payments.allSatisfy({ $0.keyImportsData == nil || $0.decodedKeyImports?.isEmpty == true }) {
+                 for (account, rows) in Dictionary(grouping: payments, by: \.account) {
+                     let record = LedgerImport(id: UUID(), account: account, fileName: nil, importedAt: .distantPast,
+                                               earlier: true, newCount: rows.count, alreadyCount: 0, markedCount: 0)
+                     imports.append(record)
+                     context.insert(LedgerSchemaV10.ImportRecord(record))
+                     for payment in rows { payment.keyImports = [payment.key: [record.id]] }
+                 }
+             }
+             let history = PaymentAdmission(imports)
+             for payment in payments where payment.source == "bank" {
                  let raw = try? JSONDecoder().decode(JSONValue.self, from: payment.raw)
+                 let key = LedgerPayment.key(account: payment.account, source: payment.source, externalId: payment.externalId)
                  let canonical = payment.bankBalance ?? ImportBookingEvidence.bankGivenBalance(payment.balance, raw: raw)
-                 if let evidence = ImportBalanceEvidence.legacy(canonical, suppliers: payment.importIDs) {
+                 if let evidence = history.legacyBalance(canonical, account: payment.account, originalKey: key,
+                     primaryKey: payment.key, suppliers: payment.keyImports[key] ?? []) {
                      payment.balanceEvidence = [evidence]
                  }
              }

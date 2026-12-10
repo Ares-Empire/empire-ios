@@ -284,14 +284,15 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
         guard canSave, let phone = dashboardStore.phone else { return }
         question = nil
         await working {
-            try await picks.storeOtherSides(in: phone)
             switch mode {
             case .switchCategory:
+                try await picks.storeOtherSides(in: phone)
                 guard let target else { return }
                 received(try await dashboardStore.switchCategory(ids: ids, to: target))
             case .add:
                 let request = try dashboardStore.prepareAddCategories(ids: ids, names: extras,
-                                                                     currentCategory: listCategory)
+                                                                     currentCategory: listCategory,
+                                                                     offerOnOtherSide: picks.pickedOtherSide.intersection(extras))
                 if let asked = request.question {
                     self.request = request
                     question = .remove(asked)

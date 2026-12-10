@@ -681,11 +681,11 @@ final class PhoneBackend {
         do { try await ledger.validatePaybackGraph(export, engine: engine, catalog: catalog, today: today()) }
         catch is PaybackError { throw LedgerError.invalidExport("ignored payback") }
         try checkActive()
+        defaults.removeObject(forKey: Self.learnedVersionKey)
+        defaults.removeObject(forKey: Self.sortingRevisionKey)
         try await ledger.restore(export, catalog: catalog)
         restoredPaymentCountAwaitingRefresh = export.payments.count
         restoreRefreshProblem = nil
-        defaults.removeObject(forKey: Self.learnedVersionKey)
-        defaults.removeObject(forKey: Self.sortingRevisionKey)
         // The backup is restored as soon as the ledger saves. Keep follow-up failures separate.
         do { try await sortIfNeeded() }
         catch { restoreRefreshProblem = String(localized: "Restored. Sorting will be retried.") }
@@ -695,11 +695,12 @@ final class PhoneBackend {
                 try await beforeWork?(.restoreRefresh)
                 #endif
                 try await refresh()
-                break
+                return
             } catch {
-                restoreRefreshProblem = String(localized: "Restored. The display could not refresh.")
+                // A retry can recover the display. Keep any unrelated sorting warning.
             }
         }
+        restoreRefreshProblem = String(localized: "Restored. The display could not refresh.")
     }
 
     private func catalogValue() async throws -> CategoryCatalog {
@@ -725,7 +726,7 @@ nonisolated enum PhoneDashboard {
                           counterparty: payment.counterparty, city: nil, raw: payment.raw,
                           category: payment.category.flatMap { named[$0] },
                           tags: payment.extraCategories.compactMap { named[$0] },
-                          paysBack: payment.paysBack?.map { PaymentLink(payment: $0.payment, amount: Double($0.amount) ?? 0) },
+                          paysBack: payment.sourcePaybacks,
                           categorySource: payment.categorySource)
         }
         // Always the receipts, even none: the dashboard then carries the Cash page's `cash` (brief 32).

@@ -265,7 +265,7 @@ final class DashboardStore {
         return String(localized: "No payments recorded.")
     }
 
-    var currentLedgerRevision: LedgerRevision? { publishedRevision?.0.token }
+    var currentLedgerRevision: LedgerRevision? { publishedRevision?.1 }
 
     /// The lock turned off: the widgets get the numbers shown now again (the lock kept none for them).
     func republishWidget() {

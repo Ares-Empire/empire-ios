@@ -499,3 +499,91 @@ extension PhoneCountingTests {
         }
     }
 }
+
+extension PhoneCountingTests {
+    @Test func transferContextSendsOmittedPayersLinksAndOnlyPayPalRawEvidence() async throws {
+        let phone = try await Self.backend()
+        let record = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "Fictional friend", "Refund", 1500)]))
+        let expenses = ImportAttempt(file: PhoneTest.vrBank([("01.10.2026", "Fictional shop", "Books", -2000)]))
+        let results = try await phone.importFiles(attempts: [record, expenses])
+        let payer = try #require(results[0].newIDs.first), expense = try #require(results[1].newIDs.first)
+        _ = try await phone.setPayback(from: payer, to: expense, amount: 10)
+        try await phone.setImportLeftOut(record.id, to: true)
+        let raw: JSONValue = .object(["Type": .string("General Currency Conversion")])
+        let conversion = BankTxn(externalId: "fx", bookingDate: "2026-10-03", amount: "-4.50", currency: "USD",
+                                 description: "Fictional PayPal conversion", raw: raw)
+        let paypal = try await phone.ledger.add(BankFile(format: "paypal", transactions: [conversion]),
+                                               account: LedgerAccount(id: "fictional-paypal", name: "Fictional PayPal"),
+                                               fileName: "paypal.csv")
+        let counted = try await phone.ledger.countedPayments()
+        let input = try await phone.ledger.enginePhoneLedger(counted: counted, stored: phone.ledger.allStoredPayments(),
+            accounts: phone.ledger.accounts(), admission: PaymentAdmission(phone.ledger.importRecords()))
+        let encoded = try JSONEncoder().encode(input)
+        let bridge = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let rows = try #require(bridge["transferContext"] as? [[String: Any]])
+        let omitted = try #require(rows.first { $0["id"] as? String == payer })
+        let links = try #require(omitted["paysBack"] as? [[String: Any]])
+        #expect(links.count == 1 && links.first?["payment"] as? String == expense && links.first?["amount"] as? Double == 10)
+        #expect(!counted.ids.contains(payer) && input.excludedPaymentIds.contains(payer))
+        #expect(rows.filter { $0["source"] as? String == "bank" }.allSatisfy { $0["raw"] == nil })
+        #expect(input.transferContext.first { $0.id == paypal.newIDs.first }?.raw == raw)
+    }
+
+    @Test func legacyPaybackValidationGetsTheEarlierImportCoverageItWillRestore() async throws {
+        let bundle = try String(contentsOf: #require(AresiumEngine.bundledScriptURL()), encoding: .utf8)
+        let stub = try AresiumEngine(script: bundle + """
+
+        globalThis.AresiumEngine = {
+          ...globalThis.AresiumEngine,
+          validatePaybackLinks(input) {
+            const spans = input.phoneLedger.importSpans;
+            if (spans.length !== 2 || !spans.every(s => s.isIncluded) ||
+                !spans.some(s => s.accountId === "fictional-paypal" && s.source === "paypal" &&
+                    s.firstDay === "2026-10-03" && s.lastDay === "2026-10-05")) {
+              throw new Error("Missing Earlier imports coverage");
+            }
+            return [];
+          }
+        };
+        """)
+        func row(_ id: String, account: String = "fictional-bank", source: String = "bank",
+                 day: String, amount: String, links: [LedgerPayback]? = nil) -> LedgerPayment {
+            LedgerPayment(id: id, account: account, source: source, externalId: id, bookingDate: day,
+                          amount: amount, currency: "EUR", text: "Fictional purchase", categorySource: .none,
+                          extraCategories: [], sequence: 0, paysBack: links)
+        }
+        let file = LedgerExport(schema: 10, exported: "2026-10-15",
+            accounts: [LedgerAccount(id: "fictional-bank", name: "Fictional Bank"), LedgerAccount(id: "fictional-paypal", name: "Fictional PayPal")],
+            payments: [row("expense", day: "2026-10-02", amount: "-50"),
+                       row("payer", day: "2026-10-06", amount: "30", links: [LedgerPayback(payment: "expense", amount: "20")]),
+                       row("paypal-first", account: "fictional-paypal", source: "paypal", day: "2026-10-03", amount: "-10"),
+                       row("paypal-last", account: "fictional-paypal", source: "paypal", day: "2026-10-05", amount: "-12")],
+            categories: [], learned: [], layouts: [])
+        let phone = try await Self.backend(engine: stub)
+        try await phone.restore(file.encoded())
+        #expect(try await phone.ledger.importRecords().filter(\.earlier).count == 2)
+        #expect(try await phone.ledger.countedPayments().rows.count == 4)
+    }
+
+    @Test(arguments: ["missingAccountId", "reconciliationMismatch", "newEngineCode"])
+    func accountsFailureSurvivesDashboardDecodingAndEncoding(code: String) async throws {
+        let phone = try await Self.backend()
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional shop", "Books", -2000)])])
+        let original = try await phone.dashboard()
+        var fixture = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(original)) as? [String: Any])
+        var failure: [String: String] = ["code": code]
+        if code == "missingAccountId" { failure["paymentId"] = "fictional" }
+        if code == "reconciliationMismatch" { failure["monthKey"] = "2026-10" }
+        fixture["accounts"] = [
+            "error": failure, "latest": ["asOf": "2026-10-30", "knownCount": 0, "accountCount": 0,
+                                         "totalCents": NSNull(), "rows": []],
+            "months": [:], "absolutePoints": [], "changePoints": [], "transfersByMonth": [:]
+        ]
+        let decoded = try Dashboard.decode(JSONSerialization.data(withJSONObject: fixture))
+        #expect(decoded.total.expense == 20)
+        #expect(decoded.accounts?.error?.code == code)
+        #expect(decoded.accounts?.error?.paymentId == failure["paymentId"])
+        #expect(decoded.accounts?.error?.monthKey == failure["monthKey"])
+        #expect(try Dashboard.decode(JSONEncoder().encode(decoded)).accounts?.error == decoded.accounts?.error)
+    }
+}

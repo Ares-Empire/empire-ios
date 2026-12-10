@@ -207,7 +207,8 @@ struct ImportHistoryTests {
         let payments = try await phone.ledger.payments()
         #expect(payments.count == 3)
         #expect(payments.allSatisfy { $0.importIDs?.count == 2 && $0.keyImports?.count == 2 && $0.balance != nil })
-        #expect(payments.allSatisfy { (ImportBookingEvidence($0).bankBalance == nil) == camtFirst })
+        #expect(payments.allSatisfy { ImportBookingEvidence($0).bankBalance != nil })
+        #expect(payments.allSatisfy { ($0.bankBalance == nil) == camtFirst })
     }
 
     @Test func groupUsesEvidenceBeforeMarkingAndNameAndIBANCanVeto() async throws {
@@ -877,5 +878,74 @@ extension ImportHistoryTests {
         object["schema"] = 11
         let legacy = try LedgerExport.decode(JSONSerialization.data(withJSONObject: object))
         #expect(legacy.imports.first?.isLeftOut == false)
+    }
+}
+
+extension ImportHistoryTests {
+    @Test func anOverlapBalancePreventsPairingADifferentPurchase() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let first = try await phone.ledger.add(read([row("first", name: "Fictional Bakery")]), account: account,
+                                               fileName: "no-balance.csv")
+        let overlap = try await phone.ledger.add(read([row("overlap", name: "Fictional Bakery", balance: "800.00")]),
+                                                 account: account, fileName: "overlap.csv")
+        #expect(overlap.already == 1 && overlap.added == 0)
+        let id = try #require(first.newIDs.first)
+        let observed = try #require(try await phone.ledger.allStoredPayment(id))
+        #expect(observed.bankBalance == nil && observed.balanceEvidence?.map(\.cents) == [80000])
+        let third = try await phone.ledger.add(read([row("different", name: "Fictional Bakery", balance: "780.00")]),
+                                               account: account, fileName: "different.csv")
+        #expect(third.already == 0 && third.added == 1 && third.marked == 1)
+        let mark = try #require(try await phone.ledger.importMarks().first)
+        #expect(mark.candidates.first?.conflicts.contains(.balance) == true)
+        #expect(try await phone.dashboard().total.expense == 40)
+    }
+
+    @Test func deletionGapsStopOnEitherSideOfARetainedBooking() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let main = UUID()
+        func booking(_ day: String) -> BankTxn {
+            BankTxn(externalId: day, bookingDate: day, amount: "-20.00", currency: "EUR", description: "Fictional purchase")
+        }
+        let days = ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"]
+        _ = try await phone.ledger.add(read(days.map(booking)), account: account, fileName: "main.csv", attemptID: main)
+        _ = try await phone.ledger.add(read([booking(days[2])]), account: account, fileName: "overlap.csv")
+        try await phone.deleteImport(main, plan: phone.deletionPlan(main))
+        let gaps = try await phone.ledger.deletionGaps()
+        #expect(gaps == [
+            DeletionGap(account: account.id, currency: "EUR", firstDay: days[0], lastDay: days[1]),
+            DeletionGap(account: account.id, currency: "EUR", firstDay: days[3], lastDay: days[4])
+        ])
+        #expect(try await phone.ledger.countedPayments().rows.map(\.bookingDate) == [days[2]])
+    }
+
+    @Test func mergePreviewShowsTheRetainedBookingAndItsLinksReturning() async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["other"])
+        let omitted = UUID()
+        let first = try await phone.ledger.add(read([row("kept", text: "River card payment")]),
+                                               account: account, fileName: "kept.csv", attemptID: omitted)
+        let kept = try #require(first.newIDs.first)
+        try await phone.ledger.setCategory(kept, category: "other", source: .manual)
+        let incoming = BankTxn(externalId: "payer", bookingDate: "2026-10-02", amount: "15.00",
+                               currency: "EUR", description: "Fictional friend")
+        let paid = try await phone.ledger.add(read([incoming]), account: account, fileName: "payer.csv")
+        let payer = try #require(paid.newIDs.first)
+        _ = try await phone.setPayback(from: payer, to: kept, amount: 10)
+        let receipt = card("retained-receipt", shop: "Fictional shop")
+        try await phone.ledger.addReceipt(receipt)
+        guard case .joined = try await phone.ledger.applyReceiptChoice(receipt, paymentID: kept) else {
+            Issue.record("Expected the fixture receipt to join the retained booking")
+            return
+        }
+        let possibleCopy = try await phone.ledger.add(read([row("copy", name: "Moon Books", text: "Novel order")]),
+                                                      account: account, fileName: "copy.csv")
+        let copy = try #require(possibleCopy.newIDs.first)
+        try await phone.setImportLeftOut(omitted, to: true)
+        let plan = try await phone.mergePlan(copy, keeping: kept)
+        #expect(plan.reactivation?.payment.id == kept && plan.reactivation?.payment.category == "other")
+        #expect(plan.reactivation?.joinedReceipt?.id == receipt.id)
+        #expect(plan.reactivation?.paybacks == [ImportPaybackRemoval(payer: payer, expense: kept)])
+        try await phone.answerImportMark(copy, keeping: kept, plan: plan)
+        #expect(try await phone.ledger.countedPayments().ids == [payer, kept])
+        #expect(try await phone.receipt(receipt.id)?.paymentID == kept)
     }
 }

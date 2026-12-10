@@ -394,3 +394,16 @@ extension BatchChangesTests {
         #expect(store.selectionSummary([first, second]).total == 35.34)
     }
 }
+
+extension BatchChangesTests {
+    @Test func addPreviewUsesThePublishedRevisionEvenWhenASavePrecedesTheTap() async throws {
+        let (phone, store) = try await setup([payment("selected", "Fictional shop", category: "groceries", source: .manual)])
+        let published = try #require(store.currentLedgerRevision)
+        try await phone.ledger.setCategory("selected", category: "hobbies", source: .manual)
+        #expect(store.currentLedgerRevision == published)
+        let preview = try store.prepareAddCategories(ids: ["selected"], names: ["Household"], currentCategory: "Groceries")
+        #expect(preview.question != nil)
+        await #expect(throws: BatchChangeError.changed) { try await preview.save(removeCurrent: true) }
+        #expect(try await phone.ledger.countedPayment("selected")?.category == "hobbies")
+    }
+}

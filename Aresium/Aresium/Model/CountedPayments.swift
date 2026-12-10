@@ -62,6 +62,17 @@ nonisolated struct PaymentAdmission {
         return membership
     }
 
+    /// An Earlier import owning the original key is evidence that the canonical row came from it.
+    /// Ordinary V9 files recorded membership only. Even a single unchanged key can have lost a supplier,
+    /// and a schema 11 export can erase the tombstone that would reveal that deletion.
+    func legacyBalance(_ balance: String?, account: String, originalKey: String, primaryKey: String,
+                       suppliers: [UUID]) -> ImportBalanceEvidence? {
+        guard originalKey == primaryKey, let earlier = suppliers.first(where: { id in
+            records[id]?.earlier == true && records[id]?.account == account
+        }) else { return nil }
+        return ImportBalanceEvidence.legacy(balance, suppliers: [earlier])
+    }
+
     func includes(_ membership: Set<UUID>, updating id: UUID? = nil, leftOut: Bool = false) -> Bool {
         membership.contains { $0 == id ? !leftOut : records[$0]?.isLeftOut == false }
     }
@@ -116,7 +127,7 @@ extension PhoneLedger {
         try balance?.validate(today: today)
         guard let account = try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == accountID })).first
         else { throw LedgerError.notFound }
-        guard account.typedBalance != balance else { return }
+        guard account.typedBalance != balance || account.hasMalformedTypedBalance else { return }
         do {
             account.typedBalance = balance
             try saveChanges()
@@ -125,6 +136,37 @@ extension PhoneLedger {
             throw error
         }
     }
+
+    func earlierImportHistory(_ payments: [LedgerPayment]) -> (payments: [LedgerPayment], imports: [LedgerImport]) {
+        let groups = Dictionary(grouping: payments, by: \.account)
+        let records = groups.keys.sorted().map { account in
+            LedgerImport(id: UUID(), account: account, fileName: nil, importedAt: .distantPast, earlier: true,
+                         newCount: groups[account, default: []].count, alreadyCount: 0, markedCount: 0)
+        }
+        let byAccount = Dictionary(uniqueKeysWithValues: records.map { ($0.account, $0.id) })
+        let rows = payments.map { payment in
+            var payment = payment
+            if let id = byAccount[payment.account] {
+                payment.keyImports = [payment.key: [id]]
+                payment.importIDs = [id]
+            }
+            return payment
+        }
+        return (rows, records)
+    }
+
+    func transferContext(payments: [LedgerPayment], accounts: [LedgerAccount]) -> [SortingPayment] {
+        let ibans = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.iban) })
+        return payments.map { payment in
+            // Funding, withdrawal and conversion rules inspect PayPal export fields even for omitted bookings.
+            // Admitted bank rows already carry their raw payload on SourcePayment.
+            var evidence = payment.sorting(accountIban: ibans[payment.account] ?? nil, raw: payment.source == "paypal")
+            evidence.id = payment.id
+            evidence.paysBack = payment.sourcePaybacks
+            return evidence
+        }
+    }
+
     func importSpans(payments: [LedgerPayment], admission: PaymentAdmission) -> [EngineImportSpan] {
         var days: [UUID: [String: (String, String)]] = [:]
         for payment in payments {
@@ -177,15 +219,10 @@ extension PhoneLedger {
                                                        lastDay: payment.bookingDate, reason: reason))
             }
         }
-        let ibans = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.iban) })
-        let context = stored.map { payment in
-            var evidence = payment.sorting(accountIban: ibans[payment.account] ?? nil)
-            evidence.id = payment.id
-            return evidence
-        }
         return EnginePhoneLedger(importSpans: importSpans(payments: stored, admission: admission),
                                  excludedPaymentIds: stored.filter { !counted.ids.contains($0.id) }.map(\.id),
-                                 transferContext: context, accounts: accounts.map { .init(id: $0.id, typedBalance: $0.typedBalance) },
+                                 transferContext: transferContext(payments: stored, accounts: accounts),
+                                 accounts: accounts.map { .init(id: $0.id, typedBalance: $0.typedBalance) },
                                  balanceObservations: observations, balanceBreaks: breaks)
     }
 

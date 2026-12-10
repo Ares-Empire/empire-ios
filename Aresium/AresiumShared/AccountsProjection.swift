@@ -64,6 +64,13 @@ nonisolated struct AccountsProjection: Codable, Equatable, Sendable {
         let transferOnly: Bool
     }
 
+    struct Failure: Codable, Equatable, Sendable {
+        let code: String
+        let paymentId: String?
+        let monthKey: String?
+    }
+
+    var error: Failure? = nil
     let latest: Point
     let months: [String: Month]
     let absolutePoints: [AbsolutePoint]

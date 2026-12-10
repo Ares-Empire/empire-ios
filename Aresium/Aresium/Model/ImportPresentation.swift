@@ -221,6 +221,25 @@ nonisolated enum ImportPresentation {
         var note: String? = nil
     }
 
+    static func merge(_ plan: ImportMergePlan, list: PhoneCategoryList?, language: AppLanguage) -> [String] {
+        var lines = deletion(plan.effects, earlier: false, language: language).items
+        if let returning = plan.reactivation {
+            let payment = returning.payment
+            let category = payment.category.flatMap { list?.name(of: $0) } ?? language.string("Not sorted")
+            lines.append([language.string("Take back in"), payment.place, amount(payment, language: language), category]
+                .joined(separator: " · "))
+            if let receipt = returning.joinedReceipt {
+                lines.append([language.string("Receipt"), receipt.shop ?? "", ReceiptPageWording.amount(receipt, language: language)]
+                    .filter { !$0.isEmpty }.joined(separator: " · "))
+            }
+            if !returning.paybacks.isEmpty {
+                let key = payment.amountValue < 0 ? language.string("Paid back") : language.string("Pays back")
+                lines.append([key, String(returning.paybacks.count)].joined(separator: " · "))
+            }
+        }
+        return lines
+    }
+
     static func deletion(_ plan: ImportDeletionPlan, earlier: Bool, language: AppLanguage = .current) -> Deletion {
         var lines: [String] = []
         if !plan.retainedCounted.isEmpty {
