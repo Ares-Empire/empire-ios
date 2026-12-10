@@ -385,7 +385,7 @@ extension PhoneSample {
     /// Screenshots (`-sampleNames`): the bakery named for its shop ("Corner bakery", all its payments, future ones too)
     /// and the newest restaurant visit named alone ("Anna's birthday"). Made up, like the sample's payments.
     static func addNames(_ phone: PhoneBackend) async throws {
-        let payments = try await phone.ledger.payments().sorted { $0.bookingDate > $1.bookingDate }
+        let payments = try await phone.ledger.countedPayments().rows.sorted { $0.bookingDate > $1.bookingDate }
         if let bakery = payments.first(where: { $0.place.localizedCaseInsensitiveContains("Baeckerei") }) {
             _ = try await phone.rename(id: bakery.id, name: "Corner bakery", scope: .shop)
         }

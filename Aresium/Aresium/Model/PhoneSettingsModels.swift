@@ -467,7 +467,10 @@ final class PhoneDataModel {
     var phone: PhoneBackend? { holder.phone }
 
     /// Restoring is possible only while the store holds no data.
-    var canRestore: Bool { phone?.summary.isEmpty ?? false }
+    var canRestore: Bool {
+        guard let phone, phone.restoredPaymentCountAwaitingRefresh == nil else { return false }
+        return phone.summary.isEmpty
+    }
 
     /// Writes the export (`Aresium-<date>.json`) for the share sheet.
     func export() async {
@@ -514,7 +517,9 @@ final class PhoneDataModel {
             guard phone === self.phone else { return }
             await holder.dashboard.reloadAfterTransactionChange()
             guard phone === self.phone else { return }
-            message = String(localized: "Restored: \(phone.summary.payments) payments.")
+            let count = phone.restoredPaymentCountAwaitingRefresh ?? phone.summary.payments
+            message = String(localized: "Restored: \(count) payments.")
+            problem = phone.restoreRefreshProblem ?? holder.dashboard.error
         } catch {
             problem = error.ledgerFailureMessage
         }

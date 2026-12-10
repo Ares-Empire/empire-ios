@@ -859,7 +859,7 @@ struct CategoryScreen: View {
                                 }.buttonStyle(.plain)
                             }
                             if months.isEmpty {
-                                EmptyMessage(text: String(localized: "No payments recorded."), palette: palette)
+                                EmptyMessage(text: store.emptyNumbersMessage, palette: palette)
                             }
                         }.padding(.horizontal, 12).padding(.top, 8)
                     }

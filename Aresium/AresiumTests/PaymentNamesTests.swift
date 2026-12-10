@@ -525,7 +525,10 @@ struct PaymentNamesTests {
         let after = try await ledger.export()
         #expect(after.accounts == before.accounts)
         #expect(after.beforeImportHistory(schema: 3).payments == before.beforeImportHistory(schema: 3).payments)
-        #expect(after.payments.allSatisfy { $0.importIDs == [] })
+        let earlierByAccount = Dictionary(uniqueKeysWithValues: after.imports.filter(\.earlier).map { ($0.account, $0.id) })
+        #expect(after.payments.allSatisfy { payment in
+            earlierByAccount[payment.account].map { payment.importIDs == [$0] } == true
+        })
         #expect(after.receipts == before.receipts && after.learned == before.learned)
         #expect(after.layouts == before.layouts && after.shopNames == before.shopNames)
         #expect(after.categories.map(\.id) == before.categories.map(\.id))

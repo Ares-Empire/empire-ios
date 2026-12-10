@@ -371,3 +371,39 @@ struct BatchChangesTests {
         return String(alphabet[index / 26]) + String(alphabet[index % 26])
     }
 }
+
+extension BatchChangesTests {
+    @Test func wholeShopConfirmationIncludesStoredRowsButTheSelectionMustCount() async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["groceries"])
+        let a = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "Fictional Bakery", "Bread", -1234)], name: "bread.csv"))
+        let b = ImportAttempt(file: PhoneTest.vrBank([("03.10.2026", "Fictional Bakery", "Cake", -2300)], name: "cake.csv"))
+        let rows = try await phone.importFiles(attempts: [a, b])
+        let first = try #require(rows[0].newIDs.first), second = try #require(rows[1].newIDs.first)
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        #expect(store.selectionSummary([first, second]).total == 35.34)
+        try await phone.setImportLeftOut(b.id, to: true)
+        let preview = try await store.renameInfo(ids: [first])
+        #expect(preview.bankPaymentCount == 1 && preview.otherPaymentCount == 1)
+        #expect(store.selectionSummary([first, second]).total == 12.34)
+        await #expect(throws: BatchChangeError.changed) { try await store.rename(ids: [second], to: "Bakery", scope: .shops) }
+        try await phone.setImportLeftOut(b.id, to: false)
+        await #expect(throws: BatchChangeError.changed) {
+            try await store.rename(ids: [first], to: "Bakery", scope: .shops, expectedRevision: preview.revision)
+        }
+        #expect(store.selectionSummary([first, second]).total == 35.34)
+    }
+}
+
+extension BatchChangesTests {
+    @Test func addPreviewUsesThePublishedRevisionEvenWhenASavePrecedesTheTap() async throws {
+        let (phone, store) = try await setup([payment("selected", "Fictional shop", category: "groceries", source: .manual)])
+        let published = try #require(store.currentLedgerRevision)
+        try await phone.ledger.setCategory("selected", category: "hobbies", source: .manual)
+        #expect(store.currentLedgerRevision == published)
+        let preview = try store.prepareAddCategories(ids: ["selected"], names: ["Household"], currentCategory: "Groceries")
+        #expect(preview.question != nil)
+        await #expect(throws: BatchChangeError.changed) { try await preview.save(removeCurrent: true) }
+        #expect(try await phone.ledger.countedPayment("selected")?.category == "hobbies")
+    }
+}

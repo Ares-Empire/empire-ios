@@ -67,8 +67,20 @@ nonisolated enum Paybacks {
     }
 
     static func candidates(dashboard: Dashboard, payments: [LedgerPayment], transferIDs: Set<String>,
-                           shopNames: [String: String] = [:]) -> [PaybackCandidate] {
+                           shopNames: [String: String] = [:], countedIDs: Set<String>? = nil,
+                           includeReservedLinks: Bool = false) -> [PaybackCandidate] {
         let stored = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
+        let changed = Set(dashboard.categoryChangedPaymentIds ?? [])
+        var reserved: [String: Int] = [:]
+        if includeReservedLinks {
+            for payment in payments {
+                for link in payment.paysBack ?? [] {
+                    let amount = Double(link.amount).flatMap(cents) ?? 0
+                    reserved[payment.id, default: 0] += amount
+                    reserved[link.payment, default: 0] += amount
+                }
+            }
+        }
         let bankNamesByGroup: [String: [String]] = dashboard.nameGroups?.mapValues { group in
             var seen = Set<String>()
             return group.rows.compactMap { stored[$0.id]?.place }.filter { seen.insert($0).inserted }
@@ -76,7 +88,8 @@ nonisolated enum Paybacks {
         // TODO(api): the engine's transaction output has no currency after PayPal conversion folding. Until it
         // exposes that, only stored EUR payments can safely be offered; do not guess euro eligibility from an amount.
         return dashboard.transactions.compactMap { row -> PaybackCandidate? in
-            guard let payment = stored[row.id], payment.currency == "EUR",
+            guard countedIDs?.contains(row.id) != false, !changed.contains(row.id),
+                  let payment = stored[row.id], payment.currency == "EUR",
                   payment.category.map({ !transferIDs.contains($0) }) ?? true,
                   row.receiptId == nil, row.coveredBy == nil, row.cashWithdrawal != true, row.amount != 0,
                   let original = cents(abs(row.amount)) else { return nil }
@@ -85,7 +98,7 @@ nonisolated enum Paybacks {
             let names = [row.place, row.bankName, payment.place, payment.ownName, shopNames[row.id]].compactMap { $0 } + bankNames
             return PaybackCandidate(transaction: row,
                                     state: PaybackState(direction: row.amount > 0 ? .moneyIn : .moneyOut,
-                                                        rest: Double(max(0, original - linked(row))) / 100), names: names)
+                                                        rest: Double(max(0, original - (includeReservedLinks ? reserved[row.id, default: 0] : linked(row)))) / 100), names: names)
         }
     }
 

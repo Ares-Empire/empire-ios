@@ -174,9 +174,10 @@ actor AresiumEngine {
     /// payment, in order. `categories` are the ids the person may be sorted into. Phone callers opt into the
     /// separately installed local list; other callers omit the option entirely.
     func sortPayments(_ payments: [SortingPayment], categories: [String],
-                      learned: [String: String], localPlaces: Bool = false) throws -> [SortResult] {
+                      learned: [String: String], localPlaces: Bool = false,
+                      phoneCoverage: EnginePhoneCoverage? = nil) throws -> [SortResult] {
         let input = SortInput(payments: payments, categories: categories.map { CategoryID(id: $0) }, learned: learned,
-                              localPlaces: localPlaces ? true : nil)
+                              localPlaces: localPlaces ? true : nil, phoneCoverage: phoneCoverage)
         let results = try call("sortPayments", input, as: [SortResult].self)
         guard results.count == payments.count else { throw EngineError.invalidAnswer("sortPayments: wrong count") }
         return results
@@ -228,6 +229,10 @@ actor AresiumEngine {
         let dashboard = try call("dashboard", input, as: Dashboard.self)
         guard dashboard.version == 2 else { throw DashboardError.unsupportedVersion }
         return dashboard
+    }
+
+    func validatePaybackLinks(_ input: DashboardSourceInput) throws -> [PaybackIgnored] {
+        try call("validatePaybackLinks", input, as: [PaybackIgnored].self)
     }
 
     /// Detection, ordering and monthly averages are calculated by the bundled engine, after phone naming.
@@ -290,7 +295,23 @@ actor AresiumEngine {
       const calls = {
         catalog: () => ({ defaults: E.DEFAULT_CATEGORIES, builtIns: E.BUILT_IN_CATEGORIES,
                           looks: E.CATEGORY_LOOK, custom: E.CUSTOM_CATEGORY_LOOK }),
-        dashboard: (input) => E.buildDashboard(E.buildDashboardSource(input)),
+        dashboard: (input) => {
+          if (input.phoneLedger && typeof E.validatePaybackLinks !== "function") {
+            const excluded = new Set(input.phoneLedger.excludedPaymentIds);
+            for (const payment of input.transactions) {
+              if (payment.date > input.today) excluded.add(payment.id);
+            }
+            for (const payment of input.transactions) {
+              payment.paysBack = excluded.has(payment.id)
+                ? undefined : payment.paysBack?.filter((link) => !excluded.has(link.payment));
+            }
+          }
+          return E.buildDashboard(E.buildDashboardSource(input));
+        },
+        validatePaybackLinks: (input) => {
+          if (typeof E.validatePaybackLinks === "function") return E.validatePaybackLinks(input);
+          return E.buildDashboardSource(input).paybacksIgnored ?? [];
+        },
         fixedCostAnalysis: (input) => {
           const entries = input.includeFixedCosts ? E.fixedCostEntries(input.dashboard, input.marks) : [];
           const lists = {}, averages = {};
@@ -306,6 +327,7 @@ actor AresiumEngine {
         sortPayments: (input) => E.sortPayments(input.payments, {
           categories: input.categories, learned: input.learned,
           ...(input.localPlaces === true ? { localPlaces: true } : {}),
+          phoneCoverage: input.phoneCoverage,
         }),
         learn: (input) => E.learn(input.learned, input.payment, input.categoryId),
         learnMany: (input) => {
@@ -427,6 +449,7 @@ actor AresiumEngine {
         let categories: [CategoryID]
         let learned: [String: String]
         let localPlaces: Bool?
+        let phoneCoverage: EnginePhoneCoverage?
     }
     private nonisolated struct MatchInput: Encodable {
         let receipt: MatchReceipt

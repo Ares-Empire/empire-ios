@@ -106,3 +106,22 @@ struct NameSearchTests {
         #expect(worst < 25, "Worst mean indexed search: \(worst) ms")
     }
 }
+
+extension NameSearchTests {
+    @Test @MainActor func searchTracksTheCountedRowsAcrossImportChanges() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let attempt = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "Fictional Bakery", "Bread", -1234)]))
+        let rows = try await phone.importFiles(attempts: [attempt])
+        let id = try #require(rows.first?.newIDs.first)
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let before = try #require(store.searchNames("fictional bakery").first)
+        #expect(before.moneyOut == 12.34 && before.count == 1)
+        #expect(store.dashboard?.nameGroups?[before.key]?.rows.map(\.id) == [id])
+        try await phone.setImportLeftOut(attempt.id, to: true)
+        #expect(store.searchNames("fictional bakery").isEmpty)
+        try await phone.setImportLeftOut(attempt.id, to: false)
+        #expect(store.searchNames("fictional bakery").first == before)
+        #expect(store.dashboard?.nameGroups?[before.key]?.rows.map(\.id) == [id])
+    }
+}

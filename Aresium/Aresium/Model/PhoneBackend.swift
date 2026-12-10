@@ -36,6 +36,7 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     var already = 0
     var marked = 0
     var deleted = false
+    var replayedAttempt = false
     var sorted = 0
     var waiting = 0
     var account: String?
@@ -151,6 +152,9 @@ final class PhoneBackend {
     @ObservationIgnored var answeringReceiptQuestions: Set<UUID> = []
     @ObservationIgnored private var runningImportWork: Set<UUID> = []
     private(set) var importEdit: ImportEdit?
+    private(set) var restoreRefreshProblem: String?
+    private(set) var restoredPaymentCountAwaitingRefresh: Int?
+    @ObservationIgnored var admissionDidChange: (() async -> Void)?
 
     static let learnedVersionKey = "aresium.phone.learnedEngineVersion"
     /// The app's own sorting besides the engine's: raised when a change here sorts stored payments differently, so they
@@ -178,7 +182,6 @@ final class PhoneBackend {
 
     /// Reads the engine's categories and the store's numbers; call once after opening.
     func load() async throws {
-        try await ledger.prepareEarlierImports()
         let catalog = try await engine.catalog()
         self.catalog = catalog
         await ledger.configurePaybacks(catalog: catalog)
@@ -237,6 +240,7 @@ final class PhoneBackend {
             guard !isEnded else { throw LedgerError.ended }
             let published = observer.publish(at: token) {
                 PickerTiming.measure("summary.publish") { if summary != value { summary = value } }
+                restoredPaymentCountAwaitingRefresh = nil
             }
             if published { return }
         }
@@ -254,7 +258,7 @@ final class PhoneBackend {
     // MARK: AresiumBackend
 
     #if DEBUG
-    enum Work: Equatable { case dashboard, detail, change, importFiles, restore, saveReceipt, updateReceipt, answerReceipt, refreshReceiptAnswer, joinReceipt }
+    enum Work: Equatable { case dashboard, detail, change, importFiles, restore, restoreRefresh, saveReceipt, updateReceipt, answerReceipt, refreshReceiptAnswer, joinReceipt }
     @ObservationIgnored var beforeWork: ((Work) async throws -> Void)?
     @ObservationIgnored var beforeReceiptJoin: ((LedgerReceipt, String) async throws -> Void)?
     @ObservationIgnored var beforeSort: (() async throws -> Void)?
@@ -286,9 +290,27 @@ final class PhoneBackend {
     }
 
     private func buildDetail(id: String) async throws -> TransactionDetail {
-        var detail = try await ledger.namedDetail(id: id, engine: engine, catalog: catalogValue(), language: .current, enabled: ownNames)
-        detail.applyPaybacks(from: try await buildDashboard())
-        return detail
+        let observer = await ledger.batchObserver()
+        for _ in 0..<3 {
+            let token = observer.token
+            var detail = try await ledger.namedDetail(id: id, engine: engine, catalog: catalogValue(), language: .current, enabled: ownNames)
+            let dashboard = try await buildDashboard()
+            guard token == dashboard.ledgerRevision, token == observer.token else { continue }
+            detail.applyPaybacks(from: dashboard)
+            let links = try await ledger.storedPaybackLinks(for: id, matching: dashboard)
+            guard token == observer.token else { continue }
+            if detail.amount < 0 {
+                let active = detail.paidBackBy ?? []
+                let dormant = links.filter { link in !active.contains { $0.payment == link.payment } }
+                if !dormant.isEmpty { detail.paidBackBy = active + dormant }
+            } else {
+                let active = detail.paysBack ?? []
+                let dormant = links.filter { link in !active.contains { $0.payment == link.payment } }
+                if !dormant.isEmpty { detail.paysBack = active + dormant }
+            }
+            return detail
+        }
+        throw BatchChangeError.changed
     }
 
     /// Moves the payment by hand and asks before changing what its shop teaches when there is a conflict.
@@ -303,7 +325,7 @@ final class PhoneBackend {
         let result: BatchChangeResult
         if let extras {
             let list = try await categories()
-            guard let payment = try await ledger.payment(id) else { throw LedgerError.notFound }
+            guard let payment = try await ledger.countedPayment(id) else { throw LedgerError.notFound }
             let kept = extras.compactMap { list.name(of: $0) }
             let removed = payment.extraCategories.filter { !extras.contains($0) }.compactMap { list.name(of: $0) }
             result = try await batch(ids: [id], action: .editCategories(added: [category] + kept, removed: removed,
@@ -327,7 +349,7 @@ final class PhoneBackend {
         try await beforeWork?(.change)
         #endif
         let list = try await categories()
-        guard let payment = try await ledger.payment(id) else { throw LedgerError.notFound }
+        guard let payment = try await ledger.countedPayment(id) else { throw LedgerError.notFound }
         // Own transfers and Savings & investing are never added as an extra; one a payment has from before may stay.
         let ids = try names.map { name in
             guard let id = list.id(named: name),
@@ -374,6 +396,7 @@ final class PhoneBackend {
             do {
                 if let (record, added) = try await ledger.recordedImport(attempt.id) {
                     result.record(added, account: record.account)
+                    result.replayedAttempt = true
                 } else {
                     let read = try await engine.readBankFile(file.data, layouts: layouts)
                     try checkActive()
@@ -430,8 +453,14 @@ final class PhoneBackend {
         }
     }
 
+    func setImportLeftOut(_ id: UUID, to leftOut: Bool, token: LedgerRevision? = nil) async throws {
+        try checkActive()
+        guard try await ledger.setImportLeftOut(id, to: leftOut, token: token) else { return }
+        await finishImportEdit(removing: [])
+    }
+
     func deletionPlan(_ id: UUID) async throws -> ImportDeletionPlan {
-        try await ledger.deletionPlan(id, engine: engine, catalog: catalogValue())
+        try await ledger.deletionPlan(id, engine: engine, catalog: catalogValue(), today: today())
     }
 
     func deleteImport(_ id: UUID, plan: ImportDeletionPlan) async throws {
@@ -440,22 +469,30 @@ final class PhoneBackend {
         await finishImportEdit(removing: removed)
     }
 
-    func answerImportMark(_ id: String, keeping candidate: String?) async throws {
+    func mergePlan(_ id: String, keeping candidate: String) async throws -> ImportMergePlan {
+        try await ledger.mergePlan(id, keeping: candidate, engine: engine, catalog: catalogValue(), today: today())
+    }
+
+    func answerImportMark(_ id: String, keeping candidate: String?, plan: ImportMergePlan? = nil) async throws {
         try checkActive()
-        let removed = try await ledger.answerImportMark(id, keeping: candidate)
+        let confirmed: ImportMergePlan?
+        if let plan { confirmed = plan }
+        else if let candidate { confirmed = try await mergePlan(id, keeping: candidate) }
+        else { confirmed = nil }
+        let removed = try await ledger.answerImportMark(id, keeping: candidate, plan: confirmed)
         await finishImportEdit(removing: removed)
     }
 
     private func finishImportEdit(removing removed: Set<String>) async {
-        if !removed.isEmpty {
-            receiptQuestionRevision &+= 1
-            receiptQuestions.removeAll { $0.options.contains { removed.contains($0.id) } }
-        }
+        receiptQuestionRevision &+= 1
         importEdit = ImportEdit(removed: removed)
-        do {
-            _ = try await runImportWork { $0.kind == .sort }
-        } catch {
-            Self.storageLog.error("import sort stays due: \(String(describing: error), privacy: .private)")
+        await admissionDidChange?()
+        if !receiptQuestions.isEmpty, let counted = try? await ledger.countedPayments() {
+            receiptQuestions = receiptQuestions.compactMap { question in
+                var question = question
+                question.options.removeAll { !counted.ids.contains($0.id) }
+                return question.options.isEmpty ? nil : question
+            }
         }
         do { try await refresh() } catch {
             Self.storageLog.error("could not refresh after import edit: \(String(describing: error), privacy: .private)")
@@ -467,9 +504,8 @@ final class PhoneBackend {
 
     /// Each file's new payments counted as sorted or not as the store holds them now.
     func recount(_ results: [PhoneImportResult]) async throws -> [PhoneImportResult] {
-        let payments = try await ledger.payments()
+        let sorted = try await ledger.sortedImportPaymentIDs()
         return PickerTiming.measure("import.recount") {
-            let sorted = Set(payments.filter { $0.category != nil }.map(\.id))
             return results.map { result in
                 var file = result
                 file.sorted = file.newIDs.filter(sorted.contains).count
@@ -490,7 +526,7 @@ final class PhoneBackend {
         #endif
         let interval = PickerTiming.begin("sort")
         defer { interval.end() }
-        return try await ledger.sort(engine: engine, catalog: catalogValue(), fresh: fresh)
+        return try await ledger.sort(engine: engine, catalog: catalogValue(), fresh: fresh, today: today())
     }
 
     // MARK: categories (the picker)
@@ -569,13 +605,13 @@ final class PhoneBackend {
     func categoryCounts() async throws -> [String: Int] {
         let interval = PickerTiming.begin("categoryCounts")
         defer { interval.end() }
-        return try await ledger.categoryCounts(engine: engine, catalog: catalogValue())
+        return try await ledger.categoryCounts(engine: engine, catalog: catalogValue(), today: today())
     }
 
     /// What the engine would sort each payment waiting as Not sorted into, ticked or not (brief 387: the quick sort's
     /// suggestions): the dry run behind the picker's numbers, payment by payment.
     func sortingSuggestions() async throws -> (fits: [String: String], linked: Set<String>) {
-        try await ledger.sortingSuggestions(engine: engine, catalog: catalogValue())
+        try await ledger.sortingSuggestions(engine: engine, catalog: catalogValue(), today: today())
     }
 
     /// Unticks a category (never one that is always there); its payments go to `target` (or Not sorted, then sorted again with the rest of the list).
@@ -584,7 +620,7 @@ final class PhoneBackend {
         guard !CategoryCatalog.alwaysThere.contains(id), try await categories().isChosen(id)
         else { throw LedgerError.notFound }
         let token = try await ledger.unchooseWithUndo(id, moveTo: target, sorting: sorting, engine: engine,
-                                                       catalog: catalogValue())
+                                                       catalog: catalogValue(), today: today())
         try await refresh()
         return BatchUndo(token: token, phone: self)
     }
@@ -642,17 +678,29 @@ final class PhoneBackend {
         let export = try LedgerExport.decode(data)
         let catalog = try await catalogValue()
         try export.validate(catalog: catalog)
-        if export.payments.contains(where: { !($0.paysBack ?? []).isEmpty }) {
-            let list = PhoneCategoryList(catalog: catalog, chosen: export.categories)
-            let checked = try await engine.dashboard(PhoneDashboard.input(payments: export.payments, list: list,
-                                                    today: today(), receipts: export.receipts))
-            guard checked.paybacksIgnored?.isEmpty != false else { throw LedgerError.invalidExport("ignored payback") }
-        }
+        do { try await ledger.validatePaybackGraph(export, engine: engine, catalog: catalog, today: today()) }
+        catch is PaybackError { throw LedgerError.invalidExport("ignored payback") }
         try checkActive()
         defaults.removeObject(forKey: Self.learnedVersionKey)
         defaults.removeObject(forKey: Self.sortingRevisionKey)
         try await ledger.restore(export, catalog: catalog)
-        try await refreshAfterSortingIfNeeded()
+        restoredPaymentCountAwaitingRefresh = export.payments.count
+        restoreRefreshProblem = nil
+        // The backup is restored as soon as the ledger saves. Keep follow-up failures separate.
+        do { try await sortIfNeeded() }
+        catch { restoreRefreshProblem = String(localized: "Restored. Sorting will be retried.") }
+        for _ in 0..<2 {
+            do {
+                #if DEBUG
+                try await beforeWork?(.restoreRefresh)
+                #endif
+                try await refresh()
+                return
+            } catch {
+                // A retry can recover the display. Keep any unrelated sorting warning.
+            }
+        }
+        restoreRefreshProblem = String(localized: "Restored. The display could not refresh.")
     }
 
     private func catalogValue() async throws -> CategoryCatalog {
@@ -666,7 +714,8 @@ final class PhoneBackend {
 /// Stored payments → the engine's input, and a payment → its detail. Pure, so tests pin them.
 nonisolated enum PhoneDashboard {
     static func input(payments: [LedgerPayment], list: PhoneCategoryList, today: String,
-                      receipts: [LedgerReceipt] = [], subtractPaybacks: Bool = true) -> DashboardSourceInput {
+                      receipts: [LedgerReceipt] = [], subtractPaybacks: Bool = true,
+                      phoneLedger: EnginePhoneLedger? = nil) -> DashboardSourceInput {
         let named = Dictionary(list.sortingIDs.compactMap { id in list.name(of: id).map { (id, $0) } },
                                uniquingKeysWith: { first, _ in first })
         let transactions = payments.map { payment in
@@ -677,12 +726,13 @@ nonisolated enum PhoneDashboard {
                           counterparty: payment.counterparty, city: nil, raw: payment.raw,
                           category: payment.category.flatMap { named[$0] },
                           tags: payment.extraCategories.compactMap { named[$0] },
-                          paysBack: payment.paysBack?.map { PaymentLink(payment: $0.payment, amount: Double($0.amount) ?? 0) })
+                          paysBack: payment.sourcePaybacks,
+                          categorySource: payment.categorySource)
         }
         // Always the receipts, even none: the dashboard then carries the Cash page's `cash` (brief 32).
         return DashboardSourceInput(transactions: transactions, categories: list.sourceCategories, today: today,
                                     receipts: receipts.map { source($0, named: named) },
-                                    subtractPaybacks: subtractPaybacks ? nil : false)
+                                    subtractPaybacks: subtractPaybacks ? nil : false, phoneLedger: phoneLedger)
     }
 
     /// A receipt or cash entry as the engine counts it: in euros (a cash receipt in another currency with the euro
@@ -703,14 +753,14 @@ nonisolated enum PhoneDashboard {
     /// name (brief 387: "Not counted" shows which side of a transfer it is) and whether it is a PayPal top-up (brief 435,
     /// `ShopSnapshot.paypalTopUps`). The engine's rows carry none of them; receipts and cash entries have none.
     static func addBankDetails(to dashboard: inout Dashboard, payments: [LedgerPayment], accounts: [LedgerAccount],
-                               paypalTopUps: Set<String> = []) {
+                               paypalTopUps: Set<String>? = []) {
         let names = Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let stored = Dictionary(payments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for index in dashboard.transactions.indices where dashboard.transactions[index].receiptId == nil {
             guard let payment = stored[dashboard.transactions[index].id] else { continue }
             dashboard.transactions[index].purpose = payment.text
             dashboard.transactions[index].accountName = names[payment.account]
-            dashboard.transactions[index].paypalTopUp = paypalTopUps.contains(payment.id) ? true : nil
+            if let paypalTopUps { dashboard.transactions[index].paypalTopUp = paypalTopUps.contains(payment.id) ? true : nil }
         }
     }
 

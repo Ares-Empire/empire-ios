@@ -16,7 +16,7 @@ nonisolated enum TourData {
     /// Links the made-up payback; the trip's id (nil when the file had no trip).
     @MainActor @discardableResult
     static func linkSamplePayback(in phone: PhoneBackend) async throws -> String? {
-        let payments = try await phone.ledger.payments()
+        let payments = try await phone.ledger.countedPayments().rows
         guard let expense = payments.first(where: { $0.place == paybackTripName }),
               let incoming = payments.first(where: { $0.place == paybackPersonName }) else { return nil }
         _ = try await phone.setPayback(from: incoming.id, to: expense.id, amount: 64)

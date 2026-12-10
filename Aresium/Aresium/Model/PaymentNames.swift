@@ -173,8 +173,10 @@ nonisolated enum PaymentNames {
 extension PhoneLedger {
     func namedDetail(id: String, engine: AresiumEngine, catalog: CategoryCatalog,
                      language: AppLanguage, enabled: Bool) async throws -> TransactionDetail {
-        guard let payment = try payment(id) else { throw LedgerError.notFound }
+        guard let payment = try countedPayment(id) else { throw LedgerError.notFound }
+        let token = batchObserver().token
         let info = try await renameInfo(id: id, engine: engine)
+        guard token == batchObserver().token else { throw BatchChangeError.changed }
         return try PickerTiming.measure("names.detail") {
             let list = PhoneCategoryList(catalog: catalog, chosen: try chosen(), language: language)
             var detail = PhoneDashboard.detail(payment, account: try account(payment.account), list: list)
@@ -196,7 +198,9 @@ extension PhoneLedger {
     /// Fetching, key construction, counting and the lifetime of the full payment array stay on the ledger worker.
     func renameInfo(id: String, engine: AresiumEngine) async throws -> PaymentRenameInfo {
         assert(!Thread.isMainThread)
+        let counted = try countedPayments()
         let snapshot = try await shopSnapshot(engine: engine)
+        guard counted.token == batchObserver().token, counted.ids.contains(id) else { throw LedgerError.notFound }
         guard let index = snapshot.payments.firstIndex(where: { $0.id == id }) else { throw LedgerError.notFound }
         let payment = snapshot.payments[index]
         let merchant = snapshot.paymentKeys[index]
@@ -205,8 +209,11 @@ extension PhoneLedger {
         let count = merchant.isEmpty ? 0 : zip(snapshot.payments, snapshot.paymentKeys).filter {
             $0.0.id != id && snapshot.shops.identity($0.1) == identity
         }.count
-        let shopName = PaymentNames.bankNames(payments: snapshot.payments, keys: snapshot.paymentKeys,
-                                              bankLineIdentities: snapshot.bankLineIdentities, identities: snapshot.shops)[identity]
+        let indices = snapshot.payments.indices.filter { counted.ids.contains(snapshot.payments[$0].id) }
+        let shopName = PaymentNames.bankNames(payments: indices.map { snapshot.payments[$0] },
+                                              keys: indices.map { snapshot.paymentKeys[$0] },
+                                              bankLineIdentities: indices.map { snapshot.bankLineIdentities[$0] },
+                                              identities: snapshot.shops)[identity]
         return PaymentRenameInfo(bankName: payment.place, merchantKey: merchant, paymentOwnName: payment.ownName,
                                  shopOwnName: rule, otherPaymentCount: count,
                                  shopBankName: merchant.isEmpty ? nil : shopName, shopIdentity: identity)
@@ -224,7 +231,7 @@ extension PhoneLedger {
 
     private func rebuildMerchantRulesIfCurrent(engine: AresiumEngine) async throws -> Bool {
         let observer = batchObserver(), revision = observer.value
-        let all = try payments()
+        let all = try allStoredPayments()
         let saved = try learned()
         let keys = try await engine.merchantKeys(all.map { $0.sorting(raw: false) })
         let corrections = zip(all, keys).filter { payment, key in
@@ -268,7 +275,7 @@ extension PhoneLedger {
 
     func rename(id: String, name: String, scope: PaymentNameScope, engine: AresiumEngine) async throws {
         assert(!Thread.isMainThread)
-        guard try payment(id) != nil else { throw LedgerError.notFound }
+        guard try countedPayment(id) != nil else { throw LedgerError.notFound }
         let normalized = PickerTiming.measure("names.normalize") { PaymentNames.normalized(name) }
         switch scope {
         case .payment:

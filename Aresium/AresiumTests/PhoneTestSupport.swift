@@ -113,13 +113,25 @@ extension LedgerExport {
         var old = self
         old.schema = schema
         old.imports = []
+        old.deletionGaps = []
         for index in old.payments.indices {
             old.payments[index].importIDs = nil
             old.payments[index].keyImports = nil
             old.payments[index].primaryKey = nil
             old.payments[index].bankBalance = nil
+            old.payments[index].balanceEvidence = nil
             old.payments[index].checkAgainst = nil
         }
         return old
     }
+}
+
+
+extension PhoneLedger {
+    func payments() throws -> [LedgerPayment] { try allStoredPayments() }
+    func payment(_ id: String) throws -> LedgerPayment? { try allStoredPayment(id) }
+}
+
+extension PhoneBackend {
+    func payment(_ id: String) async throws -> LedgerPayment? { try await ledger.allStoredPayment(id) }
 }

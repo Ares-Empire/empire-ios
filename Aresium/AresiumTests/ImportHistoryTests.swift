@@ -207,7 +207,8 @@ struct ImportHistoryTests {
         let payments = try await phone.ledger.payments()
         #expect(payments.count == 3)
         #expect(payments.allSatisfy { $0.importIDs?.count == 2 && $0.keyImports?.count == 2 && $0.balance != nil })
-        #expect(payments.allSatisfy { (ImportBookingEvidence($0).bankBalance == nil) == camtFirst })
+        #expect(payments.allSatisfy { !ImportBookingEvidence($0).shownBalances.isEmpty })
+        #expect(payments.allSatisfy { ($0.bankBalance == nil) == camtFirst })
     }
 
     @Test func groupUsesEvidenceBeforeMarkingAndNameAndIBANCanVeto() async throws {
@@ -460,7 +461,14 @@ struct ImportHistoryTests {
         let otherID = try #require(other.newIDs.first)
         let before = try #require(try await phone.ledger.payment(otherID))
         #expect(before.checkAgainst?.contains(copyID) == true)
-        let removed = try await phone.ledger.answerImportMark(copyID, keeping: oldID)
+        let stale = try await phone.mergePlan(copyID, keeping: oldID)
+        try await phone.setImportLeftOut(alias, to: true)
+        try await phone.setImportLeftOut(alias, to: false)
+        await #expect(throws: BatchChangeError.changed) {
+            _ = try await phone.ledger.answerImportMark(copyID, keeping: oldID, plan: stale)
+        }
+        let current = try await phone.mergePlan(copyID, keeping: oldID)
+        let removed = try await phone.ledger.answerImportMark(copyID, keeping: oldID, plan: current)
         #expect(removed == [copyID])
         let kept = try #require(try await phone.ledger.payment(oldID))
         #expect(Set(kept.importIDs ?? []) == [original, copy, alias])
@@ -472,7 +480,7 @@ struct ImportHistoryTests {
                                                   account: account, fileName: "fictional.csv")
         #expect(repeated.already == 2 && repeated.added == 0 && repeated.marked == 0)
         let exported = try await phone.export()
-        #expect(exported.schema == 11)
+        #expect(exported.schema == 12)
         let restored = try await PhoneCountingTests.backend()
         try await restored.restore(exported.encoded())
         #expect(try await restored.export() == exported)
@@ -672,7 +680,7 @@ struct ImportHistoryTests {
         }
     }
 
-    @Test func interruptedDeletionResortsPayPalLinesOnLoadWithoutMatchingOldReceipts() async throws {
+    @Test func deletionResortsPayPalLinesInTheSaveWithoutMatchingOldReceipts() async throws {
         let storage = PhoneTest.storage()
         defer { try? FileManager.default.removeItem(at: storage.root) }
         let phone = try await PhoneTest.backend(storage: storage, chosen: ["groceries"])
@@ -693,8 +701,8 @@ struct ImportHistoryTests {
         let plan = try await phone.deletionPlan(paypal.id)
         #expect(plan.resorted == 1 && plan.joinedReceipts == 1)
         _ = try await phone.ledger.deleteImport(paypal.id, plan: plan)
-        #expect(try await phone.payment(bank.id)?.category == CategoryCatalog.ownTransfers)
-        #expect(try await phone.ledger.pendingImportWork().count == 1)
+        #expect(try await phone.payment(bank.id)?.category != CategoryCatalog.ownTransfers)
+        #expect(try await phone.ledger.pendingImportWork().isEmpty)
         await phone.ledger.end()
         let reopened = try await PhoneTest.backend(storage: storage)
         #expect(try await reopened.ledger.pendingImportWork().isEmpty)
@@ -724,7 +732,7 @@ struct ImportHistoryTests {
         resume.send()
         await loading.value
         #expect(dashboard.dashboard?.transactions.isEmpty == true)
-        #expect(published.count == 1 && published.first! == nil)
+        #expect(!published.isEmpty && published.allSatisfy { $0 == nil })
     }
 
     @Test func schema10GetsEarlierRecordsAndSchema11RejectsBadMemberships() async throws {
@@ -734,7 +742,7 @@ struct ImportHistoryTests {
                                payments: [payment("one"), payment("two", account: other.id, sequence: 2)], categories: [], learned: [], layouts: [])
         try await phone.restore(old.encoded())
         let restored = try await phone.export()
-        #expect(restored.schema == 11 && restored.imports.count == 2 && restored.imports.allSatisfy(\.earlier))
+        #expect(restored.schema == 12 && restored.imports.count == 2 && restored.imports.allSatisfy(\.earlier))
         #expect(restored.payments.allSatisfy { $0.keyImports == [$0.key: $0.importIDs ?? []] })
         let decoded = try LedgerExport.decode(restored.encoded())
         #expect(decoded.imports == restored.imports)
@@ -789,5 +797,300 @@ struct ImportHistoryTests {
         LedgerReceipt(id: id, date: day, time: nil, shop: shop, total: amount, currency: "EUR", euroAmount: nil,
                       method: .card, category: nil, categorySource: .none, rows: [], from: "text", paymentID: nil,
                       created: Date(timeIntervalSinceReferenceDate: 123))
+    }
+}
+
+extension ImportHistoryTests {
+    @Test func chosenInclusionSurvivesRetryAndDuplicateOnlyImportReactivatesTheSameBooking() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let attempt = UUID(), copyAttempt = UUID()
+        let file = read([row("shared", balance: "83.46")])
+        let first = try await phone.ledger.add(file, account: account, fileName: "first.csv", attemptID: attempt)
+        let id = try #require(first.newIDs.first)
+        try await phone.setImportLeftOut(attempt, to: true)
+        #expect(try await phone.ledger.countedPayments().ids.isEmpty)
+        let retry = try await phone.ledger.add(file, account: account, fileName: "first.csv", attemptID: attempt)
+        #expect(retry.added == 1)
+        #expect(try await phone.ledger.countedPayments().ids.isEmpty)
+        let copy = try await phone.ledger.add(read([row("shared")]), account: account, fileName: "copy.csv", attemptID: copyAttempt)
+        #expect(copy.added == 0 && copy.already == 1)
+        let included = try await phone.ledger.countedPayments()
+        #expect(included.ids == [id])
+        let context = try await phone.ledger.enginePhoneLedger(counted: included, stored: phone.ledger.allStoredPayments(),
+            accounts: phone.ledger.accounts(), admission: PaymentAdmission(phone.ledger.importRecords()))
+        #expect(context.balanceObservations.isEmpty)
+        #expect(context.balanceBreaks.map(\.reason) == [.leftOutBalance])
+        #expect(context.importSpans.count == 2)
+        try await phone.setImportLeftOut(attempt, to: false)
+        let takenBack = try await phone.ledger.countedPayments()
+        let reopened = try await phone.ledger.enginePhoneLedger(counted: takenBack, stored: phone.ledger.allStoredPayments(),
+            accounts: phone.ledger.accounts(), admission: PaymentAdmission(phone.ledger.importRecords()))
+        #expect(reopened.balanceObservations.map(\.cents) == [8346])
+        #expect(reopened.balanceBreaks.isEmpty)
+    }
+
+    @Test func deletePlansShowAllThreeOutcomesAndPreserveDetachedGaps() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let main = UUID(), active = UUID(), inactive = UUID()
+        let seed = try await phone.ledger.add(read([row("sole"), row("live"), row("dormant")]),
+            account: account, fileName: "main.csv", attemptID: main)
+        _ = try await phone.ledger.add(read([row("live")]), account: account, fileName: "live.csv", attemptID: active)
+        _ = try await phone.ledger.add(read([row("dormant")]), account: account, fileName: "dormant.csv", attemptID: inactive)
+        try await phone.setImportLeftOut(inactive, to: true)
+        let plan = try await phone.deletionPlan(main)
+        #expect(plan.deleted == [seed.newIDs[0]])
+        #expect(plan.retainedCounted == [seed.newIDs[1]])
+        #expect(plan.retainedLeftOut == [seed.newIDs[2]])
+        #expect(plan.newlyLeftOut == plan.retainedLeftOut)
+        try await phone.setImportLeftOut(inactive, to: false)
+        await #expect(throws: BatchChangeError.changed) { try await phone.deleteImport(main, plan: plan) }
+        for id in [main, active, inactive] {
+            try await phone.deleteImport(id, plan: phone.deletionPlan(id))
+        }
+        let export = try await phone.export()
+        #expect(export.accounts.isEmpty && export.deletionGaps.count == 3)
+        let restored = try await PhoneCountingTests.backend()
+        try await restored.restore(export.encoded())
+        _ = try await restored.ledger.add(read([row("sole")]), account: account, fileName: "later.csv")
+        #expect(try await restored.export().deletionGaps == export.deletionGaps)
+    }
+
+    @Test func failedToggleAndFullyLeftOutRestore() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let id = UUID()
+        _ = try await phone.ledger.add(read([row("one")]), account: account, fileName: "one.csv", attemptID: id)
+        await phone.ledger.failNextSaveForTesting()
+        await #expect(throws: CocoaError.self) { try await phone.setImportLeftOut(id, to: true) }
+        #expect(try await phone.ledger.countedPayments().rows.count == 1)
+        try await phone.setImportLeftOut(id, to: true)
+        let backup = try await phone.export().encoded()
+        await #expect(throws: LedgerError.notEmpty) { try await phone.restore(backup) }
+        let restored = try await PhoneCountingTests.backend()
+        try await restored.restore(backup)
+        #expect(try await restored.ledger.importRecords().first?.isLeftOut == true)
+        #expect(try await restored.ledger.countedPayments().ids.isEmpty)
+        #expect(restored.summary.payments == 1)
+        var object = try #require(JSONSerialization.jsonObject(with: backup) as? [String: Any])
+        var imports = try #require(object["imports"] as? [[String: Any]])
+        imports[0].removeValue(forKey: "isLeftOut")
+        object["imports"] = imports
+        #expect(throws: LedgerError.self) { try LedgerExport.decode(JSONSerialization.data(withJSONObject: object)) }
+        object["schema"] = 11
+        let legacy = try LedgerExport.decode(JSONSerialization.data(withJSONObject: object))
+        #expect(legacy.imports.first?.isLeftOut == false)
+    }
+}
+
+extension ImportHistoryTests {
+    @Test func anOverlapBalancePreventsPairingADifferentPurchase() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let first = try await phone.ledger.add(read([row("first", name: "Fictional Bakery")]), account: account,
+                                               fileName: "no-balance.csv")
+        let overlap = try await phone.ledger.add(read([row("overlap", name: "Fictional Bakery", balance: "800.00")]),
+                                                 account: account, fileName: "overlap.csv")
+        #expect(overlap.already == 1 && overlap.added == 0)
+        let id = try #require(first.newIDs.first)
+        let observed = try #require(try await phone.ledger.allStoredPayment(id))
+        #expect(observed.bankBalance == nil && observed.balanceEvidence?.map(\.cents) == [80000])
+        let third = try await phone.ledger.add(read([row("different", name: "Fictional Bakery", balance: "780.00")]),
+                                               account: account, fileName: "different.csv")
+        #expect(third.already == 0 && third.added == 1 && third.marked == 1)
+        let mark = try #require(try await phone.ledger.importMarks().first)
+        #expect(mark.candidates.first?.conflicts.contains(.balance) == true)
+        #expect(try await phone.dashboard().total.expense == 40)
+    }
+
+    @Test func deletionGapsStopOnEitherSideOfARetainedBooking() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let main = UUID()
+        func booking(_ day: String) -> BankTxn {
+            BankTxn(externalId: day, bookingDate: day, amount: "-20.00", currency: "EUR", description: "Fictional purchase")
+        }
+        let days = ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"]
+        _ = try await phone.ledger.add(read(days.map(booking)), account: account, fileName: "main.csv", attemptID: main)
+        _ = try await phone.ledger.add(read([booking(days[2])]), account: account, fileName: "overlap.csv")
+        try await phone.deleteImport(main, plan: phone.deletionPlan(main))
+        let gaps = try await phone.ledger.deletionGaps()
+        #expect(gaps == [
+            DeletionGap(account: account.id, currency: "EUR", firstDay: days[0], lastDay: days[1]),
+            DeletionGap(account: account.id, currency: "EUR", firstDay: days[3], lastDay: days[4])
+        ])
+        #expect(try await phone.ledger.countedPayments().rows.map(\.bookingDate) == [days[2]])
+    }
+
+    @Test func mergePreviewShowsTheRetainedBookingAndItsLinksReturning() async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["other"])
+        let omitted = UUID()
+        let first = try await phone.ledger.add(read([row("kept", text: "River card payment")]),
+                                               account: account, fileName: "kept.csv", attemptID: omitted)
+        let kept = try #require(first.newIDs.first)
+        try await phone.ledger.setCategory(kept, category: "other", source: .manual)
+        let incoming = BankTxn(externalId: "payer", bookingDate: "2026-10-02", amount: "15.00",
+                               currency: "EUR", description: "Fictional friend")
+        let paid = try await phone.ledger.add(read([incoming]), account: account, fileName: "payer.csv")
+        let payer = try #require(paid.newIDs.first)
+        _ = try await phone.setPayback(from: payer, to: kept, amount: 10)
+        let receipt = card("retained-receipt", shop: "Fictional shop")
+        try await phone.ledger.addReceipt(receipt)
+        guard case .joined = try await phone.ledger.applyReceiptChoice(receipt, paymentID: kept) else {
+            Issue.record("Expected the fixture receipt to join the retained booking")
+            return
+        }
+        let possibleCopy = try await phone.ledger.add(read([row("copy", name: "Moon Books", text: "Novel order")]),
+                                                      account: account, fileName: "copy.csv")
+        let copy = try #require(possibleCopy.newIDs.first)
+        try await phone.setImportLeftOut(omitted, to: true)
+        let plan = try await phone.mergePlan(copy, keeping: kept)
+        #expect(plan.reactivation?.payment.id == kept && plan.reactivation?.payment.category == "other")
+        #expect(plan.reactivation?.joinedReceipt?.id == receipt.id)
+        #expect(plan.reactivation?.paybacks == [ImportPaybackRemoval(payer: payer, expense: kept)])
+        try await phone.answerImportMark(copy, keeping: kept, plan: plan)
+        #expect(try await phone.ledger.countedPayments().ids == [payer, kept])
+        #expect(try await phone.receipt(receipt.id)?.paymentID == kept)
+    }
+
+    enum BalanceHistory: CaseIterable { case migratedV9, restoredSchema11, deletedSupplier }
+
+    @Test(arguments: BalanceHistory.allCases, ["780.00", "800.00"])
+    func unattributedTableBalanceRaisesDoubtButAllowsMerge(history: BalanceHistory, amount: String) async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let original = UUID()
+        var stored = payment("original", imports: [original])
+        stored.counterparty = "Fictional Bakery"
+        stored.balance = "800.00"
+        stored.bankBalance = "800.00"
+        let phone: PhoneBackend
+        let kept: String
+        switch history {
+        case .migratedV9:
+            try await PhoneStoreTests.writeV9(storage, payments: [stored], imports: [record(original, count: 1)], account: account.id)
+            phone = try await PhoneTest.backend(storage: storage)
+            kept = stored.id
+        case .restoredSchema11:
+            phone = try await PhoneCountingTests.backend()
+            let backup = LedgerExport(schema: 11, exported: day, accounts: [account], payments: [stored], categories: [],
+                                      learned: [], layouts: [], imports: [record(original, count: 1)])
+            try await phone.restore(backup.encoded())
+            kept = stored.id
+        case .deletedSupplier:
+            phone = try await PhoneCountingTests.backend()
+            let first = try await phone.ledger.add(read([row("original", name: "Fictional Bakery", balance: "800.00")]),
+                                                   account: account, fileName: "original.csv", attemptID: original)
+            kept = try #require(first.newIDs.first)
+            let copy = try await phone.ledger.add(read([row("survivor", name: "Fictional Bakery")]),
+                                                  account: account, fileName: "survivor.csv")
+            #expect(copy.already == 1)
+            try await phone.deleteImport(original, plan: phone.deletionPlan(original))
+        }
+        let previous = try #require(try await phone.ledger.allStoredPayment(kept))
+        #expect(previous.balanceEvidence == nil && ImportBookingEvidence(previous).shownBalances == [800])
+        let next = try await phone.ledger.add(read([row("next", name: "Fictional Bakery", balance: amount)]),
+                                              account: account, fileName: "next.csv")
+        if amount == "800.00" {
+            #expect(next.already == 1 && next.added == 0 && next.marked == 0)
+        } else {
+            #expect(next.already == 0 && next.added == 1 && next.marked == 1)
+            let mark = try #require(try await phone.ledger.importMarks().first)
+            #expect(mark.candidates.first?.differences.contains(.balance) == true)
+            #expect(mark.candidates.first?.conflicts == [])
+            try await phone.answerImportMark(mark.id, keeping: kept, plan: phone.mergePlan(mark.id, keeping: kept))
+            let merged = try #require(try await phone.ledger.allStoredPayment(kept))
+            #expect(merged.bankBalance == "800.00" && merged.balanceEvidence?.map(\.cents) == [78000])
+            let later = try await phone.ledger.add(read([row("later", name: "Fictional Bakery", balance: "780.00")]),
+                                                   account: account, fileName: "later.csv")
+            #expect(later.already == 1 && later.marked == 0)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func attributedTableBalanceBlocksAMerge(earlier: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let kept: String
+        if earlier {
+            var stored = payment("legacy")
+            stored.balance = "800.00"
+            stored.raw = .object(["Fictional balance": .string("800.00")])
+            stored.counterparty = "Fictional Bakery"
+            let backup = LedgerExport(schema: 10, exported: day, accounts: [account], payments: [stored], categories: [],
+                                      learned: [], layouts: [])
+            try await phone.ledger.restore(backup, catalog: #require(phone.catalog))
+            kept = stored.id
+        } else {
+            let first = try await phone.ledger.add(read([row("first", name: "Fictional Bakery", balance: "800.00")]),
+                                                   account: account, fileName: "original.csv")
+            kept = try #require(first.newIDs.first)
+        }
+        let next = try await phone.ledger.add(read([row("next", name: "Fictional Bakery", balance: "780.00")]),
+                                              account: account, fileName: "next.csv")
+        #expect(next.already == 0 && next.marked == 1)
+        let mark = try #require(try await phone.ledger.importMarks().first)
+        #expect(mark.candidates.first?.conflicts == [.balance])
+        await #expect(throws: LedgerError.importMatchConflict([.balance])) {
+            try await phone.mergePlan(mark.id, keeping: kept)
+        }
+    }
+
+    @Test func noMarkWhenTheOnlyConflictingCandidateWasPairedToAnotherRow() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.ledger.add(read([row("original", name: "Fictional Bakery", balance: "800.00")]),
+                                      account: account, fileName: "original.csv")
+        let next = try await phone.ledger.add(read([row("equal", name: "Fictional Bakery", balance: "800.00"),
+                                                    row("conflict", name: "Fictional Bakery", balance: "780.00")]),
+                                              account: account, fileName: "next.csv")
+        #expect(next.already == 1 && next.added == 1 && next.marked == 0)
+        #expect(try await phone.ledger.importMarks().isEmpty)
+    }
+
+    @Test func reviewShowsEveryTableBalanceInOrder() throws {
+        var stored = payment("multiple", imports: [])
+        stored.balanceEvidence = [.init(cents: 81000, suppliers: [UUID()]), .init(cents: 80000, suppliers: [UUID()])]
+        let balance = try #require(ImportPresentation.fields(stored, comparing: [.balance], language: .english).first { $0.id == .balance })
+        #expect(balance.value == "€800.00 · €810.00")
+    }
+
+    @Test func laterImportMergeAndDeletionKeepUnreadableEvidenceOnTheRetainedBooking() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let first = try await phone.ledger.add(read([row("first", name: "Fictional Bakery", balance: "800.00")]),
+                                               account: account, fileName: "first.csv")
+        let kept = try #require(first.newIDs.first)
+        try await phone.ledger.damageBalanceBlob(for: kept, accountBlob: false)
+        let original = try #require(try await phone.ledger.storedBalanceBlob(for: kept))
+        let overlap = try await phone.ledger.add(read([row("overlap", name: "Fictional Bakery", balance: "800.00")]),
+                                                 account: account, fileName: "overlap.csv")
+        #expect(overlap.already == 1)
+        #expect(try await phone.ledger.storedBalanceBlob(for: kept) == original)
+        let mergedFile = UUID()
+        let next = try await phone.ledger.add(read([row("next", name: "Fictional Bakery", balance: "780.00")]),
+                                              account: account, fileName: "next.csv", attemptID: mergedFile)
+        let copy = try #require(next.newIDs.first)
+        try await phone.answerImportMark(copy, keeping: kept, plan: phone.mergePlan(copy, keeping: kept))
+        #expect(try await phone.ledger.storedBalanceBlob(for: kept) == original)
+        try await phone.deleteImport(mergedFile, plan: phone.deletionPlan(mergedFile))
+        #expect(try await phone.ledger.storedBalanceBlob(for: kept) == original)
+        #expect(try await phone.ledger.importHistory().malformedBalanceCount == 1)
+        await #expect(throws: LedgerError.unreadableBackupBalances(1)) { try await phone.export() }
+    }
+
+    @Test func mergePreviewShowsReturningCashSourcesAndFixedCostMarks() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let omitted = UUID(), included = UUID()
+        let kept = payment("withdrawal", imports: [omitted])
+        var copy = payment("copy", imports: [included])
+        copy.checkAgainst = [kept.id]
+        var leftOut = record(omitted, count: 1)
+        leftOut.isLeftOut = true
+        let receipt = cash(.out, source: kept.id).receipt(id: "spent-cash")
+        let fixed = FixedCostMark(key: "bank:withdrawal", side: .expenses, cadence: .monthly, anchor: kept.id)
+        let backup = LedgerExport(exported: day, accounts: [account], payments: [kept, copy], categories: [], learned: [],
+                                  layouts: [], receipts: [receipt], fixedCostMarks: [fixed], imports: [leftOut, record(included, count: 1)])
+        try await phone.ledger.restore(backup, catalog: #require(phone.catalog))
+        let plan = try await phone.mergePlan(copy.id, keeping: kept.id)
+        #expect(plan.reactivation?.paidFromReceipts.map(\.id) == [receipt.id])
+        #expect(plan.reactivation?.fixedCostMarks == [fixed])
+        try await phone.answerImportMark(copy.id, keeping: kept.id, plan: plan)
+        #expect(try await phone.ledger.countedPayments().ids == [kept.id])
+        #expect(try await phone.ledger.receipt(receipt.id)?.paidFrom == kept.id)
+        #expect(try await phone.ledger.fixedCostMarks() == [fixed])
     }
 }

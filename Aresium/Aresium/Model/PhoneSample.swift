@@ -137,7 +137,7 @@ enum PhoneSample {
         if let key = LaunchArguments.value("-sampleCategoryPayments"),
            let id = try await backend.categories().id(named: key) ?? (backend.summary.chosen.contains { $0.id == key } ? key : nil) {
             let count = LaunchArguments.value("-sampleCategoryPaymentCount").flatMap(Int.init) ?? 12
-            let payments = try await ledger.payments().filter { $0.categorySource != .structural }.prefix(max(0, count))
+            let payments = try await ledger.allStoredPayments().filter { $0.categorySource != .structural }.prefix(max(0, count))
             for payment in payments { try await ledger.setCategory(payment.id, category: id, source: .manual) }
             try await backend.refresh()
         }
@@ -410,7 +410,7 @@ enum PhoneSample {
         }
 
         static func link(_ backend: PhoneBackend) async throws {
-            let payments = try await backend.ledger.payments()
+            let payments = try await backend.ledger.allStoredPayments()
             guard let expense = payments.first(where: { $0.place == house }) else { return }
             try await backend.ledger.setCategory(expense.id, category: "travel", source: .manual)
             for friend in friends {
@@ -432,7 +432,7 @@ enum PhoneSample {
     /// The dinners into Eating out and the parent's transfers into Parents & family, by hand, so the lists to select
     /// from hold them whatever the sorting makes of the made-up names.
     private static func sortPaybackGroup(_ backend: PhoneBackend) async throws {
-        for payment in try await backend.ledger.payments() {
+        for payment in try await backend.ledger.allStoredPayments() {
             let category: String
             if payment.counterparty == PaybackGroupNames.pizzeria || payment.counterparty == PaybackGroupNames.grill {
                 category = "eating-out"
@@ -536,7 +536,7 @@ enum PhoneSample {
 
         static func sort(_ backend: PhoneBackend) async throws {
             let categories = Dictionary(uniqueKeysWithValues: names.values.map { ($0.name, $0.category) })
-            for payment in try await backend.ledger.payments() {
+            for payment in try await backend.ledger.allStoredPayments() {
                 guard let name = payment.counterparty, let category = categories[name] else { continue }
                 try await backend.ledger.setCategory(payment.id, category: category, source: .manual)
             }
@@ -545,7 +545,7 @@ enum PhoneSample {
     }
 
     private static func sortFixedCosts(_ backend: PhoneBackend) async throws {
-        for payment in try await backend.ledger.payments() {
+        for payment in try await backend.ledger.allStoredPayments() {
             guard let name = payment.counterparty, let category = FixedCostSample.categories[name] else { continue }
             try await backend.ledger.setCategory(payment.id, category: category, source: .manual)
         }
@@ -571,7 +571,7 @@ enum PhoneSample {
             let date = calendar.date(byAdding: .day, value: offset, to: ReceiptDay.date(start) ?? now) ?? now
             return min(ReceiptDay.day(date), today)
         }
-        let payments = try await phone.ledger.payments()
+        let payments = try await phone.ledger.allStoredPayments()
         let month = String(today.prefix(7))
         func draft(_ shop: String, _ date: String, _ total: Double, _ method: ReceiptMethod, _ category: String?,
                    currency: String = "EUR", rows: [String]) -> ReceiptDraft {

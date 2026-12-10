@@ -22,7 +22,8 @@ extension PhoneBackend {
     @discardableResult
     func addCashEntry(_ draft: CashEntryDraft) async throws -> LedgerReceipt {
         let entry = draft.receipt()
-        try await ledger.addReceipt(entry)
+        let token = try await cashSourceRevision(entry.paidFrom, for: entry)
+        try await ledger.addReceipt(entry, admissionRevision: token)
         try await refresh()
         return entry
     }
@@ -33,14 +34,27 @@ extension PhoneBackend {
     func updateCashEntry(_ id: String, with draft: CashEntryDraft) async throws -> LedgerReceipt {
         guard let before = try await ledger.receipt(id), before.kind == .manual else { throw LedgerError.receiptNotFound }
         let after = draft.receipt(id: id, created: before.created)
-        try await ledger.updateReceipt(after)
+        let token = after.paidFrom == before.paidFrom ? nil : try await cashSourceRevision(after.paidFrom, for: after)
+        try await ledger.updateReceipt(after, admissionRevision: token)
         try await refresh()
         return after
     }
 
     /// Paid from on a cash receipt's or spent entry's page: a withdrawal or received entry, or nil (automatic).
     func setPaidFrom(_ receiptID: String, to source: String?) async throws {
-        try await ledger.setReceiptPaidFrom(receiptID, to: source)
+        guard let receipt = try await ledger.receipt(receiptID) else { throw LedgerError.receiptNotFound }
+        guard source != receipt.paidFrom else { return }
+        let token = try await cashSourceRevision(source, for: receipt)
+        try await ledger.setReceiptPaidFrom(receiptID, to: source, admissionRevision: token)
         try await refresh()
     }
+    private func cashSourceRevision(_ source: String?, for receipt: LedgerReceipt) async throws -> LedgerRevision? {
+        guard let source else { return nil }
+        let dashboard = try await dashboard()
+        guard let cash = dashboard.cash,
+              CashPage(cash: cash).sources(onOrBefore: receipt.date, besides: receipt.id).contains(where: { $0.id == source })
+        else { throw LedgerError.notFound }
+        return dashboard.ledgerRevision
+    }
+
 }

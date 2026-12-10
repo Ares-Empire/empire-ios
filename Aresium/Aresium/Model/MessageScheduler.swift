@@ -80,7 +80,7 @@ actor MessageScheduler {
     func update(preferences: MessagePreferences, history: MessageHistory, context: MessageContext,
                 dashboard: Dashboard?, ledger: PhoneLedger?, accounts: [String: Set<String>]? = nil,
                 askPermission: Bool, clearDelivered: Bool, resetProgress: Bool = false,
-                isCurrent: @Sendable () -> Bool = { true }) async throws
+                isCurrent: @Sendable () -> Bool = { true }, isReviewCurrent: @Sendable () -> Bool = { true }) async throws
         -> (authorization: MessageAuthorization, progress: MessageProgress) {
         var progress = self.progress
         defer { if isCurrent() { self.progress = progress } }
@@ -108,7 +108,8 @@ actor MessageScheduler {
             return (authorization, progress)
         }
         let membership: [String: Set<String>]
-        if let accounts { membership = accounts }
+        if let committed = dashboard?.reviewAccounts { membership = committed }
+        else if let accounts { membership = accounts }
         else if let ledger { membership = try await ledger.messageAccountsByMonth() }
         else { membership = [:] }
         let calendar = calendar()
@@ -116,7 +117,14 @@ actor MessageScheduler {
                                             dashboard: dashboard, accountsByMonth: membership, now: now, calendar: calendar,
                                             remindersConsumed: progress.consumed) {
             guard isCurrent() else { throw CancellationError() }
+            let review = request.identifier.hasPrefix("aresium.review.")
+            if review && !isReviewCurrent() { continue }
             try await center.add(request, calendar: calendar)
+            if review && !isReviewCurrent() { await center.removePending([request.identifier]) }
+            guard isCurrent() else {
+                await center.removePending([request.identifier])
+                throw CancellationError()
+            }
             if request.identifier.hasPrefix("aresium.reminder."),
                let slot = Int(request.identifier.split(separator: ".").last ?? "") {
                 progress.scheduled[slot] = request.date
@@ -139,11 +147,11 @@ actor MessageScheduler {
 extension PhoneLedger {
     func messageAccountsByMonth() throws -> [String: Set<String>] {
         var result: [String: Set<String>] = [:]
-        for payment in try payments() { result[String(payment.bookingDate.prefix(7)), default: []].insert(payment.account) }
+        for payment in try countedPayments().rows { result[String(payment.bookingDate.prefix(7)), default: []].insert(payment.account) }
         return result
     }
 
     func messageAccountsForNewPayments(_ ids: Set<String>) throws -> Set<String> {
-        Set(try payments().filter { ids.contains($0.id) }.map(\.account))
+        Set(try allStoredPayments().filter { ids.contains($0.id) }.map(\.account))
     }
 }

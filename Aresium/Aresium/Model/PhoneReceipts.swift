@@ -52,9 +52,11 @@ nonisolated struct ReceiptOption: Identifiable, Equatable, Sendable {
 /// "Is this the same payment?": a card receipt and the bank payments it may belong to.
 nonisolated struct ReceiptQuestion: Identifiable, Equatable, Sendable {
     let receipt: LedgerReceipt
-    let options: [ReceiptOption]
+    var options: [ReceiptOption]
     var presentationID = UUID()
     var refusal: ReceiptRefusal?
+    var ledgerRevision: LedgerRevision? = nil
+    var admissionRevision: UInt64? = nil
     var id: String { receipt.id }
 }
 
@@ -127,8 +129,6 @@ extension PhoneBackend {
     /// The receipt joined to a payment (its page's Receipt section).
     func receipt(joinedTo paymentID: String) async throws -> LedgerReceipt? { try await ledger.receipt(joinedTo: paymentID) }
 
-    func payment(_ id: String) async throws -> LedgerPayment? { try await ledger.payment(id) }
-
     /// Keeps a checked receipt. A category the person picked themselves teaches Aresium the shop. A card receipt is
     /// then matched to the stored payments: one exact match joins at once, candidates are asked, none waits.
     func saveReceipt(_ draft: ReceiptDraft) async throws -> ReceiptSaved {
@@ -193,6 +193,7 @@ extension PhoneBackend {
     private func matchSaved(_ id: String, among fresh: Set<String>? = nil) async throws -> ReceiptSaved {
         for _ in 0..<3 {
             let revision = receiptQuestionRevision
+            let admission = await ledger.importAdmissionRevision
             guard let receipt = try await ledger.receipt(id), receipt.state == .waiting else { break }
             let match = try await match(receipt, declined: receipt.declined)
             if let exact = match.exact {
@@ -206,9 +207,10 @@ extension PhoneBackend {
                     retireReceiptQuestions(for: receipt)
                     return .joined(payment, gaveCategory: gaveCategory)
                 }
-            } else if let options = try await options(for: receipt, match: match), revision == receiptQuestionRevision {
+            } else if let options = try await options(for: receipt, match: match),
+                      admission == (await ledger.importAdmissionRevision), revision == receiptQuestionRevision {
                 guard options.contains(where: { fresh?.contains($0.id) ?? true }) else { return .waiting }
-                return .question(ReceiptQuestion(receipt: receipt, options: options))
+                return .question(ReceiptQuestion(receipt: receipt, options: options, admissionRevision: admission))
             }
         }
         return .waiting
@@ -224,7 +226,8 @@ extension PhoneBackend {
         try await beforeWork?(.answerReceipt)
         #endif
         let choice = try await ledger.applyReceiptChoice(question.receipt, paymentID: paymentID,
-                                                         declining: question.options.map(\.id))
+                                                         declining: question.options.map(\.id), expectedRevision: question.ledgerRevision,
+                                                         expectedAdmissionRevision: question.admissionRevision)
         switch choice {
         case .refused(let reason):
             var next: ReceiptQuestion?
@@ -264,11 +267,11 @@ extension PhoneBackend {
 
     /// Joins by hand using the receipt the list was loaded for.
     @discardableResult
-    func join(receipt: LedgerReceipt, to paymentID: String) async throws -> ReceiptChoice {
+    func join(receipt: LedgerReceipt, to paymentID: String, expectedRevision: LedgerRevision? = nil) async throws -> ReceiptChoice {
         #if DEBUG
         try await beforeWork?(.joinReceipt)
         #endif
-        let choice = try await ledger.applyReceiptChoice(receipt, paymentID: paymentID)
+        let choice = try await ledger.applyReceiptChoice(receipt, paymentID: paymentID, expectedRevision: expectedRevision)
         switch choice {
         case .joined, .alreadyJoined:
             retireReceiptQuestions(for: receipt)
@@ -311,13 +314,15 @@ extension PhoneBackend {
     }
 
     private func receiptOffer(_ id: String, byHand: Bool) async throws -> ReceiptQuestion? {
+        let observer = await ledger.batchObserver()
         for _ in 0..<3 {
+            let token = observer.token
             let revision = receiptQuestionRevision
             guard let receipt = try await ledger.receipt(id), receipt.state == .waiting else { return nil }
-            let match = try await match(receipt, declined: byHand ? [] : receipt.declined)
+            let match = try await match(receipt, declined: byHand ? [] : receipt.declined, countedOnly: true)
             if let options = try await options(for: receipt, match: match, byHand: byHand),
-               revision == receiptQuestionRevision {
-                return ReceiptQuestion(receipt: receipt, options: options)
+               revision == receiptQuestionRevision, token == observer.token {
+                return ReceiptQuestion(receipt: receipt, options: options, ledgerRevision: token)
             }
         }
         return nil
@@ -357,15 +362,9 @@ extension PhoneBackend {
     // MARK: helpers
 
     /// `matchReceipt` over every stored payment; `taken` are the payments other receipts have and the declined ones.
-    private func match(_ receipt: LedgerReceipt, declined: [String]) async throws -> ReceiptMatch {
-        let taken = try await ledger.takenPayments(besides: receipt.id).union(declined)
-        let payments = try await ledger.payments().map { payment in
-            MatchPayment(id: payment.id, date: payment.bookingDate, amount: payment.amountValue, currency: payment.currency,
-                         counterparty: payment.counterparty, description: payment.text)
-        }
-        return try await engine.matchReceipt(MatchReceipt(date: receipt.date, total: receipt.totalValue,
-                                                          currency: receipt.currency, shop: receipt.shop),
-                                             payments: payments, taken: taken.sorted())
+    private func match(_ receipt: LedgerReceipt, declined: [String], countedOnly: Bool = false) async throws -> ReceiptMatch {
+        let input = try await ledger.receiptMatchInput(receipt, declined: declined, countedOnly: countedOnly)
+        return try await engine.matchReceipt(input.receipt, payments: input.payments, taken: input.taken)
     }
 
     private func options(for receipt: LedgerReceipt, match: ReceiptMatch, byHand: Bool = false) async throws -> [ReceiptOption]? {
@@ -374,10 +373,11 @@ extension PhoneBackend {
                                                                         ids: byHand ? nil : ids) else { return nil }
         if !ids.isEmpty, available.isEmpty { return nil }
         let payments = Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) })
+        let counted = try await ledger.countedPayments().ids
         var options = match.candidates.compactMap { candidate in
-            payments[candidate.id].map { ReceiptOption(payment: $0, candidate: candidate) }
+            counted.contains(candidate.id) ? payments[candidate.id].map { ReceiptOption(payment: $0, candidate: candidate) } : nil
         }
-        if let exact = match.exact, let payment = payments[exact] {
+        if let exact = match.exact, counted.contains(exact), let payment = payments[exact] {
             options.insert(ReceiptOption(payment: payment, candidate: nil), at: 0)
         }
         guard byHand, options.isEmpty, let day = ReceiptDay.date(receipt.date) else { return options }

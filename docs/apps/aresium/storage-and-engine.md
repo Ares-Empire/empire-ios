@@ -17,9 +17,9 @@ shop as read plus the corrected shop names (schema version 3, brief 33), one's o
 version 4, brief 36), bank payments’ own names and merchant name rules (schema
 version 5, brief 43), category sides and other-side offers (schema
 version 6, brief 69), money paid back (version 7), fixed-cost marks (version 8), and import history, pending work,
-key provenance and bank-provided balances (version 9).
-`LedgerSchemaCurrent` names the version the app and tests open. Older stores move on by lightweight stages,
-one after the other (`LedgerMigrationPlan`; a model change always adds the next version, never edits one in place;
+key provenance and bank-provided balances (version 9). Version 10 adds import inclusion, balance provenance,
+typed account balances, and deletion gaps.
+`LedgerSchemaCurrent` names the version the app and tests open. Older stores move through each migration stage in order (`LedgerMigrationPlan`; a model change always adds the next version, never edits one in place;
 `ReceiptBookTests` opens a version 1 store, `ReceiptCorrectionTests` a version 2 one, `OwnCategoryLookTests` a version 3
 one). **Own categories' looks** (brief 36, `Model/OwnCategoryLook.swift`): an icon from a word of the name (English and
 German, matched on word beginnings), else the next unused of a spare set, and a colour no default category has; stored
@@ -58,10 +58,10 @@ id>/`): when there is no `local/` store, the most recently changed older store (
 copied) to `local/` at the first open; with several, the others stay untouched where they are (logged, category
 `storage`). **Lifecycle:** Settings → Delete Aresium data on this iPhone and the lock's "Forgot the code?" delete
 the store. Settings → Your data on this iPhone offers Categories, Receipts, Imports, Export (one JSON file,
-schema 11 with import history, the single category source, receipts, cash entries, corrected shop names, payment names, category sides, default personal names,
+schema 12 with import history, inclusion flags and account balance evidence, the single category source, receipts, cash entries, corrected shop names, payment names, category sides, default personal names,
 links of money paid back (brief 202) and fixed-cost marks (brief 208), `Aresium-<date>.json`, through the share sheet), Restore
 from an export (only into an empty store, all or nothing; chosen categories and corrected shop names are replaced;
-schema 1–10 files still restore). Schema 10 (brief 387): payments can be in Savings & investing without it being chosen.
+schema 1–11 files still restore). Schema 10 (brief 387): payments can be in Savings & investing without it being chosen.
 A file from a newer version says so and asks for the update (`LedgerError.newerExport`, since schema 10; older builds
 call such a file damaged). Nothing is restored either way.
 
@@ -95,14 +95,24 @@ Import counts record what happened at the time, and open checks are counted live
 
 Each key records the imports that supplied it. A payment's memberships are the union of those imports. Deleting
 an import drops unsupported keys. If the primary key expires and another key survives, a surviving key becomes the
-primary key and the payment keeps its ID and original row. Schema 11 exports carry the provenance and validate
-the derived memberships. Opening a V8 store or restoring a schema 10 backup gives each payment's primary key
-its account's Earlier imports entry. Pending work and retry tombstones stay on the phone.
+primary key and the payment keeps its ID and original row. Schema 12 exports include the memberships and the
+required inclusion flag for every import. The V8 migration and pre-11 restore assign Earlier imports. The V9
+upgrade also assigns them when there are no import records and every payment has absent or empty membership.
+Malformed memberships appear in Imports and the affected payments stay outside the numbers. Unreadable balances
+also appear in Imports. Export checks both before writing a backup.
 
-The store saves pending sorting and receipt matching with the import. Retry returns the recorded counts and resumes due
-work. Opening also resumes due work. Import deletion and merging an import copy schedule only sorting. The deletion
-preview identifies the payback links that re-sorting removes when a surviving payment becomes an own transfer. Leaving
-an import out of the numbers is deferred until the ledger has a shared boundary for counted payments.
+Leaving out a file preserves the file, payment edits, receipts and links. A booking counts once while any valid
+membership belongs to an included import. Automatic sorting and matching can use all stored bookings. Manual
+financial choices use the counted ledger. A duplicate-only import can bring a booking back into the numbers.
+
+Each bank balance observation keeps the import that supplied it. Upgrading a legacy balance requires an Earlier
+import that owns the original booking key. The dashboard receives individual import spans, the original admitted
+bookings and balance evidence. Deletion saves the inclusive day range of each consecutive run of removed bookings
+in the account, separately by currency. Those gaps can outlive an account record and travel with a backup. Imports
+deleted before V10 and periods never imported leave no gap record.
+
+A file's initial save records pending sorting and receipt matching. Retry preserves its inclusion flag and
+resumes due work. Deletion and merge apply the sort and link effects shown in the confirmation in one save.
 
 ## Known limits
 

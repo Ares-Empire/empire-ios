@@ -366,7 +366,9 @@ struct PaybackTests {
         let ledger = try await Task.detached { try storage.open() }.value
         let opened = try await ledger.export()
         #expect(opened.beforeImportHistory(schema: 6).payments == [oldPayment])
-        #expect(opened.payments.first?.importIDs == [])
+        let earlier = try #require(opened.imports.first)
+        #expect(earlier.earlier && !earlier.isLeftOut)
+        #expect(opened.payments.first?.importIDs == [earlier.id])
         let phone = PhoneBackend(ledger: ledger, engine: try await AresiumEngine.bundledForPhone(), defaults: PhoneTest.defaults())
         try await phone.load()
         _ = try await phone.importFiles([PhoneTest.vrBank([("11.10.2026", "Robin Example", "Half of trip", 6000)])])
@@ -454,4 +456,31 @@ struct PaybackTests {
 
 extension PhoneLedger {
     func paybackTestRevision() -> UInt64 { batchObserver().value }
+}
+
+extension PaybackTests {
+    @Test func aDormantLinkReservesBothEndsAndRemainsVisibleForUnlinking() async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["other"])
+        let expense = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "Fictional Classes", "Course", -10000)],
+                                                           name: "expense.csv"))
+        let payer = ImportAttempt(file: PhoneTest.vrBank([("03.10.2026", "Fictional Friend", "Reimbursement", 7000)],
+                                                         name: "payer.csv"))
+        let rows = try await phone.importFiles(attempts: [expense, payer])
+        let out = try #require(rows[0].newIDs.first), incoming = try #require(rows[1].newIDs.first)
+        _ = try await phone.setPayback(from: incoming, to: out, amount: 40)
+        #expect(try await phone.dashboard().total.expense == 60)
+        #expect(try await phone.dashboard().total.income == 30)
+        try await phone.setImportLeftOut(expense.id, to: true)
+        #expect(try await phone.paybackState(for: incoming)?.rest == 30)
+        #expect(try await phone.dashboard().total.income == 70)
+        #expect(try await phone.transactionDetail(id: incoming).paysBack?.first?.dormant == true)
+        try await phone.setImportLeftOut(expense.id, to: false)
+        try await phone.setImportLeftOut(payer.id, to: true)
+        #expect(try await phone.paybackState(for: out)?.rest == 60)
+        #expect(try await phone.dashboard().total.expense == 100)
+        #expect(try await phone.transactionDetail(id: out).paidBackBy?.first?.payment == incoming)
+        try await phone.setImportLeftOut(payer.id, to: false)
+        #expect(try await phone.dashboard().total.expense == 60)
+        #expect(try await phone.dashboard().total.income == 30)
+    }
 }

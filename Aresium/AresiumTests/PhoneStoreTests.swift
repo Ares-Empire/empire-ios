@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import Aresium
 
@@ -227,5 +228,227 @@ struct PhoneStoreTests {
         #expect(LedgerExport.isDay("2026-02-28") && !LedgerExport.isDay("2026-02-29") && LedgerExport.isDay("2028-02-29"))
         #expect(!LedgerExport.isDay("27.10.2026") && !LedgerExport.isDay("2026-13-01"))
         #expect(LedgerExport.isAmount("-1080.00") && LedgerExport.isAmount("3.2") && !LedgerExport.isAmount("1,00"))
+    }
+}
+
+extension PhoneStoreTests {
+    @Test func v9MigrationPreservesValidMembershipAndQuarantinesUnreadableProvenance() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let importID = UUID()
+        try await Task.detached {
+            try FileManager.default.createDirectory(at: storage.directory, withIntermediateDirectories: true)
+            let schema = Schema(versionedSchema: LedgerSchemaV9.self)
+            let config = ModelConfiguration("Aresium", schema: schema, url: storage.storeURL, cloudKitDatabase: .none)
+            let context = ModelContext(try ModelContainer(for: schema, configurations: config))
+            context.insert(LedgerSchemaV9.Account(id: "fictional", name: "Fictional", iban: nil, bank: nil, currency: "EUR"))
+            context.insert(LedgerSchemaV9.ImportRecord(LedgerImport(id: importID, account: "fictional", fileName: "fictional.csv",
+                importedAt: .distantPast, earlier: false, newCount: 2, alreadyCount: 0, markedCount: 0)))
+            for id in ["valid", "corrupt", "empty"] {
+                let key = LedgerPayment.key(account: "fictional", source: "bank", externalId: id)
+                let value = LedgerPayment(id: id, account: "fictional", source: "bank", externalId: id,
+                    bookingDate: "2026-10-10", amount: "-13.29", currency: "EUR", text: "Fictional purchase",
+                    balance: "83.46", categorySource: .none, extraCategories: [], sequence: 0,
+                    keyImports: id == "empty" ? nil : [key: [importID]], bankBalance: "83.46")
+                let row = LedgerSchemaV9.Payment(value)
+                if id == "corrupt" { row.keyImportsData = Data("invalid".utf8) }
+                context.insert(row)
+            }
+            try context.save()
+        }.value
+        let phone = try await PhoneTest.backend(storage: storage)
+        let view = try await phone.ledger.countedPayments()
+        #expect(view.ids == ["valid"] && view.malformedIDs == ["corrupt", "empty"])
+        #expect(view.rows.first?.balanceEvidence == nil)
+        #expect(try await phone.dashboard().total.expense == 13.29)
+        #expect(try await phone.ledger.importRecords().map(\.id) == [importID])
+        await #expect(throws: LedgerError.self) { try await phone.export() }
+    }
+
+    @Test func committedRestoreRecoversFromTransientRefreshFailureForEveryReadableVersion() async throws {
+        let source = try await PhoneCountingTests.backend()
+        _ = try await source.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Shop", "Books", -1234)])])
+        let exported = try await source.export()
+        for version in LedgerExport.readableSchemas {
+            let target = try await PhoneCountingTests.backend(engine: source.engine)
+            var file = version < 11 ? exported.beforeImportHistory(schema: version) : exported
+            file.schema = version
+            let work = PhoneWork(target)
+            work.intercept[.restoreRefresh] = { throw PhoneWork.Failure() }
+            try await target.restore(file.encoded())
+            #expect(target.restoreRefreshProblem == nil)
+            #expect(target.summary.payments == 1)
+            #expect(try await target.dashboard().total.expense == 12.34)
+            #expect(try await target.ledger.importRecords().first?.earlier == (version < 11))
+        }
+    }
+}
+
+extension PhoneStoreTests {
+    @Test func typedClosingPointUsesExactCentsAndRoundTripsInSchemaTwelve() async throws {
+        let source = try await PhoneCountingTests.backend()
+        let files = try await source.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Store", "Book", -2025)])])
+        let account = try #require(files.first?.accountID)
+        let point = TypedBalance(day: "2026-10-04", cents: -12_345)
+        #expect(ImportBalanceEvidence.exactCents("-123.450") == -12345)
+        #expect(ImportBalanceEvidence.exactCents("123.451") == nil)
+        await #expect(throws: LedgerError.self) {
+            try await source.ledger.setTypedBalance(TypedBalance(day: "2026-10-05", cents: 100), accountID: account,
+                                                    today: "2026-10-04")
+        }
+        #expect(throws: LedgerError.self) { try TypedBalance(day: "2026-02-29", cents: 100).validate() }
+        try await source.ledger.setTypedBalance(point, accountID: account, today: "2026-10-04")
+        let exported = try await source.export()
+        #expect(exported.schema == 12 && exported.accounts.first?.typedBalance == point)
+        let restored = try await PhoneCountingTests.backend(engine: source.engine)
+        try await restored.restore(exported.encoded())
+        #expect(try await restored.export().accounts.first?.typedBalance == point)
+    }
+}
+
+extension PhoneStoreTests {
+    @Test func persistentRefreshFailureKeepsTheCommittedRestoreCount() async throws {
+        let source = try await PhoneCountingTests.backend()
+        _ = try await source.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Bakery", "Bread", -1234)])])
+        let data = try await source.export().encoded()
+        let target = try await PhoneCountingTests.backend(engine: source.engine)
+        target.beforeWork = { work in
+            if work == .restoreRefresh { throw PhoneWork.Failure() }
+        }
+        try await target.restore(data)
+        #expect(target.restoreRefreshProblem != nil)
+        #expect(target.restoredPaymentCountAwaitingRefresh == 1)
+        await #expect(throws: LedgerError.notEmpty) { try await target.restore(data) }
+        try await target.refresh()
+        #expect(target.restoredPaymentCountAwaitingRefresh == nil && target.summary.payments == 1)
+    }
+}
+
+extension PhoneStoreTests {
+    @Test func interruptedV9AssignmentRecoversEarlierImports() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let row = LedgerPayment(id: "legacy", account: "fictional", source: "bank", externalId: "legacy",
+            bookingDate: "2026-10-10", amount: "-13.29", currency: "EUR", text: "Fictional purchase",
+            balance: "83.46", raw: .object(["Fictional balance": .string("83.46")]),
+            categorySource: .none, extraCategories: [], sequence: 0)
+        try await Self.writeV9(storage, payments: [row])
+        let phone = try await PhoneTest.backend(storage: storage)
+        let history = try await phone.ledger.importRecords()
+        let earlier = try #require(history.first)
+        #expect(history.count == 1 && earlier.earlier && earlier.newCount == 1 && !earlier.isLeftOut)
+        let counted = try await phone.ledger.countedPayments()
+        #expect(counted.ids == ["legacy"])
+        #expect(counted.rows.first?.importIDs == [earlier.id])
+        #expect(counted.rows.first?.balanceEvidence == [.init(cents: 8346, suppliers: [earlier.id], calculated: false)])
+        #expect(try await phone.dashboard().total.expense == 13.29)
+        #expect(try await phone.export().payments.count == 1)
+    }
+
+    @Test func unreadableV9MembershipDoesNotTriggerEarlierImportRecovery() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let row = LedgerPayment(id: "damaged", account: "fictional", source: "bank", externalId: "damaged",
+            bookingDate: "2026-10-10", amount: "-13.29", currency: "EUR", text: "Fictional purchase",
+            categorySource: .none, extraCategories: [], sequence: 0)
+        try await Self.writeV9(storage, payments: [row], corruptMembership: row.id)
+        let phone = try await PhoneTest.backend(storage: storage)
+        #expect(try await phone.ledger.importRecords().isEmpty)
+        #expect(try await phone.ledger.allStoredPayment(row.id)?.keyImports == nil)
+        #expect(try await phone.ledger.countedPayments().malformedIDs == [row.id])
+        #expect(try await phone.ledger.importHistory().malformedCount == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func legacyDeletionCannotTurnASurvivingCopyIntoABalanceSupplier(movedPrimary: Bool) async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let surviving = UUID(), deleted = UUID()
+        let record = LedgerImport(id: surviving, account: "fictional", fileName: "copy.csv", importedAt: .distantPast,
+                                  earlier: false, newCount: 0, alreadyCount: 1, markedCount: 0)
+        let survivingKey = LedgerPayment.key(account: "fictional", source: "bank", externalId: movedPrimary ? "alias" : "canonical")
+        let payment = LedgerPayment(id: "booking", account: "fictional", source: "bank", externalId: "canonical",
+            bookingDate: "2026-10-10", amount: "-13.29", currency: "EUR", text: "Fictional purchase",
+            balance: "83.46", raw: .object(["Fictional balance": .string("83.46")]),
+            categorySource: .none, extraCategories: [], sequence: 0, importIDs: [surviving],
+            keyImports: [survivingKey: [surviving]], primaryKey: movedPrimary ? survivingKey : nil, bankBalance: "83.46")
+        try await Self.writeV9(storage, payments: [payment], imports: [record], deleted: deleted)
+        let migrated = try await PhoneTest.backend(storage: storage)
+        let backup = LedgerExport(schema: 11, exported: "2026-10-27", accounts: [LedgerAccount(id: "fictional", name: "Fictional")],
+                                  payments: [payment], categories: [], learned: [], layouts: [], imports: [record])
+        let restored = try await PhoneCountingTests.backend(engine: migrated.engine)
+        try await restored.restore(backup.encoded())
+        for phone in [migrated, restored] {
+            let exported = try await phone.export()
+            #expect(exported.payments.first?.id == "booking" && exported.payments.first?.balance == "83.46")
+            #expect(exported.payments.first?.balanceEvidence == nil)
+            #expect(try await phone.dashboard().total.expense == 13.29)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func unreadableBalanceDataIsReportedAndBlocksExport(accountBlob: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let rows = try await phone.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Store", "Book", -2025)])])
+        let paymentID = try #require(rows.first?.newIDs.first)
+        try await phone.ledger.damageBalanceBlob(for: paymentID, accountBlob: accountBlob)
+        let history = try await phone.ledger.importHistory()
+        #expect(history.malformedBalanceCount == 1 && history.malformedCount == 0)
+        #expect(try await phone.dashboard().total.expense == 20.25)
+        let failure = LedgerError.unreadableBackupBalances(1)
+        await #expect(throws: failure) { try await phone.export() }
+        #expect(failure.errorDescription == String(localized: "Backup blocked. Balance data could not be read for \(1) entries. See Imports."))
+    }
+
+    @Test func restoreInvalidatesVersionMarkersBeforeAnAttemptedLedgerSave() async throws {
+        let defaults = PhoneTest.defaults()
+        let target = try await PhoneCountingTests.backend(defaults: defaults)
+        let source = try await PhoneCountingTests.backend(engine: target.engine)
+        _ = try await source.importFiles([PhoneTest.vrBank([("01.10.2026", "Fictional Store", "Book", -2025)])])
+        let data = try await source.export().encoded()
+        #expect(defaults.object(forKey: PhoneBackend.learnedVersionKey) != nil)
+        #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) != nil)
+        await target.ledger.failNextSaveForTesting()
+        await #expect(throws: CocoaError.self) { try await target.restore(data) }
+        #expect(defaults.object(forKey: PhoneBackend.learnedVersionKey) == nil)
+        #expect(defaults.object(forKey: PhoneBackend.sortingRevisionKey) == nil)
+        #expect(try await target.ledger.summary().isEmpty)
+    }
+
+    nonisolated static func writeV9(_ storage: PhoneStorage, payments: [LedgerPayment],
+                                    imports: [LedgerImport] = [], deleted: UUID? = nil,
+                                    account: String = "fictional", corruptMembership: String? = nil) async throws {
+        try await Task.detached {
+            try FileManager.default.createDirectory(at: storage.directory, withIntermediateDirectories: true)
+            let schema = Schema(versionedSchema: LedgerSchemaV9.self)
+            let config = ModelConfiguration("Aresium", schema: schema, url: storage.storeURL, cloudKitDatabase: .none)
+            let context = ModelContext(try ModelContainer(for: schema, configurations: config))
+            context.insert(LedgerSchemaV9.Account(id: account, name: "Fictional", iban: nil, bank: nil, currency: "EUR"))
+            for payment in payments {
+                let stored = LedgerSchemaV9.Payment(payment)
+                if payment.id == corruptMembership { stored.keyImportsData = Data("invalid".utf8) }
+                context.insert(stored)
+            }
+            for record in imports { context.insert(LedgerSchemaV9.ImportRecord(record)) }
+            if let deleted { context.insert(LedgerSchemaV9.DeletedImport(id: deleted)) }
+            try context.save()
+        }.value
+    }
+}
+
+extension PhoneLedger {
+    func damageBalanceBlob(for paymentID: String, accountBlob: Bool) throws {
+        let payment = try #require(try storedPayment(paymentID))
+        if accountBlob {
+            let account = try #require(try fetch(FetchDescriptor<StoredAccount>()).first { $0.id == payment.account })
+            account.typedBalanceData = Data("invalid".utf8)
+        } else {
+            payment.balanceEvidenceData = Data("invalid".utf8)
+        }
+        try saveChanges()
+    }
+
+    func storedBalanceBlob(for paymentID: String) throws -> Data? {
+        try storedPayment(paymentID)?.balanceEvidenceData
     }
 }

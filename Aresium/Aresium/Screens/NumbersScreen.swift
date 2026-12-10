@@ -66,7 +66,12 @@ struct NumbersScreen: View {
                         .padding(.top, 38)
                 }
             } else {
-                EmptyMessage(text: String(localized: "No payments recorded."), palette: palette)
+                EmptyMessage(text: store.emptyNumbersMessage, palette: palette)
+                if !months.isEmpty {
+                    MonthsList(months: months, names: store.dashboard?.months ?? [], shown: "", palette: palette,
+                               openOverview: { pick(.overview()) }, show: show)
+                        .padding(.top, 24)
+                }
                 if let openGuide { GuideLink(tint: palette.secondary, action: openGuide).padding(.top, -14) }
             }
         }
@@ -413,7 +418,7 @@ private struct ResultRow: View {
         GeometryReader { proxy in
             let width = proxy.size.width, line = scale.line(in: width)
             Rectangle().fill(palette.line).frame(width: 1).offset(x: min(line, width - 1))
-            if !month.partial {
+            if !month.partial && month.coverage != "leftOut" {
                 let length = scale.length(result.value, in: width), gain = result.value > 0
                 UnevenRoundedRectangle(topLeadingRadius: gain ? 0 : 3, bottomLeadingRadius: gain ? 0 : 3,
                                        bottomTrailingRadius: gain ? 3 : 0, topTrailingRadius: gain ? 3 : 0)

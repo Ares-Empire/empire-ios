@@ -357,9 +357,8 @@ final class CashEntryModel: Identifiable {
     func draft() -> CashEntryDraft? {
         guard let amount else { return nil }
         let source = direction == .out ? paidFrom : nil
-        let valid = source.flatMap { id in sources.map { list in list.contains { $0.id == id } } } ?? true
         return CashEntryDraft(direction: direction, amount: amount, date: day, what: what, category: category,
-                              paidFrom: valid ? source : nil)
+                              paidFrom: source)
     }
 
     /// Keeps the entry; nil when it could not be saved (`problem`).

@@ -343,3 +343,32 @@ struct WidgetTests {
         }
     }
 }
+
+extension WidgetTests {
+    @Test func heldDashboardCannotPublishAfterLeavingOutItsOnlyFile() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let attempt = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "Fictional Shop", "Books", -1234)]))
+        _ = try await phone.importFiles(attempts: [attempt])
+        let temporary = WidgetSnapshotPublisher.temporary()
+        var published: [WidgetSnapshot?] = []
+        let widget = WidgetSnapshotPublisher(store: temporary.store, reloadTimelines: { published.append(temporary.store.load()) })
+        let store = DashboardStore(phone: phone, widgetPublisher: widget)
+        await store.reload()
+        #expect(temporary.store.load()?.expense == 12.34)
+        published.removeAll()
+        let entered = TestSignal(), release = TestSignal()
+        store.beforePublish = { candidate in
+            if !candidate.transactions.isEmpty { entered.send(); await release.wait() }
+        }
+        let old = Task { await store.reload() }
+        await entered.wait()
+        try await phone.setImportLeftOut(attempt.id, to: true)
+        release.send()
+        await old.value
+        #expect(store.dashboard?.total.expense == 0)
+        #expect(!published.isEmpty && published.allSatisfy { $0?.expense != 12.34 })
+        store.beforePublish = nil
+        try await phone.setImportLeftOut(attempt.id, to: false)
+        #expect(temporary.store.load()?.expense == 12.34)
+    }
+}

@@ -15,7 +15,9 @@ struct TransactionDetail: Codable {
     var countedAmount: Double { counted ?? amount }
     /// Euros not linked yet, whichever way paybacks count (Settings).
     var paybackRest: Double {
-        let linked = Paybacks.cents(amount < 0 ? paidBack ?? 0 : paysBackTotal) ?? 0
+        let links = amount < 0 ? paidBackBy : paysBack
+        let reserved = links?.reduce(0) { $0 + (Paybacks.cents($1.linkedAmount) ?? 0) }
+        let linked = reserved ?? (Paybacks.cents(amount < 0 ? paidBack ?? 0 : paysBackTotal) ?? 0)
         return Double(max(0, (Paybacks.cents(abs(amount)) ?? 0) - linked)) / 100
     }
     var paysBackTotal: Double { Double((paysBack ?? []).reduce(0) { $0 + Int(($1.linkedAmount * 100).rounded()) }) / 100 }
@@ -124,6 +126,7 @@ nonisolated struct PaybackDetailLink: Codable, Equatable, Identifiable, Sendable
     /// Its bank amount; the link keeps the positive euros separately.
     let amount: Double
     let linkedAmount: Double
+    var dormant: Bool? = nil
     var id: String { payment }
 }
 

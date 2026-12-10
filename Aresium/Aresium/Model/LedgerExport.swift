@@ -11,7 +11,7 @@ import Foundation
 /// these fields (or to `LedgerPayment`, `LedgerAccount`, `ChosenCategory`, `LearnedRule`, `CsvLayout`, `LedgerReceipt`,
 /// `ShopNameCorrection`, `PaymentNameRule`, `FixedCostMark`) is a new version, and `restore` keeps reading the older ones.
 nonisolated struct LedgerExport: Codable, Equatable, Sendable {
-    static let currentSchema = 11
+    static let currentSchema = 12
     /// The versions `decode` reads.
     static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
@@ -36,11 +36,12 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     var fixedCostMarks: [FixedCostMark] = []
     /// Schema 11: the files and earlier imports the payments belong to.
     var imports: [LedgerImport] = []
+    var deletionGaps: [DeletionGap] = []
 
     init(schema: Int = Self.currentSchema, exported: String, accounts: [LedgerAccount], payments: [LedgerPayment], categories: [ChosenCategory],
          learned: [LearnedRule], layouts: [CsvLayout], receipts: [LedgerReceipt] = [],
          shopNames: [ShopNameCorrection] = [], nameRules: [PaymentNameRule] = [], fixedCostMarks: [FixedCostMark] = [],
-         imports: [LedgerImport] = []) {
+         imports: [LedgerImport] = [], deletionGaps: [DeletionGap] = []) {
         self.schema = schema
         self.exported = exported
         self.accounts = accounts
@@ -53,6 +54,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         self.nameRules = nameRules
         self.fixedCostMarks = fixedCostMarks
         self.imports = imports
+        self.deletionGaps = deletionGaps
     }
 
     init(from decoder: Decoder) throws {
@@ -69,10 +71,30 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         shopNames = try container.decodeIfPresent([ShopNameCorrection].self, forKey: .shopNames) ?? []
         nameRules = try container.decodeIfPresent([PaymentNameRule].self, forKey: .nameRules) ?? []
         fixedCostMarks = try container.decodeIfPresent([FixedCostMark].self, forKey: .fixedCostMarks) ?? []
-        if schema >= 11 {
+        if schema >= 12 {
             imports = try container.decode([LedgerImport].self, forKey: .imports)
         } else {
-            imports = try container.decodeIfPresent([LedgerImport].self, forKey: .imports) ?? []
+            let legacy = schema == 11
+                ? try container.decode([LegacyImport].self, forKey: .imports)
+                : try container.decodeIfPresent([LegacyImport].self, forKey: .imports) ?? []
+            imports = legacy.map(\.value)
+        }
+        deletionGaps = try container.decodeIfPresent([DeletionGap].self, forKey: .deletionGaps) ?? []
+    }
+
+    private struct LegacyImport: Decodable {
+        let id: UUID
+        let account: String
+        let fileName: String?
+        let importedAt: Date
+        let earlier: Bool
+        let newCount: Int
+        let alreadyCount: Int
+        let markedCount: Int
+
+        var value: LedgerImport {
+            LedgerImport(id: id, account: account, fileName: fileName, importedAt: importedAt, earlier: earlier,
+                         newCount: newCount, alreadyCount: alreadyCount, markedCount: markedCount)
         }
     }
 
@@ -265,7 +287,18 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         }
     }
 
-    private func validateImports() throws {
+    func validateImports() throws {
+        if schema < 12 {
+            guard deletionGaps.isEmpty, accounts.allSatisfy({ $0.typedBalance == nil }),
+                  payments.allSatisfy({ $0.balanceEvidence == nil })
+            else { throw LedgerError.invalidExport("balance evidence before schema 12") }
+        }
+        for account in accounts { try account.typedBalance?.validate() }
+        for gap in deletionGaps {
+            guard !gap.account.isEmpty, !gap.currency.isEmpty, Self.isDay(gap.firstDay),
+                  Self.isDay(gap.lastDay), gap.firstDay <= gap.lastDay
+            else { throw LedgerError.invalidExport("deletion gap") }
+        }
         if schema < 11 {
             guard imports.isEmpty, payments.allSatisfy({
                 ($0.importIDs ?? []).isEmpty && ($0.keyImports ?? [:]).isEmpty && ($0.checkAgainst ?? []).isEmpty
@@ -303,6 +336,12 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             }
             guard let memberships = payment.importIDs, memberships.count == union.count, Set(memberships) == union
             else { throw LedgerError.invalidExport("payment import membership") }
+            for evidence in payment.balanceEvidence ?? [] {
+                let suppliers = Set(evidence.suppliers)
+                guard !suppliers.isEmpty, suppliers.count == evidence.suppliers.count, suppliers.isSubset(of: union),
+                      payment.source == "bank", (-9_007_199_254_740_991...9_007_199_254_740_991).contains(evidence.cents)
+                else { throw LedgerError.invalidExport("balance provenance") }
+            }
             let candidates = payment.checkAgainst ?? []
             guard !candidates.isEmpty else { continue }
             guard payment.source == "bank", Set(candidates).count == candidates.count,
@@ -320,14 +359,12 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     /// `YYYY-MM-DD`, a real calendar day.
     static func isDay(_ value: String) -> Bool {
         let parts = value.split(separator: "-", omittingEmptySubsequences: false)
-        guard value.count == 10, parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
-              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+        guard value.count == 10, value.utf8.allSatisfy({ $0 == 45 || (48...57).contains($0) }), parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]), year > 0, let month = Int(parts[1]), let day = Int(parts[2]),
               (1...12).contains(month), day >= 1 else { return false }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        guard let date = calendar.date(from: DateComponents(year: year, month: month)),
-              let days = calendar.range(of: .day, in: .month, for: date)?.count else { return false }
-        return day <= days
+        let leap = year.isMultiple(of: 4) && (!year.isMultiple(of: 100) || year.isMultiple(of: 400))
+        let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        return day <= days[month - 1]
     }
 
     /// A plain decimal string as the engine writes them: "-12.30", "1080.00".

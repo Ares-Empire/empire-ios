@@ -109,6 +109,7 @@ final class ReceiptPageModel: Identifiable {
     private(set) var cash: CashPage?
     /// The bank payment it is joined to.
     private(set) var payment: LedgerPayment?
+    private(set) var paymentLeftOut = false
     private(set) var choices: [ReceiptCheckModel.Choice] = []
     /// "Join with a payment…": the payments offered (nil until asked for).
     private(set) var joinList: ReceiptQuestion?
@@ -144,13 +145,24 @@ final class ReceiptPageModel: Identifiable {
 
     func load() async {
         do {
-            receipt = try await phone.receipt(id)
-            payment = try await receipt?.paymentID.asyncMap { try await phone.payment($0) } ?? nil
-            let list = try await phone.categories()
-            // A hand entry offers the categories of its direction; a scanned receipt every category, as before.
-            choices = CashCategories.choices(list, for: receipt?.kind == .manual ? receipt?.direction : nil)
-            cash = receipt?.method == .cash ? try await phone.cash().map(CashPage.init) : nil
-            if receipt == nil { problem = LedgerError.receiptNotFound.localizedDescription }
+            let observer = await phone.ledger.batchObserver()
+            for _ in 0..<3 {
+                let token = observer.token
+                let stored = try await phone.ledger.receiptWithBooking(id)
+                let list = try await phone.categories()
+                let available = CashCategories.choices(list, for: stored.receipt?.kind == .manual ? stored.receipt?.direction : nil)
+                let view = stored.receipt?.method == .cash ? try await phone.cash().map(CashPage.init) : nil
+                let published = observer.publish(at: token) {
+                    receipt = stored.receipt
+                    payment = stored.booking
+                    paymentLeftOut = stored.leftOut
+                    choices = available
+                    cash = view
+                    if receipt == nil { problem = LedgerError.receiptNotFound.localizedDescription }
+                }
+                if published { return }
+            }
+            throw BatchChangeError.changed
         } catch {
             problem = error.ledgerFailureMessage
         }
@@ -217,7 +229,7 @@ final class ReceiptPageModel: Identifiable {
         await DebugLaunch.holdWork()
         #endif
         do {
-            let choice = try await phone.join(receipt: list.receipt, to: paymentID)
+            let choice = try await phone.join(receipt: list.receipt, to: paymentID, expectedRevision: list.ledgerRevision)
             if case .refused(let reason) = choice {
                 if var next = try await phone.joinOptions(for: id) {
                     next.refusal = reason
