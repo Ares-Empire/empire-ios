@@ -462,6 +462,15 @@ Measured 2026-11-28 and 2026-11-29 on the owner's iPhone, on mobile data unless 
 - Removing the passcode needs a spare iPhone. The after-locking window still needs measurements at
   different delays.
 
+### Build 8 uploaded 2026-12-10 15:27
+
+**Build 8 uploaded 2026-12-10 15:27** from `e3d499a` (PRs #40 and #41: the climate screens of brief 421 and the alarm card
+of brief 423d, with their fix rounds). It shows flatd 1.12: the alarm card on Home (arm, the exit countdown, an entry or
+alarm with its cause, "reported late" openings, turning off with Face ID, only on the home network), the BLU temperature
+and radiator screens, door contacts, and the Home tiles (Cooking, Lamp) from flatd's tile order. Before the upload: GitHub's
+checks on PR41's last commit and the release resource audit passed. Tested on the iPhone simulator; not yet used on the
+owner's iPhone against the real box. The known limits are in the comments of PRs #40 and #41.
+
 ### Build 7 uploaded 2026-12-05 02:52
 
 **Build 7 uploaded 2026-12-05 02:52** from `cefe879` (PRs #20 and #21, briefs 379c and 379d with their fix rounds). It shows

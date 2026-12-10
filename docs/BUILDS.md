@@ -25,6 +25,8 @@ upload a build. How to upload: `docs/SHARED.md` → TestFlight and App Store Con
 (remote access away from home; tested on the owner's iPhone over mobile data the same evening).
 **Build 6 uploaded 2026-12-04 12:41** (remembers the 3D view's choices; the square lamp's levels from the 3D view get time to
 answer). Tested on the iPhone simulator against the fake flatd; not yet used on the owner's iPhone.
+**Build 8 uploaded 2026-12-10 15:27** (the alarm card, the BLU climate screens and door contacts, the Home tiles).
+Tested on the iPhone simulator; not yet used on the owner's iPhone.
 **Build 7 uploaded 2026-12-05 02:52** (the hall corner light: a brightness slider, and a Motion screen with the
 motion light's schedule). Tested on the iPhone simulator against the fake flatd; not yet used on the owner's iPhone.
 
