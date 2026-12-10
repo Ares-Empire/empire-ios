@@ -44,14 +44,18 @@ on its way that is never reported),
 POST /fake/reset (back to the start state, the names too), GET /fake/requests (how many requests arrived so far, this one included).
 
 The alarm of contract v1.11 (B423d): `GET /api/alarm`, `POST /api/alarm/arm` (`now`, `accept_unwatched`; a 409 naming
-what isn't watched while the Balcony door is open or a watched door offline), `POST /api/alarm/disarm`, the snapshot's
-`alarm` and an `alarm` event per change. The Front door starts the entry grace (`--entry-grace`, 90 s), the Balcony door
-alarms at once; arming waits for the Front door to open and close (armed 15 s after it closed, back to off after
-300 s without it). `--no-alarm`: a flatd without an alarm (no `alarm` in the snapshot, 404 on /api/alarm).
+what isn't watched while the Balcony door is open or a watched door offline), `POST /api/alarm/disarm` (`{}`, or
+`{"from": "exiting"}` for Cancel while arming: 409 with the current alarm once arming has ended), the snapshot's
+`alarm` and an `alarm` event per change, items as flatd sends them (`{device, label, why}` unwatched, `{device, label,
+since}` trouble, `{device, label, at}` cause). The Front door starts the entry grace (`--entry-grace`, 90 s), the
+Balcony door alarms at once; a door accepted as unwatched triggers nothing and is watched again once it reads closed.
+Arming waits for the Front door to open and close (armed 15 s after it closed, back to off after 300 s without it).
+`--no-alarm`: a flatd without an alarm (no `alarm` in the snapshot, 404 on /api/alarm).
 `--remote-listener`: answers as the remote listener (disarm refused with 403 and its sentence).
 `--alarm-report-down`: `report.ok` false ("no remote alerts"). Hooks: POST /fake/alarm?state=off|exiting|armed|entry|alarm
-(optional `&unwatched=1`, `&trouble=1`, `&report=0`, `&grace=<s>` for entry), POST /fake/door-open (the Front door
-opens: while armed it starts the entry grace; /fake/door?id=contact:door_2&leaf=closed closes it again).
+(optional `&unwatched=1`, `&trouble=1`, `&report=0`, `&grace=<s>` for entry, `&gap=1` for entry or alarm: the cause is a
+gap in the Front door's packets, `note: "missed packets"`), POST /fake/door-open (the Front door opens: while armed it
+starts the entry grace; /fake/door?id=contact:door_2&leaf=closed closes it again).
 """
 from __future__ import annotations
 
@@ -682,6 +686,7 @@ class Flat:
 
     ENTRY_DOOR = "contact:door_2"        # Front door: opening it while armed starts the entry grace
     INSTANT_DOOR = "contact:door_1"      # Balcony door: opening it while armed is an alarm at once
+    ACTIVE = ("armed", "entry", "alarm")
 
     def alarm_on(self) -> bool:
         return self.has_alarm and self.custom is None and self.ENTRY_DOOR in self.devices
@@ -695,7 +700,10 @@ class Flat:
     def report(self) -> dict:
         if self.report_ok:
             return {"ok": True, "last_ack_at": now_iso(), "queued": 0}
-        return {"ok": False, "last_ack_at": None, "queued": 2, "reason": "no report URL configured"}
+        return {"ok": False, "last_ack_at": None, "queued": 2, "reason": "No remote alerts"}
+
+    def door_label(self, device_id: str) -> str:
+        return self.devices[device_id]["label"]
 
     def alarm_change(self, state: str, timer: tuple[str, float] | None = None, **fields) -> None:
         """A transition: the new state and its fields, one `alarm` event (under the lock)."""
@@ -707,69 +715,119 @@ class Flat:
             self.alarm_timer = timer
             self.emit({"type": "alarm", "alarm": copy.deepcopy(self.alarm)})
 
+    def alarm_publish(self) -> None:
+        """The same state with changed coverage or trouble: one `alarm` event, `since` unchanged."""
+        self.emit({"type": "alarm", "alarm": copy.deepcopy(self.alarm)})
+
     def unwatched(self) -> list[dict]:
+        """flatd's coverage: each alarm contact that is offline or open, as `{device, label, why}`."""
         found = []
         for device_id in (self.ENTRY_DOOR, self.INSTANT_DOOR):
             state = self.devices[device_id]["state"]
             if not state.get("online", True):
-                found.append({"id": device_id, "reason": "offline"})
+                found.append({"device": device_id, "label": self.door_label(device_id), "why": "offline"})
             elif state.get("open"):
-                found.append({"id": device_id, "reason": "open"})
+                found.append({"device": device_id, "label": self.door_label(device_id), "why": "open"})
         return found
 
+    def is_unwatched(self, device_id: str) -> bool:
+        return any(item["device"] == device_id for item in self.alarm["unwatched"])
+
     def arm(self, body: dict) -> tuple[int, dict]:
+        if not isinstance(body, dict) or body.keys() - {"now", "accept_unwatched"} \
+                or any(type(value) is not bool for value in body.values()):
+            return 400, {"error": "Expected optional boolean now and accept_unwatched"}
         now, accept = body.get("now", False), body.get("accept_unwatched", False)
-        if not isinstance(now, bool) or not isinstance(accept, bool):
-            return 400, {"error": 'Expected {"now": bool, "accept_unwatched": bool}'}
         with self.lock:
             state = self.alarm["state"]
             if state == "exiting" and now:
-                # Arm now while arming: armed at once (design 423, decision 2).
+                # Arm now while arming: armed at once, the unwatched list kept (design 423, decision 2).
                 self.alarm_change("armed", armed_by="manual")
             elif state == "off":
                 unwatched = self.unwatched()
                 if unwatched and not accept:
-                    return 409, {"error": "Not everything can be watched", "unwatched": unwatched}
+                    return 409, {"error": "Some alarm contacts are unwatched", "unwatched": unwatched}
                 if now:
                     self.alarm_change("armed", armed_by="manual", unwatched=unwatched)
                 else:
                     self.alarm_change("exiting", ("off", time.time() + 300), armed_by="manual", unwatched=unwatched)
             return 200, copy.deepcopy(self.alarm)
 
-    def disarm(self) -> tuple[int, dict]:
+    def disarm(self, body) -> tuple[int, dict]:
+        """`{}` switches off from any state; `{"from": "exiting"}` (Cancel while arming) only while still arming,
+        otherwise 409 with the alarm as it is now and nothing switched off."""
+        if body not in ({}, {"from": "exiting"}):
+            return 400, {"error": 'Expected {} or {"from": "exiting"}'}
         with self.lock:
-            self.alarm_change("off")
+            if body and self.alarm["state"] != "exiting":
+                return 409, {"error": "The alarm is no longer arming", "alarm": copy.deepcopy(self.alarm)}
+            if self.alarm["state"] != "off":
+                self.alarm_change("off")
             return 200, copy.deepcopy(self.alarm)
 
     def alarm_door(self, device_id: str, opened: bool) -> None:
         """A door's rising edge (closed → open) or its closing, as flatd acts on them."""
         with self.lock:
-            if not self.alarm_on():
+            if not self.alarm_on() or device_id not in (self.ENTRY_DOOR, self.INSTANT_DOOR):
                 return
             state = self.alarm["state"]
-            cause = {"device": device_id, "at": now_iso()}
-            if device_id == self.INSTANT_DOOR and opened and state in ("armed", "entry"):
+            if state == "exiting":
+                if device_id == self.ENTRY_DOOR:
+                    # Open: he is on his way out (armed 15 s after it closes); flatd lists it as open meanwhile.
+                    self.alarm_timer = None if opened else ("armed", time.time() + 15)
+                unwatched = self.unwatched()
+                if unwatched != self.alarm["unwatched"]:
+                    self.alarm["unwatched"] = unwatched
+                    self.alarm_publish()
+                return
+            if state not in self.ACTIVE:
+                return
+            if self.is_unwatched(device_id):
+                # A contact accepted as unwatched: a closed reading brings its coverage back; opening it again
+                # triggers nothing while it is unwatched.
+                if not opened:
+                    self.alarm["unwatched"] = [item for item in self.alarm["unwatched"] if item["device"] != device_id]
+                    self.alarm_publish()
+                return
+            if not opened:
+                return
+            cause = {"device": device_id, "label": self.door_label(device_id), "at": now_iso()}
+            if device_id == self.INSTANT_DOOR and state in ("armed", "entry"):
                 self.alarm_change("alarm", cause=cause)
-            elif device_id == self.ENTRY_DOOR and opened and state == "armed":
+            elif device_id == self.ENTRY_DOOR and state == "armed":
                 deadline = time.time() + self.entry_grace
                 self.alarm_change("entry", ("alarm", deadline), cause=cause, deadline=now_iso(deadline))
-            elif device_id == self.ENTRY_DOOR and opened and state == "exiting":
-                self.alarm_timer = None             # he is on his way out: armed once it closes
-            elif device_id == self.ENTRY_DOOR and not opened and state == "exiting":
-                self.alarm_timer = ("armed", time.time() + 15)
 
     def alarm_online(self, device_id: str, online: bool) -> None:
         with self.lock:
             if not self.alarm_on() or device_id not in (self.ENTRY_DOOR, self.INSTANT_DOOR):
                 return
-            if self.alarm["state"] not in ("armed", "entry", "alarm"):
+            state = self.alarm["state"]
+            if state == "exiting":
+                unwatched = self.unwatched()
+                if unwatched != self.alarm["unwatched"]:
+                    self.alarm["unwatched"] = unwatched
+                    self.alarm_publish()
                 return
-            trouble = [t for t in self.alarm["trouble"] if t.get("id") != device_id]
-            if not online:
-                trouble.append({"id": device_id, "reason": "offline"})
-            if trouble != self.alarm["trouble"]:
-                self.alarm["trouble"] = trouble
-                self.emit({"type": "alarm", "alarm": copy.deepcopy(self.alarm)})
+            if state not in self.ACTIVE:
+                return
+            before = copy.deepcopy((self.alarm["unwatched"], self.alarm["trouble"]))
+            if self.is_unwatched(device_id):
+                is_open = bool(self.devices[device_id]["state"].get("open"))
+                if online and not is_open:
+                    # Back with a closed reading: watched again.
+                    self.alarm["unwatched"] = [i for i in self.alarm["unwatched"] if i["device"] != device_id]
+                else:
+                    why = "open" if online else "offline"
+                    self.alarm["unwatched"] = [{**i, "why": why} if i["device"] == device_id else i
+                                               for i in self.alarm["unwatched"]]
+            elif online:
+                self.alarm["trouble"] = [t for t in self.alarm["trouble"] if t["device"] != device_id]
+            elif not any(t["device"] == device_id for t in self.alarm["trouble"]):
+                self.alarm["trouble"].append({"device": device_id, "label": self.door_label(device_id),
+                                              "since": now_iso()})
+            if (self.alarm["unwatched"], self.alarm["trouble"]) != before:
+                self.alarm_publish()
 
     def alarm_tick(self, moment: float) -> None:
         if self.alarm_timer and self.alarm_timer[1] <= moment:
@@ -777,8 +835,10 @@ class Flat:
             self.alarm_timer = None
             if then == "alarm":
                 self.alarm_change("alarm", cause=self.alarm.get("cause"))
+            elif then == "armed":
+                self.alarm_change("armed", armed_by="manual", unwatched=self.unwatched())
             else:
-                self.alarm_change(then, armed_by="manual" if then == "armed" else None)
+                self.alarm_change(then)
 
     def fake_alarm(self, query: dict) -> tuple[int, dict]:
         """/fake/alarm?state=…: the alarm straight in a state, for screenshots."""
@@ -790,19 +850,22 @@ class Flat:
         with self.lock:
             fields: dict = {"armed_by": None if state == "off" else "manual"}
             timer = None
-            if query.get("unwatched") == "1":
-                fields["unwatched"] = [{"id": self.INSTANT_DOOR, "reason": "open"}]
+            fields["unwatched"] = ([{"device": self.INSTANT_DOOR, "label": self.door_label(self.INSTANT_DOOR),
+                                     "why": "open"}] if query.get("unwatched") == "1" else [])
             if state in ("entry", "alarm"):
-                fields["cause"] = {"device": self.ENTRY_DOOR, "at": now_iso()}
+                fields["cause"] = {"device": self.ENTRY_DOOR, "label": self.door_label(self.ENTRY_DOOR),
+                                   "at": now_iso()}
+                if query.get("gap") == "1":
+                    # A gap in the door's packets while armed counts as a possible opening.
+                    fields["cause"]["note"] = "missed packets"
             if state == "entry":
                 deadline = time.time() + float(query.get("grace", self.entry_grace))
                 fields["deadline"] = now_iso(deadline)
                 timer = ("alarm", deadline)
             if state == "exiting":
                 timer = ("off", time.time() + 300)
-            fields["trouble"] = [{"id": self.ENTRY_DOOR, "reason": "offline"}] if query.get("trouble") == "1" else []
-            if query.get("unwatched") != "1":
-                fields["unwatched"] = []
+            fields["trouble"] = ([{"device": self.ENTRY_DOOR, "label": self.door_label(self.ENTRY_DOOR),
+                                   "since": now_iso()}] if query.get("trouble") == "1" else [])
             report = query.get("report")
             if report in ("0", "1"):
                 self.report_ok = report == "1"
@@ -1072,8 +1135,9 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 if remote_listener:
                     # The remote listener's proxy refuses it (design 423, decision 5).
                     return self.answer(403, {"error": "Switching the alarm off works only on the home network"})
-                sys.stderr.write(f"fake-flatd: disarm from {self.headers.get('X-Flatd-Client') or 'api'}\n")
-                return self.answer(*flat.disarm())
+                sys.stderr.write(f"fake-flatd: disarm {json.dumps(body)} from "
+                                 f"{self.headers.get('X-Flatd-Client') or 'api'}\n")
+                return self.answer(*flat.disarm(body))
             if url.path.startswith("/fake/"):
                 return self.fake(url.path, {k: v[0] for k, v in query.items()})
             self.answer(404, {"error": "not found"})
