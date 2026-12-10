@@ -12,9 +12,9 @@ The owner's flat through his flat service flatd on the home network and through 
   `arestia://` link carrying the key. Its own Keychain group, readable after first unlock.
 - Simulator work uses the fake flatd, never the real one; files passed with `--viewer`/`--devices` are never committed.
 - The 3D viewer's own panel holds the light, desk, cooking ventilation and square lamp choices (owner, 2026-12-03).
-- The alarm (B423d, design 423): flatd decides; the app shows flatd's state and never the last known one without a
-  connection. Turning it off asks for a fresh Face ID or the passcode each time and works only on the home route;
-  turning it on works on both, and asks "Arm anyway?" when something isn't watched (owner, 2026-12-09).
+- The alarm follows flatd's live state. Turn on starts the leaving phase at home and arms away immediately on the
+  remote route. Staying home or letting the leaving timer expire without opening the entry door arms home mode.
+  Turning off an armed alarm requires fresh Face ID or the passcode on the home route (owner, 2026-12-10).
 - The mark is real fire, busts were rejected (owner, 2026-11-20); no
   Automations card (owner, 2026-11-20).
 
@@ -240,7 +240,7 @@ setting the same value meanwhile makes one extra POST that restarts flatd's conf
 The Climate screen shows how fresh it is as Home does (`LinkHeading`, `LastSeenLine`): not live, the readings are
 quieter, and dimmed while flatd can't be reached. Names wrap at any text size; a door's state goes under its name at
 the accessibility sizes.
-**Doors**: each contact Closed, Tilted or Open (open in the ember), offline with its last seen time. A battery shows
+**Doors**: each online contact reads Closed, Tilted or Open (open in the ember). An offline contact has a muted sensor symbol, the word Offline and its last seen time. A battery shows
 only below 20 %. The kinds stay out of More. The pinned readings client can fetch measured samples, time buckets
 and sensor placements for future charts. The fake flatd has four sensors (one offline, one with a low battery, one movable),
 a thermostat (a target pending for `--trv-confirm` seconds; `/fake/pending`, `/fake/fail` for a 504 that also clears a
@@ -249,28 +249,18 @@ pending target, `/fake/ignore` for a target flatd gives up on) and two doors
 
 Home shows temperature and flatd's chosen tiles first, then active Cooking, Fans, Lighting, Blinds, Climate, Doors and More. Home hides untiled actions when flatd supplies tile fields (owner, 2026-12-09).
 
-### The alarm (B423d)
+### The alarm (B423d, B443c)
 
-flatd 1.11's alarm (`POST /api/alarm/arm` with `now` and `accept_unwatched`, `POST /api/alarm/disarm` with
-`X-Flatd-Client: arestia`, the snapshot's `alarm` and an `alarm` event per change; the app reads the alarm only from
-the stream, never `GET /api/alarm`) in
-`ArestiaShared/FlatdAlarm.swift` and `FlatdClient`'s alarm calls; the words in `Model/AlarmWords.swift`, the card in
-`Screens/AlarmCard.swift`, Face ID in `Model/AlarmAuthentication.swift`. Read leniently: an unknown state word is
-"Alarm: unknown"; `cause`, `unwatched` and `trouble` items may be a device id or an object (`id`/`device`,
-`label`/`name`, `reason`/`why`/`state`, `at`/`time`/`since`, `note`), a door without a name from flatd takes the name
-the app knows for its id; an `alarm` in the snapshot the app cannot read is an unknown state, while an `alarm` event
-without a state word is ignored. No `alarm` in the snapshot (an older flatd, or no `[alarm]` in its config): nothing on
-Home. The words are design 423's decision 11 (owner,
-2026-12-09).
+The card on Home reads the live alarm from flatd. Home mode and the route-specific Turn on button require flatd
+1.13 or later. Older alarm responses keep their original state wording, and an absent alarm removes the card.
 
-On Home, right under the status line and above the tiles, one card:
-- off: "Alarm system off" and **Turn on** beside it;
-- exiting: "Arming: close the front door", **Arm now** (POST arm with `now: true`) and **Cancel** (a disarm without
-  Face ID, sent as `{"from": "exiting"}` so flatd switches off only while still arming; its 409 brings the alarm as it
-  is now, which the card shows, with "Arming had already ended, so nothing was cancelled."); under it "No remote
-  alerts" when `report.ok` is false;
-- armed: "Armed since 14:02" and **Turn off**; under it "Not watched: …" and "No remote alerts" (`report.ok` false)
-  when they apply, and flatd's `trouble` as an issue line ("Offline: Front door");
+- **Turn on** at home starts the leaving phase. **Turn on (away)** on the remote route arms away immediately.
+- During the leaving phase the card shows the current instruction and any time flatd supplies. **Staying home**
+  arms home immediately. **Cancel** remains limited to the leaving phase and the home route.
+- The armed card shows when protection started, with separate wording for home mode. **Switch to away** is
+  available remotely in home mode and on both routes after an exit expiry. The home-mode coverage line describes
+  contacts by role until flatd exposes their labels by role. Unwatched contacts, missing remote alerts and trouble
+  still appear when flatd reports them.
 - entry: the card in the issue colour, "Front door opened: turn off within 1:15" counting down to flatd's `deadline`
   each second, and the one big button **It was me: turn off**; the status line's "All quiet" is hidden then, and stays
   hidden while entry or alarm was the last state heard and the link is down;
@@ -281,7 +271,7 @@ On Home, right under the status line and above the tiles, one card:
   (owner, 2026-12-10), so the app has no words for one;
 - not live (connecting, reconnecting, not reachable): "Alarm: unknown (no connection)", no buttons.
 
-Turn on posts arm; a 409 naming what isn't watched asks "Arm anyway?" with one line per door and why (open,
+An arming refusal that names unwatched doors asks "Arm anyway?" with one line per door and why (open,
 offline), the confirm a plain button in ink. The question closes by itself on any `alarm` event or snapshot, when the
 link drops, and after 60 s; a refusal older than an `alarm` event that came meanwhile, or heard while not live, asks
 nothing. "Arm anyway" posts arm once more without accepting: when flatd's list then lies within what the question
@@ -298,15 +288,6 @@ home Wi-Fi", and a route chosen on the way that turns out remote sends nothing; 
 sentence. Every alarm command goes in line behind the earlier ones (`FlatStore.send`, key `alarm`), nothing shows as
 done before flatd answered, and an answer older than an `alarm` event that came meanwhile is dropped. The largest text
 sizes drop the shield and let the buttons wrap. `NSFaceIDUsageDescription` in English and German.
-
-The fake flatd's alarm follows contract v1.11: Front door (`contact:door_2`) starts the entry grace (`--entry-grace`,
-90 s), Balcony door (`contact:door_1`, open at the start) alarms at once, so Turn on first answers 409; arming ends 15 s
-after the Front door closed, or back to off after 300 s. Items as flatd sends them (`{device, label, why}`, `{device,
-label, since}`, `{device, label, at}`); Cancel's `{"from": "exiting"}` answers 409 with the alarm once arming has
-ended; a door accepted as unwatched triggers nothing and is watched again once it reads closed. `--no-alarm` (no
-alarm), `--alarm-report-down` (`report.ok` false), `--remote-listener` (disarm answers 403 with the remote listener's
-sentence). Hooks: `/fake/alarm?state=…` (with `&unwatched=1`, `&trouble=1`, `&report=0|1`, `&grace=<s>`, `&late=1`
-for a late report of the Front door opening 90 s earlier), `/fake/door-open` (the Front door opens).
 
 Known limits (full review of PR41, round 1): an `alarm` event delayed on the socket behind an HTTP answer can briefly
 show the older state until the next event (flatd sends its own event for the change first, on the same ordered socket);

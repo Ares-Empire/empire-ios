@@ -705,16 +705,6 @@
         }
       }
     },
-    "Arm now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jetzt scharf"
-          }
-        }
-      }
-    },
     "Armed" : {
       "localizations" : {
         "de" : {
@@ -1291,6 +1281,16 @@
         }
       }
     },
+    "Entry doors watched. Other alarm doors only logged." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingangstüren überwacht. Andere Alarmtüren nur protokolliert."
+          }
+        }
+      }
+    },
     "Every day" : {
       "localizations" : {
         "de" : {
@@ -1511,6 +1511,46 @@
         }
       }
     },
+    "Home mode at %@ if it stays shut" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuhause-Modus um %@, wenn sie zu bleibt"
+          }
+        }
+      }
+    },
+    "Home mode on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuhause-Modus an"
+          }
+        }
+      }
+    },
+    "Home mode since %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuhause-Modus seit %@"
+          }
+        }
+      }
+    },
+    "Home mode since %@: the front door didn't open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuhause-Modus seit %@: Die Wohnungstür ging nicht auf"
+          }
+        }
+      }
+    },
     "Home network" : {
       "localizations" : {
         "de" : {
@@ -1587,6 +1627,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zuletzt gesehen %@"
+          }
+        }
+      }
+    },
+    "Leaving: armed away at %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlassen: um %@ scharf (unterwegs)"
+          }
+        }
+      }
+    },
+    "Leaving: close the front door" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlassen: Wohnungstür schließen"
+          }
+        }
+      }
+    },
+    "Leaving: open and close the front door" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlassen: Wohnungstür öffnen und schließen"
           }
         }
       }
@@ -2531,6 +2601,16 @@
         }
       }
     },
+    "Staying home" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich bleibe"
+          }
+        }
+      }
+    },
     "Stays on after motion ends" : {
       "localizations" : {
         "de" : {
@@ -2557,6 +2637,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alarm ausschalten"
+          }
+        }
+      }
+    },
+    "Switch to away" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf unterwegs"
           }
         }
       }
@@ -2827,6 +2917,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einschalten"
+          }
+        }
+      }
+    },
+    "Turn on (away)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschalten (unterwegs)"
           }
         }
       }

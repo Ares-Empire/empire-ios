@@ -12,7 +12,7 @@ struct AlarmClientTests {
             "error": "Some alarm contacts are unwatched",
             "unwatched": [["device": "contact:door_1", "label": "Patio door", "why": "open"]]
         ])
-        let answer = try await client.armAlarm(now: false, acceptUnwatched: false)
+        let answer = try await client.armAlarm(mode: .leave, acceptUnwatched: false)
         #expect(answer == .unwatched([.init(id: "contact:door_1", label: "Patio door", reason: "open")],
                                      message: "Some alarm contacts are unwatched"))
     }
@@ -20,23 +20,25 @@ struct AlarmClientTests {
     @Test func a409WithoutUnwatchedContactsIsNotPossible() async {
         transport.answer("POST /api/alarm/arm", status: 409, body: ["error": "Cannot arm"])
         await #expect(throws: FlatdError.notPossible) {
-            try await client.armAlarm(now: false, acceptUnwatched: false)
+            try await client.armAlarm(mode: .leave, acceptUnwatched: false)
         }
         transport.answer("POST /api/alarm/arm", status: 409, body: ["error": "Cannot arm", "unwatched": []])
         await #expect(throws: FlatdError.notPossible) {
-            try await client.armAlarm(now: false, acceptUnwatched: false)
+            try await client.armAlarm(mode: .leave, acceptUnwatched: false)
         }
     }
 
-    @Test func successfulArmReturnsFlatdsStateAndSendsBothChoices() async throws {
+    @Test(arguments: [AlarmArmMode.leave, .home, .away])
+    func successfulArmReturnsFlatdsStateAndSendsBothChoices(mode: AlarmArmMode) async throws {
         transport.answer("POST /api/alarm/arm", body: ["state": "armed", "report": ["ok": true]])
-        #expect(try await client.armAlarm(now: true, acceptUnwatched: false) == .done(FlatAlarm(state: .armed)))
+        #expect(try await client.armAlarm(mode: mode, acceptUnwatched: false) == .done(FlatAlarm(state: .armed)))
         let request = try #require(transport.sent.first)
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path() == "/api/alarm/arm")
         #expect(request.value(forHTTPHeaderField: "X-Flatd-Client") == "arestia")
-        let body = try JSONDecoder().decode([String: Bool].self, from: #require(request.httpBody))
-        #expect(body == ["now": true, "accept_unwatched": false])
+        let data = try #require(request.httpBody)
+        let body = try #require(JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        #expect(body == ["mode": mode.rawValue, "accept_unwatched": false])
     }
 
     @Test func disarmIsMarkedAsComingFromArestia() async throws {

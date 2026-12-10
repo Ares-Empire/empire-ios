@@ -1,16 +1,10 @@
 import Foundation
 
-// flatd's alarm (contract v1.11, as after B423a round 2): `GET /api/alarm`, `POST /api/alarm/arm`,
-// `POST /api/alarm/disarm`, the snapshot's `alarm` field and an `alarm` event per change. flatd decides everything
-// (states, timers, what is watched); the app shows what flatd says and sends the person's choice. Read leniently: an
-// unknown state is `.unknown`, a missing field is nil or empty, a device named by id only shows under the name the app
-// knows for it.
-
 /// The alarm as flatd has it now.
 nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
     enum State: Equatable, Sendable {
         case off
-        /// Armed and waiting for the front door to close (it arms 15 s later), or to expire back to off.
+        /// Waiting for the front door or the end of the leaving phase.
         case exiting
         case armed
         /// The front door opened while armed: turn it off before `deadline`, or it becomes `alarm`.
@@ -121,9 +115,18 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
         let ok: Bool?
     }
 
+    enum Mode: String, Sendable { case away, home }
+    enum Next: String, Sendable { case home, away, alarm }
+    enum ArmedBy: String, Sendable { case manual, exitTimeout = "exit_timeout" }
+
     let state: State
+    let mode: Mode?
+    let next: Next?
+    let armedBy: ArmedBy?
+    /// Older servers omit the field. A null value from a current server means there is no timed transition.
+    let reportsNext: Bool
     let since: Date?
-    /// When the entry grace ends (state `entry`).
+    /// When the current timer ends.
     let deadline: Date?
     /// What started `entry` or `alarm`.
     let cause: Item?
@@ -134,8 +137,13 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
     let report: Report
 
     init(state: State, since: Date? = nil, deadline: Date? = nil, cause: Item? = nil, unwatched: [Item] = [],
-         trouble: [Item] = [], reportOK: Bool? = true) {
+         trouble: [Item] = [], reportOK: Bool? = true, mode: Mode? = nil, next: Next? = nil,
+         armedBy: ArmedBy? = nil, reportsNext: Bool = false) {
         self.state = state
+        self.mode = mode
+        self.next = next
+        self.armedBy = armedBy
+        self.reportsNext = reportsNext || next != nil
         self.since = since
         self.deadline = deadline
         self.cause = cause
@@ -144,7 +152,10 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
         report = Report(ok: reportOK)
     }
 
-    private enum Keys: String, CodingKey { case state, since, deadline, cause, unwatched, trouble, report }
+    private enum Keys: String, CodingKey {
+        case state, since, deadline, cause, unwatched, trouble, report, mode, next
+        case armedBy = "armed_by"
+    }
     private enum ReportKeys: String, CodingKey { case ok }
 
     init(from decoder: Decoder) throws {
@@ -152,6 +163,15 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
         // Without a state word this is not an alarm object (the caller decides what that means).
         let raw = try values.decode(String.self, forKey: .state)
         state = State(raw: raw)
+        if let rawMode = try? values.decode(String.self, forKey: .mode),
+           state == .armed || state.isUrgent {
+            mode = Mode(rawValue: rawMode) ?? .away
+        } else {
+            mode = nil
+        }
+        next = (try? values.decode(String.self, forKey: .next)).flatMap(Next.init(rawValue:))
+        armedBy = (try? values.decode(String.self, forKey: .armedBy)).flatMap(ArmedBy.init(rawValue:))
+        reportsNext = values.contains(.next)
         since = ((try? values.decodeIfPresent(String.self, forKey: .since)) ?? nil).flatMap(FlatdDate.parse)
         deadline = ((try? values.decodeIfPresent(String.self, forKey: .deadline)) ?? nil).flatMap(FlatdDate.parse)
         cause = (try? values.decodeIfPresent(Item.self, forKey: .cause)) ?? nil
@@ -199,14 +219,18 @@ nonisolated struct AlarmNoLongerArming: Decodable, Sendable {
 nonisolated enum AlarmDisarmAnswer: Equatable, Sendable {
     /// flatd took it: the alarm as it is now (off).
     case done(FlatAlarm)
-    /// Cancel came too late: arming had already ended (armed, or expired back to off). The alarm as flatd has it now;
+    /// Cancel came too late: the leaving phase had already ended. The alarm as flatd has it now;
     /// nothing was switched off.
     case noLongerArming(FlatAlarm)
 }
 
-/// What flatd answered to "Turn on".
+nonisolated enum AlarmArmMode: String, Encodable, Sendable {
+    case leave, away, home
+}
+
+/// What flatd answered to a request to arm.
 nonisolated enum AlarmArmAnswer: Equatable, Sendable {
-    /// flatd took it: the alarm as it is now (usually `exiting`, or `armed` for Arm now).
+    /// The alarm as flatd has it now.
     case done(FlatAlarm)
     /// 409: something is open or offline. Arm anyway (`accept_unwatched: true`) only after the person said so.
     case unwatched([FlatAlarm.Item], message: String?)

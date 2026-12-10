@@ -11,10 +11,48 @@ struct AlarmDecodingTests {
         for (word, state) in cases {
             let alarm = try Flat.decode(FlatAlarm.self, ["state": word])
             #expect(alarm.state == state)
+            #expect(alarm.mode == nil)
+            #expect(alarm.next == nil)
+            #expect(alarm.armedBy == nil)
+            #expect(!alarm.reportsNext)
             #expect(alarm.since == nil)
             #expect(alarm.deadline == nil)
             #expect(alarm.cause == nil)
             #expect(alarm.report.ok == nil)
+        }
+    }
+
+    @Test func modeNextAndArmedByAreReadLeniently() throws {
+        let expired = try Flat.decode(FlatAlarm.self, [
+            "state": "armed", "mode": "home", "next": NSNull(), "armed_by": "exit_timeout"
+        ])
+        #expect(expired.mode == .home)
+        #expect(expired.next == nil)
+        #expect(expired.reportsNext)
+        #expect(expired.armedBy == .exitTimeout)
+
+        let cases: [(String, Any, String, FlatAlarm.Mode?, FlatAlarm.Next)] = [
+            ("exiting", NSNull(), "home", nil, .home),
+            ("exiting", NSNull(), "away", nil, .away),
+            ("entry", "home", "alarm", .home, .alarm),
+            ("alarm", "away", "alarm", .away, .alarm)
+        ]
+        for (state, mode, next, expectedMode, expectedNext) in cases {
+            let alarm = try Flat.decode(FlatAlarm.self, [
+                "state": state, "mode": mode, "next": next, "armed_by": "manual"
+            ])
+            #expect(alarm.mode == expectedMode)
+            #expect(alarm.next == expectedNext)
+            #expect(alarm.armedBy == .manual)
+        }
+
+        for state in ["armed", "entry", "alarm", "off"] {
+            let alarm = try Flat.decode(FlatAlarm.self, [
+                "state": state, "mode": "holiday", "next": "pause", "armed_by": "schedule"
+            ])
+            #expect(alarm.mode == (state == "off" ? nil : .away))
+            #expect(alarm.next == nil)
+            #expect(alarm.armedBy == nil)
         }
     }
 

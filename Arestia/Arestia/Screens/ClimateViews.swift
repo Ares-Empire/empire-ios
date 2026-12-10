@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The flat's climate and doors (flatd contract v1.9), in the app's plain native view; the 3D page shows the same
 // devices on the model. On Home: Climate, a card with the flat's one temperature (its places behind it, the Climate
@@ -273,7 +274,7 @@ struct DoorsCard: View {
 
 /// A door: its symbol, its name, and Closed / Tilted / Open on the right (open in the ember, like anything that is on;
 /// under the name at the largest text sizes, so the name keeps the width). Offline (or without flatd's `online`) it says
-/// so calmly with when the contact was last seen, and the door is drawn closed and muted.
+/// with a muted sensor symbol and when it was last seen.
 private struct DoorRow: View {
     let store: FlatStore
     let contact: Device
@@ -285,9 +286,9 @@ private struct DoorRow: View {
         let online = state.isReportedOnline
         let open = online && state.isOpen == true
         HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
-            Image(systemName: open ? "door.left.hand.open" : "door.left.hand.closed")
+            Image(systemName: doorSymbol(online: online, open: open))
                 .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(open ? AppAccent.arestia.color : Ink.secondary)
+                .foregroundStyle(online ? (open ? AppAccent.arestia.color : Ink.secondary) : Ink.muted)
                 .frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 DeviceName(store: store, device: contact)
@@ -309,6 +310,12 @@ private struct DoorRow: View {
         .renamable(contact, store: store)
         .opacity(online ? 1 : 0.6)
         .accessibilityElement(children: .combine)
+    }
+
+    private func doorSymbol(online: Bool, open: Bool) -> String {
+        if online { return open ? "door.left.hand.open" : "door.left.hand.closed" }
+        let sensor = "sensor.tag.radiowaves.forward"
+        return UIImage(systemName: sensor) == nil ? "questionmark.circle" : sensor
     }
 
     @ViewBuilder private func leaf(_ state: DeviceState, open: Bool) -> some View {
