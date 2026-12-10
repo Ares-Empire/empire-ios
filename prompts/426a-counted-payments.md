@@ -1,6 +1,6 @@
 # 426a: Counted payments, import leave-out, and ledger V10
 
-Status: building (2026-12-10)  
+Status: merged 2026-12-10 (PR51, 62e30ab)  
 Branch: `codex/426a-counted-payments` · Worktree: `../empire-ios-426a-counted-payments` · Model: `gpt-6.2-sol`, effort `high` (settled contract, with a full review after the build)  
 Review: full review (both families), run by the lead before integration with Accounts
 
