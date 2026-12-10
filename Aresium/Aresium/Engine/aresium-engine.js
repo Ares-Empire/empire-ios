@@ -37,9 +37,9 @@ var __AresiumEngine = (() => {
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // node_modules/fast-xml-parser/src/util.js
+  // ../aresium/node_modules/fast-xml-parser/src/util.js
   var require_util = __commonJS({
-    "node_modules/fast-xml-parser/src/util.js"(exports) {
+    "../aresium/node_modules/fast-xml-parser/src/util.js"(exports) {
       "use strict";
       var nameStartChar = ":A-Za-z_\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C-\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD";
       var nameChar = nameStartChar + "\\-.\\d\\u00B7\\u0300-\\u036F\\u203F-\\u2040";
@@ -111,9 +111,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/validator.js
+  // ../aresium/node_modules/fast-xml-parser/src/validator.js
   var require_validator = __commonJS({
-    "node_modules/fast-xml-parser/src/validator.js"(exports) {
+    "../aresium/node_modules/fast-xml-parser/src/validator.js"(exports) {
       "use strict";
       var util = require_util();
       var defaultOptions = {
@@ -423,9 +423,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js
+  // ../aresium/node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js
   var require_OptionsBuilder = __commonJS({
-    "node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js"(exports) {
+    "../aresium/node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js"(exports) {
       var { DANGEROUS_PROPERTY_NAMES, criticalProperties } = require_util();
       var defaultOnDangerousProperty = (name) => {
         if (DANGEROUS_PROPERTY_NAMES.includes(name)) {
@@ -549,9 +549,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/xmlparser/xmlNode.js
+  // ../aresium/node_modules/fast-xml-parser/src/xmlparser/xmlNode.js
   var require_xmlNode = __commonJS({
-    "node_modules/fast-xml-parser/src/xmlparser/xmlNode.js"(exports, module) {
+    "../aresium/node_modules/fast-xml-parser/src/xmlparser/xmlNode.js"(exports, module) {
       "use strict";
       var XmlNode = class {
         constructor(tagname) {
@@ -576,9 +576,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js
+  // ../aresium/node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js
   var require_DocTypeReader = __commonJS({
-    "node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js"(exports, module) {
+    "../aresium/node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js"(exports, module) {
       var util = require_util();
       var DocTypeReader = class {
         constructor(options) {
@@ -864,9 +864,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/strnum/strnum.js
+  // ../aresium/node_modules/strnum/strnum.js
   var require_strnum = __commonJS({
-    "node_modules/strnum/strnum.js"(exports, module) {
+    "../aresium/node_modules/strnum/strnum.js"(exports, module) {
       var hexRegex = /^[-+]?0x[a-fA-F0-9]+$/;
       var numRegex = /^([\-\+])?(0*)([0-9]*(\.[0-9]*)?)$/;
       var consider = {
@@ -952,9 +952,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/ignoreAttributes.js
+  // ../aresium/node_modules/fast-xml-parser/src/ignoreAttributes.js
   var require_ignoreAttributes = __commonJS({
-    "node_modules/fast-xml-parser/src/ignoreAttributes.js"(exports, module) {
+    "../aresium/node_modules/fast-xml-parser/src/ignoreAttributes.js"(exports, module) {
       function getIgnoreAttributesFn(ignoreAttributes) {
         if (typeof ignoreAttributes === "function") {
           return ignoreAttributes;
@@ -977,9 +977,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js
+  // ../aresium/node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js
   var require_OrderedObjParser = __commonJS({
-    "node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js"(exports, module) {
+    "../aresium/node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js"(exports, module) {
       "use strict";
       var util = require_util();
       var xmlNode = require_xmlNode();
@@ -1582,9 +1582,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/xmlparser/node2json.js
+  // ../aresium/node_modules/fast-xml-parser/src/xmlparser/node2json.js
   var require_node2json = __commonJS({
-    "node_modules/fast-xml-parser/src/xmlparser/node2json.js"(exports) {
+    "../aresium/node_modules/fast-xml-parser/src/xmlparser/node2json.js"(exports) {
       "use strict";
       function prettify(node2, options) {
         return compress(node2, options);
@@ -1669,9 +1669,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/xmlparser/XMLParser.js
+  // ../aresium/node_modules/fast-xml-parser/src/xmlparser/XMLParser.js
   var require_XMLParser = __commonJS({
-    "node_modules/fast-xml-parser/src/xmlparser/XMLParser.js"(exports, module) {
+    "../aresium/node_modules/fast-xml-parser/src/xmlparser/XMLParser.js"(exports, module) {
       var { buildOptions } = require_OptionsBuilder();
       var OrderedObjParser = require_OrderedObjParser();
       var { prettify } = require_node2json();
@@ -1727,9 +1727,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/xmlbuilder/orderedJs2Xml.js
+  // ../aresium/node_modules/fast-xml-parser/src/xmlbuilder/orderedJs2Xml.js
   var require_orderedJs2Xml = __commonJS({
-    "node_modules/fast-xml-parser/src/xmlbuilder/orderedJs2Xml.js"(exports, module) {
+    "../aresium/node_modules/fast-xml-parser/src/xmlbuilder/orderedJs2Xml.js"(exports, module) {
       var EOL = "\n";
       function toXml(jArray, options) {
         let indentation = "";
@@ -1860,9 +1860,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/xmlbuilder/json2xml.js
+  // ../aresium/node_modules/fast-xml-parser/src/xmlbuilder/json2xml.js
   var require_json2xml = __commonJS({
-    "node_modules/fast-xml-parser/src/xmlbuilder/json2xml.js"(exports, module) {
+    "../aresium/node_modules/fast-xml-parser/src/xmlbuilder/json2xml.js"(exports, module) {
       "use strict";
       var buildFromOrderedJs = require_orderedJs2Xml();
       var getIgnoreAttributesFn = require_ignoreAttributes();
@@ -2106,9 +2106,9 @@ var __AresiumEngine = (() => {
     }
   });
 
-  // node_modules/fast-xml-parser/src/fxp.js
+  // ../aresium/node_modules/fast-xml-parser/src/fxp.js
   var require_fxp = __commonJS({
-    "node_modules/fast-xml-parser/src/fxp.js"(exports, module) {
+    "../aresium/node_modules/fast-xml-parser/src/fxp.js"(exports, module) {
       "use strict";
       var validator = require_validator();
       var XMLParser5 = require_XMLParser();
@@ -2288,7 +2288,7 @@ var __AresiumEngine = (() => {
     version: () => version
   });
 
-  // node_modules/csv-parse/dist/esm/sync.js
+  // ../aresium/node_modules/csv-parse/dist/esm/sync.js
   var global$1 = typeof global !== "undefined" ? global : typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : {};
   var lookup = [];
   var revLookup = [];
@@ -5333,6 +5333,16 @@ var __AresiumEngine = (() => {
     const fallback = new Date(t);
     return isNaN(fallback.getTime()) ? /* @__PURE__ */ new Date() : fallback;
   }
+  function currencyCode(input) {
+    const code = typeof input === "string" ? input.trim().toUpperCase() : "";
+    return code || void 0;
+  }
+  function sameCurrency(a, b) {
+    return (currencyCode(a) ?? "EUR") === (currencyCode(b) ?? "EUR");
+  }
+  function isEuro(code) {
+    return sameCurrency(code, "EUR");
+  }
   function pick(row, candidates) {
     for (const c of candidates) if (row[c] !== void 0 && row[c].trim() !== "") return row[c].trim();
     return void 0;
@@ -5429,7 +5439,7 @@ var __AresiumEngine = (() => {
       const sh = pick(row, COLS.sign);
       if (sh && /^(s|d|soll)/i.test(sh) && !amount2.startsWith("-")) amount2 = `-${amount2}`;
       iban = iban || pick(row, COLS.ownIban);
-      const ccy = pick(row, COLS.currency) || "EUR";
+      const ccy = currencyCode(pick(row, COLS.currency)) ?? "EUR";
       currency = ccy;
       const bookingDate2 = parseDateFlexible(pick(row, COLS.booking) ?? "");
       const valueRaw = pick(row, COLS.value);
@@ -5486,11 +5496,11 @@ var __AresiumEngine = (() => {
     let currency = "EUR";
     for (const stmt of statements) {
       iban = iban || stmt?.Acct?.Id?.IBAN;
-      currency = stmt?.Acct?.Ccy || currency;
+      currency = currencyCode(stmt?.Acct?.Ccy) ?? currency;
       for (const ntry of arr(stmt.Ntry)) {
         const isDebit = ntry.CdtDbtInd === "DBIT";
         const amount2 = `${isDebit ? "-" : ""}${parseAmount(textOf(ntry.Amt))}`;
-        const ccy = ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : void 0;
+        const ccy = currencyCode(ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : void 0);
         const bookingDate2 = new Date(ntry.BookgDt?.Dt || ntry.BookgDt?.DtTm || ntry.ValDt?.Dt);
         const valueDate = ntry.ValDt?.Dt ? new Date(ntry.ValDt.Dt) : null;
         const tx = arr(ntry.NtryDtls?.TxDtls)[0];
@@ -5565,7 +5575,7 @@ var __AresiumEngine = (() => {
       const type = pick(row, COLS2.type) || "PayPal";
       if (impact === "Memo" || impact === "Memo Item") continue;
       if (SKIP_TYPES.has(type)) continue;
-      const ccy = pick(row, COLS2.currency) || "EUR";
+      const ccy = currencyCode(pick(row, COLS2.currency)) ?? "EUR";
       currency = ccy;
       const name = pick(row, COLS2.name) || "";
       transactions.push({
@@ -10208,6 +10218,34 @@ var __AresiumEngine = (() => {
     } while (text3 !== previous);
     return text3;
   }
+  function descriptorHead(key) {
+    const star = key.indexOf("*");
+    if (star < 0) return null;
+    const head = cleaned(key.slice(0, star));
+    return head && cleaned(key.slice(star + 1)) ? head : null;
+  }
+  var SELLER_PLATFORM_HEAD = new RegExp(`^(?:${[
+    "google",
+    // Google Play: other developers' apps and games ("GOOGLE *<app>")
+    "paddle(?: net| com)?",
+    // Paddle, merchant of record for software makers ("PADDLE.NET* <seller>")
+    "fs|fsprg|fastspring",
+    // FastSpring, the same ("FS *<seller>", "FSPRG*<seller>")
+    "dri|digital ?river",
+    // Digital River, the same ("DRI*<seller>")
+    "2co(?: com)?|2checkout(?: com)?|verifone",
+    // 2Checkout, now Verifone, the same ("2CO.COM*<seller>")
+    "amzn(?: mktp)?(?: [a-z]{2})?|amazon(?: mktp| marketplace)?(?: co)?(?: [a-z]{2,3})?",
+    // Amazon ("AMZN Mktp DE*<order>")
+    "microsoft|msft",
+    // Microsoft Store and Xbox: other makers' apps and games ("MICROSOFT*STORE")
+    "apple(?: com)?|apl|itunes(?: com)?",
+    // App Store: other developers' apps ("APL*ITUNES.COM")
+    "xsolla",
+    // Xsolla: other publishers' games ("XSOLLA *<game>")
+    "ebay(?: o)?"
+    // eBay: other sellers' goods ("EBAY O*<order>")
+  ].join("|")})$`, "u");
   function knownShop(key, text3) {
     const alias = aliases.get(text3);
     if (alias) return alias;
@@ -10221,14 +10259,27 @@ var __AresiumEngine = (() => {
   function shopIdentities(keys) {
     const forms = /* @__PURE__ */ new Map();
     const known = /* @__PURE__ */ new Map();
+    const plain2 = /* @__PURE__ */ new Set(), descriptors = [];
     for (const key of new Set(keys)) {
       const text3 = cleaned(key);
       forms.set(key, text3);
       if (!text3) continue;
       const shop = knownShop(key, text3);
       if (shop && (!known.has(text3) || shop < known.get(text3))) known.set(text3, shop);
+      const head = descriptorHead(key);
+      if (head === null) plain2.add(text3);
+      else if (head !== text3 && !SHOP_PROCESSOR_PREFIX.test(key.trimStart()) && !SELLER_PLATFORM_HEAD.test(head)) {
+        descriptors.push([text3, head]);
+      }
     }
     const names2 = [...new Set(forms.values())].filter(Boolean).sort();
+    const identities = joinDescriptors(nameIdentities(names2, known), descriptors, plain2);
+    return keys.map((key) => {
+      const text3 = forms.get(key);
+      return text3 ? identities.get(text3) : "";
+    });
+  }
+  function nameIdentities(names2, known) {
     const parent = new Map(names2.map((name) => [name, name]));
     const anchors = new Map(known);
     const root = (name) => {
@@ -10303,7 +10354,7 @@ var __AresiumEngine = (() => {
         }
         const repeated = positions.get(group);
         if (repeated !== void 0) {
-          identity = path.slice(repeated).map((item) => representatives.get(item)).sort()[0];
+          identity = { identity: path.slice(repeated).map((item) => representatives.get(item)).sort()[0], shop: false };
           break;
         }
         positions.set(group, path.length);
@@ -10311,22 +10362,39 @@ var __AresiumEngine = (() => {
         const representative = representatives.get(group);
         const shop = anchors.get(group);
         if (shop) {
-          identity = shop;
+          identity = { identity: shop, shop: true };
           break;
         }
         const target = extensions.get(group);
         if (!target) {
-          identity = representative;
+          identity = { identity: representative, shop: false };
           break;
         }
         group = root(target);
       }
       for (const item of path) identities.set(item, identity);
     }
-    return keys.map((key) => {
-      const text3 = forms.get(key);
-      return text3 ? identities.get(root(text3)) : "";
-    });
+    return new Map(names2.map((name) => [name, identities.get(root(name))]));
+  }
+  function joinDescriptors(base, descriptors, plain2) {
+    const heads = /* @__PURE__ */ new Map();
+    for (const [name, head] of descriptors) {
+      if (plain2.has(head) && !base.get(name).shop) heads.set(name, longer(heads.get(name) ?? "", head));
+    }
+    const identities = /* @__PURE__ */ new Map();
+    const follow = (name) => {
+      const path = /* @__PURE__ */ new Set();
+      let current = name;
+      while (!identities.has(current) && heads.has(current) && !path.has(current)) {
+        path.add(current);
+        current = heads.get(current);
+      }
+      const identity = identities.get(current) ?? base.get(current).identity;
+      for (const item of path) identities.set(item, identity);
+      return identity;
+    };
+    for (const [name, { identity }] of base) identities.set(name, heads.has(name) ? follow(name) : identity);
+    return identities;
   }
 
   // src/engine/sorting/payment-purpose.ts
@@ -10433,13 +10501,13 @@ var __AresiumEngine = (() => {
       const purchase = field(row.raw, RELATED_KEYS);
       if (!purchase) continue;
       conversionsByPurchase.set(purchase, [...conversionsByPurchase.get(purchase) ?? [], row]);
-      if ((row.currency ?? EUR) === EUR) eurLegByPurchase.set(purchase, row);
+      if (isEuro(row.currency)) eurLegByPurchase.set(purchase, row);
     }
     const dropped = /* @__PURE__ */ new Set();
     const replaced = /* @__PURE__ */ new Map();
     const unmatched = [];
     for (const row of rows) {
-      if ((row.currency ?? EUR) === EUR || isConversion(row) || !row.externalId) continue;
+      if (isEuro(row.currency) || isConversion(row) || !row.externalId) continue;
       const eurLeg = eurLegByPurchase.get(row.externalId);
       if (!eurLeg) {
         unmatched.push(row.externalId);
@@ -10547,7 +10615,7 @@ var __AresiumEngine = (() => {
         for (const i2 of incoming) {
           const distance2 = Math.abs(o.day - i2.day);
           if (distance2 > TRANSFER_DAYS || o.account === i2.account) continue;
-          if (o.currency && i2.currency && o.currency !== i2.currency) continue;
+          if (!sameCurrency(o.currency, i2.currency)) continue;
           const outNamesIn = o.other !== "" && o.other === i2.iban;
           const inNamesOut = i2.other !== "" && i2.other === o.iban;
           if (!outNamesIn && !inNamesOut && !(o.says && i2.says)) continue;
@@ -11726,7 +11794,7 @@ var __AresiumEngine = (() => {
     const spent = [];
     for (const r of checked2(receipts)) {
       if (r.paymentId != null && paymentIds.has(r.paymentId)) continue;
-      if ((r.currency || DASHBOARD_CURRENCY).toUpperCase() !== DASHBOARD_CURRENCY) continue;
+      if (!isEuro(r.currency)) continue;
       if (r.method === "card") rows.push({ ...row(r, -r.total), provisional: true });
       else if (r.direction === "in") {
         rows.push(row(r, r.total));
@@ -11860,7 +11928,7 @@ var __AresiumEngine = (() => {
     const received = /* @__PURE__ */ new Map();
     for (const original of payers) {
       const payer = byId.get(original.id);
-      const payerReason = !payer ? "payer-not-counted" : payer.amount <= 0 ? "payer-not-money-in" : isTransfer(payer) ? "payer-transfer" : (payer.currency ?? "EUR") !== "EUR" ? "payer-not-euros" : null;
+      const payerReason = !payer ? "payer-not-counted" : payer.amount <= 0 ? "payer-not-money-in" : isTransfer(payer) ? "payer-transfer" : !isEuro(payer.currency) ? "payer-not-euros" : null;
       if (!payer || payerReason) {
         for (const link of original.paysBack) ignored.push({ from: original.id, to: link.payment, reason: payerReason ?? "payer-not-counted" });
         continue;
@@ -11868,7 +11936,7 @@ var __AresiumEngine = (() => {
       let paid = 0;
       for (const link of original.paysBack) {
         const target = byId.get(link.payment);
-        const reason = !target ? originalIds.has(link.payment) ? "target-not-counted" : "target-missing" : target.amount >= 0 ? "target-not-money-out" : isTransfer(target) ? "target-transfer" : isCashWithdrawal(target) ? "target-withdrawal" : (target.currency ?? "EUR") !== "EUR" ? "target-not-euros" : !Number.isFinite(link.amount) || link.amount <= 0 || cents2(link.amount) <= 0 || !Number.isSafeInteger(cents2(link.amount)) || Math.abs(link.amount - cents2(link.amount) / 100) > 1e-9 ? "invalid-amount" : null;
+        const reason = !target ? originalIds.has(link.payment) ? "target-not-counted" : "target-missing" : target.amount >= 0 ? "target-not-money-out" : isTransfer(target) ? "target-transfer" : isCashWithdrawal(target) ? "target-withdrawal" : !isEuro(target.currency) ? "target-not-euros" : !Number.isFinite(link.amount) || link.amount <= 0 || cents2(link.amount) <= 0 || !Number.isSafeInteger(cents2(link.amount)) || Math.abs(link.amount - cents2(link.amount) / 100) > 1e-9 ? "invalid-amount" : null;
         if (!target || reason) {
           ignored.push({ from: original.id, to: link.payment, reason: reason ?? "target-missing" });
           continue;
@@ -12000,7 +12068,7 @@ var __AresiumEngine = (() => {
     return [...transactions].sort(byDate);
   }
   var counted = (ordered) => foldPaypalConversions(ordered.filter((p) => !isPaypalBankFunding(p)));
-  var foreignCurrency = (p) => p.currency === "EUR" ? void 0 : p.currency ?? void 0;
+  var foreignCurrency = (p) => isEuro(p.currency) ? void 0 : currencyCode(p.currency);
   function buildDashboardSource(input) {
     const today = parseDay(input.today);
     if (!today) throw new Error("today is not an ISO date (YYYY-MM-DD)");
@@ -12524,7 +12592,7 @@ var __AresiumEngine = (() => {
     if (headerCurrencies.length > 1 && c.currency === void 0) {
       throw new BankFileError("unknown", "The amount column names several currencies without identifying each payment's currency.");
     }
-    let currency = layout2.currency ?? headerCurrencies[0] ?? "EUR";
+    let currency = currencyCode(layout2.currency) ?? headerCurrencies[0] ?? "EUR";
     const skip = (layout2.skipStatus ?? []).map((s) => s.toLowerCase());
     const keep = (layout2.keepStatus ?? []).map((s) => s.toLowerCase());
     const dateHeader = headerIndex >= 0 ? (0, import_header_words.headerKey)(rows[headerIndex][c.date] ?? "") : "";
@@ -12612,7 +12680,8 @@ var __AresiumEngine = (() => {
       }
       const valueDate = c.valueDate !== void 0 ? parseDate(cell(row, c.valueDate), layout2.dateFormat) : void 0;
       const balance = c.balance !== void 0 ? parseAmountStrict(cell(row, c.balance), layout2.numberFormat) : void 0;
-      const rowCurrency = /^[A-Za-z]{3}$/.test(cell(row, c.currency)) ? cell(row, c.currency).toUpperCase() : currency;
+      const code = cell(row, c.currency);
+      const rowCurrency = (/^[A-Za-z]{3}$/.test(code) ? currencyCode(code) : void 0) ?? currency;
       currency = rowCurrency;
       const rowIban = c.accountIban !== void 0 ? normalizeIban(cell(row, c.accountIban)) ?? void 0 : void 0;
       const rowAccount = accountColumn >= 0 ? cell(row, accountColumn) : "";
@@ -12673,7 +12742,7 @@ var __AresiumEngine = (() => {
     return references.map((ref, i2) => ref && counts.get(ref) === 1 ? ref : hashed[i2]);
   }
 
-  // node_modules/fflate/esm/browser.js
+  // ../aresium/node_modules/fflate/esm/browser.js
   var u8 = Uint8Array;
   var u16 = Uint16Array;
   var i32 = Int32Array;
@@ -13253,13 +13322,14 @@ var __AresiumEngine = (() => {
     if (files.length === 1) return { ...files[0].file, transactions: [...files[0].file.transactions].sort((a, b) => a.bookingDate.localeCompare(b.bookingDate)) };
     if (files.some(({ file }) => file.needsLayout)) return layout();
     const identities = files.map(({ file, own }) => file.account?.iban?.replace(/\s/g, "").toUpperCase() || own);
-    if (identities.some((id) => !id) || new Set(identities).size !== 1 || new Set(files.map(({ file }) => file.account?.currency ?? "EUR")).size !== 1) return accounts();
+    const currency = files[0]?.file.account?.currency;
+    if (identities.some((id) => !id) || new Set(identities).size !== 1 || files.some(({ file }) => !sameCurrency(file.account?.currency, currency))) return accounts();
     const payments = /* @__PURE__ */ new Map();
     for (const { file } of files) for (const txn of file.transactions) {
       const previous = payments.get(txn.externalId);
       if (previous) {
         const balances2 = previous.balance !== void 0 && txn.balance !== void 0 && previous.balance !== txn.balance;
-        if (previous.bookingDate !== txn.bookingDate || previous.amount !== txn.amount || previous.currency !== txn.currency || previous.description !== txn.description || previous.counterparty !== txn.counterparty || balances2) {
+        if (previous.bookingDate !== txn.bookingDate || previous.amount !== txn.amount || !sameCurrency(previous.currency, txn.currency) || previous.description !== txn.description || previous.counterparty !== txn.counterparty || balances2) {
           throw new BankFileError("unknown", "Two statements give different payments with the same id. Import the statements separately and check them.");
         }
       } else payments.set(txn.externalId, txn);
@@ -13621,7 +13691,7 @@ var __AresiumEngine = (() => {
       iban || (iban = ibanOf(stmt.Acct));
       bic || (bic = textOf2(stmt.Acct?.Svcr?.FinInstnId?.BIC ?? stmt.Acct?.Svcr?.FinInstnId?.BICFI));
       bankName2 || (bankName2 = cleanText(textOf2(stmt.Acct?.Svcr?.FinInstnId?.Nm)));
-      currency = textOf2(stmt.Acct?.Ccy) || currency;
+      currency = currencyCode(textOf2(stmt.Acct?.Ccy)) ?? currency;
     }
     const vr = isVrBank(iban, bic);
     for (const stmt of statements) {
@@ -13644,7 +13714,7 @@ var __AresiumEngine = (() => {
         const counterpartyIban = ibanOf(out ? parties.CdtrAcct : parties.DbtrAcct);
         const checkedIban = entryCounterpartyIban(ntry);
         const description = batchText(details.map(remittance)) || cleanText(textOf2(ntry.AddtlNtryInf)) || "(no description)";
-        const ccy = (ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : void 0) || currency;
+        const ccy = currencyCode(ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : void 0) ?? currency;
         transactions.push({
           bookingDate: bookingDate2,
           valueDate: dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm),
@@ -13796,7 +13866,7 @@ var __AresiumEngine = (() => {
         } else if (values.filter((v) => normalizeIban(v)).length / values.length >= 0.8) kind = "iban";
         else if (amounts >= 0.9 && decimals >= 0.5) kind = "amount";
         else if (values.every((v) => SIGN_VALUE.test(v)) && new Set(values.map((v) => v.toLowerCase())).size <= 4) kind = "sign";
-        else if (values.every((v) => /^[A-Z]{3}$/.test(v)) && new Set(values).size <= 3) kind = "currency";
+        else if (values.every((v) => /^[A-Za-z]{3}$/.test(v)) && new Set(values.map(currencyCode)).size <= 3 && !(0, import_header_words2.wordScore)(names2[j], "text") && !(0, import_header_words2.wordScore)(names2[j], "counterparty") && !(0, import_header_words2.wordScore)(names2[j], "kind") && !(0, import_header_words2.wordScore)(names2[j], "status")) kind = "currency";
         else if (values.every((v) => /^[\d\s/-]+$/.test(v))) kind = "number";
       }
       columns.push({ index: j, header: names2[j], kind, samples: values.slice(0, 3), values: all, dateFormat: dateFormat3, ambiguous });
@@ -13991,10 +14061,10 @@ ${line}`;
   }
   var amountOf = (value) => parseAmountStrict(value.endsWith(",") ? `${value}00` : value, "de");
   function balanceOf(value) {
-    const m = /^([CD])(\d{6})([A-Z]{3})([\d,]+)/.exec(value.trim());
+    const m = /^([CD])(\d{6})([A-Za-z]{3})([\d,]+)/.exec(value.trim());
     const amount2 = m ? amountOf(m[4]) : null;
     if (!m || !amount2) return null;
-    return { amount: m[1] === "D" ? negate(amount2) : amount2, currency: m[3] };
+    return { amount: m[1] === "D" ? negate(amount2) : amount2, currency: currencyCode(m[3]) };
   }
   var LINE_61 = /^(\d{6})(\d{4})?(RC|RD|C|D)([A-Z])?(\d+,\d*)([NFS][A-Z0-9]{3})(.*)$/;
   function bookingDate(valueDate, entry) {
@@ -15160,8 +15230,9 @@ ${line}`;
       if (h.language) score.set(h.language, (score.get(h.language) ?? /* @__PURE__ */ new Set()).add(h.phrase));
     }
     let best = null, bestScore = 0;
+    const englishCurrency = sameCurrency(currency, "GBP") || sameCurrency(currency, "USD");
     for (const language of LANGUAGES) {
-      const s = (score.get(language)?.size ?? 0) + (language === "en" && (currency === "GBP" || currency === "USD") ? 0.5 : 0);
+      const s = (score.get(language)?.size ?? 0) + (language === "en" && englishCurrency ? 0.5 : 0);
       if (s > bestScore) {
         best = language;
         bestScore = s;
@@ -15281,7 +15352,7 @@ ${line}`;
   function readReceipt(input) {
     const rows = receiptRows(input?.observations ?? []);
     const firstPass = rows.map((text3, i2) => readLine(text3, i2, false));
-    const dollars = currencyOf(firstPass, null) === "USD";
+    const dollars = sameCurrency(currencyOf(firstPass, null), "USD");
     const lines = dollars ? rows.map((text3, i2) => readLine(text3, i2, true)) : firstPass;
     const total = totalOf(lines);
     const currency = currencyOf(lines, total.line);
@@ -15447,13 +15518,11 @@ ${line}`;
     return shop.words.every((w) => bankWords.some((b) => sameWord(w, b))) ? "similar" : "different";
   }
   var cents5 = (n) => Math.round(n * 100);
-  var currencyOf2 = (code) => (code?.trim() || "EUR").toUpperCase();
   function matchReceipt(receipt, payments, taken = []) {
     const day2 = parseDay(receipt?.date);
     const total = receipt?.total;
     if (!day2 || typeof total !== "number" || !Number.isFinite(total) || total <= 0) return { exact: null, candidates: [] };
     const used = new Set(taken);
-    const currency = currencyOf2(receipt.currency);
     const shopOfReceipt = receiptShop(receipt.shop);
     const exact = [], differs = [], other = [];
     for (const payment of payments ?? []) {
@@ -15463,7 +15532,7 @@ ${line}`;
       if (days < 0 || days > WINDOW_DAYS) continue;
       const shop = sameShop(shopOfReceipt, payment);
       if (shop === "different") continue;
-      if (currencyOf2(payment.currency) !== currency) {
+      if (!sameCurrency(payment.currency, receipt.currency)) {
         if (shop === "similar") other.push({ id: payment.id, why: "otherCurrency", days, difference: null, shop });
         continue;
       }
@@ -15524,7 +15593,13 @@ ${line}`;
   }
   var gap = (a, b) => (b - a) / 864e5;
   var distance = (a, b) => Math.min(Math.abs(a - b), 31 - Math.abs(a - b));
-  var chronological = (a, b) => a.date - b.date || a.order - b.order;
+  function chronological(a, b) {
+    if (a.date !== b.date)
+      return a.date - b.date;
+    if (a.row.id === b.row.id)
+      return 0;
+    return a.row.id < b.row.id ? -1 : 1;
+  }
   function usualDay(dates) {
     const days = dates.map((d) => new Date(d).getUTCDate());
     return Array.from(
@@ -15611,128 +15686,77 @@ ${line}`;
     }
     return result;
   }
+  function standaloneSeries(payments) {
+    return mergePriceSteps(amountSeries(payments.slice().sort(chronological))).map((anchors) => ({
+      payments: anchors,
+      anchors,
+      cadence: cadenceFor(anchors.map((p) => p.date))
+    }));
+  }
   function splitCombined(payments) {
-    let remaining2 = payments;
-    const result = [];
-    while (true) {
-      const seeds = mergePriceSteps(amountSeries(remaining2)).sort((a, b) => a.at(-1).cents - b.at(-1).cents);
-      const regular = seeds.flatMap(
-        (seed) => {
-          const cadence = cadenceFor(seed.map((p) => p.date));
-          return cadence ? [{
-            payments: seed,
-            anchors: seed,
-            cadence
-          }] : [];
-        }
-      );
-      let found;
-      for (const seed of seeds) {
-        if (seed.length < 2)
+    const series = standaloneSeries(payments);
+    const byPrice = series.slice().sort((a, b) => a.anchors.at(-1).cents - b.anchors.at(-1).cents);
+    const bases = byPrice.filter((s) => s.cadence === "monthly" || s.cadence === "quarterly");
+    const lenders = byPrice.filter((s) => s.cadence === "halfYearly" || s.cadence === "yearly");
+    const lent = /* @__PURE__ */ new Set();
+    const irregular = series.flatMap((s) => s.cadence ? [] : s.payments).sort(chronological);
+    for (const base of bases) {
+      const { anchors } = base;
+      const months = CADENCES[base.cadence].months;
+      const usual = usualDay(anchors.map((p) => p.date)).day;
+      const slotFor = (p) => period(p.date, usual);
+      const first = slotFor(anchors[0]);
+      const last2 = slotFor(anchors.at(-1));
+      const occupied = new Set(anchors.map(slotFor));
+      const augmented = anchors.slice();
+      const priceAt = (p) => anchors.filter((a) => a.date <= p.date).at(-1)?.cents ?? anchors[0].cents;
+      const onDay = (p) => distance(new Date(p.date).getUTCDate(), usual) <= 5;
+      const inStep = (near, slot) => near.every((a) => onDay(a) && (slot - slotFor(a)) % months === 0);
+      const canFill = (p, slot) => !occupied.has(slot) && slot >= first - months && slot <= last2 + months && inStep(anchors.filter((a) => a.date <= p.date).slice(-2), slot) && inStep(anchors.filter((a) => a.date > p.date).slice(0, 2), slot) && onDay(p) && p.cents > priceAt(p);
+      const fill2 = (p) => {
+        occupied.add(slotFor(p));
+        augmented.push({ ...p, cents: priceAt(p) });
+      };
+      for (const lender of lenders) {
+        if (lent.has(lender))
           continue;
-        const dates = seed.map((p) => p.date);
-        const original = cadenceFor(dates);
-        if (!steady(dates) || original && CADENCES[original].months >= 6)
+        const slots = lender.anchors.map(slotFor);
+        if (new Set(slots).size !== slots.length || !lender.anchors.every((p, i2) => canFill(p, slots[i2])))
           continue;
-        const gaps = dates.slice(1).map((d, i2) => gap(dates[i2], d));
-        const ownIDs = new Set(seed.map((p) => p.row.id));
-        const usual = usualDay(dates).day;
-        const phase = period(dates[0], usual);
-        for (const cadence of ["monthly", "quarterly"]) {
-          const c = CADENCES[cadence];
-          if (original && original !== cadence || !gaps.some((n) => n >= c.min && n <= c.max || n >= c.min * 2 && n <= c.max * 2))
-            continue;
-          const ownSlots = new Set(dates.map((d) => period(d, usual)));
-          const carriedCents = (p) => seed.filter((s) => s.row.date <= p.row.date).at(-1)?.cents ?? seed[0].cents;
-          const canCarry = (p) => (period(p.date, usual) - phase) % c.months === 0 && !ownSlots.has(
-            period(p.date, usual)
-          ) && distance(new Date(p.date).getUTCDate(), usual) <= 5 && p.cents > carriedCents(p);
-          const reserved = new Set(regular.flatMap((s) => s.payments.map((p) => p.row.id)));
-          const occupied = new Set(ownSlots);
-          const augmented = seed.slice();
-          for (const owner of regular) {
-            if (CADENCES[owner.cadence].months < 6 || CADENCES[owner.cadence].months <= c.months || !owner.payments.every((p) => canCarry(p) && !occupied.has(period(p.date, usual))))
-              continue;
-            const extras = owner.payments.map((p) => ({
-              ...p,
-              cents: p.cents - carriedCents(p)
-            }));
-            if (mergePriceSteps(amountSeries(extras)).some(
-              (s) => s.length === extras.length && cadenceFor(s.map((p) => p.date)) === owner.cadence
-            )) {
-              for (const p of owner.payments) {
-                occupied.add(period(p.date, usual));
-                augmented.push({
-                  ...p,
-                  cents: carriedCents(p)
-                });
-              }
-            }
-          }
-          if (seed.length >= 3) {
-            for (const p of remaining2) {
-              const slot = period(p.date, usual);
-              if (ownIDs.has(p.row.id) || reserved.has(p.row.id) || !canCarry(p) || occupied.has(slot))
-                continue;
-              occupied.add(slot);
-              augmented.push({
-                ...p,
-                cents: carriedCents(p)
-              });
-            }
-          }
-          augmented.sort(chronological);
-          if (cadenceFor(augmented.map((p) => p.date)) !== cadence)
-            continue;
-          found = {
-            payments: augmented,
-            anchors: seed,
-            cadence
-          };
-          break;
-        }
-        if (found)
-          break;
+        const extras = lender.anchors.map((p) => ({ ...p, cents: p.cents - priceAt(p) }));
+        const runs = mergePriceSteps(amountSeries(extras));
+        if (runs.length !== 1 || cadenceFor(extras.map((p) => p.date)) !== lender.cadence)
+          continue;
+        lender.anchors.forEach(fill2);
+        lender.payments = extras;
+        lent.add(lender);
       }
-      if (!found)
-        break;
-      result.push(found);
-      const allocated = new Map(found.payments.map((p) => [p.row.id, p.cents]));
-      remaining2 = remaining2.map((p) => ({
-        ...p,
-        cents: p.cents - (allocated.get(p.row.id) ?? 0)
-      })).filter((p) => p.cents > 0);
+      for (const p of irregular)
+        if (canFill(p, slotFor(p)))
+          fill2(p);
+      base.payments = augmented.sort(chronological);
     }
-    return result.concat(
-      mergePriceSteps(amountSeries(remaining2)).map(
-        (p) => ({
-          payments: p,
-          anchors: p,
-          cadence: cadenceFor(p.map((p2) => p2.date))
-        })
-      )
-    );
+    return series;
   }
   function fixedCostEntries(dashboard, marks = []) {
+    return entriesForSeries(dashboard, marks, splitCombined);
+  }
+  function entriesForSeries(dashboard, marks, findSeries) {
     const bank = dashboard.transactions.filter((t) => t.receiptId === void 0 && t.coveredBy === void 0 && t.uncountedCurrency === void 0);
     const reference = bank.map((p) => p.date).sort().at(-1);
     if (!reference)
       return [];
     const categories = new Map([...dashboard.categories, ...dashboard.incomeBuckets].map((c) => [c.name, c]));
     const groups2 = /* @__PURE__ */ new Map();
-    bank.map((row, order) => ({
-      row,
-      order
-    })).filter(
-      ({ row }) => row.nameKey && !row.cashWithdrawal && (row.counted ?? row.amount) !== 0 && categories.get(row.categoryName)?.kind !== "transfer" && (row.categoriesIn.length || row.incomeBuckets.length) && Number.isFinite(date(row.date))
-    ).sort((a, b) => a.row.date.localeCompare(b.row.date) || a.order - b.order).forEach(
-      ({ row, order }) => {
+    bank.filter(
+      (row) => row.nameKey && !row.cashWithdrawal && (row.counted ?? row.amount) !== 0 && categories.get(row.categoryName)?.kind !== "transfer" && (row.categoriesIn.length || row.incomeBuckets.length) && Number.isFinite(date(row.date))
+    ).forEach(
+      (row) => {
         const key = row.nameKey + "" + (row.amount < 0 ? "expenses" : "income");
         const group = groups2.get(key) ?? [];
         group.push(
           {
             row,
-            order,
             cents: Math.round(Math.abs(row.counted ?? row.amount) * 100),
             date: date(row.date)
           }
@@ -15742,7 +15766,7 @@ ${line}`;
     );
     return [...groups2.keys()].sort().flatMap(
       (key) => {
-        const series = splitCombined(groups2.get(key));
+        const series = findSeries(groups2.get(key));
         return series.flatMap(
           (s) => {
             const { cadence, payments, anchors } = s;
@@ -15883,16 +15907,22 @@ ${line}`;
     cashEntries: [],
     learned: {}
   });
-  function buildLedgerDashboard(source, payments, settings = emptyLedgerSettings(), today = "") {
-    const dashboard = buildDashboard2(source);
+  function ledgerShopIdentities(payments, settings) {
     const keys = payments.map(merchantKey);
     const probes = payments.map((p) => merchantKey({
       counterparty: p.counterparty || p.description
     }));
     const universe = [...keys, ...probes, ...Object.keys(settings.names), ...Object.keys(settings.learned)];
     const resolved = shopIdentities(universe);
-    const identities = resolved.slice(0, keys.length);
-    const identityFor = new Map(universe.map((key, i2) => [key, resolved[i2]]));
+    return {
+      keys,
+      identities: new Map(universe.map((key, i2) => [key, resolved[i2]]))
+    };
+  }
+  function buildLedgerDashboard(source, payments, settings = emptyLedgerSettings(), today = "") {
+    const dashboard = buildDashboard2(source);
+    const { keys, identities: identityFor } = ledgerShopIdentities(payments, settings);
+    const identities = keys.map((key) => identityFor.get(key));
     const rules = /* @__PURE__ */ new Map();
     for (const key of Object.keys(settings.names).sort()) {
       const identity = identityFor.get(key);
@@ -15940,7 +15970,7 @@ ${line}`;
         return {
           ...t,
           categorySource: info.p.categorySource,
-          paybackEligible: (info.p.currency ?? "EUR") === "EUR" && !isCashWithdrawal(
+          paybackEligible: isEuro(info.p.currency) && !isCashWithdrawal(
             {
               ...info.p,
               description: info.p.description ?? "",
