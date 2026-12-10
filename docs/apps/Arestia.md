@@ -451,6 +451,20 @@ Measured 2026-11-28 and 2026-11-29 on the owner's iPhone, on mobile data unless 
 - Removing the passcode needs a spare iPhone. The after-locking window still needs measurements at
   different delays.
 
+### Build 9 uploaded 2026-12-11 00:30
+
+**Build 9 uploaded 2026-12-11 00:30** from `03d4a07` (PR #50, brief 443c with its fix rounds; the owner's OK, board
+T1133). It shows flatd 1.13's alarm modes: one **Turn on** (from away: **Turn on (away)**), the leaving phase with
+**Staying home** and Cancel ("Home mode at {time} if it stays shut"), armed away, **home mode** (front door watched,
+other alarm doors only logged; after the exit time ran out "the front door didn't open" with **Switch to away**), and
+door rows that read **Offline** with their last-seen time. "Arm now" is gone. Before the upload: GitHub's 14 checks on
+PR50's last commit, 112 screenshots checked by the lead (both languages, light and dark, the largest text size for
+leaving and home mode), and the release resource audit on the archive passed. Tested on the iPhone simulator against
+the fake flatd; the box runs flatd `14f4e4a` and Aresus `2c7124c` since 2026-12-10 22:54. Not yet used on the owner's
+iPhone. Known limits are in PR #50's comment. Follow-ups: home mode names the doors only once flatd says which doors
+have which role (`AlarmWords.modeDetails` TODO); the German home-mode line is narrow beside Ausschalten on the home
+route; the 3D page's bottom inset is counted twice (board T1135).
+
 ### Build 8 uploaded 2026-12-10 15:27
 
 **Build 8 uploaded 2026-12-10 15:27** from `e3d499a` (PRs #40 and #41: the climate screens of brief 421 and the alarm card
