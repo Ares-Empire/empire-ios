@@ -144,11 +144,12 @@ loaded with the key and never bundled.
   **Flat** is the full-bleed 3D model. Settings holds the flat service's state and identity, Pair again, Forget this
   flat, and the shared settings.
 - **Home tiles (B421b).** When there are temperature sensors, the first tile shows the mean of the online fixed sensors,
-  or "–" when none reports. Tap it to scroll to the first thermostat, or to the Climate card when there is no
-  thermostat. Reduce Motion skips the animation. Inactive modes and scenes with a tile position follow in
-  tile order. Tiles stack vertically at larger text sizes. Cooking's tile hides while its card is active. When all
-  modes and scenes omit the tile field, Home shows every inactive mode and every scene as before. With the tile field
-  present, Home shows only the configured tiles. The fake flatd offers Cooking and Lamp tiles and also defines two
+  or "–" when none reports, with `Degrees` as on the Climate card, titled Temperature (Temp. only where the whole word
+  doesn't fit on one line, as in the four-tile row of a flatd without tiles). Tap it to scroll to the first
+  thermostat, or to the Climate card when there is no thermostat. Reduce Motion skips the animation. Inactive modes
+  and scenes with a tile position follow in tile order. Tiles stack vertically at larger text sizes. Cooking's tile
+  hides while its card is active. When all modes and scenes omit the tile field, Home shows every inactive mode and
+  every scene as before. With the tile field present, Home shows only the configured tiles. The fake flatd offers Cooking and Lamp tiles and also defines two
   untiled scenes, Air out and All down. Use `--no-tiles` to see the older behavior.
 - **Live state** from flatd's event stream (`wss://…/api/events`, the key in its header): the snapshot, then every change whoever made it (the
   app, Claude, a wall switch, a timer). It reconnects by itself with growing pauses and pings every 20 s, so a sleeping

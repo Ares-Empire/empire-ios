@@ -300,10 +300,8 @@ private struct TemperatureTile: View {
 
     var body: some View {
         Button(action: action) {
-            HomeTile(title: ClimateWords.temperatureTileTitle()) {
-                Text(verbatim: ClimateWords.temperatureTileValue(temperature))
-                    .font(AppFont.number(19)).foregroundStyle(Ink.primary)
-                    .lineLimit(1)
+            HomeTile(title: ClimateWords.temperatureTileTitle(), shortTitle: ClimateWords.temperatureTileShortTitle()) {
+                Degrees(celsius: temperature?.celsius, size: 19)
             }
         }
         .buttonStyle(PressedScale())
@@ -314,18 +312,32 @@ private struct TemperatureTile: View {
 
 private struct HomeTile<Figure: View>: View {
     let title: String
+    /// A shorter title for a one-word title too long for the tile: a word can't wrap, so it would break inside itself.
+    var shortTitle: String? = nil
     @ViewBuilder let figure: () -> Figure
 
     var body: some View {
         VStack(spacing: 9) {
             figure().frame(minHeight: 24).accessibilityHidden(true)
-            Text(verbatim: title).font(AppFont.text(13, weight: .semibold)).foregroundStyle(Ink.primary)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            if let shortTitle {
+                ViewThatFits(in: .horizontal) {
+                    // The whole word only with a little air to the tile's edges, as the wrapping titles have.
+                    titleText(title).padding(.horizontal, 6)
+                    titleText(shortTitle)
+                }
+            } else {
+                titleText(title)
+            }
         }
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 82)
         .glassCard()
         .contentShape(RoundedRectangle(cornerRadius: Ink.cardRadius, style: .continuous))
+    }
+
+    private func titleText(_ text: String) -> some View {
+        Text(verbatim: text).font(AppFont.text(13, weight: .semibold)).foregroundStyle(Ink.primary)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
 }
 
