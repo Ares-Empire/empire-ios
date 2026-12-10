@@ -98,6 +98,10 @@ final class TransactionDetailStore: CategoryWindow {
                                            reason: PaymentPage($0).categoryReason) }
     }
     var currentCategory: String? { detail?.category }
+    /// In Own transfers or Savings & investing now, or not in euros in any category (brief 425; a switch keeps that).
+    var countsOnNoSide: Bool {
+        transaction.isForeignCurrency || dashboardStore.countsOnNoSide(category: currentCategory)
+    }
     func retryLoad() async { await beginRecategorisationFromRow() }
     func working(_ work: () async throws -> Void) async {
         isSaving = true
@@ -209,8 +213,7 @@ final class TransactionDetailStore: CategoryWindow {
     /// The change window, in Switch (the category's chip or pen) or in Add (an extra category's chip, brief 47).
     func beginRecategorisation(mode: RecategorisationMode = .switchCategory) {
         guard !choices.isEmpty, !isSaving, let detail else { return }
-        picks.begin(mode: dashboardStore.countsOnNoSide(category: detail.category) ? .switchCategory : mode,
-                    extras: detail.tags)
+        picks.begin(mode: countsOnNoSide ? .switchCategory : mode, extras: detail.tags)
         saveError = nil
         removeCurrentQuestion = nil
         followUp = nil

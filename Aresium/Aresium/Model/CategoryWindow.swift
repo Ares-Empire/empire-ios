@@ -40,6 +40,9 @@ protocol CategoryWindow: AnyObject, Observable {
     var paymentSide: CategorySide? { get }
     /// The category the payments are in now: its tile says "current" and is never added to itself; nil: none.
     var currentCategory: String? { get }
+    /// The payments count on neither side: in Own transfers or Savings & investing (brief 387), or not in euros (brief
+    /// 425). Their amount is in ink, and the window only switches.
+    var countsOnNoSide: Bool { get }
     var isSample: Bool { get }
     var isSaving: Bool { get }
     var saveError: String? { get }
@@ -197,9 +200,12 @@ extension CategoryWindow {
         picks.toggle(name, current: currentCategory)
     }
 
-    /// Whether the window can also add categories. Not in Own transfers and Savings & investing (brief 387): a payment
-    /// there counts nowhere, so one added beside it would show nothing.
-    var offersAdd: Bool { mode == .add || !dashboardStore.countsOnNoSide(category: currentCategory) }
+    /// By the category they are in now (a selection's list, the quick sort's Not sorted).
+    var countsOnNoSide: Bool { dashboardStore.countsOnNoSide(category: currentCategory) }
+
+    /// Whether the window can also add categories. Not in Own transfers and Savings & investing (brief 387), nor for a
+    /// payment not in euros (brief 425): it counts nowhere, so one added beside it would show nothing.
+    var offersAdd: Bool { mode == .add || !countsOnNoSide }
 
     /// Phone mode offers a new category for either direction, with the payments' side.
     var offersNewCategory: Bool { paymentSide != nil && dashboardStore.phone != nil }

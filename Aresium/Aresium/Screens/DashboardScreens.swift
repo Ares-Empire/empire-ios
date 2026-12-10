@@ -25,6 +25,9 @@ struct DashboardRoute: Hashable {
     /// A month's list of Own transfers or Savings & investing (brief 387, `notCountedRoute`): its payments out and in
     /// together, as they count on neither side; `side` only keeps the wall of the page it was opened from.
     var notCounted = false
+    /// A month's list of the payments not in euros (brief 425, `foreignCurrencyRoute`): out and in together, whatever
+    /// their category; `category` is unused, `side` only keeps the wall of the page it was opened from.
+    var foreignCurrency = false
 }
 
 extension DashboardRoute {
@@ -774,10 +777,14 @@ private struct StartPage<Head: View>: View {
                     }
                     .buttonStyle(.plain)
                 }
-                // Brief 387: the month's payments between one's own pockets, on both sides.
+                // Brief 387: the month's payments between one's own pockets, on both sides; brief 425: then those not in
+                // euros.
                 if scope.isMonth, let month = store.monthKey(scope) {
-                    NotCountedSection(rows: store.notCounted(month: month), palette: palette) {
+                    NotCountedSection(rows: store.notCounted(month: month), foreign: store.foreignCurrency(month: month),
+                                      palette: palette) {
                         pick(store.notCountedRoute($0, month: month, side: side))
+                    } openForeign: {
+                        pick(store.foreignCurrencyRoute(month: month, side: side))
                     }
                 }
             }.padding(.horizontal, 12).padding(.top, 8)

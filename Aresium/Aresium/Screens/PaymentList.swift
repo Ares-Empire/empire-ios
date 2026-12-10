@@ -259,7 +259,7 @@ struct PaymentRowLabel: View {
     }
 
     /// Red and green for money spent and received; ink for a payment in Own transfers or Savings & investing (brief 387),
-    /// which is neither.
+    /// or not in euros (brief 425), which is neither.
     private var amountColor: Color {
         if PaybackWording.countsNothing(transaction) { return palette.muted }
         if transaction.countsOnNoSide { return palette.ink }
@@ -274,6 +274,8 @@ struct PaymentRowLabel: View {
     /// The second line: the place or the receipt's state (a linked payment: why it counts what it does), after the
     /// category's name on a day's page.
     private var line: String {
+        // Brief 425: a payment not in euros, in a list of several categories: its category and account.
+        if transaction.isForeignCurrency { return transaction.foreignLine() }
         // Which account a transfer is seen from (its name often says only the other one).
         if transaction.countsOnNoSide, let account = transaction.accountName { return account }
         let line = paidBack ?? ReceiptRowWording.line(transaction, movement: store.cashMovement(transaction.receiptId))

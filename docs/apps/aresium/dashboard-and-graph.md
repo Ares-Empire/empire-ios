@@ -96,6 +96,26 @@ total, graph, average or fixed cost has them. `Model/NotCounted.swift` takes a m
   second made-up account; last month but two more is taken out), `-sampleCategory "Own transfers" -sampleMonth <YYYY-MM>
   -sampleNotCountedList` opens a list.
 
+**Foreign currency** (brief 425): payments not in euros, whatever their category, have a third row after those two, only
+in months with such payments. The engine (since aresium PR 6) keeps them in `transactions` on no side with their own
+amount and `uncountedCurrency` (the code as the bank gave it; missing means euros), and never converts them: bank exports
+carry no rate. The app reads the field leniently (`CurrencyMark`: any text is kept; a value that is no text still means
+not in euros, under the code "?") and keeps it when the dashboard goes back to the engine, whose fixed costs and
+average leave such payments out. `Transaction.isNotCounted` leaves them out too, so no euro number has them:
+not Own transfers' or Savings' row, a name's sums or the search, the quick sort's cards, a selection (the list offers
+none) or the widget. The row (`ForeignCurrencyRow`, `Model/ForeignCurrency.swift`) shows each currency's sum in that
+currency, one under the other ("CHF 120.50", "USD 15.00"; a "+" where more came in), added as decimals so no amount
+traps and every minor digit stays (`ForeignMoney.decimal`), with "Not in euros, so in no total"; its list
+(`DashboardRoute.foreignCurrency`, `foreignCurrencyList`) has the month's payments with category and account in the
+second line, no adding up and no selecting. Wherever one payment's amount stands (lists, its page, the
+receipt's question and page, the import list) it is in its own currency with the ISO code where the language puts it
+(`ForeignMoney.payment`: "−CHF 120.50", "−120,50 CHF"), never "€". Its category can be switched (the window only
+switches); it still counts nowhere. Not yet: the search does not find such a payment by name, and the page's "Balance
+after" is still in euros (balances are a later brief). Tests: `ForeignCurrencyTests`. DEBUG: `-samplePhone
+-sampleForeign` adds made-up payments in francs and dollars to the month before the one Current opens on, where
+`-sampleNotCounted` has its rows too (`-openMonthPage <YYYY-MM>` shows all three); `-sampleForeignList -sampleMonth
+<YYYY-MM>` opens its list.
+
 ## The month's result
 
 **The result line** (brief 387; `Model/MonthResult.swift`, `Screens/MonthResultLine.swift`): in Graph, under a

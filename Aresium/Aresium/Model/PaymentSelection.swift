@@ -59,7 +59,7 @@ extension DashboardRoute {
     /// know it, since a rename gives the route another name, not another list).
     func isSameList(as other: DashboardRoute) -> Bool {
         guard isCategoryList, other.isCategoryList, month == other.month, side == other.side,
-              notCounted == other.notCounted else { return false }
+              notCounted == other.notCounted, foreignCurrency == other.foreignCurrency else { return false }
         if let id = categoryID, let otherID = other.categoryID { return id == otherID }
         return category == other.category
     }
@@ -67,9 +67,11 @@ extension DashboardRoute {
 
 extension DashboardStore {
     /// The header's select icon (brief 82): a category's month list (Current and Overview, Not sorted included) in phone
-    /// mode with a row to select. Not a name's page, the Cash page, a month's page or a day's.
+    /// mode with a row to select. Not a name's page, the Cash page, a month's page or a day's, nor the Foreign currency
+    /// row's list (brief 425): its payments are in several categories and currencies, which the selection's window and
+    /// total cannot say; each changes on its own page.
     func offersSelection(on route: DashboardRoute) -> Bool {
-        guard route.isCategoryList else { return false }
+        guard route.isCategoryList, !route.foreignCurrency else { return false }
         return offersSelection(in: paymentList(route))
     }
 }

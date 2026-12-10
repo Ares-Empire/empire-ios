@@ -173,7 +173,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                     .accessibilityAddTraits(.isHeader)
                 if let amount = heading.amount {
                     WholeWords(Money.transaction(amount)).font(AppFont.number(20, weight: .bold))
-                        .foregroundStyle(window.dashboardStore.countsOnNoSide(category: heading.current) ? palette.ink
+                        .foregroundStyle(window.countsOnNoSide ? palette.ink
                                          : amount < 0 ? palette.expenseText : palette.balance)
                         .accessibilityIdentifier("selectionTotal")
                 }

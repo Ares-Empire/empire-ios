@@ -45,11 +45,13 @@ nonisolated enum QuickSort {
     /// grouped by name as the name groups group them (`Transaction.nameKey`: the shop's identity, an own name, or the
     /// exact bank line for an empty merchant key; a person paying or paid by transfer is a name too), split by direction
     /// and ranked by the number of payments, then the money (then the newest payment and the key, so the order never
-    /// changes by itself). Groups of one payment come last by that order. Server rows carry no name key: none.
+    /// changes by itself). Groups of one payment come last by that order. Server rows carry no name key: none. A payment
+    /// not in euros is left out (brief 425): Not sorted's list has it nowhere, and a card's money is in euros; it is sorted
+    /// from its own page, in the Foreign currency row's list.
     static func groups(in dashboard: Dashboard) -> [QuickSortGroup] {
         var grouped: [String: [(offset: Int, row: Transaction)]] = [:]
         for (offset, row) in dashboard.transactions.enumerated()
-            where row.categoryName == CategoryName.uncategorised && row.coveredBy == nil {
+            where row.categoryName == CategoryName.uncategorised && row.coveredBy == nil && !row.isForeignCurrency {
             guard let key = row.nameKey else { continue }
             grouped[id(nameKey: key, side: CategorySide(amount: row.amount)), default: []].append((offset, row))
         }

@@ -3527,6 +3527,16 @@
         }
       }
     },
+    "Foreign currency" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fremdwährung"
+          }
+        }
+      }
+    },
     "Forgot the code?" : {
       "localizations" : {
         "de" : {
@@ -5089,6 +5099,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht auf dem Beleg gefunden."
+          }
+        }
+      }
+    },
+    "Not in euros, so in no total" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht in Euro, daher in keiner Summe"
           }
         }
       }

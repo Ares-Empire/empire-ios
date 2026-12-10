@@ -298,6 +298,8 @@ nonisolated struct PreviewPayment: Equatable, Sendable {
     /// The payment text when the title is the counterparty.
     let detail: String?
     let amount: Double
+    /// The amount's currency as the file gave it: a payment not in euros shows it (brief 425).
+    let currency: String
 
     init(_ payment: BankTxn, language: AppLanguage = .current) {
         let parsed = Self.parse(payment.day)
@@ -311,6 +313,7 @@ nonisolated struct PreviewPayment: Equatable, Sendable {
         title = counterparty.isEmpty ? text : counterparty
         detail = counterparty.isEmpty || text.isEmpty || text == counterparty ? nil : text
         amount = Double(payment.amount) ?? 0
+        currency = payment.currency
     }
 
     private static let calendar: Calendar = {
