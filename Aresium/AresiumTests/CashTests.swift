@@ -289,3 +289,24 @@ struct CashTests {
         #expect(dashboard.cash?.movements.first?.paidFrom == [])
     }
 }
+
+extension CashTests {
+    @Test func omittedWithdrawalRemainsAPreferenceAndCannotBeChosenAgain() async throws {
+        let phone = try await phone([withdrawal("01.10.2026")])
+        let record = try #require(try await phone.ledger.importRecords().first)
+        let source = try #require(try await phone.cashSources(onOrBefore: "2026-10-04").first?.id)
+        let draft = entry(.out, 20, "2026-10-04", "Fictional purchase", paidFrom: source)
+        let saved = try await phone.addCashEntry(draft)
+        #expect(try await page(phone).movement(saved.id)?.paidFrom == [source])
+        try await phone.setImportLeftOut(record.id, to: true)
+        #expect(try await phone.cashSources(onOrBefore: "2026-10-04").isEmpty)
+        await #expect(throws: LedgerError.notFound) { try await phone.addCashEntry(draft) }
+        let edited = entry(.out, 21, "2026-10-04", "Fictional purchase edited", paidFrom: source)
+        _ = try await phone.updateCashEntry(saved.id, with: edited)
+        #expect(try await phone.receipt(saved.id)?.paidFrom == source)
+        #expect(try await page(phone).movement(saved.id)?.paidFrom?.contains(source) != true)
+        #expect(try await dashboard(phone).total.expense == 21)
+        try await phone.setImportLeftOut(record.id, to: false)
+        #expect(try await page(phone).movement(saved.id)?.paidFrom == [source])
+    }
+}

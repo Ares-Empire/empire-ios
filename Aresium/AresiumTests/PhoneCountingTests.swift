@@ -373,3 +373,129 @@ struct PhoneCountingTests {
         """.utf8))
     }
 }
+
+extension PhoneCountingTests {
+    @Test func countedDashboardKeepsOnlyIncludedPaymentsAndRetainsStoredIDs() async throws {
+        let phone = try await Self.backend()
+        let first = try #require(try await phone.importFiles([PhoneTest.vrBank([
+            ("01.10.2026", "Fictional Bakery", "Bread", -1234)
+        ], name: "bread.csv")]).first?.newIDs.first)
+        let second = try #require(try await phone.importFiles([PhoneTest.vrBank([
+            ("02.10.2026", "Fictional Books", "Book", -3200)
+        ], name: "books.csv")]).first?.newIDs.first)
+        let record = try #require(try await phone.ledger.importRecords().first { $0.fileName == "bread.csv" })
+        let before = try await phone.dashboard()
+        #expect(before.total.expense == 44.34)
+        #expect(Set(before.transactions.map(\.id)) == [first, second])
+        try await phone.setImportLeftOut(record.id, to: true)
+        let after = try await phone.dashboard()
+        #expect(after.total.expense == 32)
+        #expect(after.transactions.map(\.id) == [second])
+        #expect(phone.summary.payments == 2)
+        await #expect(throws: LedgerError.notFound) { try await phone.transactionDetail(id: first) }
+        try await phone.setImportLeftOut(record.id, to: false)
+        let back = try await phone.dashboard()
+        #expect(back.total.expense == before.total.expense)
+        #expect(Set(back.transactions.map(\.id)) == [first, second])
+    }
+}
+
+extension PhoneCountingTests {
+    @Test func phoneBridgeSendsSeparateSpansRawBookingsAndKnownGaps() async throws {
+        let phone = try await Self.backend(chosen: ["other"])
+        let account = LedgerAccount(id: "fictional-paypal", name: "Fictional PayPal")
+        let first = UUID(), second = UUID(), duplicate = UUID(), deleted = UUID()
+        func file(_ id: String, _ date: String) -> BankFile {
+            BankFile(format: "paypal", transactions: [
+                BankTxn(externalId: id, bookingDate: date, amount: "-62.00", currency: "EUR", description: "Fictional purchase")
+            ])
+        }
+        let january = file("jan", "2026-01-10"), march = file("mar", "2026-03-10")
+        _ = try await phone.ledger.add(january, account: account, fileName: "jan.csv", attemptID: first)
+        _ = try await phone.ledger.add(march, account: account, fileName: "mar.csv", attemptID: second)
+        _ = try await phone.ledger.add(january, account: account, fileName: "copy.csv", attemptID: duplicate)
+        let doomed = file("feb", "2026-02-10")
+        _ = try await phone.ledger.add(doomed, account: account, fileName: "feb.csv", attemptID: deleted)
+        try await phone.deleteImport(deleted, plan: phone.deletionPlan(deleted))
+        try await phone.setImportLeftOut(first, to: true)
+        try await phone.setImportLeftOut(second, to: true)
+        let counted = try await phone.ledger.countedPayments()
+        let context = try await phone.ledger.enginePhoneLedger(counted: counted, stored: phone.ledger.allStoredPayments(),
+            accounts: phone.ledger.accounts(), admission: PaymentAdmission(phone.ledger.importRecords()))
+        let input = PhoneDashboard.input(payments: counted.rows, list: try await phone.categories(), today: "2026-10-30",
+                                         phoneLedger: context)
+        let answer = try JSONEncoder().encode(await phone.dashboard())
+        let fixture = String(decoding: answer, as: UTF8.self)
+        let script = """
+        globalThis.AresiumEngine = {
+          validatePaybackLinks: () => [],
+          buildDashboardSource(input) {
+            const ledger = input.phoneLedger;
+            const spans = ledger.importSpans;
+            const january = spans.filter(s => s.firstDay === "2026-01-10");
+            if (input.today !== "2026-10-30" || input.transactions.length !== 1 ||
+                input.transactions[0].accountId !== "fictional-paypal" || input.transactions[0].amount !== -62 ||
+                input.transactions[0].currency !== "EUR" || !input.transactions[0].categorySource ||
+                input.transactions[0].statementOrder !== undefined || !input.categories.some(c => c.id === "other") ||
+                spans.length !== 3 || january.length !== 2 || january.filter(s => s.isIncluded).length !== 1 ||
+                !spans.some(s => s.firstDay === "2026-03-10" && !s.isIncluded) ||
+                ledger.transferContext.length !== 2 || ledger.transferContext.some(p => !p.id) ||
+                ledger.excludedPaymentIds.length !== 1 ||
+                !ledger.balanceBreaks.some(g => g.firstDay === "2026-02-10" && g.reason === "deletedBooking")) {
+              throw new Error("Unexpected phone ledger payload");
+            }
+            return input;
+          },
+          sortPayments(payments, options) {
+            if (payments.length !== 2 || options.phoneCoverage.today !== "2026-10-30" ||
+                options.phoneCoverage.importSpans.length !== 3 ||
+                options.phoneCoverage.importSpans.filter(s => s.isIncluded).length !== 1) {
+              throw new Error("Expected all sorting rows and individual included spans");
+            }
+            return payments.map(() => ({ categoryId: null, source: null }));
+          },
+          buildDashboard: () => {
+            const point = { asOf: "2026-01-31", knownCount: 0, accountCount: 1, totalCents: null,
+                            rows: [{ accountId: "fictional-paypal", balanceCents: null, changeCents: -6200,
+                                     source: null, sourceDay: null }] };
+            return { ...\(fixture), categoryChangedPaymentIds: ["fictional"],
+                     suspendedPaybacks: [{ from: "payer", to: "expense" }],
+                     accounts: { latest: point, months: { "2026-01": { ...point, openingCents: null,
+                       changeSinceStartCents: -6200, bookedChangeCents: -6200, resultCents: -6200,
+                       savingsAndInvestingCents: 0, ownTransfersCents: 0, paybackAdjustmentCents: 0,
+                       receiptAndCashEntriesCents: 0, coveredCashCents: 0, paypalFoldingTimingCents: 0,
+                       savingsAndInvestingOutCents: 0, savingsAndInvestingInCents: 0, ownTransfersOutCents: 0,
+                       ownTransfersInCents: 0, notCountedGrossCents: 0 } },
+                       absolutePoints: [{ asOf: point.asOf, totalCents: null }],
+                       changePoints: [{ asOf: point.asOf, changeSinceStartCents: -6200 }],
+                       transfersByMonth: {} } };
+          }
+        };
+        """
+        let stub = try AresiumEngine(script: script)
+        let projected = try await stub.dashboard(input)
+        #expect(projected.categoryChangedPaymentIds == ["fictional"])
+        #expect(projected.suspendedPaybacks == [SuspendedPayback(from: "payer", to: "expense")])
+        #expect(projected.accounts?.latest.rows.first?.changeCents == -6200)
+        #expect(projected.accounts?.months["2026-01"]?.bookedChangeCents == -6200)
+        #expect(projected.accounts?.absolutePoints.first?.totalCents == nil)
+        let sort = try await phone.ledger.sortingSnapshot(today: input.today)
+        let results = try await stub.sortPayments(sort.payments, categories: sort.chosen, learned: sort.learned,
+                                                  phoneCoverage: sort.phoneCoverage)
+        #expect(results.count == 2)
+    }
+
+    @Test func rawStoredReadsStayInLedgerMaintenance() throws {
+        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Aresium")
+        let allowed: Set<String> = ["BatchLedger.swift", "CountedPayments.swift", "MessageScheduler.swift",
+            "PaybackLedger.swift", "PaymentNames.swift", "PhoneImports.swift", "PhoneLedger.swift",
+            "PhonePickerWork.swift", "PhoneReceipts.swift", "PhoneSample.swift", "PhoneStore.swift", "ShopIdentities.swift"]
+        let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
+        let rawRead = /FetchDescriptor\s*<\s*StoredPayment\s*>|\b(?:storedPayment|storedPayments|allStoredPayment|allStoredPayments)\s*\(/
+        for case let file as URL in files where file.pathExtension == "swift" && !allowed.contains(file.lastPathComponent) {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            #expect(source.firstMatch(of: rawRead) == nil, "Raw payment read in \(file.lastPathComponent)")
+        }
+    }
+}

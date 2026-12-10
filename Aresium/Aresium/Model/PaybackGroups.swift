@@ -104,13 +104,16 @@ extension Paybacks {
     }
 
     nonisolated static func group(ids: Set<String>, dashboard: Dashboard, payments: [LedgerPayment], transferIDs: Set<String>,
-                      revision: PaybackRevision? = nil) -> PaybackGroup? {
-        let rows = dashboard.transactions.filter { ids.contains($0.id) && $0.coveredBy == nil }
+                      revision: PaybackRevision? = nil, includeReservedLinks: Bool = false,
+                      today: String? = nil) -> PaybackGroup? {
+        let rows = dashboard.transactions.filter { row in
+            ids.contains(row.id) && row.coveredBy == nil && (today.map { row.date <= $0 } ?? true)
+        }
         let directions = Set(rows.filter { $0.amount != 0 }.map { $0.amount > 0 ? 1 : -1 })
         guard directions.count == 1 else { return nil }
         let stored = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
         let candidates = Dictionary(uniqueKeysWithValues: candidates(dashboard: dashboard, payments: payments,
-            transferIDs: transferIDs).map { ($0.transaction.id, $0) })
+            transferIDs: transferIDs, includeReservedLinks: includeReservedLinks).map { ($0.transaction.id, $0) })
         let entryIDs = Set((dashboard.cash?.movements ?? []).filter { $0.kind == .manual || $0.kind == .received }.map(\.id))
         var skipped = PaybackSkipped(), included: [PaybackCandidate] = []
         for row in rows {

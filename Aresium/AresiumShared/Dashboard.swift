@@ -1,5 +1,10 @@
 import Foundation
 
+nonisolated struct LedgerRevision: Equatable, Sendable {
+    let ledger: UUID
+    let revision: UInt64
+}
+
 nonisolated struct Dashboard: Codable {
     let version: Int
     let months: [Month]
@@ -17,6 +22,12 @@ nonisolated struct Dashboard: Codable {
     var cash: CashView? = nil
 
     var paybacksIgnored: [PaybackIgnored]? = nil
+    var categoryChangedPaymentIds: [String]? = nil
+    var suspendedPaybacks: [SuspendedPayback]? = nil
+    var accounts: AccountsProjection? = nil
+
+    var ledgerRevision: LedgerRevision? = nil
+    var reviewAccounts: [String: Set<String>]? = nil
 
     /// Built once with the dashboard, over all its months; an in-memory cache, not a wire field.
     var nameGroups: [String: PaymentNameGroup]? = nil
@@ -25,7 +36,7 @@ nonisolated struct Dashboard: Codable {
     // is built by PaymentNames.apply and must never decode or encode under that API key.
     private enum CodingKeys: String, CodingKey {
         case version, months, categories, incomeBuckets, transactions, overview, total, byMonth, spend, income, pick
-        case cash, paybacksIgnored
+        case cash, paybacksIgnored, categoryChangedPaymentIds, suspendedPaybacks, accounts
     }
 
     static func decode(_ data: Data) throws -> Dashboard {
@@ -69,6 +80,7 @@ nonisolated struct Month: Codable, Identifiable {
     let month: Int
     let days: Int
     let partial: Bool
+    var coverage: String? = nil
     var id: String { key }
 
     /// The month in the app's language: the server's "Sep 2025", or German "Sept. 2025".

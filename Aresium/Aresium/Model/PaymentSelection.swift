@@ -386,6 +386,8 @@ final class SelectionRename {
     }
 
     /// Rename (or the keyboard's Return): asks about the shops' other payments when there are any, else names these.
+    private var renameRevision: LedgerRevision?
+
     func rename() async {
         isAsking = false
         guard canRename else { return }
@@ -394,8 +396,9 @@ final class SelectionRename {
         defer { isWorking = false }
         do {
             let info = try await store.renameInfo(ids: ids)
+            renameRevision = info.revision
             guard info.otherPaymentCount > 0 else {
-                return finish(try await store.rename(ids: ids, to: name, scope: .payments))
+                return finish(try await store.rename(ids: ids, to: name, scope: .payments, expectedRevision: info.revision))
             }
             question = SelectionRenameQuestion(name: name, selected: info.bankPaymentCount,
                                                others: info.otherPaymentCount, shopCount: info.shopCount,
@@ -411,7 +414,8 @@ final class SelectionRename {
         self.question = nil
         isWorking = true
         defer { isWorking = false }
-        do { finish(try await store.rename(ids: ids, to: question.name, scope: all ? .shops : .payments)) }
+        do { finish(try await store.rename(ids: ids, to: question.name, scope: all ? .shops : .payments,
+                                           expectedRevision: renameRevision)) }
         catch { if let message = error.ledgerFailureMessage { finished(.failed(message)) } }
     }
 

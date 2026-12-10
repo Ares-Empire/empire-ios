@@ -48,6 +48,7 @@ nonisolated enum CurrentMonth {
 /// bisher", any other month by its name, "October" / "Oktober".
 nonisolated enum CurrentMonthWording {
     static func other(_ month: Month, language: AppLanguage = .current) -> String {
+        if month.coverage == "leftOut" { return language.string("\(month.title(language)) · Left out") }
         let name = monthName(month.key, language: language)
         return month.partial ? language.string("\(name) so far") : name
     }

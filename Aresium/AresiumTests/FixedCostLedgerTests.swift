@@ -260,3 +260,20 @@ struct FixedCostTimingTests {
         print("FIXED COST TIMING median-ms=\(samples.sorted()[3]) min-ms=\(samples.min()!) max-ms=\(samples.max()!)")
     }
 }
+
+extension FixedCostLedgerTests {
+    @Test func fixedCostMarkBecomesDormantWithItsImport() async throws {
+        let (phone, store) = try await setup()
+        let entry = try #require(store.fixedCosts(side: .expenses)?.running.first)
+        let earlier = try #require(try await phone.ledger.importRecords().first)
+        #expect(earlier.earlier && entry.amount == 800)
+        _ = try await store.setNotFixed(entry, true)
+        try await phone.setImportLeftOut(earlier.id, to: true)
+        #expect(store.dashboard?.total.expense == 0)
+        #expect(store.fixedCosts(side: .expenses)?.takenOut.isEmpty == true)
+        #expect(try await phone.export().fixedCostMarks == [entry.mark])
+        try await phone.setImportLeftOut(earlier.id, to: false)
+        #expect(store.dashboard?.total.expense == 3200)
+        #expect(store.fixedCosts(side: .expenses)?.takenOut.first?.ids == entry.ids)
+    }
+}

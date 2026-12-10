@@ -11,6 +11,7 @@ nonisolated struct ResultMonths: Equatable {
         let result: MonthResult
         /// The month still runs: it stands quietly, without a bar, as its result isn't final.
         let running: Bool
+        var leftOut = false
         var id: String { month }
     }
 
@@ -34,13 +35,13 @@ nonisolated struct ResultMonths: Equatable {
                 result: MonthResult(orZero: dashboard.byMonth[month.key]?.totals
                                         ?? Totals(expense: 0, income: 0, categories: [], incomeBuckets: []),
                                     soFar: month.partial),
-                running: month.partial)
+                running: month.partial, leftOut: month.coverage == "leftOut")
         }
         let byYear = Dictionary(grouping: rows) { Int($0.month.prefix(4)) ?? 0 }
         let newest = byYear.keys.max()
         years = byYear.keys.sorted(by: >).map { Year(year: $0, hasHeading: $0 != newest, rows: byYear[$0] ?? []) }
-        scale = ResultScale(rows.filter { !$0.running }.map(\.result.value))
-        let running = dashboard.months.last { $0.partial }?.key
+        scale = ResultScale(rows.filter { !$0.running && !$0.leftOut }.map(\.result.value))
+        let running = dashboard.months.last { $0.partial && $0.coverage != "leftOut" }?.key
         lastPayment = running.flatMap { key in
             dashboard.transactions.lazy
                 .filter { $0.month == key && $0.receiptId == nil && $0.coveredBy == nil }
@@ -87,7 +88,7 @@ nonisolated struct ResultScale: Equatable {
 nonisolated enum ResultWording {
     /// The line above the big number: "November 2026", while it runs "December so far".
     static func month(_ month: Month, language: AppLanguage = .current) -> String {
-        guard !month.partial, let date = WidgetFormatting.monthDate(month.key) else {
+        guard month.coverage != "leftOut", !month.partial, let date = WidgetFormatting.monthDate(month.key) else {
             return CurrentMonthWording.other(month, language: language)
         }
         return written(date, language) { $0.month(.wide).year() }

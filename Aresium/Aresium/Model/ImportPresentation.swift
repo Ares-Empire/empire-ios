@@ -103,6 +103,13 @@ nonisolated enum ImportPresentation {
         return counts + " · " + language.string("\(record.markedCount) marked at import")
     }
 
+    static func transition(_ entry: ImportListEntry, language: AppLanguage = .current) -> String {
+        if entry.record.isLeftOut {
+            return language.string("\(entry.transitionCount) of \(entry.memberCount) payments return to the numbers.")
+        }
+        return language.string("\(entry.transitionCount) of \(entry.memberCount) payments leave the numbers.")
+    }
+
     static func openChecks(_ count: Int, language: AppLanguage = .current) -> String {
         count == 1 ? language.string("1 payment to check") : language.string("\(count) payments to check")
     }
@@ -215,10 +222,27 @@ nonisolated enum ImportPresentation {
     }
 
     static func deletion(_ plan: ImportDeletionPlan, earlier: Bool, language: AppLanguage = .current) -> Deletion {
-        guard !plan.deleted.isEmpty else { return Deletion(headline: language.string("Only the entry in the list is removed.")) }
         var lines: [String] = []
-        if plan.shared == 1 { lines.append(language.string("1 payment stays because another import has it.")) }
-        else if plan.shared > 1 { lines.append(language.string("\(plan.shared) payments stay because another import has them.")) }
+        if !plan.retainedCounted.isEmpty {
+            lines.append(language.string("Payments retained in the numbers: \(plan.retainedCounted.count)."))
+        }
+        if !plan.retainedLeftOut.isEmpty {
+            lines.append(language.string("Payments retained outside the numbers: \(plan.retainedLeftOut.count)."))
+        }
+        if !plan.newlyLeftOut.isEmpty {
+            lines.append(language.string("Payments newly leaving the numbers: \(plan.newlyLeftOut.count)."))
+            lines += plan.newlyLeftOutRows.map { payment in
+                [ReceiptPageWording.shortDate(payment.bookingDate, language: language), payment.place,
+                 amount(payment, language: language)].joined(separator: " · ")
+            }
+        }
+        if plan.provisionalReceipts > 0 {
+            lines.append(language.string("Receipts returning as provisional spending: \(plan.provisionalReceipts)."))
+        }
+        if plan.losesTypedBalance { lines.append(language.string("The account’s typed balance is removed.")) }
+        if plan.declinedReferences > 0 {
+            lines.append(language.string("Declined receipt matches cleared: \(plan.declinedReferences)."))
+        }
         if plan.categories > 0 { lines.append(language.string("Categories you chose on \(plan.categories) will be removed.")) }
         if plan.names > 0 { lines.append(language.string("Names you gave to \(plan.names) will be removed.")) }
         if plan.joinedReceipts == 1 { lines.append(language.string("1 receipt waits for its payment again.")) }
@@ -234,11 +258,13 @@ nonisolated enum ImportPresentation {
         if plan.resorted == 1 { lines.append(language.string("1 payment in another import changes category.")) }
         else if plan.resorted > 1 { lines.append(language.string("\(plan.resorted) payments in other imports change category.")) }
         return Deletion(
-            headline: plan.deleted.count == 1 ? language.string("1 payment is deleted.")
+            headline: plan.deleted.isEmpty ? language.string("The import entry is removed.")
+                : plan.deleted.count == 1 ? language.string("1 payment is deleted.")
                 : language.string("\(plan.deleted.count) payments are deleted."),
             items: lines,
             warning: earlier ? language.string("This can remove years of bookings for this account.") : nil,
-            note: language.string("Your files stay where they are. Importing them again brings back the payments. Your edits are lost."))
+            note: plan.deleted.isEmpty ? nil
+                : language.string("Your files stay where they are. Importing them again brings back the payments. Your edits are lost."))
     }
 }
 
@@ -268,6 +294,22 @@ final class ImportDetailModel {
             entry = entries.first { $0.id == id }
         }
         catch { problem = error.ledgerFailureMessage }
+    }
+
+    func toggleInclusion() async -> Bool {
+        guard let entry, !working else { return false }
+        working = true
+        defer { working = false }
+        problem = nil
+        do {
+            try await phone.setImportLeftOut(id, to: !entry.record.isLeftOut, token: entry.token)
+            await load()
+            return true
+        } catch {
+            problem = error.ledgerFailureMessage
+            await load()
+            return false
+        }
     }
 
     func prepare(changed: Bool = false) async {
@@ -311,6 +353,7 @@ final class ImportReviewModel {
     let phone: PhoneBackend
     let importID: UUID?
     private(set) var marks: [ImportMark]?
+    private(set) var merge: ImportMergePlan?
     private(set) var names = ImportNames([])
     private(set) var answered = 0
     private(set) var working = false
@@ -330,14 +373,26 @@ final class ImportReviewModel {
         catch { problem = error.ledgerFailureMessage }
     }
 
-    func answer(_ markID: String, keeping candidate: String?) async -> Bool {
+    func prepareMerge(_ markID: String, keeping candidate: String) async {
+        working = true
+        defer { working = false }
+        do { merge = try await phone.mergePlan(markID, keeping: candidate) }
+        catch { problem = error.ledgerFailureMessage }
+    }
+
+    func cancelMerge() { merge = nil }
+
+    func answer(_ markID: String, keeping candidate: String?, plan: ImportMergePlan? = nil) async -> Bool {
         guard !working else { return false }
         working = true
         defer { working = false }
         problem = nil
         do {
-            try await phone.answerImportMark(markID, keeping: candidate)
+            try await phone.answerImportMark(markID, keeping: candidate, plan: plan)
             answered += 1
+        } catch BatchChangeError.changed {
+            if let candidate { await prepareMerge(markID, keeping: candidate) }
+            problem = String(localized: "The data changed. Review the updated merge.")
         } catch {
             problem = error.ledgerFailureMessage
         }

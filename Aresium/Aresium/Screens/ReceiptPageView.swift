@@ -183,6 +183,9 @@ struct ReceiptPageView: View {
                     }
                 }
             }
+            if model.paymentLeftOut {
+                FormNote(text: String(localized: "The linked payment is outside the numbers."))
+            }
             if let payment = model.payment {
                 line(String(localized: "Bank payment")) {
                     VStack(alignment: .leading, spacing: 8) {

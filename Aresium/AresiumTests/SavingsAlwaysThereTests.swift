@@ -357,7 +357,7 @@ struct SavingsAlwaysThereTests {
         let shop = try #require(try await phone.ledger.payments().first { $0.category == "groceries" })
         try await phone.ledger.setCategory(shop.id, category: "groceries", extras: [savings], source: .manual)
         let file = try await phone.export()
-        #expect(file.schema == 11 && !file.categories.contains { $0.id == savings })
+        #expect(file.schema == 12 && !file.categories.contains { $0.id == savings })
         #expect(file.payments.contains { $0.category == savings })
         let restored = try await PhoneCountingTests.backend()
         try await restored.restore(file.encoded())

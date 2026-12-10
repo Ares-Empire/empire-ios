@@ -66,25 +66,33 @@ struct PaybackSection: View {
     /// euros with Remove link; the card's long press has both.
     private func linkRow(_ link: PaybackDetailLink, direction: PaybackDirection) -> some View {
         HStack(alignment: .center, spacing: 4) {
-            Button { open(link.payment) } label: {
+            if link.dormant == true {
                 PaybackLinkCard(link: link, palette: palette)
-                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: PaybackWording.spokenLink(link, direction: direction)))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("paybackLink")
-            .contextMenu {
-                Button("Change amount", systemImage: "pencil") { links.edit(link, detail: detail) }
-                Button("Remove link", systemImage: "minus.circle", role: .destructive) {
+                Button("Remove link", role: .destructive) {
                     Task { await links.remove(link, direction: direction) }
                 }
+                .frame(minHeight: 44)
+            } else {
+                Button { open(link.payment) } label: {
+                    PaybackLinkCard(link: link, palette: palette)
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: PaybackWording.spokenLink(link, direction: direction)))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("paybackLink")
+                .contextMenu {
+                    Button("Change amount", systemImage: "pencil") { links.edit(link, detail: detail) }
+                    Button("Remove link", systemImage: "minus.circle", role: .destructive) {
+                        Task { await links.remove(link, direction: direction) }
+                    }
+                }
+                PenButton(label: Text(verbatim: PaybackWording.changeLink()), palette: palette) {
+                    links.edit(link, detail: detail)
+                }
+                .accessibilityIdentifier("changePayback")
             }
-            PenButton(label: Text(verbatim: PaybackWording.changeLink()), palette: palette) {
-                links.edit(link, detail: detail)
-            }
-            .accessibilityIdentifier("changePayback")
         }
     }
 }
@@ -100,12 +108,14 @@ struct PaybackLinkCard: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: link.place).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
-                Text(verbatim: PaybackWording.linkLine(link)).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                Text(verbatim: link.dormant == true ? String(localized: "Payback paused") : PaybackWording.linkLine(link)).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: Money.precise(link.linkedAmount)).font(AppFont.number(14, weight: .semibold)).fixedSize()
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
+            if link.dormant != true {
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
+            }
         }
         .foregroundStyle(palette.ink)
         .padding(.horizontal, 12).padding(.vertical, 10)

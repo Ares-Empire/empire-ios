@@ -164,7 +164,7 @@ struct MessageTests {
         #expect(requests.first?.body == "Import your bank's file to keep your dashboard up to date.")
     }
 
-    @Test func anImportMovesReminderAndNoNewPaymentsDoNotMoveIt() async {
+    @Test func duplicateOnlyFileReadsAlsoMoveTheReminder() async {
         let center = FakeMessageCenter()
         let (model, _) = model(now: date("2026-10-20"), center: center)
         model.setEnabled(true)
@@ -173,7 +173,7 @@ struct MessageTests {
         #expect(await center.requests().first?.date == date("2026-11-08 18:00"))
         model.recordImport(accounts: ["account-a"], addedPayments: 0, at: date("2026-11-01"))
         await model.idle()
-        #expect(await center.requests().first?.date == date("2026-11-08 18:00"))
+        #expect(await center.requests().first?.date == date("2026-11-15 18:00"))
     }
 
     @Test func reviewUsesDashboardTotalsAndTopCategoryOnThird() throws {
@@ -378,5 +378,35 @@ struct MessageTests {
         router.open(action: UNNotificationDefaultActionIdentifier, url: AresiumURL.review("2026-10").url)
         #expect(router.take() == AresiumURL.review("2026-10").url)
         #expect(router.take() == nil)
+    }
+}
+
+extension MessageTests {
+    @Test func queuedReviewCannotUseOldDashboardAcrossInclusionChange() async throws {
+        let center = FakeMessageCenter()
+        let (messages, _) = model(now: date("2026-11-02"), center: center)
+        let phone = try await PhoneCountingTests.backend()
+        let attempt = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "Fictional Shop", "Books", -1234)]))
+        _ = try await phone.importFiles(attempts: [attempt])
+        let store = DashboardStore(phone: phone)
+        store.messages = messages
+        messages.setStore(phone.ledger)
+        messages.setPreferences(preferences())
+        await store.reload()
+        await messages.idle()
+        #expect(await center.requests().contains { $0.identifier == "aresium.review.2026-10" })
+        let old = try #require(store.dashboard)
+        let started = TestSignal(), release = TestSignal()
+        await center.holdAuthorization { await started.send(); await release.wait() }
+        messages.dashboardBuilt(old)
+        await started.wait()
+        try await phone.setImportLeftOut(attempt.id, to: true)
+        await release.send()
+        await messages.idle()
+        #expect(await center.requests().allSatisfy { $0.identifier != "aresium.review.2026-10" })
+        #expect(store.dashboard?.reviewAccounts?.isEmpty == true)
+        try await phone.setImportLeftOut(attempt.id, to: false)
+        await messages.idle()
+        #expect(await center.requests().contains { $0.identifier == "aresium.review.2026-10" })
     }
 }

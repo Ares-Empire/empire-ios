@@ -59,10 +59,15 @@ nonisolated struct ReceiptLearning: Sendable {
 
 extension PhoneLedger {
     /// One identity bridge call per job, over distinct keys only; large arrays stay on the ledger executor.
-    func shopSnapshot(engine: AresiumEngine, including extraKeys: [String] = []) async throws -> ShopSnapshot {
+    func shopSnapshot(engine: AresiumEngine, including extraKeys: [String] = [],
+                      counted: CountedPayments? = nil) async throws -> ShopSnapshot {
         assert(!Thread.isMainThread)
-        let payments = try PickerTiming.measure("names.snapshot") { try self.payments() }
-        let receipts = try receipts()
+        let token = batchObserver().token
+        if let counted, counted.token != token { throw BatchChangeError.changed }
+        let payments = try PickerTiming.measure("names.snapshot") { try counted?.rows ?? self.allStoredPayments() }
+        let receipts = try receipts().filter { receipt in
+            receipt.paymentID.map { counted?.ids.contains($0) ?? true } ?? true
+        }
         let names = Dictionary(uniqueKeysWithValues: try paymentNames().map { ($0.merchant, $0.name) })
         let learned = try learned()
         let input = payments.map { $0.sorting(raw: false) } + receipts.map {
@@ -83,6 +88,7 @@ extension PhoneLedger {
         let distinct = Array(current.union(lineKeys)).sorted()
         let identities = try await engine.shopIdentities(distinct)
         let byKey = Dictionary(uniqueKeysWithValues: zip(distinct, identities))
+        guard token == batchObserver().token else { throw BatchChangeError.changed }
         return ShopSnapshot(payments: payments, receipts: receipts,
                             paymentKeys: paymentKeys, receiptKeys: receiptKeys,
                             bankLineIdentities: zip(lineKeys, checked.cardLines).map { $0.1 ? "" : byKey[$0.0] ?? "" },

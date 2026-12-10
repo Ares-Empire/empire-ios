@@ -296,3 +296,41 @@ struct PaybackGroupTests {
             == "1 Ausgabe, 20,00\u{a0}€ zurückgezahlt.")
     }
 }
+
+extension PaybackGroupTests {
+    @Test func singleAndBatchLinksUseTheAllIncludedEngineValidator() async throws {
+        let url = try #require(AresiumEngine.bundledScriptURL())
+        let bundled = try String(contentsOf: url, encoding: .utf8)
+        let script = bundled + """
+
+        globalThis.AresiumEngine = {
+          ...globalThis.AresiumEngine,
+          validatePaybackLinks(input) {
+            if (input.transactions.length !== 3 || input.phoneLedger.excludedPaymentIds.length !== 0 ||
+                input.phoneLedger.importSpans.some(span => !span.isIncluded)) {
+              throw new Error("Expected the complete all-included ledger");
+            }
+            return [{ from: "payer", to: "expense", reason: "fictional-test-refusal" }];
+          }
+        };
+        """
+        let engine = try AresiumEngine(script: script)
+        let phone = try await PhoneCountingTests.backend(engine: engine)
+        let first = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "Fictional Classes", "Course", -10000)],
+                                                         name: "expense.csv"))
+        let second = ImportAttempt(file: PhoneTest.vrBank([("03.10.2026", "Fictional Friend", "Reimbursement", 7000)],
+                                                          name: "payer.csv"))
+        let omitted = ImportAttempt(file: PhoneTest.vrBank([("04.10.2026", "Fictional Supplies", "Books", -4000)],
+                                                           name: "left-out.csv"))
+        let rows = try await phone.importFiles(attempts: [first, second, omitted])
+        let expense = try #require(rows[0].newIDs.first), payer = try #require(rows[1].newIDs.first)
+        try await phone.setImportLeftOut(omitted.id, to: true)
+        await #expect(throws: PaybackError.invalidPayment) {
+            try await phone.setPayback(from: payer, to: expense, amount: 30)
+        }
+        let group = try #require(try await phone.paybackGroup(ids: [expense]))
+        await #expect(throws: PaybackError.invalidPayment) { try await phone.setPaybacks(group: group, others: [payer]) }
+        #expect(try await phone.export().payments.allSatisfy { $0.paysBack == nil })
+        #expect(try await phone.dashboard().total.expense == 100)
+    }
+}

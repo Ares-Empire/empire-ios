@@ -100,7 +100,7 @@ nonisolated struct PhoneCategoryList: Equatable, Sendable {
             guard let name = name(of: id) else { return nil }
             let look = look(of: id)
             return SourceCategory(name: name, icon: look.icon, color: look.color, excludeFromTotals: isTransfer(id),
-                                  side: side(of: id)?.rawValue, otherSide: hasOtherSide(id) ? true : nil)
+                                  side: side(of: id)?.rawValue, otherSide: hasOtherSide(id) ? true : nil, id: id)
         }
     }
 

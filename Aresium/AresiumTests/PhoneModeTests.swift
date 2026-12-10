@@ -109,7 +109,7 @@ struct PhoneModeTests {
 
         await AppLanguage.$scoped.withValue(.english) { await data.restore(from: file) }
         #expect(data.message == "Restored: 1 payment.")
-        #expect(data.problem == nil)
+        #expect(data.problem == "Restored. Sorting will be retried.")
         #expect(try await phone.ledger.payments() == export.payments)
         #expect(holder.dashboard.dashboard?.transactions.count == 1)
     }

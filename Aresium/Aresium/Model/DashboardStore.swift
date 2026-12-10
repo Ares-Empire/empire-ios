@@ -175,12 +175,15 @@ final class DashboardStore {
         self.clock = clock
         openedOn = clock.map { ReceiptDay.day($0()) }
         isSample = sample != nil
+        phone?.admissionDidChange = { [weak self] in await self?.invalidateAdmission() }
     }
 
     /// Show a different store and supersede any load still running on the previous one.
     func use(_ phone: PhoneBackend?) {
         guard phone !== self.phone else { return }
+        self.phone?.admissionDidChange = nil
         self.phone = phone
+        phone?.admissionDidChange = { [weak self] in await self?.invalidateAdmission() }
         currentChoice = nil
         messages?.setStore(phone?.ledger)
         fetchGeneration += 1
@@ -227,22 +230,24 @@ final class DashboardStore {
                 await beforePublish?(loaded)
                 #endif
                 guard current() else { return }
+                if let token, loaded.ledgerRevision != token { continue }
                 let publish = {
-                    try PickerTiming.measure("dashboard.publish") {
+                    if let observer, let token { self.publishedRevision = (observer, token) }
+                    else { self.publishedRevision = nil }
+                    PickerTiming.measure("dashboard.publish") {
                         self.dashboard = loaded
                         self.builtQuickSort = QuickSortCache(revision: self.revision, groups: groups)
                         self.builtFixedCosts = FixedCostsCache(revision: self.revision, analysis: fixed)
                         self.builtChosen = chosen
                         self.lastSuccessfulLoad = .now
-                        try self.widgetPublisher.publish(loaded)
+                        do { try self.widgetPublisher.publish(loaded) }
+                        catch { self.error = error.localizedDescription }
                     }
                 }
                 if let observer, let token {
-                    guard try observer.publish(at: token, publish) else { continue }
-                    publishedRevision = (observer, token)
+                    guard observer.publish(at: token, publish) else { continue }
                 } else {
-                    try publish()
-                    publishedRevision = nil
+                    publish()
                 }
                 messages?.dashboardBuilt(loaded)
                 return
@@ -253,16 +258,39 @@ final class DashboardStore {
         }
     }
 
+    var emptyNumbersMessage: String {
+        if let phone, phone.summary.payments > 0, dashboard?.transactions.isEmpty == true {
+            return String(localized: "No payments in the numbers.")
+        }
+        return String(localized: "No payments recorded.")
+    }
+
+    var currentLedgerRevision: LedgerRevision? { publishedRevision?.0.token }
+
     /// The lock turned off: the widgets get the numbers shown now again (the lock kept none for them).
     func republishWidget() {
         guard let dashboard else { return }
         do {
             if let (observer, token) = publishedRevision {
                 _ = try observer.publish(at: token) { try widgetPublisher.publish(dashboard) }
-            } else {
+            } else if phone == nil {
                 try widgetPublisher.publish(dashboard)
             }
         } catch { self.error = error.localizedDescription }
+    }
+
+    private func invalidateAdmission() async {
+        fetchGeneration += 1
+        isLoading = false
+        dashboard = nil
+        publishedRevision = nil
+        messages?.dashboardBuilt(nil)
+        if let observer = await phone?.ledger.batchObserver() {
+            do {
+                _ = try observer.publish(at: observer.token) { try widgetPublisher.clear() }
+            } catch { self.error = error.localizedDescription }
+        }
+        await reload()
     }
 
     func reloadAfterImport() async {
@@ -370,10 +398,10 @@ final class DashboardStore {
 
     /// The month Current shows: one chosen (`currentChoice`) while it is in the data, else the one it opens on.
     var currentMonth: Month? {
-        guard let months = dashboard?.months, let newest = months.last else { return nil }
+        guard let months = dashboard?.months else { return nil }
         switch currentChoice {
         case let .month(key)?: if let month = months.first(where: { $0.key == key }) { return month }
-        case .newest?: return newest
+        case .newest?: return months.last { $0.coverage != "leftOut" }
         case nil: break
         }
         return openingMonth
@@ -381,7 +409,7 @@ final class DashboardStore {
 
     /// The month Current opens on: the rule's (`CurrentMonth`: in a month's first days the month before), else the newest.
     var openingMonth: Month? {
-        guard let months = dashboard?.months, let newest = months.last else { return nil }
+        guard let months = dashboard?.months.filter({ $0.coverage != "leftOut" }), let newest = months.last else { return nil }
         guard let openedOn, let key = CurrentMonth.opening(months: months.map(\.key), openedOn: openedOn) else {
             return newest
         }
@@ -393,7 +421,7 @@ final class DashboardStore {
     var currentOtherMonth: Month? { otherMonth(.current) }
 
     func otherMonth(_ scope: DashboardScope) -> Month? {
-        guard let months = dashboard?.months, let shown = monthKey(scope),
+        guard let months = dashboard?.months.filter({ $0.coverage != "leftOut" }), let shown = monthKey(scope),
               let key = CurrentMonth.other(months: months.map(\.key), shown: shown, openedOn: openedOn) else {
             return nil
         }

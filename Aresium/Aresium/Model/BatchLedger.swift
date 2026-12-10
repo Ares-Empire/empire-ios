@@ -2,11 +2,6 @@ import Foundation
 import SwiftData
 import os
 
-nonisolated struct LedgerRevision: Equatable, Sendable {
-    let ledger: UUID
-    let revision: UInt64
-}
-
 /// Observes every save on this ledger context, including existing single-row changes and imports. No model schema
 /// or export change is needed. The lock also makes the notification callback safe under strict concurrency.
 nonisolated final class BatchSaveObserver: @unchecked Sendable {
@@ -109,7 +104,7 @@ extension PhoneLedger {
         return observer
     }
 
-    func batchSnapshot() throws -> LedgerExport { try export(on: Date(timeIntervalSince1970: 0)) }
+    func batchSnapshot() throws -> LedgerExport { try ledgerExport(on: Date(timeIntervalSince1970: 0)) }
 
     /// One actor operation for all rows. Awaited engine work precedes every mutation; a save revision check catches
     /// reentrant changes during those awaits. All fetching, planning, applying and snapshot lifetimes stay off main.
@@ -117,12 +112,14 @@ extension PhoneLedger {
     /// brief 387), in the same save and the same undo.
     func changeBatch(ids: Set<String>, action: BatchLedgerAction, engine: AresiumEngine, catalog: CategoryCatalog,
                      language: AppLanguage = .current, span: BatchSpan = .oneMonth,
-                     learnImmediately: Bool = false, ticking: String? = nil) async throws -> BatchLedgerResult {
+                     learnImmediately: Bool = false, ticking: String? = nil,
+                     expectedRevision: LedgerRevision? = nil) async throws -> BatchLedgerResult {
         assert(!Thread.isMainThread)
         let timing = PickerTiming.begin("batch.change")
         defer { timing.end() }
         configurePaybacks(catalog: catalog)
         let observer = batchObserver(), revision = observer.value
+        if let expectedRevision, expectedRevision != observer.token { throw BatchChangeError.changed }
         let before = try batchSnapshot()
         let selected = try batchSelected(ids, from: before, span: span)
         var list = PhoneCategoryList(catalog: catalog, chosen: before.categories, language: language)
@@ -294,8 +291,13 @@ extension PhoneLedger {
     /// One direction always; one month unless `span` allows every month (brief 99's group of one name).
     private func batchSelected(_ ids: Set<String>, from snapshot: LedgerExport, span: BatchSpan = .oneMonth) throws
         -> (payments: [LedgerPayment], receipts: [LedgerReceipt]) {
-        let payments = snapshot.payments.filter { ids.contains($0.id) }
-        let receipts = snapshot.receipts.filter { ids.contains($0.id) }
+        let admission = PaymentAdmission(snapshot.imports)
+        let counted = Set(snapshot.payments.compactMap { payment -> String? in
+            guard let membership = admission.membership(payment), admission.includes(membership) else { return nil }
+            return payment.id
+        })
+        let payments = snapshot.payments.filter { ids.contains($0.id) && counted.contains($0.id) }
+        let receipts = snapshot.receipts.filter { ids.contains($0.id) && ($0.paymentID.map(counted.contains) ?? true) }
         guard !ids.isEmpty else { throw BatchChangeError.invalidSelection }
         guard payments.count + receipts.count == ids.count else { throw BatchChangeError.changed }
         let directions = Set(payments.map { $0.amountValue > 0 ? "in" : "out" }
@@ -382,7 +384,8 @@ extension PhoneLedger {
         }.count
         return BatchRenameInfo(bankPaymentCount: selected.payments.count, otherPaymentCount: other, shopCount: identities.count,
                                skipped: BatchCounts(receipts: selected.receipts.filter { $0.kind == .receipt }.count,
-                                                    cashEntries: selected.receipts.filter { $0.kind == .manual }.count))
+                                                    cashEntries: selected.receipts.filter { $0.kind == .manual }.count),
+                               revision: observer.token)
     }
 
     private func canUndoBatch(_ token: BatchLedgerUndo) throws -> Bool {

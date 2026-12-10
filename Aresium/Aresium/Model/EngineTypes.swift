@@ -250,6 +250,7 @@ nonisolated struct SortingPayment: Codable, Equatable, Sendable {
     /// The export's own id (PayPal's transaction code): links a PayPal purchase with its currency-conversion rows,
     /// which the own-transfer rules then leave out as the dashboard does.
     var externalId: String? = nil
+    var id: String? = nil
 }
 
 /// One name job: the full payment/receipt inputs and the bank lines checked on their own.
@@ -298,6 +299,7 @@ nonisolated struct SourcePayment: Codable, Equatable, Sendable {
     var category: String?
     var tags: [String]
     var paysBack: [PaymentLink]? = nil
+    var categorySource: CategorySource? = nil
 }
 
 /// A category on the person's list, with its look (`SourceCategory`).
@@ -308,6 +310,7 @@ nonisolated struct SourceCategory: Codable, Equatable, Sendable {
     let excludeFromTotals: Bool
     var side: String? = nil
     var otherSide: Bool? = nil
+    var id: String? = nil
 }
 
 nonisolated struct DashboardSourceInput: Codable, Equatable, Sendable {
@@ -321,7 +324,51 @@ nonisolated struct DashboardSourceInput: Codable, Equatable, Sendable {
     var receipts: [SourceReceipt]? = nil
     /// False: linked paybacks come off no total (brief 314). Nil (left out of the JSON) is the engine's default, true.
     var subtractPaybacks: Bool? = nil
+    var phoneLedger: EnginePhoneLedger? = nil
 }
+
+nonisolated struct EngineImportSpan: Codable, Equatable, Sendable {
+    let accountId: String
+    let source: String
+    let firstDay: String
+    let lastDay: String
+    let isIncluded: Bool
+}
+
+nonisolated struct EnginePhoneCoverage: Codable, Equatable, Sendable {
+    let today: String
+    let importSpans: [EngineImportSpan]
+}
+
+nonisolated struct EnginePhoneLedger: Codable, Equatable, Sendable {
+    struct Account: Codable, Equatable, Sendable {
+        let id: String
+        let typedBalance: TypedBalance?
+    }
+
+    struct Observation: Codable, Hashable, Sendable {
+        let accountId: String
+        let paymentId: String
+        let day: String
+        let cents: Int
+    }
+
+    struct Break: Codable, Equatable, Sendable {
+        enum Reason: String, Codable, Sendable { case leftOutBooking, deletedBooking, leftOutBalance }
+        let accountId: String
+        let firstDay: String
+        let lastDay: String
+        let reason: Reason
+    }
+
+    let importSpans: [EngineImportSpan]
+    let excludedPaymentIds: [String]
+    let transferContext: [SortingPayment]
+    let accounts: [Account]
+    let balanceObservations: [Observation]
+    let balanceBreaks: [Break]
+}
+
 
 // MARK: - receipts (aresium/src/engine/receipts, brief 30)
 

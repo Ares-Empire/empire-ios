@@ -30,6 +30,7 @@ final class AresiumMessages {
     @ObservationIgnored private var ledger: PhoneLedger?
     @ObservationIgnored private var queue: Task<Void, Never>?
     @ObservationIgnored private let dataGeneration = StoreWorkGeneration()
+    @ObservationIgnored private let reviewGeneration = StoreWorkGeneration()
     @ObservationIgnored private var deleting = false
 
     init(defaults: UserDefaults, center: any MessageNotificationCenter,
@@ -69,13 +70,13 @@ final class AresiumMessages {
     }
 
     /// Called for every successful import's account, also one with no new rows (`PhoneImportResult.accountID`).
-    /// An import only moves the reminder / readies the one-time offer when it added payments.
+    /// Every successful file read moves the reminder. The one-time offer still requires new payments.
     func recordImport(accounts: Set<String>, addedPayments: Int, at date: Date? = nil) {
         guard !deleting, context.permitsMessages else { return }
         let date = date ?? now()
         for account in accounts { history.accountImports[account] = date }
+        if !accounts.isEmpty || addedPayments > 0 { history.lastImport = date }
         if addedPayments > 0 {
-            history.lastImport = date
             if !history.offered && !preferences.enabled && !history.offerReady {
                 history.offerReady = true
                 offerWaitsForNextOpening = true
@@ -109,6 +110,7 @@ final class AresiumMessages {
     }
 
     func setStore(_ ledger: PhoneLedger?) {
+        reviewGeneration.advance()
         context.storeOpen = ledger != nil
         updateOffer()
         self.ledger = ledger
@@ -125,6 +127,7 @@ final class AresiumMessages {
 
     /// Every dashboard build and foreground/launch; a language restart uses the same model and the new language.
     func dashboardBuilt(_ dashboard: Dashboard?) {
+        reviewGeneration.advance()
         self.dashboard = dashboard
         refresh()
     }
@@ -164,13 +167,14 @@ final class AresiumMessages {
     func importFinished(_ files: [PhoneImportResult], ledger: PhoneLedger) async {
         guard !deleting, context.permitsMessages, ledger === self.ledger else { return }
         let generation = dataGeneration.current
-        let ids = Set(files.flatMap(\.newIDs))
+        let reads = files.filter { !$0.replayedAttempt }
+        let ids = Set(reads.flatMap(\.newIDs))
         do {
             // Every file read into an account counts as an import of it, also one that brought nothing new.
             let accounts = try await ledger.messageAccountsForNewPayments(ids)
-                .union(files.filter { $0.error == nil }.compactMap(\.accountID))
+                .union(reads.filter { $0.error == nil }.compactMap(\.accountID))
             guard generation == dataGeneration.current else { return }
-            recordImport(accounts: accounts, addedPayments: files.reduce(0) { $0 + $1.added })
+            recordImport(accounts: accounts, addedPayments: reads.reduce(0) { $0 + $1.added })
         } catch {
             if generation == dataGeneration.current { self.error = error.ledgerFailureMessage }
         }
@@ -195,14 +199,22 @@ final class AresiumMessages {
         let isCurrent: @Sendable () -> Bool = { [dataGeneration] in dataGeneration.current == generation }
         let previous = queue
         let preferences = preferences, history = history, context = context, dashboard = dashboard, ledger = ledger
+        let reviewRevision = reviewGeneration.current
         queue = Task {
             await previous?.value
             guard isCurrent() else { return }
             do {
+                let observer = await ledger?.batchObserver()
+                let revision = dashboard?.ledgerRevision
+                let currentReview: @Sendable () -> Bool = { [reviewGeneration] in
+                    isCurrent() && reviewGeneration.current == reviewRevision
+                        && (revision.map { observer?.token == $0 } ?? true)
+                }
+                let committed = currentReview() ? dashboard : nil
                 let result = try await scheduler.update(preferences: preferences, history: history, context: context,
-                                                            dashboard: dashboard, ledger: ledger,
+                                                            dashboard: committed, ledger: committed == nil ? nil : ledger,
                                                             askPermission: askPermission, clearDelivered: clearDelivered,
-                                                            isCurrent: isCurrent)
+                                                            isCurrent: isCurrent, isReviewCurrent: currentReview)
                 guard isCurrent() else { return }
                 if authorization != result.authorization { authorization = result.authorization }
                 if result.progress == MessageProgress() { defaults.removeObject(forKey: Self.progressKey) }

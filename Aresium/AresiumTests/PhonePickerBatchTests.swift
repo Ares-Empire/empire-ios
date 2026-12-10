@@ -6,7 +6,7 @@ import Testing
 struct PhonePickerBatchTests {
     private let choices = ["groceries", "rent", "household", "gifts", "hobbies"]
 
-    /// The engine is unchanged; the test wrapper counts full sorts, excluding the picker's smaller dry run.
+    /// The engine is unchanged; the test wrapper counts full sorts, excluding the picker's all-category dry run.
     static func countingEngine(paymentCount: Int) throws -> AresiumEngine {
         let url = try #require(AresiumEngine.bundledScriptURL())
         let script = try String(contentsOf: url, encoding: .utf8) + """
@@ -15,9 +15,10 @@ struct PhonePickerBatchTests {
             let calls = 0;
             globalThis.AresiumEngine = {
                 ...original,
-                sortPayments: (payments, ...rest) => {
-                    if (payments.length === \(paymentCount)) calls++;
-                    return original.sortPayments(payments, ...rest);
+                sortPayments: (payments, options) => {
+                    const dryRun = options.categories.length >= original.DEFAULT_CATEGORIES.length;
+                    if (payments.length === \(paymentCount) && !dryRun) calls++;
+                    return original.sortPayments(payments, options);
                 },
                 get version() { return String(calls); }
             };
@@ -120,5 +121,24 @@ struct PhonePickerBatchTests {
         let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
         #expect(results.count == 5000 && ms > 0)
         print("COUNTING sort-5000: \(String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), ms)) ms (one call, Swift encode + engine + decode)")
+    }
+}
+
+extension PhonePickerBatchTests {
+    @Test @MainActor func pickerCountsAndWaitingSuggestionsOmitTheLeftOutFile() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let attempt = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "REWE", "REWE", -1234)]))
+        let rows = try await phone.importFiles(attempts: [attempt])
+        let id = try #require(rows.first?.newIDs.first)
+        #expect(try await phone.categoryCounts()["groceries"] == 1)
+        #expect(try await phone.sortingSuggestions().fits[id] == "groceries")
+        try await phone.setImportLeftOut(attempt.id, to: true)
+        #expect(try await phone.categoryCounts()["groceries"] == nil)
+        #expect(try await phone.sortingSuggestions().fits[id] == nil)
+        #expect(try await phone.dashboard().total.expense == 0)
+        try await phone.setImportLeftOut(attempt.id, to: false)
+        #expect(try await phone.categoryCounts()["groceries"] == 1)
+        #expect(try await phone.sortingSuggestions().fits[id] == "groceries")
+        #expect(try await phone.dashboard().total.expense == 12.34)
     }
 }

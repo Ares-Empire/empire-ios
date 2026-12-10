@@ -238,3 +238,47 @@ struct ReceiptJoinTests {
         #expect(ReceiptWording.refused(reason, hasOptions: hasOptions, language: .german) == german)
     }
 }
+
+extension ReceiptJoinTests {
+    @Test func automaticMatchingUsesOmittedBookingButManualJoinCannotChooseIt() async throws {
+        let phone = try await phone()
+        let attempt = ImportAttempt(file: PhoneTest.vrBank([exact]))
+        let result = try #require(try await phone.importFiles(attempts: [attempt]).first)
+        let id = try #require(result.newIDs.first)
+        #expect(try await phone.dashboard().total.expense == 27.65)
+        try await phone.setImportLeftOut(attempt.id, to: true)
+        let manual = draft().receipt()
+        try await phone.ledger.addReceipt(manual)
+        #expect(try await phone.joinOptions(for: manual.id)?.options.isEmpty != false)
+        #expect(try await phone.join(receipt: manual, to: id) == .refused(.changed))
+        try await phone.ledger.deleteReceipt(manual.id)
+        let saved = try await phone.saveReceipt(draft())
+        guard case let .joined(payment, _) = saved else { Issue.record("Expected an automatic join"); return }
+        #expect(payment.id == id)
+        #expect(try await phone.dashboard().total.expense == 0)
+        let plan = try await phone.deletionPlan(attempt.id)
+        #expect(plan.provisionalReceipts == 1)
+        try await phone.setImportLeftOut(attempt.id, to: false)
+        #expect(try await phone.dashboard().total.expense == 27.65)
+        #expect(try await phone.dashboard().transactions.map(\.id) == [id])
+    }
+}
+
+extension ReceiptJoinTests {
+    @Test func anImportEditRetiresAnOlderReceiptQuestionEvenAfterTakeBack() async throws {
+        let phone = try await phone()
+        _ = try await phone.saveReceipt(draft())
+        let attempt = ImportAttempt(file: PhoneTest.vrBank([extra]))
+        _ = try await phone.importFiles(attempts: [attempt])
+        let question = try #require(phone.receiptQuestions.first)
+        let candidate = try #require(question.options.first?.id)
+        try await phone.setImportLeftOut(attempt.id, to: true)
+        try await phone.setImportLeftOut(attempt.id, to: false)
+        guard case let .refused(reason, next) = try await phone.answer(question, with: candidate) else {
+            Issue.record("Expected a renewed receipt question")
+            return
+        }
+        #expect(reason == .changed && next?.options.map(\.id) == [candidate])
+        #expect(try await phone.receipt(question.id)?.paymentID == nil)
+    }
+}

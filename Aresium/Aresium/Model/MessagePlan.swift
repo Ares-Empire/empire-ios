@@ -114,7 +114,8 @@ nonisolated enum MessagePlan {
         guard let previous = calendar.date(byAdding: .month, value: -1, to: start) else { return nil }
         let components = calendar.dateComponents([.year, .month], from: previous)
         let key = String(format: "%04d-%02d", components.year!, components.month!)
-        guard dashboard.transactions.contains(where: { $0.month == key }), let totals = dashboard.byMonth[key] else {
+        guard dashboard.months.first(where: { $0.key == key })?.coverage != "leftOut",
+              dashboard.transactions.contains(where: { $0.month == key }), let totals = dashboard.byMonth[key] else {
             return nil
         }
         let language = context.language

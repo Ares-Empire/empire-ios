@@ -34,6 +34,7 @@ nonisolated struct LedgerAccount: Codable, Equatable, Sendable {
     var iban: String?
     var bank: String?
     var currency: String?
+    var typedBalance: TypedBalance? = nil
 }
 
 /// A stored payment as a value (also its shape in an export, schema version 1).
@@ -68,6 +69,7 @@ nonisolated struct LedgerPayment: Codable, Equatable, Sendable {
     var primaryKey: String? = nil
     /// A balance after booking supplied by a file, kept apart from calculated balances.
     var bankBalance: String? = nil
+    var balanceEvidence: [ImportBalanceEvidence]? = nil
     /// What makes a payment unique: the same booking imported again (from the same export or an overlapping one) has
     /// the same key.
     static func key(account: String, source: String, externalId: String) -> String {
@@ -182,6 +184,7 @@ nonisolated struct SortingSnapshot: Sendable {
     let ids: [String]
     let payments: [SortingPayment]
     let chosen: [String]
+    let phoneCoverage: EnginePhoneCoverage
     let learned: [String: String]
 }
 
@@ -229,6 +232,7 @@ extension Error {
 actor PhoneLedger: ModelActor {
     /// Created on the ledger executor when batch work first needs a save revision.
     var batchSaveObserver: BatchSaveObserver?
+    var importAdmissionRevision: UInt64 = 0
     var cachedDashboard: PhoneDashboardCache?
     var transferCategoryIDs = CategoryCatalog.alwaysThere
     nonisolated let modelContainer: ModelContainer
@@ -384,7 +388,7 @@ actor PhoneLedger: ModelActor {
 
     /// Returns which directions have primary payments, including receipts/entries as the engine receives them.
     func hasPayments(in id: String, direction: ReceiptDirection) throws -> Bool {
-        let payments = try payments()
+        let payments = try allStoredPayments()
         if payments.contains(where: { $0.category == id && ($0.amountValue > 0 ? .in : ReceiptDirection.out) == direction }) {
             return true
         }
@@ -446,7 +450,7 @@ actor PhoneLedger: ModelActor {
     func paymentCounts() throws -> [String: Int] {
         try PickerTiming.measure("ledger.paymentCounts") {
             var counts: [String: Int] = [:]
-            for payment in try fetch(FetchDescriptor<StoredPayment>()) {
+            for payment in try countedPayments().rows {
                 if let category = payment.category { counts[category, default: 0] += 1 }
             }
             return counts
@@ -534,13 +538,13 @@ actor PhoneLedger: ModelActor {
 
     /// Every payment in booking order (then the order they were added in): the order the sorting rules and the
     /// dashboard get them in.
-    func payments() throws -> [LedgerPayment] {
+    func allStoredPayments() throws -> [LedgerPayment] {
         try PickerTiming.measure("ledger.payments") {
             try storedPayments().map(Self.value)
         }
     }
 
-    func payment(_ id: String) throws -> LedgerPayment? {
+    func allStoredPayment(_ id: String) throws -> LedgerPayment? {
         try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first.map(Self.value)
     }
 
@@ -561,14 +565,36 @@ actor PhoneLedger: ModelActor {
     }
     #endif
 
-    /// - Parameter waitingOnly: only the payments without a category (Not sorted), for the picker's estimate.
-    func sortingSnapshot(waitingOnly: Bool = false, excluding: Set<String> = []) throws -> SortingSnapshot {
+    func sortingSnapshot(excluding: Set<String> = [], removingImport: UUID? = nil, mergingInto: String? = nil,
+                         today: String = LedgerExport.day(.now)) throws -> SortingSnapshot {
         try PickerTiming.measure("ledger.sortingSnapshot") {
-            let payments = try storedPayments().filter { !excluding.contains($0.id) && (!waitingOnly || $0.category == nil) }
-            let ibans = Dictionary(try accounts().map { ($0.id, $0.iban) }, uniquingKeysWith: { first, _ in first })
+            let stored = try allStoredPayments()
+            var payments = stored.filter { !excluding.contains($0.id) }
+            if let mergingInto, let index = payments.firstIndex(where: { $0.id == mergingInto }) {
+                for copy in stored where excluding.contains(copy.id) {
+                    payments[index].keyImports?.merge(copy.keyImports ?? [:]) { $0 + $1 }
+                }
+            }
+            let records = try importRecords().filter { $0.id != removingImport }
+            if let removingImport {
+                for index in payments.indices {
+                    var payment = payments[index]
+                    guard var keys = payment.keyImports else { continue }
+                    keys = keys.compactMapValues { suppliers in
+                        let remaining = suppliers.filter { $0 != removingImport }
+                        return remaining.isEmpty ? nil : remaining
+                    }
+                    if keys[payment.key] == nil { payment.primaryKey = keys.keys.min() }
+                    payment.keyImports = keys
+                    payments[index] = payment
+                }
+            }
+            let spans = importSpans(payments: payments, admission: PaymentAdmission(records))
+            let ibans = Dictionary(uniqueKeysWithValues: try accounts().map { ($0.id, $0.iban) })
             return SortingSnapshot(token: batchObserver().token, ids: payments.map(\.id),
-                                   payments: payments.map { Self.value($0).sorting(accountIban: ibans[$0.account] ?? nil) },
-                                   chosen: try chosen().map(\.id), learned: try learned())
+                                   payments: payments.map { $0.sorting(accountIban: ibans[$0.account] ?? nil) },
+                                   chosen: try chosen().map(\.id), phoneCoverage: .init(today: today, importSpans: spans),
+                                   learned: try learned())
         }
     }
 
@@ -580,7 +606,8 @@ actor PhoneLedger: ModelActor {
     /// move into Savings or a non-structural transfer. A structural own transfer applies and ends its link.
     /// - Returns: the new category of each payment in `fresh` (nil: not sorted).
     @discardableResult
-    func applySort(ids: [String], results: [SortResult], fresh: Set<String>, token: LedgerRevision) throws -> [String: String?] {
+    func applySort(ids: [String], results: [SortResult], fresh: Set<String>, token: LedgerRevision,
+                   saving: Bool = true) throws -> [String: String?] {
         try PickerTiming.measure("ledger.applySort") {
             guard token == batchObserver().token else { throw BatchChangeError.changed }
             guard ids.count == results.count else { throw EngineError.invalidAnswer("sort results do not match") }
@@ -602,7 +629,7 @@ actor PhoneLedger: ModelActor {
                     if fresh.contains(id) { sortedFresh[id] = result.categoryId }
                 }
                 try removeTransferPaybacks()
-                if modelContext.hasChanges { try saveChanges() }
+                if saving, modelContext.hasChanges { try saveChanges() }
             } catch {
                 modelContext.rollback()
                 throw error
@@ -664,12 +691,21 @@ actor PhoneLedger: ModelActor {
     }
 
     /// The receipt joined to this payment, if one is.
+    func receiptWithBooking(_ id: String) throws -> (receipt: LedgerReceipt?, booking: LedgerPayment?, leftOut: Bool) {
+        let receipt = try receipt(id)
+        guard let paymentID = receipt?.paymentID, let booking = try allStoredPayment(paymentID)
+        else { return (receipt, nil, false) }
+        return (receipt, booking, try countedPayment(paymentID) == nil)
+    }
+
     func receipt(joinedTo paymentID: String) throws -> LedgerReceipt? {
         try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.paymentID == paymentID }))
             .first.map(Self.value)
     }
 
-    func addReceipt(_ receipt: LedgerReceipt, learning: ReceiptLearning? = nil) throws {
+    func addReceipt(_ receipt: LedgerReceipt, learning: ReceiptLearning? = nil,
+                    admissionRevision: LedgerRevision? = nil) throws {
+        if let admissionRevision, admissionRevision != batchObserver().token { throw BatchChangeError.changed }
         var receipt = receipt
         receipt.paymentID = nil
         try validatePaidFrom(receipt.paidFrom, for: receipt.id)
@@ -686,7 +722,8 @@ actor PhoneLedger: ModelActor {
 
     /// Checks the purchase and takes the answer on the ledger's executor in a single turn.
     func applyReceiptChoice(_ asMatched: LedgerReceipt, paymentID: String?, declining: [String] = [],
-                            automatically: Bool = false) throws -> ReceiptChoice {
+                            automatically: Bool = false, expectedRevision: LedgerRevision? = nil,
+                            expectedAdmissionRevision: UInt64? = nil) throws -> ReceiptChoice {
         guard let receipt = try storedReceipt(asMatched.id) else { return .refused(.changed) }
         let now = Self.value(receipt)
         if now.state == .joined {
@@ -697,6 +734,8 @@ actor PhoneLedger: ModelActor {
         }
         guard now.state == .waiting, !ReceiptEdit.matchesAgain(asMatched, now) else { return .refused(.changed) }
         guard let paymentID else {
+            if let expectedAdmissionRevision, expectedAdmissionRevision != importAdmissionRevision { return .refused(.changed) }
+            if let expectedRevision, expectedRevision != batchObserver().token { return .refused(.changed) }
             try saveReceiptChanges(learning: nil) {
                 for id in declining where !receipt.declined.contains(id) {
                     if try storedPayment(id) != nil { receipt.declined.append(id) }
@@ -704,8 +743,11 @@ actor PhoneLedger: ModelActor {
             }
             return .declined
         }
+        guard try automatically || countedPayment(paymentID) != nil else { return .refused(.changed) }
         guard let payment = try storedPayment(paymentID), try self.receipt(joinedTo: paymentID) == nil,
               !automatically || !now.declined.contains(paymentID) else { return .refused(.taken) }
+        if let expectedAdmissionRevision, expectedAdmissionRevision != importAdmissionRevision { return .refused(.changed) }
+        if let expectedRevision, expectedRevision != batchObserver().token { return .refused(.changed) }
 
         let gaveCategory: Bool
         // A transfer carries no link of money paid back, and the person moved nothing here: a linked payment stays.
@@ -728,22 +770,34 @@ actor PhoneLedger: ModelActor {
         return .joined(Self.value(payment), gaveCategory: gaveCategory)
     }
 
+    func receiptMatchInput(_ receipt: LedgerReceipt, declined: [String], countedOnly: Bool) throws
+        -> (receipt: MatchReceipt, payments: [MatchPayment], taken: [String]) {
+        let taken = try takenPayments(besides: receipt.id).union(declined)
+        let rows = try countedOnly ? countedPayments().rows : allStoredPayments()
+        let payments = rows.map {
+            MatchPayment(id: $0.id, date: $0.bookingDate, amount: $0.amountValue, currency: $0.currency,
+                         counterparty: $0.counterparty, description: $0.text)
+        }
+        let source = MatchReceipt(date: receipt.date, total: receipt.totalValue, currency: receipt.currency, shop: receipt.shop)
+        return (source, payments, taken.sorted())
+    }
+
     /// The payments still available after the engine worked on this purchase.
     func availableReceiptPayments(_ asMatched: LedgerReceipt, byHand: Bool, ids: [String]?) throws -> [LedgerPayment]? {
         guard let now = try receipt(asMatched.id), now.state == .waiting,
               !ReceiptEdit.matchesAgain(asMatched, now) else { return nil }
         let taken = try takenPayments(besides: now.id).union(byHand ? [] : now.declined)
         if let ids {
-            return try ids.filter { !taken.contains($0) }.compactMap { try payment($0) }
+            return try ids.filter { !taken.contains($0) }.compactMap { try byHand ? countedPayment($0) : allStoredPayment($0) }
         }
-        return try payments().filter { !taken.contains($0.id) }
+        return try (byHand ? countedPayments().rows : allStoredPayments()).filter { !taken.contains($0.id) }
     }
 
     /// The save result follows the store even if someone else joined the receipt while matching was under way.
     func receiptSaved(_ id: String, matched: ReceiptSaved) throws -> ReceiptSaved {
         guard let receipt = try self.receipt(id) else { return .removed }
         if matched == .updated { return .updated }
-        if let paymentID = receipt.paymentID, let payment = try self.payment(paymentID) {
+        if let paymentID = receipt.paymentID, let payment = try self.allStoredPayment(paymentID) {
             if case .joined(let joined, let gave) = matched, joined.id == paymentID {
                 return .joined(payment, gaveCategory: gave)
             }
@@ -802,7 +856,9 @@ actor PhoneLedger: ModelActor {
 
     /// Applies corrections to the receipt as stored now. A changed purchase leaves its bank payment and starts over.
     @discardableResult
-    func updateReceipt(_ value: LedgerReceipt, learning: ReceiptLearning? = nil) throws -> LedgerReceipt {
+    func updateReceipt(_ value: LedgerReceipt, learning: ReceiptLearning? = nil,
+                       admissionRevision: LedgerRevision? = nil) throws -> LedgerReceipt {
+        if let admissionRevision, admissionRevision != batchObserver().token { throw BatchChangeError.changed }
         guard let receipt = try storedReceipt(value.id) else { throw LedgerError.receiptNotFound }
         let before = Self.value(receipt)
         let again = ReceiptEdit.matchesAgain(before, value)
@@ -825,7 +881,7 @@ actor PhoneLedger: ModelActor {
             if value.method != .cash || value.direction != .out {
                 receipt.paidFrom = nil
             } else if before.kind == .manual {
-                try validatePaidFrom(value.paidFrom, for: value.id)
+                if value.paidFrom != before.paidFrom { try validatePaidFrom(value.paidFrom, for: value.id) }
                 receipt.paidFrom = value.paidFrom
             }
             if before.method == .cash, before.direction == .in, value.direction != .in || value.method != .cash {
@@ -837,9 +893,11 @@ actor PhoneLedger: ModelActor {
         return before
     }
 
-    func setReceiptPaidFrom(_ id: String, to source: String?) throws {
+    func setReceiptPaidFrom(_ id: String, to source: String?, admissionRevision: LedgerRevision? = nil) throws {
+        if let admissionRevision, admissionRevision != batchObserver().token { throw BatchChangeError.changed }
         guard let receipt = try storedReceipt(id) else { throw LedgerError.receiptNotFound }
         guard receipt.method == ReceiptMethod.cash.rawValue, receipt.direction == ReceiptDirection.out.rawValue else { return }
+        guard source != receipt.paidFrom else { return }
         try validatePaidFrom(source, for: id)
         try saveReceiptChanges(learning: nil) { receipt.paidFrom = source }
     }
@@ -847,7 +905,7 @@ actor PhoneLedger: ModelActor {
     private func validatePaidFrom(_ source: String?, for receiptID: String) throws {
         guard let source else { return }
         guard source != receiptID else { throw LedgerError.notFound }
-        if try storedPayment(source) != nil { return }
+        if try countedPayment(source) != nil { return }
         guard let receipt = try storedReceipt(source), receipt.direction == ReceiptDirection.in.rawValue,
               receipt.method == ReceiptMethod.cash.rawValue else { throw LedgerError.notFound }
     }
@@ -923,14 +981,20 @@ actor PhoneLedger: ModelActor {
     // MARK: export and restore
 
     func export(on date: Date = .now) throws -> LedgerExport {
-        LedgerExport(exported: LedgerExport.day(date), accounts: try accounts(), payments: try payments(),
+        let export = try ledgerExport(on: date)
+        try export.validateImports()
+        return export
+    }
+
+    func ledgerExport(on date: Date) throws -> LedgerExport {
+        try LedgerExport(exported: LedgerExport.day(date), accounts: try accounts(), payments: try allStoredPayments(),
                      categories: try chosen(),
                      learned: try fetch(FetchDescriptor<StoredRule>(sortBy: [SortDescriptor(\.merchant)]))
                         .map { LearnedRule(merchant: $0.merchant, category: $0.category) },
                      layouts: try fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt)]))
                         .compactMap { try? JSONDecoder().decode(CsvLayout.self, from: $0.layout) },
                      receipts: try receipts().reversed(), shopNames: try shopNames(), nameRules: try paymentNames(),
-                     fixedCostMarks: try fixedCostMarks(), imports: try importRecords())
+                     fixedCostMarks: fixedCostMarks(), imports: importRecords(), deletionGaps: deletionGaps())
     }
 
     /// Restores an export: only into a store without data (chosen categories and corrected shop names are replaced:
@@ -945,11 +1009,24 @@ actor PhoneLedger: ModelActor {
             try fetch(FetchDescriptor<StoredChosen>()).forEach(modelContext.delete)
             try fetch(FetchDescriptor<StoredShopName>()).forEach(modelContext.delete)
             for account in export.accounts {
-                modelContext.insert(StoredAccount(id: account.id, name: account.name, iban: account.iban,
-                                                  bank: account.bank, currency: account.currency))
+                let stored = StoredAccount(id: account.id, name: account.name, iban: account.iban,
+                                           bank: account.bank, currency: account.currency)
+                stored.typedBalance = account.typedBalance
+                modelContext.insert(stored)
             }
-            for record in export.imports { modelContext.insert(StoredImport(record)) }
-            for payment in export.payments { modelContext.insert(StoredPayment(payment)) }
+            for gap in try fetch(FetchDescriptor<StoredDeletionGap>()) { modelContext.delete(gap) }
+            for gap in export.deletionGaps { modelContext.insert(StoredDeletionGap(gap)) }
+            for var record in export.imports {
+                if export.schema < 12 { record.isLeftOut = false }
+                modelContext.insert(StoredImport(record))
+            }
+            for var payment in export.payments {
+                if export.schema == 11, payment.source == "bank" {
+                    let canonical = payment.bankBalance ?? ImportBookingEvidence.bankGivenBalance(payment.balance, raw: payment.raw)
+                    payment.balanceEvidence = ImportBalanceEvidence.legacy(canonical, suppliers: payment.importIDs ?? []).map { [$0] }
+                }
+                modelContext.insert(StoredPayment(payment))
+            }
             if export.schema < 11 { try assignEarlierImports() }
             for category in export.categories {
                 // Only one's own keep a look, and only one the app can draw; the others get theirs below.
@@ -994,7 +1071,7 @@ actor PhoneLedger: ModelActor {
     }
 
     nonisolated static func value(_ payment: StoredPayment) -> LedgerPayment {
-        let keyImports = payment.keyImports
+        let keyImports = payment.decodedKeyImports
         let originalKey = LedgerPayment.key(account: payment.account, source: payment.source, externalId: payment.externalId)
         return LedgerPayment(id: payment.id, account: payment.account, source: payment.source, externalId: payment.externalId,
                       bookingDate: payment.bookingDate, valueDate: payment.valueDate, amount: payment.amount,
@@ -1004,9 +1081,10 @@ actor PhoneLedger: ModelActor {
                       category: payment.category,
                       categorySource: CategorySource(rawValue: payment.categorySource) ?? .none,
                       extraCategories: payment.extraCategories, sequence: payment.sequence, ownName: payment.ownName,
-                      paysBack: payment.paysBack, importIDs: LedgerPayment.importIDs(in: keyImports, primaryKey: payment.key),
+                      paysBack: payment.paysBack, importIDs: LedgerPayment.importIDs(in: keyImports ?? [:], primaryKey: payment.key),
                       checkAgainst: payment.checkAgainst, keyImports: keyImports,
-                      primaryKey: originalKey == payment.key ? nil : payment.key, bankBalance: payment.bankBalance)
+                      primaryKey: originalKey == payment.key ? nil : payment.key, bankBalance: payment.bankBalance,
+                      balanceEvidence: payment.balanceEvidence.isEmpty ? nil : payment.balanceEvidence)
     }
 
     private nonisolated static func value(_ receipt: StoredReceipt) -> LedgerReceipt {
@@ -1021,6 +1099,6 @@ actor PhoneLedger: ModelActor {
     }
 
     private static func value(_ account: StoredAccount) -> LedgerAccount {
-        LedgerAccount(id: account.id, name: account.name, iban: account.iban, bank: account.bank, currency: account.currency)
+        LedgerAccount(id: account.id, name: account.name, iban: account.iban, bank: account.bank, currency: account.currency, typedBalance: account.typedBalance)
     }
 }

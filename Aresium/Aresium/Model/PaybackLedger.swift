@@ -12,17 +12,45 @@ extension PhoneLedger {
     func paybackCandidates(engine: AresiumEngine, catalog: CategoryCatalog, today: String, preferences: DashboardPreferences,
                            names: Bool = true) async throws -> [PaybackCandidate] {
         configurePaybacks(catalog: catalog)
+        let counted = try countedPayments()
+        let stored = try allStoredPayments()
         let dashboard = try await dashboard(engine: engine, catalog: catalog, language: .current, today: today, preferences: preferences)
-        guard names else {
-            return Paybacks.candidates(dashboard: dashboard, payments: try payments(), transferIDs: transferCategoryIDs)
-        }
-        let snapshot = try await shopSnapshot(engine: engine)
-        let rules = snapshot.shops.rules(snapshot.names)
-        let shopNames = Dictionary(uniqueKeysWithValues: zip(snapshot.payments, snapshot.paymentKeys).compactMap { payment, key in
-            rules[key].map { (payment.id, $0) }
+        let shopNames: [String: String]
+        if names {
+            let snapshot = try await shopSnapshot(engine: engine, counted: counted)
+            let rules = snapshot.shops.rules(snapshot.names)
+            shopNames = Dictionary(uniqueKeysWithValues: zip(snapshot.payments, snapshot.paymentKeys).compactMap { payment, key in
+                rules[key].map { (payment.id, $0) }
+            })
+        } else { shopNames = [:] }
+        guard counted.token == batchObserver().token, counted.token == dashboard.ledgerRevision else { throw BatchChangeError.changed }
+        return Paybacks.candidates(dashboard: dashboard, payments: stored, transferIDs: transferCategoryIDs,
+                                  shopNames: shopNames, countedIDs: Set(counted.rows.filter { $0.bookingDate <= today }.map(\.id)),
+                                  includeReservedLinks: true)
+    }
+
+    func validatePaybackGraph(_ export: LedgerExport, engine: AresiumEngine, catalog: CategoryCatalog,
+                              today: String) async throws {
+        guard export.payments.contains(where: { !($0.paysBack ?? []).isEmpty }) else { return }
+        let list = PhoneCategoryList(catalog: catalog, chosen: export.categories)
+        try Paybacks.validateStored(payments: export.payments, transferIDs: Set(list.sortingIDs.filter(list.isTransfer)))
+        let admission = PaymentAdmission(export.imports.map { record in
+            var included = record
+            included.isLeftOut = false
+            return included
         })
-        return Paybacks.candidates(dashboard: dashboard, payments: snapshot.payments, transferIDs: transferCategoryIDs,
-                                  shopNames: shopNames)
+        let spans = importSpans(payments: export.payments, admission: admission)
+        let ibans = Dictionary(uniqueKeysWithValues: export.accounts.map { ($0.id, $0.iban) })
+        let context = export.payments.map { payment in
+            var row = payment.sorting(accountIban: ibans[payment.account] ?? nil)
+            row.id = payment.id
+            return row
+        }
+        let ledger = EnginePhoneLedger(importSpans: spans, excludedPaymentIds: [], transferContext: context,
+                                       accounts: [], balanceObservations: [], balanceBreaks: [])
+        let input = PhoneDashboard.input(payments: export.payments, list: list, today: today,
+                                         receipts: export.receipts, phoneLedger: ledger)
+        guard try await engine.validatePaybackLinks(input).isEmpty else { throw PaybackError.invalidPayment }
     }
 
     /// No awaited work after the revision check: validation and one save are an atomic ledger operation.
@@ -51,6 +79,12 @@ extension PhoneLedger {
             guard links.contains(where: { $0.payment == to }) else { throw PaybackError.missingLink }
             links.removeAll { $0.payment == to }
         }
+        var proposed = before
+        if let index = proposed.payments.firstIndex(where: { $0.id == from }) {
+            proposed.payments[index].paysBack = links.isEmpty ? nil : links
+        }
+        if amount != nil { try await validatePaybackGraph(proposed, engine: engine, catalog: catalog, today: today) }
+        guard observer.value == revision else { throw BatchChangeError.changed }
         guard let payment = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == from })).first
         else { throw PaybackError.invalidPayment }
         do {
@@ -58,6 +92,26 @@ extension PhoneLedger {
             try saveChanges()
         } catch { modelContext.rollback(); throw error }
         return BatchLedgerUndo(ledger: observer.id, revision: observer.value, before: before, after: try batchSnapshot())
+    }
+
+    func storedPaybackLinks(for id: String, matching dashboard: Dashboard) throws -> [PaybackDetailLink] {
+        guard dashboard.ledgerRevision == batchObserver().token else { throw BatchChangeError.changed }
+        let stored = try allStoredPayments()
+        let rows = Dictionary(uniqueKeysWithValues: stored.map { ($0.id, $0) })
+        guard let payment = rows[id] else { return [] }
+        let links: [(String, String)]
+        if payment.amountValue > 0 {
+            links = (payment.paysBack ?? []).map { ($0.payment, $0.amount) }
+        } else {
+            links = stored.flatMap { payer in
+                (payer.paysBack ?? []).filter { $0.payment == id }.map { (payer.id, $0.amount) }
+            }
+        }
+        return links.compactMap { otherID, amount in
+            guard let other = rows[otherID], let euros = Double(amount) else { return nil }
+            return PaybackDetailLink(payment: otherID, place: other.place, date: other.bookingDate,
+                                     amount: other.amountValue, linkedAmount: euros, dormant: true)
+        }
     }
 
     /// Both ends of every link of money paid back: what pays back, and what it pays for.
@@ -89,7 +143,7 @@ extension PhoneLedger {
     }
 
     func unchooseWithUndo(_ id: String, moveTo target: String?, sorting: Bool,
-                          engine: AresiumEngine, catalog: CategoryCatalog) async throws -> BatchLedgerUndo {
+                          engine: AresiumEngine, catalog: CategoryCatalog, today: String = LedgerExport.day(.now)) async throws -> BatchLedgerUndo {
         let observer = batchObserver(), revision = observer.value
         let before = try batchSnapshot()
         let list = PhoneCategoryList(catalog: catalog, chosen: before.categories.filter { $0.id != id })
@@ -99,8 +153,10 @@ extension PhoneLedger {
         }.map { ($0.merchant, $0.category) })
         let results: [SortResult]?
         if sorting && !before.payments.isEmpty {
+            let spans = importSpans(payments: before.payments, admission: PaymentAdmission(before.imports))
             results = try await engine.sortPayments(before.payments.map { $0.sorting(accountIban: ibans[$0.account] ?? nil) },
-                categories: list.sortingIDs, learned: learned, localPlaces: true)
+                categories: list.sortingIDs, learned: learned, localPlaces: true,
+                phoneCoverage: EnginePhoneCoverage(today: today, importSpans: spans))
         } else { results = nil }
         guard observer.value == revision else { throw BatchChangeError.changed }
         try unchoose(id, moveTo: target)
@@ -122,8 +178,8 @@ extension PhoneLedger {
         let dashboard = try await dashboard(engine: engine, catalog: catalog, language: .current,
                                             today: today, preferences: preferences)
         guard observer.value == revision else { throw BatchChangeError.changed }
-        return Paybacks.group(ids: ids, dashboard: dashboard, payments: try payments(), transferIDs: transferCategoryIDs,
-                              revision: PaybackRevision(ledger: observer.id, value: revision))
+        return Paybacks.group(ids: ids, dashboard: dashboard, payments: try allStoredPayments(), transferIDs: transferCategoryIDs,
+                              revision: PaybackRevision(ledger: observer.id, value: revision), includeReservedLinks: true, today: today)
     }
 
     private func checkPaybackRevision(_ group: PaybackGroup) throws {
@@ -157,16 +213,24 @@ extension PhoneLedger {
         try checkPaybackRevision(group)
         guard plan.hasLinks else { throw PaybackError.invalidPayment }
         let observer = batchObserver(), before = try batchSnapshot()
-        let stored = Dictionary(uniqueKeysWithValues: try fetch(FetchDescriptor<StoredPayment>()).map { ($0.id, $0) })
+        var proposed = before
+        let indices = Dictionary(uniqueKeysWithValues: proposed.payments.indices.map { (proposed.payments[$0].id, $0) })
+        let payers = Set(plan.links.map(\.from))
+        for link in plan.links {
+            guard let position = indices[link.from], let cents = Paybacks.cents(link.totalAmount)
+            else { throw PaybackError.invalidPayment }
+            var links = proposed.payments[position].paysBack ?? []
+            let value = LedgerPayback(payment: link.to, amount: Paybacks.stored(cents))
+            if let index = links.firstIndex(where: { $0.payment == link.to }) { links[index] = value }
+            else { links.append(value) }
+            proposed.payments[position].paysBack = links
+        }
+        try await validatePaybackGraph(proposed, engine: engine, catalog: catalog, today: today)
+        try checkPaybackRevision(group)
         do {
-            for link in plan.links {
-                guard let payer = stored[link.from], let cents = Paybacks.cents(link.totalAmount)
-                else { throw PaybackError.invalidPayment }
-                var links = payer.paysBack ?? []
-                let value = LedgerPayback(payment: link.to, amount: Paybacks.stored(cents))
-                if let index = links.firstIndex(where: { $0.payment == link.to }) { links[index] = value }
-                else { links.append(value) }
-                payer.paysBack = links
+            for id in payers {
+                guard let payment = try storedPayment(id), let position = indices[id] else { throw PaybackError.invalidPayment }
+                payment.paysBack = proposed.payments[position].paysBack
             }
             try saveChanges()
         } catch { modelContext.rollback(); throw error }

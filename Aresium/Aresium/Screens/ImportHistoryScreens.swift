@@ -10,10 +10,14 @@ struct ImportHistoryScreen: View {
     let changed: () async -> Void
     @State private var entries: [ImportListEntry]?
     @State private var problem: String?
+    @State private var malformedCount = 0
     @Environment(\.locale) private var locale
 
     var body: some View {
         ScrollView {
+            if malformedCount > 0 {
+                FormProblem(text: String(localized: "Import membership is damaged for \(malformedCount) payments. They are outside the numbers."))
+            }
             if let entries {
                 if entries.isEmpty {
                     FormNote(text: String(localized: "No imports yet."))
@@ -49,7 +53,11 @@ struct ImportHistoryScreen: View {
     }
 
     private func load() async {
-        do { entries = try await phone.ledger.importList() }
+        do {
+            let history = try await phone.ledger.importHistory()
+            entries = history.entries
+            malformedCount = history.malformedCount
+        }
         catch { problem = error.ledgerFailureMessage }
     }
 }
@@ -74,6 +82,7 @@ private struct ImportRow: View {
                 if !record.earlier {
                     Text(verbatim: ImportPresentation.counts(record, language: language))
                 }
+                if record.isLeftOut { Text("Left out") }
                 if entry.openMarks > 0 {
                     OpenChecksLine(count: entry.openMarks, language: language).padding(.top, 3)
                 }
@@ -214,6 +223,15 @@ private struct ImportDetailScreen: View {
         .padding(.bottom, 20)
         FactLines(lines: ImportPresentation.facts(entry, language: language).map { FactLines.Line(label: $0.label, value: $0.value) },
                   closed: true)
+        FormNote(text: ImportPresentation.transition(entry, language: language)).padding(.top, 16)
+        Button {
+            Task { if await model.toggleInclusion() { await changed() } }
+        } label: {
+            if record.isLeftOut { Text("Take back in") } else { Text("Leave out") }
+        }
+        .buttonStyle(FormButtonStyle(accent: nil))
+        .disabled(model.working)
+        .padding(.top, 12)
         if entry.openMarks > 0 {
             NavigationLink {
                 ImportReviewScreen(model: ImportReviewModel(phone: model.phone, importID: entry.id)) {
@@ -319,11 +337,7 @@ private struct ImportDetailScreen: View {
 struct ImportReviewScreen: View {
     @State var model: ImportReviewModel
     let changed: () async -> Void
-    private struct MergeChoice {
-        let markID: String
-        let candidateID: String
-    }
-    @State private var merge: MergeChoice?
+
     /// The answer being saved: a candidate's id (remove the copy), or `.some(nil)` (keep both).
     @State private var answering: String??
     @Environment(\.dismiss) private var dismiss
@@ -357,14 +371,16 @@ struct ImportReviewScreen: View {
         }
         .task(id: model.phone.summary.paymentsToCheck) { await model.load() }
         .onChange(of: model.phone.importEdit) { Task { await model.load() } }
-        .alert("Same payment, remove this copy?", isPresented: Binding(get: { merge != nil }, set: { if !$0 { merge = nil } }),
-               presenting: merge) { choice in
+        .alert("Same payment, remove this copy?",
+               isPresented: Binding(get: { model.merge != nil }, set: { if !$0 { model.cancelMerge() } }),
+               presenting: model.merge) { plan in
             Button("Remove copy", role: .destructive) {
-                answer(choice.markID, keeping: choice.candidateID)
+                answer(plan.copyID, keeping: plan.candidateID, plan: plan)
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("A category or name you gave to this copy is removed. Its receipts wait for a payment again. Its payback links and fixed-cost marks are removed.")
+        } message: { plan in
+            Text(verbatim: ImportPresentation.deletion(plan.effects, earlier: false, language: language)
+                .items.joined(separator: "\n"))
         }
     }
 
@@ -414,7 +430,7 @@ struct ImportReviewScreen: View {
     private func removeCopy(_ mark: ImportMark, candidate: ImportMark.Candidate) -> some View {
         let tapped = answering == .some(.some(candidate.id))
         return Button {
-            merge = MergeChoice(markID: mark.id, candidateID: candidate.id)
+            Task { await model.prepareMerge(mark.id, keeping: candidate.id) }
         } label: {
             HStack(spacing: 10) {
                 BusyLabel(text: Text("Same payment, remove the copy"), busy: tapped, tint: FormButtonStyle.dangerInk)
@@ -456,11 +472,11 @@ struct ImportReviewScreen: View {
         .padding(.horizontal, 16)
     }
 
-    private func answer(_ markID: String, keeping candidate: String?) {
+    private func answer(_ markID: String, keeping candidate: String?, plan: ImportMergePlan? = nil) {
         guard answering == nil else { return }
         answering = .some(candidate)
         Task {
-            let finished = await model.answer(markID, keeping: candidate)
+            let finished = await model.answer(markID, keeping: candidate, plan: plan)
             answering = nil
             await changed()
             if finished { dismiss() }
