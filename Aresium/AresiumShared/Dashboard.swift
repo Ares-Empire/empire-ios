@@ -141,6 +141,9 @@ nonisolated struct Transaction: Codable, Identifiable {
     var fixedCostKey: String? = nil
     /// Phone mode only (brief 387): the name of the account a bank payment is from, for the rows of "Not counted".
     var accountName: String? = nil
+    /// Phone mode only (brief 435): money out to PayPal that the engine's PayPal rule makes an own transfer (its
+    /// `paypalTopUps`), whose PayPal row is the counted purchase; a name's page says so under "Not counted". Nil otherwise.
+    var paypalTopUp: Bool? = nil
     /// A payment in a currency other than the euro (aresium PR 6, brief 425): the engine's mark with the currency's code
     /// as the bank gave it ("CHF"; an unknown code is kept as it came; `CurrencyMark`). `amount` is then in that
     /// currency, and the payment counts on neither side, in no total. Missing or null: euros. Kept when the dashboard goes

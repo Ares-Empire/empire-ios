@@ -44,6 +44,9 @@ nonisolated struct ShopSnapshot: Sendable {
     let receiptKeys: [String]
     /// Identity of each eligible place-alone line, in payment order; empty for card-statement lines.
     let bankLineIdentities: [String]
+    /// The bank's payments out to PayPal that the engine's PayPal rule makes own transfers (brief 435, `paypalTopUps`):
+    /// their PayPal rows are the counted purchases.
+    let paypalTopUps: Set<String>
     let names: [String: String]
     let learned: [String: String]
     let shops: ShopIdentities
@@ -82,7 +85,10 @@ extension PhoneLedger {
         let byKey = Dictionary(uniqueKeysWithValues: zip(distinct, identities))
         return ShopSnapshot(payments: payments, receipts: receipts,
                             paymentKeys: paymentKeys, receiptKeys: receiptKeys,
-                            bankLineIdentities: zip(lineKeys, checked.cardLines).map { $0.1 ? "" : byKey[$0.0] ?? "" }, names: names, learned: learned,
+                            bankLineIdentities: zip(lineKeys, checked.cardLines).map { $0.1 ? "" : byKey[$0.0] ?? "" },
+                            // The receipts after the payments are never PayPal's bank lines; zip stops before them.
+                            paypalTopUps: Set(zip(payments, checked.paypalTopUps).compactMap { $1 ? $0.id : nil }),
+                            names: names, learned: learned,
                             // Line-only probes check display names; they must not create learned/name rule keys.
                             shops: ShopIdentities(byKey: byKey.filter { current.contains($0.key) }))
     }

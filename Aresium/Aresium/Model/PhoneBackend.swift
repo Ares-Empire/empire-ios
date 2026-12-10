@@ -699,16 +699,18 @@ nonisolated enum PhoneDashboard {
                              paidFrom: receipt.method == .cash && receipt.direction == .out ? receipt.paidFrom : nil)
     }
 
-    /// Each bank payment's row gets its text (brief 99: the quick sort shows a name's purpose lines) and its account's
-    /// name (brief 387: "Not counted" shows which side of a transfer it is). The engine's rows carry neither; receipts
-    /// and cash entries have none.
-    static func addBankDetails(to dashboard: inout Dashboard, payments: [LedgerPayment], accounts: [LedgerAccount]) {
+    /// Each bank payment's row gets its text (brief 99: the quick sort shows a name's purpose lines), its account's
+    /// name (brief 387: "Not counted" shows which side of a transfer it is) and whether it is a PayPal top-up (brief 435,
+    /// `ShopSnapshot.paypalTopUps`). The engine's rows carry none of them; receipts and cash entries have none.
+    static func addBankDetails(to dashboard: inout Dashboard, payments: [LedgerPayment], accounts: [LedgerAccount],
+                               paypalTopUps: Set<String> = []) {
         let names = Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let stored = Dictionary(payments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for index in dashboard.transactions.indices where dashboard.transactions[index].receiptId == nil {
             guard let payment = stored[dashboard.transactions[index].id] else { continue }
             dashboard.transactions[index].purpose = payment.text
             dashboard.transactions[index].accountName = names[payment.account]
+            dashboard.transactions[index].paypalTopUp = paypalTopUps.contains(payment.id) ? true : nil
         }
     }
 

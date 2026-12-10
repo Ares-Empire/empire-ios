@@ -17,7 +17,7 @@ leaves payment overrides intact. An empty merchant key allows only the payment s
 **Shop identities** (brief 54): one engine `shopIdentities` call per name/lookup job over the distinct keys of all
 bank payments, receipts, stored name rules, learned category rules and bank-line-only probes (`ShopIdentities.swift`,
 `names.identities`). `AresiumEngine.nameKeys` batches the full merchant keys, place-alone probes (counterparty =
-place, empty description) and the engine's `cardMerchant(place)` checks in one bridge call. The probes share the
+place, empty description), the engine's `cardMerchant(place)` checks and its `paypalTopUps` (brief 435) in one bridge call. The probes share the
 identity universe; they only qualify display names and never become additional learned/name rule keys.
 Original merchant keys and stored/exported rules stay unchanged. Different names of one shop group together, including
 receipts and cash entries; payment-only names and exact bank-line grouping for empty keys keep their behavior. A name
@@ -91,7 +91,18 @@ as on the dashboard). Covered rows are excluded; tags cannot add payments that c
 **Payments that count nowhere** (brief 387: Own transfers, Savings & investing) are kept beside the counted ones in
 `notCounted`, newest first, never in `rows`, `count`, `amounts` or `months`. The search finds a name by them too, the
 name's page lists them under "Not counted" below the months (each with its day, category and account; the tap and the
-long press as any payment's), and "All from <name>" says "3 payments · €50.00 spent · 9 not counted". A name with nothing
+long press as any payment's), and "All from <name>" says "3 payments · €50.00 spent · 9 not counted". **A PayPal
+top-up** (brief 435; the owner, 2026-12-10, read "Own transfers · VR Bank" under a subscription paid through PayPal as
+"your subscription wasn't counted"): a bank's payment out that the engine's PayPal rule makes an own transfer (its
+`paypalTopUps`: a bank line naming PayPal within the dates of PayPal's own rows, money out; asked in the name job's one
+bridge call, `ShopSnapshot.paypalTopUps`, set as `Transaction.paypalTopUp` with the other bank details) says "PayPal
+top-up · the purchase counts" / "PayPal-Aufladung · der Einkauf zählt" in place of its category and account
+(`NotCountedPayment.line`); the PayPal purchase is the counted expense on the same page. Its tile, amount and tap stay;
+money back from PayPal and every other row keep their line, and a month's Not counted rows are unchanged. PayPal's own
+funding rows never reach a name's page: the engine's dashboard leaves them out. Tests: `PaypalTopUpTests`. Sample:
+`-samplePhone -sampleCategory "Own transfers" -sampleMonth 2026-02 -sampleNotCountedList -openName Märchenladen` (the
+sample's made-up PayPal purchase and its top-up; in German the category is "Eigene Umbuchungen"). Screenshots:
+`build/435-*.png`. A name with nothing
 else opens too, without totals and graph; as a search result it is `NameSearchResult.notCounted`, its amounts
 in the second ink. The ledger executor also does name saving, merchant-key input and the question’s count off main;
 `PaymentNamesTests` checks the worker spans (`names.*`) and opens an actual schema 3 store with all record types.

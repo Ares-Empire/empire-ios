@@ -2270,6 +2270,7 @@ var __AresiumEngine = (() => {
     parsePaypalCsv: () => parsePaypalCsv3,
     parseVrBankCsv: () => parseVrBankCsv2,
     paybackChoices: () => paybackChoices,
+    paypalTopUps: () => paypalTopUps,
     planPaybacks: () => planPaybacks,
     quickSortGroups: () => quickSortGroups,
     readBankFile: () => readBankFile,
@@ -10540,6 +10541,25 @@ var __AresiumEngine = (() => {
     if (PAYPAL_NAME.test(who)) return true;
     return [payment.counterparty, payment.description, payment.bookingText].some((text3) => typeof text3 === "string" && PAYPAL_IN_TEXT.test(text3));
   }
+  var dayOf = (payment) => {
+    const date2 = parseDay(payment.date);
+    return date2 ? dayNumber(date2) : NaN;
+  };
+  function paypalCoverage(payments, days) {
+    let start = Infinity, end = -Infinity;
+    payments.forEach((p, index) => {
+      if (p.source === "paypal" && Number.isFinite(days[index])) {
+        start = Math.min(start, days[index]);
+        end = Math.max(end, days[index]);
+      }
+    });
+    return (day2) => day2 >= start - TRANSFER_DAYS && day2 <= end + TRANSFER_DAYS;
+  }
+  function paypalTopUps(payments) {
+    const days = payments.map(dayOf);
+    const covered = paypalCoverage(payments, days);
+    return payments.map((p, index) => typeof p.amount === "number" && p.amount < 0 && covered(days[index]) && isPaypalBankLine(p));
+  }
   function isPaypalFundingRow(payment) {
     return payment.source === "paypal" && isPaypalBankFunding({ description: payment.description ?? "", raw: payment.raw });
   }
@@ -10561,13 +10581,8 @@ var __AresiumEngine = (() => {
   function ownTransfers(payments) {
     const result = payments.map(() => null);
     const accountsByIban = /* @__PURE__ */ new Map();
-    const days = payments.map((p) => {
-      const date2 = parseDay(p.date);
-      return date2 ? dayNumber(date2) : NaN;
-    });
-    let paypalStart = Infinity, paypalEnd = -Infinity;
-    payments.forEach((p, index) => {
-      const day2 = days[index];
+    const days = payments.map(dayOf);
+    payments.forEach((p) => {
       if (p.account) {
         const iban = ownIban(p);
         if (iban) {
@@ -10576,16 +10591,11 @@ var __AresiumEngine = (() => {
           accountsByIban.set(iban, accounts2);
         }
       }
-      if (p.source === "paypal" && Number.isFinite(day2)) {
-        paypalStart = Math.min(paypalStart, day2);
-        paypalEnd = Math.max(paypalEnd, day2);
-      }
     });
+    const covered = paypalCoverage(payments, days);
     const conversions = paypalConversionRows(payments.filter((p) => !isPaypalBankFunding({ description: p.description ?? "", raw: p.raw })));
     payments.forEach((p, i2) => {
-      const day2 = days[i2];
-      const covered = day2 >= paypalStart - TRANSFER_DAYS && day2 <= paypalEnd + TRANSFER_DAYS;
-      if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || covered && isPaypalBankLine(p)) result[i2] = { rule: "paypal" };
+      if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || covered(days[i2]) && isPaypalBankLine(p)) result[i2] = { rule: "paypal" };
       if (conversions.has(p)) result[i2] = { rule: "paypal-conversion" };
     });
     const groups2 = /* @__PURE__ */ new Map();

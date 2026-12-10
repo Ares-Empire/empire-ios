@@ -5723,6 +5723,16 @@
         }
       }
     },
+    "PayPal top-up · the purchase counts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PayPal-Aufladung · der Einkauf zählt"
+          }
+        }
+      }
+    },
     "Pays back" : {
       "localizations" : {
         "de" : {
