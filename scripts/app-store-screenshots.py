@@ -1,32 +1,47 @@
 #!/usr/bin/env python3
-"""Aresium's App Store screenshots: six screens in English and German, 1320 x 2868, made-up sample data only.
+"""Aresium's App Store screenshots: six captioned screens in English and German, 1320 x 2868, made-up sample data only.
 
-    python3 scripts/app-store-screenshots.py                 # build, then all twelve
-    python3 scripts/app-store-screenshots.py --skip-build    # use the app already built in build/app-store
+    python3 scripts/app-store-screenshots.py                  # build, take the screens, caption all twelve
+    python3 scripts/app-store-screenshots.py --skip-build     # use the app already built in build/app-store
+    python3 scripts/app-store-screenshots.py --captions-only  # caption the screens already taken (no simulator)
 
 Builds Aresium (Debug, for the simulator) into `build/app-store/` (git-ignored), makes a simulator of its own
 (`claude-app-store`, iPhone 17 Pro Max, iOS 27.0; the 6.9-inch size covers every iPhone in App Store Connect) and
 deletes it at the end, so no other simulator is touched. Each shot launches the app from the home screen with its
 DEBUG sample arguments (the tour's made-up bank file, no login, no network) and takes the screenshot with AXe. The
-status bar shows 9:41 (09:41 in German), full battery and signal. The images are written without transparency, as
-App Store Connect wants them, to `docs/app-store/aresium/<en|de>/NN-name.png`; a contact sheet of all twelve goes to
-`build/app-store/contact-sheet.png`. The texts of the page are in `docs/APP-STORE.md` → App Store page (Aresium 1.0).
+status bar shows 9:41 (09:41 in German), full battery and signal. The plain screens are kept in
+`build/app-store/raw/<en|de>/`.
 
-Needs: Xcode 27 with the iOS 27.0 simulator runtime, AXe (/opt/homebrew/bin/axe), Python 3 with Pillow. Run it with
-the Bash sandbox off (xcodebuild and the simulator). It waits while another xcodebuild runs.
+Then each screen gets its caption: the website's look (aresium.de, `aresium/src/web/login-page.ts`: near-black, a faint
+grid, a soft dark-red glow, the screen in its phone frame), the caption in Space Grotesk above the phone. Headless
+Chrome renders the page (its own throwaway profile; Pillow here has no FreeType for the font). One font size serves
+all twelve: the largest at which every caption's longest line fits. The images are written without transparency, as
+App Store Connect wants them, to `docs/app-store/aresium/<en|de>/NN-name.png`; a contact sheet of all twelve goes to
+`build/app-store/contact-sheet.png`. The page's texts are in `docs/APP-STORE.md` → App Store page (Aresium).
+
+Needs: Xcode 27 with the iOS 27.0 simulator runtime, AXe (/opt/homebrew/bin/axe), Google Chrome (or `CHROME=<path>`),
+Python 3 with Pillow. Run it with the Bash sandbox off (xcodebuild and the simulator). It waits while another
+xcodebuild runs.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import html
+import io
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
+from string import Template
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -34,9 +49,11 @@ except ImportError:
     sys.exit("Pillow is missing: python3 -m pip install Pillow")
 
 ROOT = Path(__file__).resolve().parent.parent
-WORK = ROOT / "build" / "app-store"            # git-ignored: derived data, build log, contact sheet
+WORK = ROOT / "build" / "app-store"            # git-ignored: derived data, build log, plain screens, contact sheet
+RAW = WORK / "raw"
 OUT = ROOT / "docs" / "app-store" / "aresium"
 AXE = shutil.which("axe") or "/opt/homebrew/bin/axe"
+FONT = ROOT / "Shared" / "Fonts" / "SpaceGrotesk-Variable.ttf"
 
 SIMULATOR_NAME = "claude-app-store"
 DEVICE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max"
@@ -47,17 +64,19 @@ STATUS_BAR = ["--time", "9:41", "--batteryState", "discharging", "--batteryLevel
               "--cellularBars", "4", "--wifiBars", "3", "--dataNetwork", "wifi"]
 
 # Per language: the app's language and formats (launch arguments), the simulator's region (the status bar's clock is
-# read from it when the simulator starts: en_US shows 9:41, de_DE 09:41) and the category the payment page opens in.
+# read from it when the simulator starts: en_US shows 9:41, de_DE 09:41) and the categories the pages open in.
 LANGUAGES = {
-    "en": {"launch": ["-AppleLanguages", "(en)", "-AppleLocale", "en_GB"], "region": "en_US", "travel": "Travel"},
-    "de": {"launch": ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"], "region": "de_DE", "travel": "Reisen"},
+    "en": {"launch": ["-AppleLanguages", "(en)", "-AppleLocale", "en_GB"], "region": "en_US",
+           "travel": "Travel", "eating_out": "Eating out"},
+    "de": {"launch": ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"], "region": "de_DE",
+           "travel": "Reisen", "eating_out": "Essen gehen"},
 }
 
-# The phone sample with only the tour's nine months (`-sampleTourOnly`), Travel ticked as well, so the made-up holiday
-# flat is sorted, and opened on the first of this month, so the start screen shows last month, which is over. The
-# account is called "Bank" (`-sampleAccountName`), so no screenshot names a real bank (owner, 2026-12-06).
+# The phone sample with only the tour's nine months (`-sampleTourOnly`), Travel ticked as well (screen 6's made-up
+# holiday house is in Travel), and opened on the first of this month, so the start screen shows last month, which is
+# over. The account is called "Bank" (`-sampleAccountName`), so no screenshot names a real bank (owner, 2026-12-06).
 OPENED_ON = date.today().replace(day=1)
-LAST_MONTH = (OPENED_ON - timedelta(days=1)).strftime("%Y-%m")     # the holiday flat is paid 4 days before the 1st
+LAST_MONTH = (OPENED_ON - timedelta(days=1)).strftime("%Y-%m")     # the holiday house is paid on its 20th
 SAMPLE = ["-sampleData", "-samplePhone", "-sampleTourOnly", "-sampleTick", "travel", "-sampleAccountName", "Bank",
           "-openedOn", OPENED_ON.isoformat()]
 
@@ -68,24 +87,41 @@ class Shot:
     appearance: str      # light or dark
     wait: float          # seconds from launch to screenshot
     args: tuple[str, ...]
+    caption: str         # the text above the phone; "\n" ends its first line (two lines at most)
 
 
 def shots(language: str) -> list[Shot]:
-    travel = LANGUAGES[language]["travel"]
+    """The six, in the store's order: one story from the month's result to money paid back."""
+    settings = LANGUAGES[language]
+    english = language == "en"
+
+    def caption(en: str, de: str) -> str:
+        return en if english else de
+
     return [
         # The start screen everybody gets first: last month's result, Income and Expenses, every month before.
-        Shot("01-numbers", "dark", 12, (*SAMPLE,)),
-        # Overview: the months' graph, the average and fixed costs, spending by category.
-        Shot("02-overview", "dark", 10, (*SAMPLE, "-sampleOverview")),
-        # An import's result line on the Categories layout: new, already there, sorted, not sorted.
-        Shot("03-import", "dark", 10, (*SAMPLE, "-layout", "categories", "-sampleImportResult")),
-        # A payment's page: the made-up holiday flat, half of it paid back by a made-up friend.
-        Shot("04-payment", "dark", 10, (*SAMPLE, "-sampleCategory", travel, "-sampleMonth", LAST_MONTH,
-                                        "-samplePhoneTransaction", "Ferienwohnung")),
-        # A made-up receipt read on the phone (Vision and the engine), the check window.
-        Shot("05-receipt", "dark", 14, (*SAMPLE, "-sampleReceipt")),
-        # The start screen in light mode.
-        Shot("06-numbers-light", "light", 12, (*SAMPLE,)),
+        Shot("01-month", "dark", 12, (*SAMPLE,),
+             caption("See where\nyour money goes", "Sieh, wohin\ndein Geld geht")),
+        # An import's result line (new, already there, sorted, not sorted) over the Categories layout.
+        Shot("02-import", "dark", 10, (*SAMPLE, "-layout", "categories", "-sampleImportResult"),
+             caption("Your bank’s file,\nsorted automatically", "Die Datei deiner Bank,\nautomatisch sortiert")),
+        # Settings in the light look: "Your data on this iPhone", the line that the payments are kept only there, the
+        # Face ID lock. No sign-in anywhere.
+        Shot("03-private", "light", 12, (*SAMPLE, "-openSheet", "settings"),
+             caption("Private. We never see\nyour payments.", "Privat. Wir sehen\ndeine Buchungen nie.")),
+        # A made-up restaurant's page: its months in a graph and as rows (Numbers layout, which shows the graph).
+        Shot("04-shop", "dark", 12, (*SAMPLE, "-layout", "numbers", "-sampleCategory", settings["eating_out"],
+                                     "-sampleMonth", LAST_MONTH, "-openName", "Restaurant Fiktiva"),
+             caption("What a shop costs you,\nmonth by month", "Was dich ein Geschäft\nkostet, Monat für Monat")),
+        # The fixed costs page, Expenses: the contracts with their amount and next date, the total a month and a year.
+        # `-sampleMadeUpNames` puts made-up names in place of the four real companies in the tour's file.
+        Shot("05-fixed-costs", "dark", 12, (*SAMPLE, "-sampleMadeUpNames", "-openFixedCosts", "expenses"),
+             caption("Your fixed costs,\na month and a year", "Deine Fixkosten,\nim Monat und im Jahr")),
+        # A payment's page: a made-up holiday house for four (`-sampleSharedBill`), three friends' quarters paid back
+        # and linked, "Your share, €120.00, counts as spent."
+        Shot("06-paid-back", "dark", 12, (*SAMPLE, "-sampleSharedBill", "-sampleCategory", settings["travel"],
+                                          "-sampleMonth", LAST_MONTH, "-samplePhoneTransaction", "Ferienhaus"),
+             caption("Shared a bill?\nOnly your share counts.", "Geteilte Rechnung?\nNur dein Anteil zählt.")),
     ]
 
 
@@ -160,22 +196,227 @@ def built_app() -> Path:
 
 
 def screenshot(udid: str, shot: Shot, language: str) -> Path:
-    """Launches the app from the home screen for one shot and saves the screenshot without an alpha channel."""
+    """Launches the app from the home screen for one shot and keeps the plain screen, without an alpha channel."""
     run(["xcrun", "simctl", "terminate", udid, BUNDLE_ID], check=False)
     time.sleep(1)
     run(["xcrun", "simctl", "launch", udid, BUNDLE_ID, *shot.args, "-appearance", shot.appearance,
          *LANGUAGES[language]["launch"]])
     time.sleep(shot.wait)
-    raw = WORK / "raw" / language / f"{shot.name}.png"
-    raw.parent.mkdir(parents=True, exist_ok=True)
-    run([AXE, "screenshot", "--udid", udid, "--output", str(raw)])
-    image = Image.open(raw)
+    path = RAW / language / f"{shot.name}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    run([AXE, "screenshot", "--udid", udid, "--output", str(path)])
+    image = Image.open(path)
     if image.size != SIZE:
-        raise SystemExit(f"{raw}: expected {SIZE[0]} x {SIZE[1]}, got {image.size}")
+        raise SystemExit(f"{path}: expected {SIZE[0]} x {SIZE[1]}, got {image.size}")
+    image.convert("RGB").save(path, optimize=True)
+    return path
+
+
+def take_screens(skip_build: bool) -> None:
+    """Every plain screen of both languages into build/app-store/raw, on a simulator made and deleted here."""
+    for udid in own_simulators():                                       # left over from an interrupted run
+        delete_simulator(udid)
+    say(f"Making the simulator {SIMULATOR_NAME}")
+    udid = run(["xcrun", "simctl", "create", SIMULATOR_NAME, DEVICE_TYPE, RUNTIME]).strip()
+    try:
+        boot(udid)
+        app = built_app() if skip_build else build(udid)
+        run(["xcrun", "simctl", "install", udid, str(app)])
+        for language, settings in LANGUAGES.items():
+            say(f"{language}: {settings['region']}")
+            set_region(udid, settings["region"], language)
+            for old in (RAW / language).glob("*.png"):                  # a renamed or dropped shot leaves no file
+                old.unlink()
+            for shot in shots(language):
+                path = screenshot(udid, shot, language)
+                say(f"  {path.relative_to(ROOT)}")
+        run(["xcrun", "simctl", "terminate", udid, BUNDLE_ID], check=False)
+    finally:
+        delete_simulator(udid)
+        say(f"Deleted the simulator {SIMULATOR_NAME}")
+
+
+# --- Captions ---------------------------------------------------------------------------------------------------------
+
+# The layout, in pixels of the 1320 x 2868 image. The phone frame is the website's (aresium.de's `.phone`): the screen's
+# corners 14% of its width, a 10 px bezel and a 2 px rim at a 268 px screen, scaled to this screen's width.
+SCREEN_W = 1000                                 # the screenshot's width inside the phone (76% of its own)
+SCREEN_H = round(SCREEN_W * SIZE[1] / SIZE[0])
+BEZEL = round(SCREEN_W * 10 / 268)
+RIM = round(SCREEN_W * 2 / 268)
+PHONE_W = SCREEN_W + 2 * (BEZEL + RIM)
+PHONE_H = SCREEN_H + 2 * (BEZEL + RIM)
+PHONE_BOTTOM = 96                               # space under the phone
+PHONE_TOP = SIZE[1] - PHONE_BOTTOM - PHONE_H    # the caption is centred in the band above it
+CAPTION_WIDTH = SIZE[0] - 2 * 80                # the longest line's room
+CAPTION_MAX = 116                               # px; smaller only when a line would not fit
+GRID = 132                                      # the background grid's square (the website's 48 px, at store size)
+
+# Colours and gradients as on the website (`:root` and `.phone` in aresium's login-page.ts): --bg, --text, --glow.
+PAGE = Template("""<!doctype html>
+<html lang="$lang"><head><meta charset="utf-8"><style>
+  @font-face { font-family: "Space Grotesk"; src: url(data:font/ttf;base64,$font) format("truetype");
+    font-weight: 300 700; font-display: block; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden; }
+  body {
+    position: relative; color: #f6f7fb; font-family: "Space Grotesk", sans-serif;
+    background: radial-gradient(85% 1500px at 50% 0%, rgba(196, 36, 58, 0.15), transparent 70%) no-repeat, #08090c;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(90deg, rgba(255,255,255,0.055) 2px, transparent 2px) ${grid_x}px 0 / ${grid}px ${grid}px,
+      linear-gradient(rgba(255,255,255,0.055) 2px, transparent 2px) 0 0 / ${grid}px ${grid}px;
+    mask-image: radial-gradient(140% 110% at 50% 0%, #000 40%, rgba(0,0,0,0.3) 100%);
+  }
+  .caption {
+    position: absolute; left: 0; right: 0; top: 0; height: ${phone_top}px;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+    font-size: ${size}px; line-height: 1.12; font-weight: 600; letter-spacing: -0.01em;
+  }
+  .caption span { display: block; white-space: nowrap; }
+  .halo {
+    position: absolute; left: ${halo_left}px; top: ${halo_top}px; width: ${halo_w}px; height: ${halo_h}px;
+    background: radial-gradient(closest-side, rgba(196, 36, 58, 0.18), rgba(196, 36, 58, 0.05) 55%, transparent);
+  }
+  .phone {
+    position: absolute; left: ${phone_left}px; top: ${phone_top}px; width: ${phone_w}px; padding: ${bezel}px;
+    border: ${rim}px solid transparent; border-radius: ${phone_r}px;
+    background:
+      linear-gradient(#050507, #050507) padding-box,
+      linear-gradient(155deg, #b3b7c1, #565a64 16%, #2b2d33 42%, #3d4048 68%, #a2a6b0) border-box;
+    box-shadow: 0 0 0 3px rgba(0,0,0,0.85), 0 100px 180px -70px rgba(0,0,0,0.9);
+  }
+  .phone img { display: block; width: ${screen_w}px; height: ${screen_h}px; border-radius: ${screen_r}px; background: #000; }
+</style></head><body>
+  <div class="grid"></div>
+  <div class="caption">$lines</div>
+  <div class="halo"></div>
+  <div class="phone"><img alt="" src="data:image/png;base64,$screen"></div>
+</body></html>
+""")
+
+# Measures every caption line at 100 px; prints the widths into the page, which Chrome's --dump-dom returns.
+MEASURE = Template("""<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  @font-face { font-family: "Space Grotesk"; src: url(data:font/ttf;base64,$font) format("truetype");
+    font-weight: 300 700; font-display: block; }
+  body { margin: 0; font-family: "Space Grotesk", sans-serif; font-size: 100px; font-weight: 600;
+    letter-spacing: -0.01em; }
+  span { white-space: nowrap; }
+</style></head><body>
+  $lines
+  <pre id="out"></pre>
+  <script>
+    document.fonts.load('600 100px "Space Grotesk"').then(() => document.fonts.ready).then(() => {
+      const widths = [...document.querySelectorAll("span")].map((span) => span.getBoundingClientRect().width);
+      const loaded = [...document.fonts].every((face) => face.status === "loaded");
+      document.getElementById("out").textContent = JSON.stringify({ loaded, widths });
+    });
+  </script>
+</body></html>
+""")
+
+
+def chrome_binary() -> str:
+    candidates = [os.environ.get("CHROME", ""), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                  shutil.which("google-chrome") or "", shutil.which("chromium") or ""]
+    for candidate in candidates:
+        if candidate and Path(candidate).exists():
+            return candidate
+    raise SystemExit("Google Chrome is missing (or set CHROME=<path to its binary>)")
+
+
+class Chrome:
+    """Headless Chrome with a throwaway profile of its own, so a Chrome that is open stays untouched."""
+
+    def __init__(self) -> None:
+        self.binary = chrome_binary()
+        self.profile = tempfile.TemporaryDirectory(prefix="app-store-chrome-")
+
+    def __enter__(self) -> "Chrome":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.profile.cleanup()
+
+    def run(self, page: Path, *mode: str) -> str:
+        command = [self.binary, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
+                   "--no-first-run", "--no-default-browser-check", f"--user-data-dir={self.profile.name}",
+                   f"--window-size={SIZE[0]},{SIZE[1]}", "--virtual-time-budget=10000", *mode, page.as_uri()]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        if result.returncode != 0:
+            raise SystemExit(f"Chrome failed ({result.returncode}) on {page}:\n{result.stderr[-2000:]}")
+        return result.stdout
+
+
+def caption_lines(caption: str) -> list[str]:
+    lines = caption.split("\n")
+    if not 1 <= len(lines) <= 2 or not all(line.strip() for line in lines):
+        raise SystemExit(f"A caption has one or two lines: {caption!r}")
+    return lines
+
+
+def caption_size(chrome: Chrome, font: str, folder: Path) -> int:
+    """The one font size for every caption: the largest (up to CAPTION_MAX) at which the widest line fits."""
+    lines = [line for language in LANGUAGES for shot in shots(language) for line in caption_lines(shot.caption)]
+    page = folder / "measure.html"
+    page.write_text(MEASURE.substitute(font=font, lines="<br>".join(f"<span>{html.escape(line)}</span>" for line in lines)))
+    dom = chrome.run(page, "--dump-dom")
+    found = re.search(r'<pre id="out">(.*?)</pre>', dom, re.S)
+    if not found or not found.group(1):
+        raise SystemExit("Chrome did not measure the captions")
+    measured = json.loads(html.unescape(found.group(1)))
+    if not measured["loaded"] or len(measured["widths"]) != len(lines):
+        raise SystemExit(f"Space Grotesk did not load for the measurement: {measured}")
+    widest = max(measured["widths"])
+    return min(CAPTION_MAX, int(100 * CAPTION_WIDTH / widest))
+
+
+def compose(chrome: Chrome, font: str, folder: Path, screen: Path, shot: Shot, language: str, size: int) -> Path:
+    """One captioned image: the page rendered by Chrome, written without an alpha channel."""
+    scaled = Image.open(screen).convert("RGB").resize((SCREEN_W, SCREEN_H), Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    scaled.save(buffer, format="PNG")
+    halo_w, halo_h = SCREEN_W * 2, round(SCREEN_W * 2.7)
+    page = folder / f"{language}-{shot.name}.html"
+    page.write_text(PAGE.substitute(
+        lang=language, font=font, width=SIZE[0], height=SIZE[1], size=size, grid=GRID,
+        grid_x=(SIZE[0] // 2 - GRID // 2) % GRID,
+        lines="".join(f"<span>{html.escape(line)}</span>" for line in caption_lines(shot.caption)),
+        halo_left=(SIZE[0] - halo_w) // 2, halo_top=PHONE_TOP + PHONE_H // 2 - halo_h // 2, halo_w=halo_w, halo_h=halo_h,
+        phone_left=(SIZE[0] - PHONE_W) // 2, phone_top=PHONE_TOP, phone_w=PHONE_W, bezel=BEZEL, rim=RIM,
+        phone_r=round(SCREEN_W * 0.14) + BEZEL + RIM, screen_w=SCREEN_W, screen_h=SCREEN_H,
+        screen_r=round(SCREEN_W * 0.14), screen=base64.b64encode(buffer.getvalue()).decode("ascii")))
+    rendered = folder / f"{language}-{shot.name}.png"
+    chrome.run(page, f"--screenshot={rendered}")
+    image = Image.open(rendered)
+    if image.size != SIZE:
+        raise SystemExit(f"{rendered}: expected {SIZE[0]} x {SIZE[1]}, got {image.size}")
     path = OUT / language / f"{shot.name}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     image.convert("RGB").save(path, optimize=True)
     return path
+
+
+def caption_all() -> None:
+    """Every plain screen in build/app-store/raw, captioned into docs/app-store/aresium/<en|de>/."""
+    missing = [RAW / language / f"{shot.name}.png" for language in LANGUAGES for shot in shots(language)
+               if not (RAW / language / f"{shot.name}.png").exists()]
+    if missing:
+        raise SystemExit(f"Missing plain screens (run without --captions-only): {', '.join(map(str, missing))}")
+    font = base64.b64encode(FONT.read_bytes()).decode("ascii")
+    with Chrome() as chrome, tempfile.TemporaryDirectory(prefix="app-store-pages-") as pages:
+        folder = Path(pages)
+        size = caption_size(chrome, font, folder)
+        say(f"Captions at {size} px")
+        for language in LANGUAGES:
+            for old in (OUT / language).glob("*.png"):                  # a renamed or dropped shot leaves no file
+                old.unlink()
+            for shot in shots(language):
+                path = compose(chrome, font, folder, RAW / language / f"{shot.name}.png", shot, language, size)
+                say(f"  {path.relative_to(ROOT)}  {path.stat().st_size / 1024:.0f} KB")
 
 
 # --- Contact sheet ----------------------------------------------------------------------------------------------------
@@ -208,30 +449,15 @@ def contact_sheet() -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--skip-build", action="store_true", help="use the app already built in build/app-store")
+    parser.add_argument("--captions-only", action="store_true",
+                        help="caption the plain screens already in build/app-store/raw (no build, no simulator)")
     options = parser.parse_args()
 
     started = time.time()
     WORK.mkdir(parents=True, exist_ok=True)
-    for udid in own_simulators():                                       # left over from an interrupted run
-        delete_simulator(udid)
-    say(f"Making the simulator {SIMULATOR_NAME}")
-    udid = run(["xcrun", "simctl", "create", SIMULATOR_NAME, DEVICE_TYPE, RUNTIME]).strip()
-    try:
-        boot(udid)
-        app = built_app() if options.skip_build else build(udid)
-        run(["xcrun", "simctl", "install", udid, str(app)])
-        for language, settings in LANGUAGES.items():
-            say(f"{language}: {settings['region']}")
-            set_region(udid, settings["region"], language)
-            for old in (OUT / language).glob("*.png"):                  # a renamed or dropped shot leaves no file
-                old.unlink()
-            for shot in shots(language):
-                path = screenshot(udid, shot, language)
-                say(f"  {path.relative_to(ROOT)}  {path.stat().st_size / 1024:.0f} KB")
-        run(["xcrun", "simctl", "terminate", udid, BUNDLE_ID], check=False)
-    finally:
-        delete_simulator(udid)
-        say(f"Deleted the simulator {SIMULATOR_NAME}")
+    if not options.captions_only:
+        take_screens(options.skip_build)
+    caption_all()
     say(f"Contact sheet: {contact_sheet().relative_to(ROOT)}")
     say(f"Took {(time.time() - started) / 60:.1f} min")
 
