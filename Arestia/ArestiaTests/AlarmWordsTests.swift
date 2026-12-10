@@ -77,16 +77,16 @@ struct AlarmWordsTests {
         let titles: [(FlatAlarm, String, String)] = [
             (.init(state: .entry, deadline: deadline, cause: gap),
              "Side door: possible opening (signal gap), turn off within 1:15",
-             "Side door: möglicherweise geöffnet (Funklücke), ausschalten in 1:15"),
+             "Side door: vielleicht geöffnet (Funklücke), ausschalten in 1:15"),
             (.init(state: .entry, cause: gap),
              "Side door: possible opening (signal gap), turn off now",
-             "Side door: möglicherweise geöffnet (Funklücke), jetzt ausschalten"),
+             "Side door: vielleicht geöffnet (Funklücke), jetzt ausschalten"),
             (.init(state: .alarm, cause: gap),
              "ALARM 22:31: Side door, possible opening (signal gap)",
-             "ALARM 22:31: Side door, möglicherweise geöffnet (Funklücke)"),
+             "ALARM 22:31: Side door, vielleicht geöffnet (Funklücke)"),
             (.init(state: .alarm, cause: .init(id: "contact:door_1", note: "missed packets")),
              "ALARM: Side door, possible opening (signal gap)",
-             "ALARM: Side door, möglicherweise geöffnet (Funklücke)"),
+             "ALARM: Side door, vielleicht geöffnet (Funklücke)"),
             // A note this app does not know is an ordinary opening.
             (.init(state: .entry, deadline: deadline, cause: .init(id: "contact:door_1", note: "tamper")),
              "Side door opened: turn off within 1:15", "Side door geöffnet: ausschalten in 1:15")
