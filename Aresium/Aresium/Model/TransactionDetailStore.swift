@@ -109,7 +109,18 @@ final class TransactionDetailStore: CategoryWindow {
         isSaving = true
         saveError = nil
         defer { isSaving = false }
-        do { try await work() } catch { saveError = error.ledgerFailureMessage }
+        do { try await work() } catch { recordSaveError(error) }
+    }
+
+    private func recordSaveError(_ error: any Error) {
+        needsEditorReload = (error as? BatchChangeError) == .changed
+        saveError = error.ledgerFailureMessage
+    }
+
+    func handleCategoryOptionsError(_ error: any Error) -> Bool {
+        guard (error as? BatchChangeError) == .changed else { return false }
+        recordSaveError(error)
+        return true
     }
 
     func checkCategoryOptionsRevision() async throws {
@@ -136,6 +147,9 @@ final class TransactionDetailStore: CategoryWindow {
     var canSave: Bool {
         guard !isSaving, !newCategory.isMaking, let detail else { return false }
         return mode == .add || (target != nil && target != detail.category)
+    }
+    var canRetrySave: Bool {
+        needsEditorReload ? !isLoading && !isSaving && !newCategory.isMaking : canSave
     }
     var canRemoveCurrent: Bool {
         !isSaving && !newCategory.isMaking && detail?.category != CategoryName.uncategorised
@@ -306,8 +320,7 @@ final class TransactionDetailStore: CategoryWindow {
             if followUp == nil { dashboardStore.onRecategorised?() }
         } catch {
             guard phone === self.phone else { return }
-            needsEditorReload = (error as? BatchChangeError) == .changed
-            saveError = error.ledgerFailureMessage
+            recordSaveError(error)
         }
     }
 

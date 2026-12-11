@@ -428,7 +428,6 @@ extension PhoneCountingTests {
         let fixture = String(decoding: answer, as: UTF8.self)
         let script = """
         globalThis.AresiumEngine = {
-          validatePaybackLinks: () => [],
           buildDashboardSource(input) {
             const ledger = input.phoneLedger;
             const spans = ledger.importSpans;
@@ -535,23 +534,7 @@ extension PhoneCountingTests {
         #expect(input.transferContext.filter { counted.ids.contains($0.id ?? "") }.allSatisfy { $0.raw == nil })
     }
 
-    @Test func legacyPaybackValidationGetsTheEarlierImportCoverageItWillRestore() async throws {
-        let bundle = try String(contentsOf: #require(AresiumEngine.bundledScriptURL()), encoding: .utf8)
-        let stub = try AresiumEngine(script: bundle + """
-
-        globalThis.AresiumEngine = {
-          ...globalThis.AresiumEngine,
-          validatePaybackLinks(input) {
-            const spans = input.phoneLedger.importSpans;
-            if (spans.length !== 2 || !spans.every(s => s.isIncluded) ||
-                !spans.some(s => s.accountId === "fictional-paypal" && s.source === "paypal" &&
-                    s.firstDay === "2026-10-03" && s.lastDay === "2026-10-05")) {
-              throw new Error("Missing Earlier imports coverage");
-            }
-            return [];
-          }
-        };
-        """)
+    @Test func legacyBackupRestoresItsPaybackAndEarlierImports() async throws {
         func row(_ id: String, account: String = "fictional-bank", source: String = "bank",
                  day: String, amount: String, links: [LedgerPayback]? = nil) -> LedgerPayment {
             LedgerPayment(id: id, account: account, source: source, externalId: id, bookingDate: day,
@@ -565,10 +548,11 @@ extension PhoneCountingTests {
                        row("paypal-first", account: "fictional-paypal", source: "paypal", day: "2026-10-03", amount: "-10"),
                        row("paypal-last", account: "fictional-paypal", source: "paypal", day: "2026-10-05", amount: "-12")],
             categories: [], learned: [], layouts: [])
-        let phone = try await Self.backend(engine: stub)
+        let phone = try await Self.backend()
         try await phone.restore(file.encoded())
         #expect(try await phone.ledger.importRecords().filter(\.earlier).count == 2)
         #expect(try await phone.ledger.countedPayments().rows.count == 4)
+        #expect(try await phone.dashboard().transactions.first { $0.id == "payer" }?.paysBack?.first?.amount == 20)
     }
 
     @Test(arguments: ["missingAccountId", "reconciliationMismatch", "newEngineCode"])

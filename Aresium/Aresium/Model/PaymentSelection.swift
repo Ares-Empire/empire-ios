@@ -219,6 +219,7 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
     let dashboardStore: DashboardStore
     let picks = CategoryPicks()
     let summary: PaymentSelectionSummary
+    @ObservationIgnored private var selectionRevision: LedgerRevision?
     private(set) var isSaving = false
     private(set) var saveError: String?
     private(set) var question: RecategorisationQuestion?
@@ -234,6 +235,7 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
         listCategory = route.category
         dashboardStore = store
         summary = store.selectionSummary(ids)
+        selectionRevision = store.currentLedgerRevision
         // A list that counts on neither side (brief 387): the ticked payments' own.
         side = route.notCounted ? summary.side ?? route.side : route.side
         self.finished = finished
@@ -279,16 +281,24 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
         do { try await work() } catch { saveError = error.ledgerFailureMessage }
     }
 
+    func checkCategoryOptionsRevision() async throws {
+        guard let phone = dashboardStore.phone, let selectionRevision,
+              await phone.ledger.batchObserver().token == selectionRevision else { throw BatchChangeError.changed }
+    }
+
+    func categoryOptionsChanged() async { selectionRevision = dashboardStore.currentLedgerRevision }
+
     /// Save: Switch moves them (and learns their shops); Add asks first whether to remove them from the list's category.
     func save() async {
-        guard canSave, let phone = dashboardStore.phone else { return }
+        guard canSave, dashboardStore.phone != nil else { return }
         question = nil
         await working {
             switch mode {
             case .switchCategory:
-                try await picks.storeOtherSides(in: phone)
                 guard let target else { return }
-                received(try await dashboardStore.switchCategory(ids: ids, to: target))
+                guard let selectionRevision else { throw BatchChangeError.changed }
+                received(try await dashboardStore.switchCategory(ids: ids, to: target, expectedRevision: selectionRevision,
+                    offerOnOtherSide: picks.pickedOtherSide.intersection([target])))
             case .add:
                 let request = try dashboardStore.prepareAddCategories(ids: ids, names: extras,
                                                                      currentCategory: listCategory,

@@ -614,7 +614,7 @@ actor PhoneLedger: ModelActor {
     /// - Returns: the new category of each payment in `fresh` (nil: not sorted).
     @discardableResult
     func applySort(ids: [String], results: [SortResult], fresh: Set<String>, token: LedgerRevision,
-                   saving: Bool = true, preservingPaybackPayments: Set<String> = []) throws -> [String: String?] {
+                   saving: Bool = true) throws -> [String: String?] {
         try PickerTiming.measure("ledger.applySort") {
             guard token == batchObserver().token else { throw BatchChangeError.changed }
             guard ids.count == results.count else { throw EngineError.invalidAnswer("sort results do not match") }
@@ -625,10 +625,6 @@ actor PhoneLedger: ModelActor {
             do {
                 for (id, result) in zip(ids, results) {
                     guard let payment = byID[id] else { continue }
-                    // A restore keeps links suspended by the engine's recomputed category.
-                    if preservingPaybackPayments.contains(id), result.categoryId.map(transferCategoryIDs.contains) == true {
-                        continue
-                    }
                     let source = sortSource(for: payment, result: result, fresh: fresh.contains(id), linked: linked)
                     guard let source else {
                         if fresh.contains(id), !CategorySource.keeps(payment.categorySource) { sortedFresh[id] = payment.category }

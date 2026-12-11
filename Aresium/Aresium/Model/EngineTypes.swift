@@ -49,6 +49,11 @@ nonisolated struct CategoryCatalog: Codable, Equatable, Sendable {
         defaults.first { $0.id == id } ?? builtIns.first { $0.id == id }
     }
 
+    /// Stored payback links use the catalog's transfer categories even when they are outside the picker's list.
+    var transferIDs: Set<String> {
+        Set((defaults + builtIns).map(\.id).filter { category($0)?.kind == "transfer" })
+    }
+
     func look(_ id: String) -> CategoryLook { looks[id] ?? custom }
 }
 

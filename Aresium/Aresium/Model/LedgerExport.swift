@@ -245,7 +245,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
                   !mark.anchor.isEmpty, ids.contains(mark.anchor), markIDs.insert(mark.id).inserted
             else { throw fail("fixed cost mark") }
         }
-        try Paybacks.validateStored(payments: payments, transferIDs: Set(list.sortingIDs.filter(list.isTransfer)))
+        try Paybacks.validateStored(payments: payments, transferIDs: catalog.transferIDs)
         var merchants = Set<String>()
         for rule in learned {
             guard !rule.merchant.isEmpty, merchants.insert(rule.merchant).inserted, ruleCategories.contains(rule.category)

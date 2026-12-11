@@ -46,6 +46,7 @@ final class NewCategoryModel {
     /// window's choices and picks it, given its id and its name as the windows show it; `offer` answers why it could not,
     /// or nil. A name problem (empty, built-in or reserved) makes nothing and keeps the typed name.
     func create(in phone: PhoneBackend, side: CategorySide, beforeUse: () async throws -> Void = {},
+                handleError: (any Error) -> Bool = { _ in false },
                 offer: (_ id: String, _ name: String) async -> String?) async {
         guard !isMaking else { return }
         let typed = name
@@ -63,7 +64,7 @@ final class NewCategoryModel {
             let shown = try await phone.categories().name(of: id) ?? typed.trimmingCharacters(in: .whitespacesAndNewlines)
             problem = await offer(id, shown)
         } catch {
-            problem = error.ledgerFailureMessage
+            if !handleError(error) { problem = error.ledgerFailureMessage }
         }
     }
 }

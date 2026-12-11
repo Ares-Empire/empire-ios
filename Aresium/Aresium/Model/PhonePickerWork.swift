@@ -24,8 +24,7 @@ nonisolated struct PhoneDashboardCache {
 }
 
 extension PhoneLedger {
-    func sort(engine: AresiumEngine, catalog: CategoryCatalog, fresh: Set<String>, today: String = LedgerExport.day(.now),
-              preservingPaybackPayments: Set<String> = []) async throws -> [String: String?] {
+    func sort(engine: AresiumEngine, catalog: CategoryCatalog, fresh: Set<String>, today: String = LedgerExport.day(.now)) async throws -> [String: String?] {
         configurePaybacks(catalog: catalog)
         for _ in 0..<3 {
             try Task.checkCancellation()
@@ -34,8 +33,7 @@ extension PhoneLedger {
             let results = try await sortResults(snapshot, catalog: catalog, engine: engine)
             try Task.checkCancellation()
             do {
-                return try applySort(ids: snapshot.ids, results: results, fresh: fresh, token: snapshot.token,
-                                     preservingPaybackPayments: preservingPaybackPayments)
+                return try applySort(ids: snapshot.ids, results: results, fresh: fresh, token: snapshot.token)
             } catch BatchChangeError.changed { continue }
         }
         throw BatchChangeError.changed

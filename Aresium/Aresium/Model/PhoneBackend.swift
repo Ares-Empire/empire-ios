@@ -203,14 +203,14 @@ final class PhoneBackend {
         try checkActive()
     }
 
-    private func sortIfNeeded(preservingPaybackPayments: Set<String> = []) async throws {
+    private func sortIfNeeded() async throws {
         let version = try engineVersion()
         let rebuild = defaults.string(forKey: Self.learnedVersionKey) != version
         let due = defaults.integer(forKey: Self.sortingRevisionKey) < Self.sortingRevision
         guard rebuild || due else { return }
         // Keep old rules and add current keys from manual corrections for shops without a saved rule.
         if rebuild { try await ledger.rebuildMerchantRules(engine: engine) }
-        try await sort(preservingPaybackPayments: preservingPaybackPayments)
+        try await sort()
         // A launch or restore cut short leaves the unfinished sort due at the next launch.
         try checkActive()
         if rebuild { defaults.set(version, forKey: Self.learnedVersionKey) }
@@ -540,14 +540,13 @@ final class PhoneBackend {
     /// Sorts with the engine and applies it: every payment in `fresh`, the unsorted ones, and those whose own-transfer
     /// status changed. Returns the new categories of `fresh`.
     @discardableResult
-    func sort(fresh: Set<String> = [], preservingPaybackPayments: Set<String> = []) async throws -> [String: String?] {
+    func sort(fresh: Set<String> = []) async throws -> [String: String?] {
         #if DEBUG
         try await beforeSort?()
         #endif
         let interval = PickerTiming.begin("sort")
         defer { interval.end() }
-        return try await ledger.sort(engine: engine, catalog: catalogValue(), fresh: fresh, today: today(),
-                                     preservingPaybackPayments: preservingPaybackPayments)
+        return try await ledger.sort(engine: engine, catalog: catalogValue(), fresh: fresh, today: today())
     }
 
     // MARK: categories (the picker)
@@ -699,10 +698,6 @@ final class PhoneBackend {
         let export = try LedgerExport.decode(data)
         let catalog = try await catalogValue()
         try export.validate(catalog: catalog)
-        let suspended: Set<String>
-        do { suspended = try await ledger.validatePaybackGraph(export, engine: engine, catalog: catalog, today: today()) }
-        catch is PaybackError { throw LedgerError.invalidExport("ignored payback") }
-        catch is EngineError { throw LedgerError.invalidExport("ignored payback") }
         try checkActive()
         defaults.removeObject(forKey: Self.learnedVersionKey)
         defaults.removeObject(forKey: Self.sortingRevisionKey)
@@ -710,7 +705,7 @@ final class PhoneBackend {
         restoredPaymentCountAwaitingRefresh = export.payments.count
         restoreRefreshProblem = nil
         // The backup is restored as soon as the ledger saves. Keep follow-up failures separate.
-        do { try await sortIfNeeded(preservingPaybackPayments: suspended) }
+        do { try await sortIfNeeded() }
         catch { restoreRefreshProblem = String(localized: "Restored. Sorting will be retried.") }
         for _ in 0..<2 {
             do {

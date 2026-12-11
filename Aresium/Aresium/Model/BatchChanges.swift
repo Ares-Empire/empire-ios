@@ -243,11 +243,14 @@ extension DashboardStore {
     /// `span`: one month's list (brief 81), or one name's payments over every month (the quick sort, brief 99).
     /// `ticking`: the category's id when the switch may tick it too (the quick sort's suggestion, brief 387).
     func switchCategory(ids: Set<String>, to category: String, span: BatchSpan = .oneMonth,
-                        learnImmediately: Bool = false, ticking: String? = nil) async throws -> BatchChangeResult {
+                        learnImmediately: Bool = false, ticking: String? = nil, expectedRevision: LedgerRevision? = nil,
+                        offerOnOtherSide: Set<String> = []) async throws -> BatchChangeResult {
         guard let phone else { throw BatchChangeError.unavailable }
+        if let expectedRevision, expectedRevision != currentLedgerRevision { throw BatchChangeError.changed }
         try validateSelection(ids, span: span)
         return await publishBatch(try await phone.batch(ids: ids, action: .switchCategory(category), span: span,
-            learnImmediately: learnImmediately, ticking: ticking))
+            learnImmediately: learnImmediately, ticking: ticking, expectedRevision: expectedRevision,
+            offerOnOtherSide: offerOnOtherSide))
     }
 
     func addCategory(ids: Set<String>, name: String, removingCurrent: String? = nil) async throws -> BatchChangeResult {

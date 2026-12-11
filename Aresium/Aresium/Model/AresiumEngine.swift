@@ -230,10 +230,6 @@ actor AresiumEngine {
         return dashboard
     }
 
-    func validatePaybackLinks(_ input: DashboardSourceInput) throws -> [PaybackIgnored] {
-        try call("validatePaybackLinks", input, as: [PaybackIgnored].self)
-    }
-
     /// Detection, ordering and monthly averages are calculated by the bundled engine, after phone naming.
     func fixedCostAnalysis(in dashboard: Dashboard, marks: [FixedCostMark] = [],
                            includeFixedCosts: Bool = true) throws -> FixedCostAnalysis {
@@ -295,7 +291,6 @@ actor AresiumEngine {
         catalog: () => ({ defaults: E.DEFAULT_CATEGORIES, builtIns: E.BUILT_IN_CATEGORIES,
                           looks: E.CATEGORY_LOOK, custom: E.CUSTOM_CATEGORY_LOOK }),
         dashboard: (input) => E.buildDashboard(E.buildDashboardSource(input)),
-        validatePaybackLinks: (input) => E.validatePaybackLinks(input),
         fixedCostAnalysis: (input) => {
           const entries = input.includeFixedCosts ? E.fixedCostEntries(input.dashboard, input.marks) : [];
           const lists = {}, averages = {};
