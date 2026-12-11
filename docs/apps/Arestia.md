@@ -264,7 +264,7 @@ keep their numeric value with the thumb at the nearer end of the range above Off
 states use their existing `target_min_c`–`target_max_c` range. The accepted POST targets still run from 4 to 30 °C.
 
 `ClimateUITests` in the `ArestiaPhoneUITests` scheme drives the room groups and slider on the simulator. Start
-`scripts/fake-flatd.py` on loopback with `--no-bonjour --port 0 --trv-confirm 1` and pass its printed pairing
+a fresh `scripts/fake-flatd.py` on loopback with `--no-bonjour --port 0 --trv-confirm 1` and pass its printed pairing
 JSON through the test runner's `TEST_RUNNER_PHONE_TEST_FAKE_PAIRING` environment variable.
 
 ### The alarm (B423d, B443c)

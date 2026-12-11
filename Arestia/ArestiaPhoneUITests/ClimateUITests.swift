@@ -31,11 +31,13 @@ nonisolated final class ClimateUITests: XCTestCase {
         let lower = app.buttons["Lower the target"]
         XCTAssertTrue(slider.waitForExistence(timeout: 12))
 
-        slider.adjust(toNormalizedSliderPosition: 1)
+        // The fake starts at 21 °C, near the middle. Drag the thumb because its accessibility value is a temperature.
+        assertTarget(slider, "21.0\u{202F}°C")
+        drag(slider, from: 0.5, to: 0.99)
         assertTarget(slider, "26.0\u{202F}°C")
         XCTAssertFalse(raise.isEnabled)
 
-        slider.adjust(toNormalizedSliderPosition: 0)
+        drag(slider, from: 0.92, to: 0.01)
         assertTarget(slider, "Off")
         XCTAssertTrue(app.staticTexts["Off · frost protection"].waitForExistence(timeout: 8))
         XCTAssertFalse(lower.isEnabled)
@@ -70,6 +72,12 @@ nonisolated final class ClimateUITests: XCTestCase {
         let predicate = NSPredicate(format: "value == %@", value)
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: slider)
         XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 8), .completed, "Expected target \(value)")
+    }
+
+    @MainActor private func drag(_ slider: XCUIElement, from start: CGFloat, to end: CGFloat) {
+        let thumb = slider.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5))
+        let destination = slider.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5))
+        thumb.press(forDuration: 0.1, thenDragTo: destination)
     }
 }
 #endif
