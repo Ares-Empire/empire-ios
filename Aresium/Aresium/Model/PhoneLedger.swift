@@ -180,6 +180,7 @@ nonisolated struct AddedPayments: Equatable, Sendable {
     var accountName: String
     var added = 0
     var marked = 0
+    var skippedBookedCount = 0
 }
 
 /// All payments in the order the sorting rules get them, with what else sorting needs.
@@ -1033,7 +1034,12 @@ actor PhoneLedger: ModelActor {
             let history = export.schema < 11 ? earlierImportHistory(export.payments) : (export.payments, export.imports)
             let imports = history.1.map { record in
                 var record = record
-                if export.schema < 12 { record.isLeftOut = false }
+                if export.schema < 12 {
+                    record.isLeftOut = false
+                    record.balanceBreakFirstDay = nil
+                    record.balanceBreakLastDay = nil
+                    record.skippedBookedCount = nil
+                }
                 return record
             }
             let admission = PaymentAdmission(imports)

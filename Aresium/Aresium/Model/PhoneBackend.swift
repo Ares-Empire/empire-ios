@@ -35,6 +35,7 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     var added = 0
     var already = 0
     var marked = 0
+    var skippedBookedCount = 0
     var deleted = false
     var replayedAttempt = false
     var sorted = 0
@@ -63,6 +64,7 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
         added = counts.added
         already = counts.already
         marked = counts.marked
+        skippedBookedCount = counts.skippedBookedCount
         newIDs = counts.newIDs
         account = counts.accountName
         accountID = id
@@ -110,6 +112,10 @@ nonisolated enum ImportWording {
         let joined = results.reduce(0) { $0 + $1.receiptsJoined }
         if joined > 0 { line += " · " + language.string("\(joined) receipts joined") }
         if failed > 0 { line += " · " + language.string("\(failed) files failed") }
+        let skipped = results.reduce(0) { $0 + $1.skippedBookedCount }
+        if skipped > 0 {
+            line += "\n" + language.string("\(skipped) bookings couldn't be read.")
+        }
         return line
     }
 }
@@ -421,7 +427,9 @@ final class PhoneBackend {
                     } else {
                         let account = AccountKey.account(for: read)
                         let added = try await ledger.add(read, account: account, fileName: file.name, attemptID: attempt.id)
-                        if !read.transactions.isEmpty { result.record(added, account: account.id) }
+                        if !read.transactions.isEmpty || read.statementProblems?.isEmpty == false {
+                            result.record(added, account: account.id)
+                        }
                         // A file read with a layout the person confirmed may offer to send its format.
                         if read.format == "csv", read.bank == nil, let layout = read.layout,
                            confirmed.contains(PhoneLedger.layoutID(layout)) {

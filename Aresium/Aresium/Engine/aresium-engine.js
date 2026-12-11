@@ -5443,15 +5443,15 @@ var __AresiumEngine = (() => {
       iban = iban || pick(row, COLS.ownIban);
       const ccy = currencyCode(pick(row, COLS.currency)) ?? "EUR";
       currency = ccy;
-      const bookingDate2 = parseDateFlexible(pick(row, COLS.booking) ?? "");
+      const bookingDate = parseDateFlexible(pick(row, COLS.booking) ?? "");
       const valueRaw = pick(row, COLS.value);
       const purpose = pick(row, COLS.purpose) || pick(row, COLS.bookingText) || "(no description)";
       const counterparty = pick(row, COLS.name) || null;
       const balanceRaw = pick(row, COLS.balance);
-      const externalId = sha1(`${bookingDate2.toISOString()}|${amount2}|${purpose}|${counterparty ?? ""}`).slice(0, 24);
+      const externalId = sha1(`${bookingDate.toISOString()}|${amount2}|${purpose}|${counterparty ?? ""}`).slice(0, 24);
       transactions.push({
         externalId,
-        bookingDate: bookingDate2,
+        bookingDate,
         valueDate: valueRaw ? parseDateFlexible(valueRaw) : null,
         amount: amount2,
         balance: balanceRaw ? parseAmount(balanceRaw) : null,
@@ -5503,7 +5503,7 @@ var __AresiumEngine = (() => {
         const isDebit = ntry.CdtDbtInd === "DBIT";
         const amount2 = `${isDebit ? "-" : ""}${parseAmount(textOf(ntry.Amt))}`;
         const ccy = currencyCode(ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : void 0);
-        const bookingDate2 = new Date(ntry.BookgDt?.Dt || ntry.BookgDt?.DtTm || ntry.ValDt?.Dt);
+        const bookingDate = new Date(ntry.BookgDt?.Dt || ntry.BookgDt?.DtTm || ntry.ValDt?.Dt);
         const valueDate = ntry.ValDt?.Dt ? new Date(ntry.ValDt.Dt) : null;
         const tx = arr(ntry.NtryDtls?.TxDtls)[0];
         const remittance2 = arr(tx?.RmtInf?.Ustrd).map(textOf).join(" ").trim() || textOf(ntry.AddtlNtryInf).trim() || "(no description)";
@@ -5512,10 +5512,10 @@ var __AresiumEngine = (() => {
         const counterpartyRaw = (isDebit ? creditor : debtor) || creditor || debtor;
         const counterparty = counterpartyRaw ? String(counterpartyRaw) : null;
         const ref = ntry.AcctSvcrRef || tx?.Refs?.AcctSvcrRef || tx?.Refs?.EndToEndId || tx?.Refs?.TxId;
-        const externalId = ref && ref !== "NOTPROVIDED" ? String(ref) : sha1(`${bookingDate2.toISOString()}|${amount2}|${remittance2}|${counterparty ?? ""}`).slice(0, 24);
+        const externalId = ref && ref !== "NOTPROVIDED" ? String(ref) : sha1(`${bookingDate.toISOString()}|${amount2}|${remittance2}|${counterparty ?? ""}`).slice(0, 24);
         transactions.push({
           externalId,
-          bookingDate: bookingDate2,
+          bookingDate,
           valueDate,
           amount: amount2,
           currency: ccy || currency,
@@ -13036,6 +13036,15 @@ var __AresiumEngine = (() => {
     const end = keys[svwz + 1]?.index ?? text3.length;
     return cleanText(text3.slice(start, end));
   }
+  function statementProblem(reason, days) {
+    let firstDay, lastDay;
+    for (const day2 of days) {
+      if (!day2) continue;
+      if (firstDay === void 0 || day2 < firstDay) firstDay = day2;
+      if (lastDay === void 0 || day2 > lastDay) lastDay = day2;
+    }
+    return firstDay === void 0 ? { reason } : { reason, firstDay, lastDay };
+  }
 
   // src/engine/readers/table.ts
   var BankFileError = class extends Error {
@@ -13879,10 +13888,14 @@ var __AresiumEngine = (() => {
         }
       } else payments.set(txn.externalId, txn);
     }
+    const statementProblems = files.flatMap(({ file }) => file.statementProblems ?? []);
+    const skippedBookedCount = files.reduce((n, { file }) => n + (file.skippedBookedCount ?? 0), 0);
     return {
       ...files[0].file,
       transactions: [...payments.values()].sort((a, b) => a.bookingDate.localeCompare(b.bookingDate)),
-      skipped: files.reduce((n, { file }) => n + (file.skipped ?? 0), 0)
+      skipped: files.reduce((n, { file }) => n + (file.skipped ?? 0), 0),
+      ...skippedBookedCount ? { skippedBookedCount } : {},
+      ...statementProblems.length ? { statementProblems } : {}
     };
   }
 
@@ -14162,10 +14175,14 @@ var __AresiumEngine = (() => {
     if (node2 && typeof node2 === "object" && "#text" in node2) return String(node2["#text"]);
     return node2 == null || typeof node2 === "object" ? "" : String(node2);
   }
-  var dateOnly = (value) => {
+  var dayOf2 = (value) => {
     const v = textOf2(value).trim();
-    return /^\d{4}-\d{2}-\d{2}/.test(v) ? `${v.slice(0, 10)}T00:00:00.000Z` : null;
+    if (!/^\d{4}-\d{2}-\d{2}/.test(v)) return null;
+    const day2 = v.slice(0, 10);
+    const date2 = /* @__PURE__ */ new Date(`${day2}T00:00:00.000Z`);
+    return Number.isFinite(date2.getTime()) && date2.toISOString().startsWith(day2 + "T") ? day2 : null;
   };
+  var midnight = (day2) => `${day2}T00:00:00.000Z`;
   var nameOf = (party) => cleanText(textOf2(party?.Nm) || textOf2(party?.Pty?.Nm));
   var ibanOf = (account) => textOf2(account?.Id?.IBAN).replace(/\s/g, "");
   function entryCounterpartyIban(ntry) {
@@ -14189,15 +14206,15 @@ var __AresiumEngine = (() => {
   function vrCamtId(ntry) {
     const isDebit = ntry.CdtDbtInd === "DBIT";
     const amount2 = `${isDebit ? "-" : ""}${parseAmount(textOf2(ntry.Amt))}`;
-    const bookingDate2 = new Date(ntry.BookgDt?.Dt || ntry.BookgDt?.DtTm || ntry.ValDt?.Dt);
+    const bookingDate = new Date(ntry.BookgDt?.Dt || ntry.BookgDt?.DtTm || ntry.ValDt?.Dt);
     const tx = arr3(ntry.NtryDtls?.TxDtls)[0];
     const remittance2 = arr3(tx?.RmtInf?.Ustrd).map(textOf2).join(" ").trim() || textOf2(ntry.AddtlNtryInf).trim() || "(no description)";
     const creditor = tx?.RltdPties?.Cdtr?.Nm;
     const debtor = tx?.RltdPties?.Dbtr?.Nm;
     const counterpartyRaw = (isDebit ? creditor : debtor) || creditor || debtor;
     const counterparty = counterpartyRaw ? String(counterpartyRaw) : null;
-    const time = bookingDate2.getTime();
-    const fields2 = `${isNaN(time) ? "Invalid Date" : bookingDate2.toISOString()}|${amount2}|${remittance2}|${counterparty ?? ""}`;
+    const time = bookingDate.getTime();
+    const fields2 = `${isNaN(time) ? "Invalid Date" : bookingDate.toISOString()}|${amount2}|${remittance2}|${counterparty ?? ""}`;
     const ref = ntry.AcctSvcrRef || tx?.Refs?.AcctSvcrRef || tx?.Refs?.EndToEndId || tx?.Refs?.TxId;
     return { id: ref && ref !== "NOTPROVIDED" ? String(ref) : hashId(fields2), fields: fields2 };
   }
@@ -14209,9 +14226,11 @@ var __AresiumEngine = (() => {
   var PENDING = /* @__PURE__ */ new Set(["PDNG", "INFO", "FUTR"]);
   var statusOf = (ntry) => textOf2(ntry.Sts?.Cd ?? ntry.Sts).trim().toUpperCase();
   function balances(stmt) {
-    const out = {};
+    const out = { days: [] };
     for (const bal of arr3(stmt.Bal)) {
       const code = textOf2(bal?.Tp?.CdOrPrtry?.Cd).toUpperCase();
+      if (code !== "OPBD" && code !== "PRCD" && code !== "CLBD") continue;
+      out.days.push(dayOf2(bal.Dt?.Dt ?? bal.Dt?.DtTm));
       const amount2 = signedAmount(bal);
       if (!amount2) continue;
       const balance = { amount: amount2, currency: amountCurrency(bal) };
@@ -14233,6 +14252,8 @@ var __AresiumEngine = (() => {
     const statements = arr3(container.Stmt ?? container.Rpt ?? container.Ntfctn);
     const transactions = [];
     const candidates = [];
+    const statementProblems = [];
+    let skippedBookedCount = 0;
     let iban = "", bic = "", bankName2 = "", currency = "EUR", skipped = 0;
     const accountIds = /* @__PURE__ */ new Set();
     for (const stmt of statements) {
@@ -14246,9 +14267,12 @@ var __AresiumEngine = (() => {
     const vr = isVrBank(iban, bic);
     const oneAccount = accountIds.size === 1 && (!accountIds.has("") || statements.length === 1);
     for (const stmt of statements) {
-      const { opening, closing: closing2 } = balances(stmt);
+      const { opening, closing: closing2, days: balanceDays } = balances(stmt);
+      const from2 = dayOf2(stmt.FrToDt?.FrDtTm ?? stmt.FrToDt?.FrDt);
+      const to = dayOf2(stmt.FrToDt?.ToDtTm ?? stmt.FrToDt?.ToDt);
+      const days = from2 && to ? [from2, to] : [...balanceDays, from2, to];
       const statementCurrency = currencyCode(textOf2(stmt.Acct?.Ccy)) ?? currency;
-      let clean2 = oneAccount && statementCurrency === currency;
+      let skippedBooked = false;
       const start = transactions.length;
       for (const ntry of arr3(stmt.Ntry)) {
         if (PENDING.has(statusOf(ntry))) {
@@ -14256,12 +14280,16 @@ var __AresiumEngine = (() => {
           continue;
         }
         const amount2 = signedAmount(ntry);
-        const bookingDate2 = dateOnly(ntry.BookgDt?.Dt ?? ntry.BookgDt?.DtTm) ?? dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm);
-        if (!amount2 || !bookingDate2) {
+        const valueDay = dayOf2(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm);
+        const bookingDay3 = dayOf2(ntry.BookgDt?.Dt ?? ntry.BookgDt?.DtTm) ?? valueDay;
+        days.push(bookingDay3);
+        if (!amount2 || !bookingDay3) {
           skipped++;
-          clean2 = false;
+          skippedBookedCount++;
+          skippedBooked = true;
           continue;
         }
+        const bookingDate = midnight(bookingDay3);
         const out = amount2.startsWith("-");
         const details = arr3(ntry.NtryDtls).flatMap((d) => arr3(d?.TxDtls));
         const tx = details[0];
@@ -14273,10 +14301,10 @@ var __AresiumEngine = (() => {
         const checkedIban = entryCounterpartyIban(ntry);
         const description = batchText(details.map(remittance)) || cleanText(textOf2(ntry.AddtlNtryInf)) || "(no description)";
         const ccy = amountCurrency(ntry);
-        if (ccy !== statementCurrency) clean2 = false;
+        if (ccy !== statementCurrency) skippedBooked = true;
         transactions.push({
-          bookingDate: bookingDate2,
-          valueDate: dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm),
+          bookingDate,
+          valueDate: valueDay ? midnight(valueDay) : null,
           amount: amount2,
           currency: ccy ?? currency,
           description,
@@ -14288,7 +14316,7 @@ var __AresiumEngine = (() => {
         else {
           const ref = textOf2(ntry.AcctSvcrRef) || textOf2(tx?.Refs?.AcctSvcrRef);
           const fields2 = [
-            bookingDate2.slice(0, 10),
+            bookingDate.slice(0, 10),
             amount2,
             description,
             counterparty ?? "",
@@ -14298,15 +14326,23 @@ var __AresiumEngine = (() => {
           candidates.push({ id: ref && ref !== "NOTPROVIDED" ? ref : hashId(fields2), fields: fields2 });
         }
       }
-      const own = transactions.slice(start);
-      if (clean2 && opening?.currency === statementCurrency && closing2?.currency === statementCurrency && own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) {
-        let running = opening.amount;
-        const after = own.map((t) => running = addAmounts(running, t.amount));
-        if (sameAmount(running, closing2.amount)) own.forEach((t, i2) => {
-          t.balance = after[i2];
-          t.balanceChecked = true;
-        });
+      if (skippedBooked) {
+        statementProblems.push(statementProblem("skippedBooked", days));
+        continue;
       }
+      if (opening?.currency !== statementCurrency || closing2?.currency !== statementCurrency) continue;
+      const own = transactions.slice(start);
+      let running = opening.amount;
+      const after = own.map((t) => running = addAmounts(running, t.amount));
+      if (!sameAmount(running, closing2.amount)) {
+        statementProblems.push(statementProblem("mismatch", days));
+        continue;
+      }
+      if (!oneAccount || statementCurrency !== currency || !own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) continue;
+      own.forEach((t, i2) => {
+        t.balance = after[i2];
+        t.balanceChecked = true;
+      });
     }
     const ids = withOccurrences(candidates);
     const account = { name: accountName(bankName2 || "Bank", iban || void 0), currency };
@@ -14315,7 +14351,9 @@ var __AresiumEngine = (() => {
       format: "camt",
       account,
       transactions: transactions.map((t, i2) => ({ externalId: ids[i2], ...t })),
-      skipped
+      skipped,
+      ...skippedBookedCount ? { skippedBookedCount } : {},
+      ...statementProblems.length ? { statementProblems } : {}
     };
   }
 
@@ -14615,9 +14653,7 @@ ${line}`;
     return out;
   }
   function date6(value) {
-    const m = /^(\d{2})(\d{2})(\d{2})$/.exec(value);
-    if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return null;
-    return `20${m[1]}-${m[2]}-${m[3]}`;
+    return /^\d{6}$/.test(value) ? parseDate(`20${value}`, "YYYYMMDD") : null;
   }
   var amountOf = (value) => parseAmountStrict(value.endsWith(",") ? `${value}00` : value, "de");
   function balanceOf(value) {
@@ -14627,13 +14663,13 @@ ${line}`;
     return { amount: m[1] === "D" ? negate(amount2) : amount2, currency: currencyCode(m[3]) };
   }
   var LINE_61 = /^(\d{6})(\d{4})?(RC|RD|C|D)([A-Z])?(\d+,\d*)([NFS][A-Z0-9]{3})(.*)$/;
-  function bookingDate(valueDate, entry) {
+  function bookingDay2(valueDate, entry) {
     if (!entry) return valueDate;
     let year = +valueDate.slice(0, 4);
     const valueMonth = +valueDate.slice(5, 7), month = +entry.slice(0, 2);
     if (month - valueMonth > 6) year--;
     if (valueMonth - month > 6) year++;
-    return `${year}-${entry.slice(0, 2)}-${entry.slice(2, 4)}`;
+    return parseDate(`${year}-${entry.slice(0, 2)}-${entry.slice(2, 4)}`, "YYYY-MM-DD");
   }
   function joinSubfields(parts) {
     let text3 = "";
@@ -14671,16 +14707,27 @@ ${line}`;
     }
     const transactions = [];
     let iban, accountNumber = "", currency = "EUR", skipped = 0;
-    let statement = -1, intraday = false;
+    let statement = -1;
     const openings = /* @__PURE__ */ new Map(), closings = /* @__PURE__ */ new Map();
-    const accountIds = /* @__PURE__ */ new Set(), unreadableStatements = /* @__PURE__ */ new Set();
+    const accountIds = /* @__PURE__ */ new Set(), unreadableStatements = /* @__PURE__ */ new Map();
+    const bookings = /* @__PURE__ */ new Map();
+    const dates = /* @__PURE__ */ new Map();
     const fundsCodes = /* @__PURE__ */ new Map();
     const intradayStatements = /* @__PURE__ */ new Set();
+    for (const { tag } of list2) {
+      if (tag === "20") statement++;
+      if (tag === "34F" || tag === "13D" || tag === "13") intradayStatements.add(statement);
+    }
+    statement = -1;
     let last2 = null;
+    function noteDay(day2) {
+      const days = dates.get(statement) ?? [];
+      days.push(day2);
+      dates.set(statement, days);
+    }
     for (const field2 of list2) {
       if (field2.tag === "20") {
         statement++;
-        intraday = false;
         last2 = null;
         continue;
       }
@@ -14693,28 +14740,35 @@ ${line}`;
         accountIds.add(value.replace(/\s/g, "").toUpperCase());
         iban ?? (iban = findIban(value));
         accountNumber || (accountNumber = value.split("/").pop().replace(/[^0-9]/g, ""));
-      } else if (field2.tag === "34F" || field2.tag === "13D" || field2.tag === "13") {
-        intraday = true;
-        intradayStatements.add(statement);
       } else if (field2.tag === "60F" || field2.tag === "60M") {
+        if (field2.tag === "60F") noteDay(date6(field2.value.trim().slice(1, 7)));
         const bal = balanceOf(field2.value);
         if (bal) {
           openings.set(statement, bal);
           currency = bal.currency;
         }
       } else if (field2.tag === "62F" || field2.tag === "62M") {
+        if (field2.tag === "62F") noteDay(date6(field2.value.trim().slice(1, 7)));
         const bal = field2.tag === "62F" ? balanceOf(field2.value) : null;
         if (bal) closings.set(statement, bal);
         last2 = null;
       } else if (field2.tag === "61") {
         last2 = null;
         const [first] = field2.value.split("\n");
-        const m = LINE_61.exec(first.trim());
-        const valueDate = m ? date6(m[1]) : null;
-        const amount2 = m ? amountOf(m[5]) : null;
-        if (!m || !valueDate || !amount2 || intraday) {
+        if (intradayStatements.has(statement)) {
           skipped++;
-          if (!intraday) unreadableStatements.add(statement);
+          continue;
+        }
+        const line = first.trim();
+        const m = LINE_61.exec(line);
+        const dateFields = /^(\d{6})(\d{4})?/.exec(line);
+        const valueDate = dateFields ? date6(dateFields[1]) : null;
+        const day2 = valueDate ? bookingDay2(valueDate, dateFields?.[2]) : null;
+        noteDay(day2 ?? valueDate);
+        const amount2 = m ? amountOf(m[5]) : null;
+        if (!m || !valueDate || !day2 || !amount2) {
+          skipped++;
+          unreadableStatements.set(statement, (unreadableStatements.get(statement) ?? 0) + 1);
           continue;
         }
         if (m[4]) {
@@ -14724,17 +14778,19 @@ ${line}`;
         }
         const debit = m[3] === "D" || m[3] === "RC";
         last2 = {
-          bookingDate: `${bookingDate(valueDate, m[2])}T00:00:00.000Z`,
+          bookingDate: `${day2}T00:00:00.000Z`,
           valueDate: `${valueDate}T00:00:00.000Z`,
           amount: debit ? negate(amount2) : amount2,
           currency,
           description: "(no description)",
           counterparty: null,
           raw: { ":61:": field2.value, ":86:": "" },
-          idFields: field2.value.trim(),
-          statement
+          idFields: field2.value.trim()
         };
         transactions.push(last2);
+        const own = bookings.get(statement) ?? [];
+        own.push(last2);
+        bookings.set(statement, own);
       } else if (field2.tag === "86" && last2) {
         const d = details86(field2.value);
         last2.description = d.text || d.kind || d.name || "(no description)";
@@ -14745,16 +14801,30 @@ ${line}`;
         last2 = null;
       }
     }
-    for (const [index, opening] of openings) {
-      const closing2 = closings.get(index);
-      if (accountIds.size > 1 || closing2?.currency !== currency || opening.currency !== currency || intradayStatements.has(index) || unreadableStatements.has(index)) continue;
+    const statementProblems = [];
+    let skippedBookedCount = 0;
+    for (let index = -1; index <= statement; index++) {
+      if (intradayStatements.has(index)) continue;
+      const opening = openings.get(index), closing2 = closings.get(index);
+      const own = bookings.get(index) ?? [];
+      const statementCurrency = opening?.currency ?? closing2?.currency ?? own[0]?.currency;
+      const unreadable = unreadableStatements.get(index) ?? 0;
       const codes = fundsCodes.get(index);
-      if (codes && (codes.size !== 1 || !codes.has(currency.slice(-1)))) continue;
-      const own = transactions.filter((t) => t.statement === index);
-      if (!own.every((t, i2) => t.currency === currency && (i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate))) continue;
+      const otherCurrency = codes && (codes.size !== 1 || !codes.has(statementCurrency?.slice(-1) ?? ""));
+      if (unreadable || otherCurrency || own.some((t) => t.currency !== statementCurrency)) {
+        skippedBookedCount += unreadable;
+        statementProblems.push(statementProblem("skippedBooked", dates.get(index) ?? []));
+        continue;
+      }
+      if (!opening || !closing2 || closing2.currency !== opening.currency) continue;
       let running = opening.amount;
       const after = own.map((t) => running = addAmounts(running, t.amount));
-      if (sameAmount(running, closing2.amount)) own.forEach((t, i2) => {
+      if (!sameAmount(running, closing2.amount)) {
+        statementProblems.push(statementProblem("mismatch", dates.get(index) ?? []));
+        continue;
+      }
+      if (accountIds.size > 1 || opening.currency !== currency || !own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) continue;
+      own.forEach((t, i2) => {
         t.balance = after[i2];
         t.balanceChecked = true;
       });
@@ -14765,8 +14835,10 @@ ${line}`;
     return {
       format: "mt940",
       account,
-      transactions: transactions.map(({ idFields: _, statement: __, ...t }, i2) => ({ externalId: ids[i2], ...t })),
-      skipped
+      transactions: transactions.map(({ idFields: _, ...t }, i2) => ({ externalId: ids[i2], ...t })),
+      skipped,
+      ...skippedBookedCount ? { skippedBookedCount } : {},
+      ...statementProblems.length ? { statementProblems } : {}
     };
   }
 
@@ -14817,9 +14889,9 @@ ${line}`;
     return table ? { format: "csv", separator, headerRow: table.headerRow } : { format: "unknown", reason: "noTable" };
   }
   function isoTransactions(file) {
-    return file.transactions.map(({ bookingDate: bookingDate2, valueDate, ...txn }) => ({
+    return file.transactions.map(({ bookingDate, valueDate, ...txn }) => ({
       ...txn,
-      bookingDate: bookingDate2.toISOString(),
+      bookingDate: bookingDate.toISOString(),
       ...valueDate === void 0 ? {} : { valueDate: valueDate?.toISOString() ?? null }
     }));
   }
@@ -16891,9 +16963,9 @@ ${line}`;
   function isoDates(file) {
     return {
       ...file,
-      transactions: file.transactions.map(({ bookingDate: bookingDate2, valueDate, ...txn }) => ({
+      transactions: file.transactions.map(({ bookingDate, valueDate, ...txn }) => ({
         ...txn,
-        bookingDate: bookingDate2.toISOString(),
+        bookingDate: bookingDate.toISOString(),
         ...valueDate === void 0 ? {} : { valueDate: valueDate?.toISOString() ?? null }
       }))
     };

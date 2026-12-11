@@ -51,6 +51,150 @@ struct AccountsIntegrationTests {
         #expect(try await restored.dashboard().accounts == accounts)
     }
 
+    private func camt(_ body: String, name: String = "statement.xml") -> ImportFile {
+        ImportFile(name: name, data: Data("""
+            <Document><BkToCstmrStmt><Stmt>
+              <Acct><Id><IBAN>DE55120300000000556699</IBAN></Id><Ccy>EUR</Ccy></Acct>
+              \(body)
+            </Stmt></BkToCstmrStmt></Document>
+            """.utf8))
+    }
+
+    private func balance(_ code: String, _ amount: String) -> String {
+        """
+        <Bal><Tp><CdOrPrtry><Cd>\(code)</Cd></CdOrPrtry></Tp>
+          <Amt Ccy="EUR">\(amount)</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+        """
+    }
+
+    private func entry(_ day: String, amount: String, ref: String) -> String {
+        """
+        <Ntry><Amt Ccy="EUR">\(amount)</Amt><CdtDbtInd>DBIT</CdtDbtInd>
+          <BookgDt><Dt>\(day)</Dt></BookgDt><AcctSvcrRef>\(ref)</AcctSvcrRef></Ntry>
+        """
+    }
+
+    enum MiddleStatement: CaseIterable {
+        case skippedFirstDay, skippedLastDay, mismatch, missingClosing
+    }
+
+    @Test(arguments: MiddleStatement.allCases)
+    func unreliableStatementsBreakAccountsAcrossTheWholePeriod(kind: MiddleStatement) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let period = "<FrToDt><FrDtTm>2026-10-06T00:00:00</FrDtTm><ToDtTm>2026-10-09T23:59:59</ToDtTm></FrToDt>"
+        var body = period + balance("OPBD", "107.67") + entry("2026-10-07", amount: "1.00", ref: "FICT-MIDDLE")
+        switch kind {
+        case .skippedFirstDay: body += entry("2026-10-06", amount: "unreadable", ref: "FICT-SKIPPED")
+        case .skippedLastDay: body += entry("2026-10-09", amount: "unreadable", ref: "FICT-SKIPPED")
+        case .mismatch: body += balance("CLBD", "106.66")
+        case .missingClosing: break
+        }
+        let middle = ImportAttempt(file: camt(body, name: "middle.xml"))
+        let later = camt(balance("OPBD", "106.67") + balance("CLBD", "105.67")
+                         + entry("2026-10-12", amount: "1.00", ref: "FICT-LATER"))
+        let results = try await phone.importFiles(attempts: [
+            ImportAttempt(file: statement(checked: true)), middle, ImportAttempt(file: later)
+        ])
+        #expect(results.map(\.added) == [2, 1, 1])
+        let skipped = kind == .skippedFirstDay || kind == .skippedLastDay ? 1 : 0
+        #expect(results[1].skippedBookedCount == skipped)
+        let dashboard = try await phone.dashboard()
+        let days = try #require(dashboard.byMonth["2026-10"]?.dayBalance)
+        #expect(days[4] == 107.67 && days[11] == 105.67)
+        let record = try #require(try await phone.export().imports.first { $0.id == middle.id })
+        if kind == .missingClosing {
+            #expect(Array(days[5...8]) == [107.67, 106.67, 106.67, 106.67])
+            #expect(record.balanceBreakFirstDay == nil && record.balanceBreakLastDay == nil)
+        } else {
+            #expect(days[5...8].allSatisfy { $0 == nil })
+            #expect(record.balanceBreakFirstDay == "2026-10-06" && record.balanceBreakLastDay == "2026-10-09")
+            try await phone.setImportLeftOut(middle.id, to: true)
+            #expect(try await phone.dashboard().byMonth["2026-10"]?.dayBalance[5...8].allSatisfy { $0 == nil } == true)
+            let copy = try #require(try await phone.importFiles([middle.file]).first)
+            #expect(copy.added == 0 && copy.already == 1)
+            let repeated = try await phone.export().imports.filter { $0.fileName == middle.file.name }
+            #expect(repeated.count == 2 && repeated.allSatisfy {
+                $0.balanceBreakFirstDay == "2026-10-06" && $0.balanceBreakLastDay == "2026-10-09"
+            })
+            #expect(try await phone.dashboard().byMonth["2026-10"]?.dayBalance[5...8].allSatisfy { $0 == nil } == true)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func allSkippedRecordsTheImportAndUsesAccountHistoryWhenUndated(hasHistory: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        if hasHistory { _ = try await phone.importFiles([statement(checked: true)]) }
+        let file = camt("<Ntry><Amt Ccy=\"EUR\">unreadable</Amt></Ntry>")
+        let attempt = ImportAttempt(file: file)
+        let result = try #require(try await phone.importFiles(attempts: [attempt]).first)
+        #expect(result.added == 0 && result.skippedBookedCount == 1 && result.accountID != nil)
+        let record = try #require(try await phone.export().imports.first { $0.id == attempt.id })
+        let importedDay = LedgerExport.day(record.importedAt)
+        let storedDay = hasHistory ? "2026-10-02" : importedDay
+        #expect(record.balanceBreakFirstDay == min(storedDay, importedDay))
+        #expect(record.balanceBreakLastDay == max(storedDay, importedDay))
+        let replay = try #require(try await phone.importFiles(attempts: [attempt]).first)
+        #expect(replay.replayedAttempt && replay.skippedBookedCount == 1)
+        #expect(try await phone.export().imports.filter { $0.id == attempt.id }.count == 1)
+        if hasHistory, importedDay >= "2026-10-03" {
+            #expect(try await phone.dashboard().accounts?.latest.totalCents == nil)
+        }
+    }
+
+    @Test(arguments: [11, 12], [false, true])
+    func statementBreakBackupRestoresCompatibleSchemas(schema: Int, includesMarker: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([camt(entry("2026-10-02", amount: "unreadable", ref: "FICT-SKIPPED"))])
+        let exported = try await phone.export()
+        var record = try #require(exported.imports.first)
+        if !includesMarker {
+            record.balanceBreakFirstDay = nil
+            record.balanceBreakLastDay = nil
+        }
+        let backup = LedgerExport(schema: schema, exported: exported.exported, accounts: exported.accounts,
+                                  payments: [], categories: [], learned: [], layouts: [], imports: [record])
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        try await restored.restore(backup.encoded())
+        let restoredRecord = try #require(try await restored.export().imports.first)
+        let expected = schema == 12 && includesMarker ? "2026-10-02" : nil
+        #expect(restoredRecord.balanceBreakFirstDay == expected && restoredRecord.balanceBreakLastDay == expected)
+    }
+
+    enum BadBreak: CaseIterable { case halfSet, reversed, malformed }
+
+    @Test(arguments: BadBreak.allCases)
+    func restoreRefusesInvalidStatementBreaks(kind: BadBreak) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let account = LedgerAccount(id: "fictional", name: "Fictional bank", currency: "EUR")
+        var record = LedgerImport(id: UUID(), account: account.id, fileName: "fictional.xml", importedAt: .now,
+                                  earlier: false, newCount: 0, alreadyCount: 0, markedCount: 0,
+                                  balanceBreakFirstDay: "2026-10-02", balanceBreakLastDay: "2026-10-06")
+        switch kind {
+        case .halfSet: record.balanceBreakFirstDay = nil
+        case .reversed: record.balanceBreakFirstDay = "2026-10-07"
+        case .malformed: record.balanceBreakLastDay = "2026-02-30"
+        }
+        let backup = LedgerExport(schema: 12, exported: "2026-10-30", accounts: [account], payments: [],
+                                  categories: [], learned: [], layouts: [], imports: [record])
+        await #expect(throws: LedgerError.invalidExport("statement balance break")) {
+            try await phone.restore(backup.encoded())
+        }
+        #expect(try await phone.ledger.importRecords().isEmpty)
+    }
+
+    @Test(arguments: [0, 1, 3])
+    func importSummaryUsesTheBookedSkipCount(count: Int) {
+        let summary = ImportWording.summary([PhoneImportResult(name: "statement.xml", skippedBookedCount: count)],
+                                            language: .english)
+        let base = "0 new · 0 already there · 0 sorted · 0 not sorted"
+        let expected = switch count {
+        case 0: base
+        case 1: base + "\n1 booking couldn't be read."
+        default: base + "\n3 bookings couldn't be read."
+        }
+        #expect(summary == expected)
+    }
+
     @Test func aCheckedStatementCannotAnchorARedatedBookingWithTheSameReference() async throws {
         let phone = try await PhoneCountingTests.backend()
         _ = try await phone.importFiles([statement(checked: false)])

@@ -432,6 +432,46 @@
         }
       }
     },
+    "%lld bookings couldn't be read." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Buchung konnte nicht gelesen werden."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Buchungen konnten nicht gelesen werden."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld booking couldn't be read."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bookings couldn't be read."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld cash entries" : {
       "localizations" : {
         "de" : {
@@ -8119,6 +8159,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das hat Aresium vom Beleg gelesen:"
+          }
+        }
+      }
+    },
+    "This link touches a payback that couldn't be read. Remove the unreadable link, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Verknüpfung betrifft eine Rückzahlung, die nicht gelesen werden konnte. Entferne die unlesbare Verknüpfung und versuch es dann noch mal."
           }
         }
       }

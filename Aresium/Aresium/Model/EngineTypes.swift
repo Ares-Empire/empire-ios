@@ -90,6 +90,12 @@ nonisolated struct BankName: Codable, Equatable, Sendable {
     let name: String
 }
 
+nonisolated struct StatementProblem: Codable, Equatable, Sendable {
+    let reason: String
+    let firstDay: String?
+    let lastDay: String?
+}
+
 /// What `readBankFile` returns. An unknown CSV comes back without payments and with `needsLayout`: the person confirms
 /// a layout, which is saved, and the file is read again with it.
 nonisolated struct BankFile: Codable, Equatable, Sendable {
@@ -99,6 +105,8 @@ nonisolated struct BankFile: Codable, Equatable, Sendable {
     var account: BankAccount?
     let transactions: [BankTxn]
     var skipped: Int?
+    var skippedBookedCount: Int?
+    var statementProblems: [StatementProblem]?
     var layout: CsvLayout?
     var encoding: String?
     var needsLayout: LayoutGuess?
@@ -358,7 +366,7 @@ nonisolated struct EnginePhoneLedger: Codable, Equatable, Sendable {
     }
 
     struct Break: Codable, Equatable, Sendable {
-        enum Reason: String, Codable, Sendable { case leftOutBooking, deletedBooking, leftOutBalance }
+        enum Reason: String, Codable, Sendable { case leftOutBooking, deletedBooking, leftOutBalance, unreliableStatement }
         let accountId: String
         let firstDay: String
         let lastDay: String

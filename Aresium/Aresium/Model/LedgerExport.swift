@@ -316,6 +316,14 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
                   record.earlier ? (record.fileName == nil && earlierAccounts.insert(record.account).inserted)
                                  : (record.fileName?.isEmpty == false)
             else { throw LedgerError.invalidExport("import record") }
+            if let count = record.skippedBookedCount, count < 0 {
+                throw LedgerError.invalidExport("skipped booking count")
+            }
+            if record.balanceBreakFirstDay != nil || record.balanceBreakLastDay != nil {
+                guard let first = record.balanceBreakFirstDay, let last = record.balanceBreakLastDay,
+                      Self.isDay(first), Self.isDay(last), first <= last
+                else { throw LedgerError.invalidExport("statement balance break") }
+            }
         }
         let byPayment = Dictionary(payments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var keys = Set<String>()

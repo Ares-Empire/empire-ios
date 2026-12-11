@@ -11,6 +11,9 @@ nonisolated struct LedgerImport: Codable, Equatable, Identifiable, Sendable {
     let alreadyCount: Int
     let markedCount: Int
     var isLeftOut = false
+    var balanceBreakFirstDay: String?
+    var balanceBreakLastDay: String?
+    var skippedBookedCount: Int?
 }
 
 nonisolated struct ImportListEntry: Equatable, Identifiable, Sendable {
@@ -108,9 +111,29 @@ extension PhoneLedger {
              at date: Date = .now) throws -> AddedPayments {
         if let (_, counts) = try recordedImport(attemptID) { return counts }
         let accountID = account.id
-        var added = AddedPayments(accountName: account.name)
-        guard !file.transactions.isEmpty else { return added }
+        var added = AddedPayments(accountName: account.name, skippedBookedCount: file.skippedBookedCount ?? 0)
+        let problems = file.statementProblems ?? []
+        guard !file.transactions.isEmpty || !problems.isEmpty else { return added }
         let stored = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == accountID }))
+        var breakDays: [String] = []
+        if !problems.isEmpty {
+            breakDays = file.transactions.map(\.day).filter(LedgerExport.isDay)
+            var needsFallback = false
+            for problem in problems {
+                if let first = problem.firstDay, let last = problem.lastDay,
+                   LedgerExport.isDay(first), LedgerExport.isDay(last), first <= last {
+                    breakDays.append(contentsOf: [first, last])
+                } else {
+                    needsFallback = true
+                }
+            }
+            if needsFallback {
+                breakDays.append(LedgerExport.day(date))
+                if let earliest = stored.lazy.map(\.bookingDate).filter(LedgerExport.isDay).min() {
+                    breakDays.append(earliest)
+                }
+            }
+        }
         let rows = file.transactions.map { txn in
             (key: LedgerPayment.key(account: accountID, source: file.source, externalId: txn.externalId), txn: txn)
         }
@@ -251,9 +274,13 @@ extension PhoneLedger {
             }
             added.added = added.newIDs.count
             let record = LedgerImport(id: attemptID, account: accountID, fileName: fileName, importedAt: date,
-                                      earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked)
+                                      earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked,
+                                      balanceBreakFirstDay: breakDays.min(), balanceBreakLastDay: breakDays.max(),
+                                      skippedBookedCount: file.skippedBookedCount)
             modelContext.insert(StoredImport(record))
-            modelContext.insert(StoredFollowUp(importID: attemptID, paymentIDs: added.newIDs, at: date))
+            if !rows.isEmpty {
+                modelContext.insert(StoredFollowUp(importID: attemptID, paymentIDs: added.newIDs, at: date))
+            }
         }
         return added
     }
@@ -268,7 +295,8 @@ extension PhoneLedger {
         let newIDs = due.first?.paymentIDs ?? []
         let name = try account(record.account)?.name ?? record.account
         return (record.value, AddedPayments(newIDs: newIDs, already: record.alreadyCount, accountName: name,
-                                           added: record.newCount, marked: record.markedCount))
+                                           added: record.newCount, marked: record.markedCount,
+                                           skippedBookedCount: record.skippedBookedCount ?? 0))
     }
 
     func sortedImportPaymentIDs() throws -> Set<String> {

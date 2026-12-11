@@ -214,6 +214,10 @@ extension PhoneLedger {
         var breaks = try deletionGaps().filter { $0.currency == "EUR" }.map {
             EnginePhoneLedger.Break(accountId: $0.account, firstDay: $0.firstDay, lastDay: $0.lastDay, reason: .deletedBooking)
         }
+        for record in admission.records.values {
+            guard let first = record.balanceBreakFirstDay, let last = record.balanceBreakLastDay else { continue }
+            breaks.append(.init(accountId: record.account, firstDay: first, lastDay: last, reason: .unreliableStatement))
+        }
         var seen = Set<EnginePhoneLedger.Observation>()
         for payment in stored where payment.currency == "EUR" {
             let reason: EnginePhoneLedger.Break.Reason?

@@ -27,8 +27,8 @@ Read this page, then only the topic file for your task.
 - Delete Aresium data and the lock's "Forgot the code?" remove the local store, sums, message settings and history
   and the bank outbox.
 - It never registers a push device: messages are local only (`UNUserNotificationCenter`, alert and sound, no badge).
-- A SwiftData model change always adds the next schema version, never edits one in place; every older export keeps
-  restoring.
+- A SwiftData model change adds the next schema version once an uploaded build has saved that schema. Every older
+  export keeps restoring.
 - The bank's original fields stay as they came: sorting, learning and receipt matching use them, and stored learning
   and rename rules stay keyed by merchant (display grouping may use a shop identity or an own name).
 - The engine bundle is never edited by hand and its patterns are never copied into Swift; a new engine layout field

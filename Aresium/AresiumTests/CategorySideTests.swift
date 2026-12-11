@@ -267,6 +267,63 @@ struct CategorySideTests {
         #expect(outcomes.isEmpty && observer.token == revision)
         #expect(try await phone.ledger.countedPayment(row.id)?.category == "friends")
         #expect(try await !phone.categories().hasOtherSide("selling-things"))
+        #expect(editor.canRetrySave && !editor.canSave)
+        await editor.retrySave()
+        #expect(editor.currentCategory == "Friends" && editor.saveError == nil)
+        #expect(outcomes.isEmpty && observer.token == revision)
+        editor.pickFromOtherSide("Selling things")
+        await editor.save()
+        #expect(try await phone.ledger.countedPayment(row.id)?.category == "selling-things")
+    }
+
+    @Test(arguments: [false, true])
+    func oneRetryReloadsTheBatchAfterAStaleCategoryOptionEdit(creating: Bool) async throws {
+        let (phone, dashboard) = try await world()
+        try await phone.setOtherSide(true, for: "selling-things")
+        await dashboard.reloadIfCategoriesChanged()
+        let row = try #require(dashboard.dashboard?.transactions.first { $0.amount < 0 })
+        let route = DashboardRoute(category: row.categoryName, side: .expenses, month: row.month)
+        let editor = SelectionCategoryChange(ids: [row.id], route: route, store: dashboard) { _ in }
+        _ = try await phone.switchCategory(id: row.id, to: "Friends")
+        let observer = await phone.ledger.batchObserver()
+        let revision = observer.token
+
+        if creating {
+            editor.newCategory.name = "Fictional Classes"
+            #expect(await editor.createCategory() == nil)
+            #expect(try await phone.categories().custom.isEmpty)
+        } else {
+            await editor.stopOffering("Selling things")
+            #expect(try await phone.categories().hasOtherSide("selling-things"))
+        }
+        #expect(editor.saveError == BatchChangeError.changed.errorDescription)
+        #expect(editor.canRetrySave && !editor.canSave)
+        #expect(observer.token == revision)
+        await editor.retrySave()
+        #expect(editor.currentCategory == "Friends" && editor.saveError == nil)
+        #expect(observer.token == revision)
+    }
+
+    @Test func batchCategoryOptionEditReloadsTheSummaryWithItsRevision() async throws {
+        let (phone, dashboard) = try await world()
+        try await phone.setOtherSide(true, for: "selling-things")
+        await dashboard.reloadIfCategoriesChanged()
+        let row = try #require(dashboard.dashboard?.transactions.first { $0.amount < 0 })
+        let route = DashboardRoute(category: row.categoryName, side: .expenses, month: row.month)
+        let editor = SelectionCategoryChange(ids: [row.id], route: route, store: dashboard) { _ in }
+        try #require(editor.currentCategory != "Friends")
+
+        // The category option is saved before the dashboard reads the ledger again.
+        phone.beforeWork = { work in
+            guard work == .dashboard else { return }
+            phone.beforeWork = nil
+            try await phone.ledger.setCategory(row.id, category: "friends", extras: [], source: .manual)
+        }
+        await editor.stopOffering("Selling things")
+
+        #expect(editor.saveError == nil)
+        #expect(editor.summary.currentCategory == "Friends" && editor.heading?.current == "Friends")
+        #expect(try await !phone.categories().hasOtherSide("selling-things"))
     }
 
     @Test(arguments: [CategorySide.spend, .income])
