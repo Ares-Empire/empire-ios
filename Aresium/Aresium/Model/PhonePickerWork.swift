@@ -158,6 +158,8 @@ extension PhoneLedger {
                                identities: snapshot.shops, enabled: preferences.ownNames)
         }
         dashboard.ledgerRevision = counted.token
+        dashboard.typedBalanceAccounts = Set(accounts.filter { $0.typedBalance != nil }.map(\.id))
+        dashboard.everyImportLeftOut = admission.everyImportLeftOut(stored)
         dashboard.reviewAccounts = Dictionary(grouping: payments.filter { $0.bookingDate <= today }, by: { String($0.bookingDate.prefix(7)) })
             .mapValues { Set($0.map(\.account)) }
         if observer.value == revision {

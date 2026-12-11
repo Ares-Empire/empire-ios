@@ -452,6 +452,8 @@ final class PhoneDataModel {
     private(set) var message: String?
     private(set) var problem: String?
     private(set) var isWorking = false
+    /// Settings opens on Imports (brief 426d: Numbers' way there while no payment counts); Settings clears it.
+    var opensImports = false
     @ObservationIgnored private let holder: PhoneStoreHolder
     @ObservationIgnored private let directory: URL
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "phone-data")

@@ -92,6 +92,14 @@ nonisolated struct PaymentAdmission {
     func includes(_ membership: Set<UUID>, updating id: UUID? = nil, leftOut: Bool = false) -> Bool {
         membership.contains { $0 == id ? !leftOut : records[$0]?.isLeftOut == false }
     }
+
+    /// There is an import that brought these payments, and every such import is left out (brief 426d: Numbers then
+    /// offers Imports). Read from the imports' own state, not from the rows the numbers show: a booking after today, a
+    /// malformed payment or PayPal's bank funding has no row yet its import still counts (review of 426d, #2).
+    func everyImportLeftOut(_ payments: [LedgerPayment]) -> Bool {
+        let suppliers = Set(payments.compactMap(membership).joined())
+        return !suppliers.isEmpty && suppliers.allSatisfy { records[$0]?.isLeftOut == true }
+    }
 }
 
 extension PhoneLedger {

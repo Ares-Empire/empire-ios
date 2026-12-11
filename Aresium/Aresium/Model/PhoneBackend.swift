@@ -111,11 +111,15 @@ nonisolated enum ImportWording {
         let joined = results.reduce(0) { $0 + $1.receiptsJoined }
         if joined > 0 { line += " · " + language.string("\(joined) receipts joined") }
         if failed > 0 { line += " · " + language.string("\(failed) files failed") }
-        let skipped = results.reduce(0) { $0 + $1.skippedBookedCount }
-        if skipped > 0 {
-            line += "\n" + language.string("\(skipped) bookings couldn't be read.")
-        }
         return line
+    }
+
+    /// Bookings the files had but could not be read (brief 426e), as a line of its own under the summary, in the warning
+    /// tone (brief 426d); nil when every booking was read.
+    static func unread(_ results: [PhoneImportResult], language: AppLanguage = .current) -> String? {
+        let skipped = results.reduce(0) { $0 + $1.skippedBookedCount }
+        guard skipped > 0 else { return nil }
+        return language.string("\(skipped) bookings couldn't be read.")
     }
 }
 
@@ -267,11 +271,18 @@ final class PhoneBackend {
     @ObservationIgnored var beforeWork: ((Work) async throws -> Void)?
     @ObservationIgnored var beforeReceiptJoin: ((LedgerReceipt, String) async throws -> Void)?
     @ObservationIgnored var beforeSort: (() async throws -> Void)?
+    /// `-sampleAccounts failure` (brief 426d): every dashboard carries these accounts, as the engine sends a failure.
+    @ObservationIgnored var accountsFailure: AccountsProjection?
     #endif
 
     func dashboard(language: AppLanguage = .current) async throws -> Dashboard {
         #if DEBUG
         try await beforeWork?(.dashboard)
+        if let accountsFailure {
+            var dashboard = try await buildDashboard(language: language)
+            dashboard.accounts = accountsFailure
+            return dashboard
+        }
         #endif
         return try await buildDashboard(language: language)
     }

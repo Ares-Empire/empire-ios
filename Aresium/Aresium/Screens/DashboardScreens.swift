@@ -190,6 +190,8 @@ struct DashboardStack<Top: View, Root: View>: View {
     /// A name's page asked for in the day's sheet (a row's All, a payment's "All from"): pushed once the sheet has
     /// gone, so it is one on the dashboard's stack with the arrow and the back swipe.
     @State private var afterDay: DashboardRoute?
+    /// The typed-balance sheet of an account on the Accounts page (brief 426d), from its "Type balance" or its pen.
+    @State private var typedBalance: TypedBalanceModel?
     @Environment(\.dashboardCover) private var cover
 
     var body: some View {
@@ -213,7 +215,8 @@ struct DashboardStack<Top: View, Root: View>: View {
                         FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
                                          shortcuts: rows, pick: open)
                     } else if let month = route.accountsMonth {
-                        AccountsMonthScreen(store: store, month: month, palette: palette)
+                        AccountsMonthScreen(store: store, month: month, palette: palette, band: band,
+                                            typeBalance: typeBalance)
                     } else if let month = route.monthPage {
                         pages(.month(month), opensOn: route.side)
                     } else if route.overview {
@@ -270,7 +273,18 @@ struct DashboardStack<Top: View, Root: View>: View {
         .sheet(item: $place.quickSort) { flow in
             QuickSortSheet(flow: flow, palette: palette)
         }
-        .asksForWindow { [place.day?.id, place.quickSort?.id] }
+        // The typed-balance sheet (brief 426d): it saves through the store, which reloads the page it lies over.
+        .sheet(item: $typedBalance) { model in
+            TypedBalanceSheet(model: model)
+        }
+        .asksForWindow { [place.day?.id, place.quickSort?.id, typedBalance?.id] }
+    }
+
+    /// "Type balance" or the pen on an account of the Accounts page: its sheet, named as the page names the account.
+    private func typeBalance(_ accountID: String) {
+        guard cover?.link == nil else { return }
+        let name = store.dashboard?.accountNames[accountID] ?? String(localized: "Account")
+        typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store)
     }
 
     /// A month's page or Overview's.
@@ -366,6 +380,8 @@ struct StartScreen: View {
     var openDay: ((DayRoute) -> Void)? = nil
     /// The category list over the dashboard, from the card shown while no category is chosen (brief 215).
     var openCategories: (() -> Void)? = nil
+    /// Settings → Imports, from Numbers' empty message while no payment counts (brief 426d; nil: not offered).
+    var openImports: (() -> Void)? = nil
     let pick: (DashboardRoute) -> Void
 
     var body: some View {
@@ -374,7 +390,7 @@ struct StartScreen: View {
         switch layout.start {
         case .numbers:
             NumbersScreen(store: store, palette: palette, scope: shown, band: band, openGuide: openGuide,
-                          openCategories: openCategories, rest: rest, pick: pick)
+                          openCategories: openCategories, openImports: openImports, rest: rest, pick: pick)
         case .pages:
             VStack(spacing: 0) {
                 Picker("Range", selection: $current) {

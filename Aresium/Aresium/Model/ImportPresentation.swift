@@ -103,11 +103,37 @@ nonisolated enum ImportPresentation {
         return counts + " · " + language.string("\(record.markedCount) marked at import")
     }
 
+    /// The line above Leave out / Take back in (brief 426d): what the button does to the import's payments. There is no
+    /// confirmation, as taking it back in undoes leaving it out.
     static func transition(_ entry: ImportListEntry, language: AppLanguage = .current) -> String {
+        let moving = entry.transitionCount, all = entry.memberCount
+        if all == 0 { return language.string("It has no payments.") }
         if entry.record.isLeftOut {
-            return language.string("\(entry.transitionCount) of \(entry.memberCount) payments return to the numbers.")
+            if moving == 0 { return language.string("Its payments count already: other imports have them too.") }
+            if moving < all {
+                return language.string("Taking it back in brings \(moving) of its \(all) payments back into the numbers. Other imports already count the rest.")
+            }
+            return all == 1 ? language.string("Taking it back in brings its payment back into the numbers.")
+                : language.string("Taking it back in brings all \(all) of its payments back into the numbers.")
         }
-        return language.string("\(entry.transitionCount) of \(entry.memberCount) payments leave the numbers.")
+        if moving == 0 { return language.string("Its payments stay in the numbers when it is left out: other imports have them too.") }
+        if moving < all {
+            return language.string("Leaving it out takes \(moving) of its \(all) payments out of the numbers. Other imports keep the rest in.")
+        }
+        return all == 1 ? language.string("Leaving it out takes its payment out of the numbers.")
+            : language.string("Leaving it out takes all \(all) of its payments out of the numbers.")
+    }
+
+    /// The list's problem lines at its top (brief 426d): payments whose imports can't be read, which stay outside the
+    /// numbers; and balances that can't be read, which block an export.
+    static func damagedMemberships(_ count: Int, language: AppLanguage = .current) -> String {
+        count == 1 ? language.string("1 payment is outside the numbers: which import it came from can’t be read.")
+            : language.string("\(count) payments are outside the numbers: which imports they came from can’t be read.")
+    }
+
+    static func unreadableBalances(_ count: Int, language: AppLanguage = .current) -> String {
+        count == 1 ? language.string("Export is blocked: a balance can’t be read on 1 entry.")
+            : language.string("Export is blocked: balances can’t be read on \(count) entries.")
     }
 
     static func openChecks(_ count: Int, language: AppLanguage = .current) -> String {
@@ -222,60 +248,100 @@ nonisolated enum ImportPresentation {
         var note: String? = nil
     }
 
+    /// Removing a copy (the check after an import): what happens to the payments, as the deletion says it, then, when the
+    /// payment kept was outside the numbers and the copy's import brings it in, that it comes back with what hangs on it.
     static func merge(_ plan: ImportMergePlan, list: PhoneCategoryList?, language: AppLanguage) -> [String] {
         var lines = deletion(plan.effects, earlier: false, language: language).items
         if let returning = plan.reactivation {
             let payment = returning.payment
             let category = payment.category.flatMap { list?.name(of: $0) } ?? language.string("Not sorted")
-            lines.append([language.string("Take back in"), payment.place, amount(payment, language: language), category]
-                .joined(separator: " · "))
+            let details = [payment.place, amount(payment, language: language), category].joined(separator: " · ")
+            lines.append(language.string("The payment you keep comes back into the numbers: \(details)."))
             if let receipt = returning.joinedReceipt {
-                lines.append([language.string("Receipt"), receipt.shop ?? "", ReceiptPageWording.amount(receipt, language: language)]
-                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                let receiptDetails = [receipt.shop ?? "", ReceiptPageWording.amount(receipt, language: language)]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")
+                lines.append(language.string("Its receipt comes back with it: \(receiptDetails)."))
             }
-            if !returning.paybacks.isEmpty {
-                let key = payment.amountValue < 0 ? language.string("Paid back") : language.string("Pays back")
-                lines.append([key, String(returning.paybacks.count)].joined(separator: " · "))
+            let paybacks = returning.paybacks.count
+            if paybacks > 0 {
+                if payment.amountValue < 0 {
+                    lines.append(paybacks == 1 ? language.string("1 payment that paid it back counts against it again.")
+                        : language.string("\(paybacks) payments that paid it back count against it again."))
+                } else {
+                    lines.append(paybacks == 1 ? language.string("It pays back 1 expense again.")
+                        : language.string("It pays back \(paybacks) expenses again."))
+                }
             }
-            if !returning.paidFromReceipts.isEmpty {
-                lines.append([language.string("Paid from"), String(returning.paidFromReceipts.count)].joined(separator: " · "))
-            }
-            if !returning.fixedCostMarks.isEmpty {
-                lines.append([language.string("Fixed costs"), String(returning.fixedCostMarks.count)].joined(separator: " · "))
-            }
+            let paidFrom = returning.paidFromReceipts.count
+            if paidFrom == 1 { lines.append(language.string("1 cash entry is paid from it again.")) }
+            else if paidFrom > 1 { lines.append(language.string("\(paidFrom) cash entries are paid from it again.")) }
+            let notFixed = returning.fixedCostMarks.count { $0.side == .expenses }
+            let notRegular = returning.fixedCostMarks.count - notFixed
+            if notFixed > 0 { lines.append(language.string("It is taken out of fixed costs again, as you chose.")) }
+            if notRegular > 0 { lines.append(language.string("It is taken out of regular income again, as you chose.")) }
         }
         return lines
     }
 
+    /// Deleting an import (brief 426d's words): each line says what happens to the person's payments and what hangs on
+    /// them, in one short sentence; the plan's figures only.
     static func deletion(_ plan: ImportDeletionPlan, earlier: Bool, language: AppLanguage = .current) -> Deletion {
         var lines: [String] = []
-        if !plan.retainedCounted.isEmpty {
-            lines.append(language.string("Payments retained in the numbers: \(plan.retainedCounted.count)."))
+        let staying = plan.retainedCounted.count
+        if staying == 1 { lines.append(language.string("1 payment stays in the numbers: another import has it too.")) }
+        else if staying > 1 {
+            lines.append(language.string("\(staying) payments stay in the numbers: another import has them too."))
         }
-        if !plan.retainedLeftOut.isEmpty {
-            lines.append(language.string("Payments retained outside the numbers: \(plan.retainedLeftOut.count)."))
+        // Every kept payment that only left-out imports have; those of them that count now are named below.
+        let keptOut = plan.retainedLeftOut.count
+        if keptOut == 1 {
+            lines.append(language.string("1 payment is kept outside the numbers: only left-out imports have it."))
+        } else if keptOut > 1 {
+            lines.append(language.string("\(keptOut) payments are kept outside the numbers: only left-out imports have them."))
         }
-        if !plan.newlyLeftOut.isEmpty {
-            lines.append(language.string("Payments newly leaving the numbers: \(plan.newlyLeftOut.count)."))
+        let leaving = plan.newlyLeftOut.count
+        if leaving > 0 {
+            lines.append(leaving == 1 ? language.string("1 payment leaves the numbers: only left-out imports still have it.")
+                : language.string("\(leaving) payments leave the numbers: only left-out imports still have them."))
             lines += plan.newlyLeftOutRows.map { payment in
                 [ReceiptPageWording.shortDate(payment.bookingDate, language: language), payment.place,
                  amount(payment, language: language)].joined(separator: " · ")
             }
         }
-        if plan.provisionalReceipts > 0 {
-            lines.append(language.string("Receipts returning as provisional spending: \(plan.provisionalReceipts)."))
+        if plan.provisionalReceipts == 1 {
+            lines.append(language.string("1 receipt counts as spending on its own while it waits."))
+        } else if plan.provisionalReceipts > 1 {
+            lines.append(language.string("\(plan.provisionalReceipts) receipts count as spending on their own while they wait."))
         }
-        if plan.losesTypedBalance { lines.append(language.string("The account’s typed balance is removed.")) }
-        if plan.declinedReferences > 0 {
-            lines.append(language.string("Declined receipt matches cleared: \(plan.declinedReferences)."))
+        if plan.losesTypedBalance { lines.append(language.string("The balance you typed for this account is removed.")) }
+        // Each payment a receipt's "None of these" turned down: one answer turns down every payment it was offered, so
+        // the count is of payments, not of answers (review of 426d, #7), and a payment two receipts turned down counts
+        // once (fix round 2, #3).
+        if plan.declinedPayments == 1 {
+            lines.append(language.string("1 payment you turned down with “None of these” is forgotten."))
+        } else if plan.declinedPayments > 1 {
+            lines.append(language.string("\(plan.declinedPayments) payments you turned down with “None of these” are forgotten."))
         }
-        if plan.categories > 0 { lines.append(language.string("Categories you chose on \(plan.categories) will be removed.")) }
-        if plan.names > 0 { lines.append(language.string("Names you gave to \(plan.names) will be removed.")) }
+        if plan.categories == 1 { lines.append(language.string("The category you chose for 1 payment is lost.")) }
+        else if plan.categories > 1 {
+            lines.append(language.string("The categories you chose for \(plan.categories) payments are lost."))
+        }
+        if plan.names == 1 { lines.append(language.string("The name you gave 1 payment is lost.")) }
+        else if plan.names > 1 { lines.append(language.string("The names you gave \(plan.names) payments are lost.")) }
         if plan.joinedReceipts == 1 { lines.append(language.string("1 receipt waits for its payment again.")) }
         else if plan.joinedReceipts > 1 { lines.append(language.string("\(plan.joinedReceipts) receipts wait for a payment again.")) }
-        if plan.paidFromReferences > 0 { lines.append(language.string("A cash source is cleared on \(plan.paidFromReferences) entries.")) }
-        if plan.paybacks > 0 { lines.append(language.string("Payback links removed: \(plan.paybacks).")) }
-        if plan.fixedCostMarks > 0 { lines.append(language.string("Fixed-cost marks removed: \(plan.fixedCostMarks).")) }
+        if plan.paidFromReferences == 1 {
+            lines.append(language.string("1 cash entry goes back to Automatic for Paid from."))
+        } else if plan.paidFromReferences > 1 {
+            lines.append(language.string("\(plan.paidFromReferences) cash entries go back to Automatic for Paid from."))
+        }
+        if plan.paybacks == 1 { lines.append(language.string("1 payback link is removed.")) }
+        else if plan.paybacks > 1 { lines.append(language.string("\(plan.paybacks) payback links are removed.")) }
+        if plan.fixedCostMarks == 1 {
+            lines.append(language.string("1 choice you made on fixed costs or regular income is removed."))
+        } else if plan.fixedCostMarks > 1 {
+            lines.append(language.string("\(plan.fixedCostMarks) choices you made on fixed costs or regular income are removed."))
+        }
         if plan.resortedPaybacks.count == 1 {
             lines.append(language.string("Sorting the remaining payments removes 1 payback link."))
         } else if !plan.resortedPaybacks.isEmpty {
@@ -284,7 +350,7 @@ nonisolated enum ImportPresentation {
         if plan.resorted == 1 { lines.append(language.string("1 payment in another import changes category.")) }
         else if plan.resorted > 1 { lines.append(language.string("\(plan.resorted) payments in other imports change category.")) }
         return Deletion(
-            headline: plan.deleted.isEmpty ? language.string("The import entry is removed.")
+            headline: plan.deleted.isEmpty ? language.string("Only the import goes: no payment is deleted.")
                 : plan.deleted.count == 1 ? language.string("1 payment is deleted.")
                 : language.string("\(plan.deleted.count) payments are deleted."),
             items: lines,

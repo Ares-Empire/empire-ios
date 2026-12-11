@@ -7,6 +7,16 @@
     "%@ %@" : {
       "shouldTranslate" : false
     },
+    "%@ PayPal, another month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ PayPal, anderer Monat"
+          }
+        }
+      }
+    },
     "%@ a month" : {
       "localizations" : {
         "de" : {
@@ -77,6 +87,16 @@
         }
       }
     },
+    "%@ cash" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Bargeld"
+          }
+        }
+      }
+    },
     "%@ counted again." : {
       "localizations" : {
         "de" : {
@@ -93,6 +113,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "davon %@ fix"
+          }
+        }
+      }
+    },
+    "%@ in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ im %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ in %2$@"
           }
         }
       }
@@ -207,12 +243,44 @@
         }
       }
     },
+    "%@ out, %@ in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ raus, %@ rein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ out, %2$@ in"
+          }
+        }
+      }
+    },
     "%@ paid back" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ zurückgezahlt"
+          }
+        }
+      }
+    },
+    "%@ paid in, %@ paid out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ eingezahlt, %@ ausgezahlt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ paid in, %2$@ paid out"
           }
         }
       }
@@ -508,6 +576,36 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld cash entries are paid from it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Bargeld-Einträge sind wieder daraus bezahlt."
+          }
+        }
+      }
+    },
+    "%lld cash entries go back to Automatic for Paid from." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei %lld Bargeld-Einträgen steht „Bezahlt aus“ wieder auf Automatisch."
+          }
+        }
+      }
+    },
+    "%lld choices you made on fixed costs or regular income are removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld deiner Entscheidungen zu Fixkosten oder regelmäßigen Einnahmen werden entfernt."
           }
         }
       }
@@ -816,22 +914,18 @@
         }
       }
     },
-    "%lld of %lld payments leave the numbers." : {
+    "%lld of %lld known" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld von %lld Buchungen zählen dann nicht mehr mit."
+            "value" : "%lld von %lld bekannt"
           }
-        }
-      }
-    },
-    "%lld of %lld payments return to the numbers." : {
-      "localizations" : {
-        "de" : {
+        },
+        "en" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld von %lld Buchungen zählen dann wieder mit."
+            "state" : "new",
+            "value" : "%1$lld of %2$lld known"
           }
         }
       }
@@ -842,6 +936,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld schon ganz zurückgezahlt"
+          }
+        }
+      }
+    },
+    "%lld payback links are removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Rückzahlungsverknüpfungen werden entfernt."
           }
         }
       }
@@ -896,6 +1000,26 @@
         }
       }
     },
+    "%lld payments are kept outside the numbers: only left-out imports have them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen bleiben, zählen aber nicht mit: Nur ausgelassene Importe haben sie."
+          }
+        }
+      }
+    },
+    "%lld payments are outside the numbers: which imports they came from can’t be read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen zählen nicht mit: Aus welchen Importen sie stammen, lässt sich nicht lesen."
+          }
+        }
+      }
+    },
     "%lld payments in" : {
       "localizations" : {
         "de" : {
@@ -942,6 +1066,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld Buchungen aus anderen Importen wechseln die Kategorie."
+          }
+        }
+      }
+    },
+    "%lld payments leave the numbers: only left-out imports still have them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen zählen nicht mehr mit: Nur ausgelassene Importe haben sie noch."
           }
         }
       }
@@ -1066,13 +1200,22 @@
         }
       }
     },
-    "%lld payments stay because another import has them." : {
-      "extractionState" : "stale",
+    "%lld payments stay in the numbers: another import has them too." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld Buchungen bleiben, weil sie in einem anderen Import vorkommen."
+            "value" : "%lld Buchungen zählen weiter mit: Ein anderer Import hat sie auch."
+          }
+        }
+      }
+    },
+    "%lld payments that paid it back count against it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Rückzahlungen dafür werden wieder verrechnet."
           }
         }
       }
@@ -1083,6 +1226,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld Buchungen prüfen"
+          }
+        }
+      }
+    },
+    "%lld payments you turned down with “None of these” are forgotten." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen, die du mit „Keine davon“ abgelehnt hast, werden vergessen."
           }
         }
       }
@@ -1123,6 +1276,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld receipts count as spending on their own while they wait." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Belege zählen als Ausgabe für sich, solange sie warten."
           }
         }
       }
@@ -1297,6 +1460,46 @@
         }
       }
     },
+    "1 cash entry goes back to Automatic for Paid from." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei 1 Bargeld-Eintrag steht „Bezahlt aus“ wieder auf Automatisch."
+          }
+        }
+      }
+    },
+    "1 cash entry is paid from it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Bargeld-Eintrag ist wieder daraus bezahlt."
+          }
+        }
+      }
+    },
+    "1 choice you made on fixed costs or regular income is removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Entscheidung zu Fixkosten oder regelmäßigen Einnahmen wird entfernt."
+          }
+        }
+      }
+    },
+    "1 payback link is removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Rückzahlungsverknüpfung wird entfernt."
+          }
+        }
+      }
+    },
     "1 payment in another import changes category." : {
       "localizations" : {
         "de" : {
@@ -1317,13 +1520,52 @@
         }
       }
     },
-    "1 payment stays because another import has it." : {
-      "extractionState" : "stale",
+    "1 payment is kept outside the numbers: only left-out imports have it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1 Buchung bleibt, weil sie in einem anderen Import vorkommt."
+            "value" : "1 Buchung bleibt, zählt aber nicht mit: Nur ausgelassene Importe haben sie."
+          }
+        }
+      }
+    },
+    "1 payment is outside the numbers: which import it came from can’t be read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung zählt nicht mit: Aus welchem Import sie stammt, lässt sich nicht lesen."
+          }
+        }
+      }
+    },
+    "1 payment leaves the numbers: only left-out imports still have it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung zählt nicht mehr mit: Nur ausgelassene Importe haben sie noch."
+          }
+        }
+      }
+    },
+    "1 payment stays in the numbers: another import has it too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung zählt weiter mit: Ein anderer Import hat sie auch."
+          }
+        }
+      }
+    },
+    "1 payment that paid it back counts against it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Rückzahlung dafür wird wieder verrechnet."
           }
         }
       }
@@ -1334,6 +1576,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 Buchung prüfen"
+          }
+        }
+      }
+    },
+    "1 payment you turned down with “None of these” is forgotten." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung, die du mit „Keine davon“ abgelehnt hast, wird vergessen."
+          }
+        }
+      }
+    },
+    "1 receipt counts as spending on its own while it waits." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Beleg zählt als Ausgabe für sich, solange er wartet."
           }
         }
       }
@@ -1358,33 +1620,12 @@
         }
       }
     },
-    "A cash source is cleared on %lld entries." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bei %lld Einträgen wird die Bargeldquelle zurückgesetzt."
-          }
-        }
-      }
-    },
     "A category of your own" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eigene Kategorie"
-          }
-        }
-      }
-    },
-    "A category or name you gave to this copy is removed. Its receipts wait for a payment again. Its payback links and fixed-cost marks are removed." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Kategorie und dein Name für diese Buchung gehen verloren. Ihre Belege warten wieder auf eine Buchung. Ihre Rückzahlungsverknüpfungen und Fixkostenmarkierungen werden entfernt."
           }
         }
       }
@@ -1565,6 +1806,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Konten"
+          }
+        }
+      }
+    },
+    "Accounts on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konten am %@"
+          }
+        }
+      }
+    },
+    "Accounts on %@, %lld of %lld known" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konten am %@, %lld von %lld bekannt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Accounts on %1$@, %2$lld of %3$lld known"
           }
         }
       }
@@ -2659,6 +2926,16 @@
         }
       }
     },
+    "Balance unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand unbekannt"
+          }
+        }
+      }
+    },
     "Bank" : {
       "localizations" : {
         "de" : {
@@ -2715,16 +2992,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zwischen deinen Konten"
-          }
-        }
-      }
-    },
-    "Booked change" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gebuchte Veränderung"
           }
         }
       }
@@ -2885,16 +3152,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kategorien"
-          }
-        }
-      }
-    },
-    "Categories you chose on %lld will be removed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bei %lld Buchungen gehen deine Kategorien verloren."
           }
         }
       }
@@ -3200,6 +3457,26 @@
         }
       }
     },
+    "Counted differently" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anders gezählt"
+          }
+        }
+      }
+    },
+    "Counted on from what you typed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitergezählt ab deiner Eingabe"
+          }
+        }
+      }
+    },
     "Counted where it was spent" : {
       "localizations" : {
         "de" : {
@@ -3326,16 +3603,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tag und Monat getauscht"
-          }
-        }
-      }
-    },
-    "Declined receipt matches cleared: %lld." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abgelehnte Beleg-Zuordnungen zurückgesetzt: %lld."
           }
         }
       }
@@ -3490,6 +3757,16 @@
         }
       }
     },
+    "Discard this balance?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Kontostand verwerfen?"
+          }
+        }
+      }
+    },
     "Discard this entry?" : {
       "localizations" : {
         "de" : {
@@ -3600,6 +3877,16 @@
         }
       }
     },
+    "Edit balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand bearbeiten"
+          }
+        }
+      }
+    },
     "Edit entry" : {
       "localizations" : {
         "de" : {
@@ -3616,6 +3903,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beleg bearbeiten"
+          }
+        }
+      }
+    },
+    "Edit your typed balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deinen eingegebenen Kontostand bearbeiten"
           }
         }
       }
@@ -3730,6 +4027,16 @@
         }
       }
     },
+    "Every import with bank payments is left out. Open Imports to take one back in." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Import mit Buchungen ist ausgelassen. Öffne Importe, um einen wieder aufzunehmen."
+          }
+        }
+      }
+    },
     "Every month" : {
       "localizations" : {
         "de" : {
@@ -3830,6 +4137,26 @@
         }
       }
     },
+    "Export is blocked: a balance can’t be read on 1 entry." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportieren ist blockiert: Bei 1 Eintrag lässt sich ein Kontostand nicht lesen."
+          }
+        }
+      }
+    },
+    "Export is blocked: balances can’t be read on %lld entries." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportieren ist blockiert: Bei %lld Einträgen lassen sich Kontostände nicht lesen."
+          }
+        }
+      }
+    },
     "Fees" : {
       "localizations" : {
         "de" : {
@@ -3910,12 +4237,12 @@
         }
       }
     },
-    "Fixed-cost marks removed: %lld." : {
+    "For an account in the red, type a minus before the amount." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fixkostenmarkierungen entfernt: %lld."
+            "value" : "Ist das Konto im Minus, setz ein Minus vor den Betrag."
           }
         }
       }
@@ -4002,6 +4329,22 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "From %1$@ and %2$lld more"
+          }
+        }
+      }
+    },
+    "From %@ to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von %@ auf %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From %1$@ to %2$@"
           }
         }
       }
@@ -4112,6 +4455,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus der App der Bank"
+          }
+        }
+      }
+    },
+    "From the file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Datei"
+          }
+        }
+      }
+    },
+    "From the file, %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Datei, %@"
           }
         }
       }
@@ -4416,16 +4779,6 @@
         }
       }
     },
-    "Import membership is damaged for %lld payments. They are outside the numbers." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bei %lld Buchungen ist die Zuordnung zum Import beschädigt. Sie zählen nicht mit."
-          }
-        }
-      }
-    },
     "Import reminder" : {
       "localizations" : {
         "de" : {
@@ -4586,6 +4939,16 @@
         }
       }
     },
+    "Investments" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geldanlagen"
+          }
+        }
+      }
+    },
     "Is this a payment you already have?" : {
       "localizations" : {
         "de" : {
@@ -4606,12 +4969,62 @@
         }
       }
     },
+    "It has no payments." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Er hat keine Buchungen."
+          }
+        }
+      }
+    },
+    "It is taken out of fixed costs again, as you chose." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie ist wieder aus den Fixkosten genommen, wie du es gewählt hast."
+          }
+        }
+      }
+    },
+    "It is taken out of regular income again, as you chose." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie ist wieder aus den regelmäßigen Einnahmen genommen, wie du es gewählt hast."
+          }
+        }
+      }
+    },
     "It no longer counts in its category." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dann zählt er nicht mehr in seiner Kategorie."
+          }
+        }
+      }
+    },
+    "It pays back %lld expenses again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie zahlt wieder %lld Ausgaben zurück."
+          }
+        }
+      }
+    },
+    "It pays back 1 expense again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie zahlt wieder 1 Ausgabe zurück."
           }
         }
       }
@@ -4662,6 +5075,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seine Buchung, falls er eine hat, zählt wie vorher."
+          }
+        }
+      }
+    },
+    "Its payments count already: other imports have them too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Buchungen zählen schon mit: Andere Importe haben sie auch."
+          }
+        }
+      }
+    },
+    "Its payments stay in the numbers when it is left out: other imports have them too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Buchungen zählen weiter mit, wenn du ihn auslässt: Andere Importe haben sie auch."
+          }
+        }
+      }
+    },
+    "Its receipt comes back with it: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihr Beleg zählt wieder mit: %@."
           }
         }
       }
@@ -4772,6 +5215,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auslassen"
+          }
+        }
+      }
+    },
+    "Leaving it out takes %lld of its %lld payments out of the numbers. Other imports keep the rest in." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt du ihn aus, zählen %lld seiner %lld Buchungen nicht mehr mit. Die übrigen zählen über andere Importe weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Leaving it out takes %1$lld of its %2$lld payments out of the numbers. Other imports keep the rest in."
+          }
+        }
+      }
+    },
+    "Leaving it out takes all %lld of its payments out of the numbers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt du ihn aus, zählen alle %lld seiner Buchungen nicht mehr mit."
+          }
+        }
+      }
+    },
+    "Leaving it out takes its payment out of the numbers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt du ihn aus, zählt seine Buchung nicht mehr mit."
           }
         }
       }
@@ -5196,16 +5675,6 @@
         }
       }
     },
-    "Names you gave to %lld will be removed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bei %lld Buchungen gehen deine Namen verloren."
-          }
-        }
-      }
-    },
     "Needs a code on this iPhone" : {
       "localizations" : {
         "de" : {
@@ -5272,6 +5741,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nein"
+          }
+        }
+      }
+    },
+    "No bank payment counts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Buchung zählt mit"
           }
         }
       }
@@ -5646,6 +6125,16 @@
         }
       }
     },
+    "Not included" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht enthalten"
+          }
+        }
+      }
+    },
     "Not now" : {
       "localizations" : {
         "de" : {
@@ -5826,6 +6315,16 @@
         }
       }
     },
+    "On the accounts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf den Konten"
+          }
+        }
+      }
+    },
     "On the website" : {
       "localizations" : {
         "de" : {
@@ -5926,13 +6425,12 @@
         }
       }
     },
-    "Only the entry in the list is removed." : {
-      "extractionState" : "stale",
+    "Only the import goes: no payment is deleted." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nur der Eintrag in der Importliste wird gelöscht."
+            "value" : "Nur der Import geht: Keine Buchung wird gelöscht."
           }
         }
       }
@@ -6003,6 +6501,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Database License (ODbL) 1.0"
+          }
+        }
+      }
+    },
+    "Open Imports" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importe öffnen"
           }
         }
       }
@@ -6197,6 +6705,16 @@
         }
       }
     },
+    "Own transfers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Umbuchungen"
+          }
+        }
+      }
+    },
     "Paid back" : {
       "localizations" : {
         "de" : {
@@ -6317,16 +6835,6 @@
         }
       }
     },
-    "Payback links removed: %lld." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rückzahlungsverknüpfungen entfernt: %lld."
-          }
-        }
-      }
-    },
     "Payback paused" : {
       "localizations" : {
         "de" : {
@@ -6367,42 +6875,12 @@
         }
       }
     },
-    "Payments newly leaving the numbers: %lld." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buchungen, die nicht mehr mitzählen: %lld."
-          }
-        }
-      }
-    },
     "Payments out and in can only be changed separately." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abgänge und Eingänge lassen sich nur getrennt ändern."
-          }
-        }
-      }
-    },
-    "Payments retained in the numbers: %lld." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buchungen, die weiter mitzählen: %lld."
-          }
-        }
-      }
-    },
-    "Payments retained outside the numbers: %lld." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buchungen, die weiter nicht mitzählen: %lld."
           }
         }
       }
@@ -6423,6 +6901,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zahlt eine Ausgabe zurück …"
+          }
+        }
+      }
+    },
+    "Pick a day up to today." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle einen Tag bis heute."
           }
         }
       }
@@ -6607,16 +7095,6 @@
         }
       }
     },
-    "Receipts returning as provisional spending: %lld." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Belege, die wieder als vorläufige Ausgabe zählen: %lld."
-          }
-        }
-      }
-    },
     "Receipts you scanned or picked and cash you entered, newest first. Of a receipt only what was read is kept, never the photo." : {
       "localizations" : {
         "de" : {
@@ -6737,6 +7215,16 @@
         }
       }
     },
+    "Remove balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand entfernen"
+          }
+        }
+      }
+    },
     "Remove code" : {
       "localizations" : {
         "de" : {
@@ -6763,6 +7251,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verknüpfung entfernen"
+          }
+        }
+      }
+    },
+    "Remove the typed balance?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingegebenen Kontostand entfernen?"
           }
         }
       }
@@ -7013,6 +7511,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gespeichert: Bargeld ausgegeben."
+          }
+        }
+      }
+    },
+    "Savings & investing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparen & Anlegen"
           }
         }
       }
@@ -7513,6 +8021,42 @@
         }
       }
     },
+    "Taking it back in brings %lld of its %lld payments back into the numbers. Other imports already count the rest." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimmst du ihn wieder auf, zählen %lld seiner %lld Buchungen wieder mit. Die übrigen zählen schon über andere Importe."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Taking it back in brings %1$lld of its %2$lld payments back into the numbers. Other imports already count the rest."
+          }
+        }
+      }
+    },
+    "Taking it back in brings all %lld of its payments back into the numbers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimmst du ihn wieder auf, zählen alle %lld seiner Buchungen wieder mit."
+          }
+        }
+      }
+    },
+    "Taking it back in brings its payment back into the numbers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimmst du ihn wieder auf, zählt seine Buchung wieder mit."
+          }
+        }
+      }
+    },
     "Tap Expenses: the month by category." : {
       "localizations" : {
         "de" : {
@@ -7613,12 +8157,22 @@
         }
       }
     },
-    "The account’s typed balance is removed." : {
+    "The account’s balance then comes from its files alone, or stays unknown." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der eingegebene Kontostand des Kontos wird entfernt."
+            "value" : "Der Kontostand kommt dann nur aus den Dateien des Kontos oder bleibt unbekannt."
+          }
+        }
+      }
+    },
+    "The balance you typed for this account is removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Kontostand, den du für dieses Konto eingegeben hast, wird entfernt."
           }
         }
       }
@@ -7629,6 +8183,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die angezeigten Buchungsdetails sind gleich."
+          }
+        }
+      }
+    },
+    "The categories you chose for %lld payments are lost." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Kategorien, die du für %lld Buchungen gewählt hast, gehen verloren."
+          }
+        }
+      }
+    },
+    "The category you chose for 1 payment is lost." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Kategorie, die du für 1 Buchung gewählt hast, geht verloren."
           }
         }
       }
@@ -7743,16 +8317,6 @@
         }
       }
     },
-    "The import entry is removed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Import-Eintrag wird entfernt."
-          }
-        }
-      }
-    },
     "The linked payment is outside the numbers." : {
       "localizations" : {
         "de" : {
@@ -7783,12 +8347,42 @@
         }
       }
     },
+    "The name you gave 1 payment is lost." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Name, den du 1 Buchung gegeben hast, geht verloren."
+          }
+        }
+      }
+    },
+    "The names you gave %lld payments are lost." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Namen, die du %lld Buchungen gegeben hast, gehen verloren."
+          }
+        }
+      }
+    },
     "The number by a category is how many of your payments it has, or would get once ticked." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Zahl bei einer Kategorie: wie viele deiner Buchungen sie hat oder bekäme, wenn du sie wählst."
+          }
+        }
+      }
+    },
+    "The payment you keep comes back into the numbers: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Buchung, die bleibt, zählt wieder mit: %@."
           }
         }
       }
@@ -8029,6 +8623,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese ZIP-Datei ist zu groß: über 50 MB entpackt oder 2.000 Dateien."
+          }
+        }
+      }
+    },
+    "This account is no longer on this iPhone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Konto ist nicht mehr auf diesem iPhone."
           }
         }
       }
@@ -8429,12 +9033,52 @@
         }
       }
     },
+    "Type balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand eingeben"
+          }
+        }
+      }
+    },
     "Type the amount." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gib den Betrag ein."
+          }
+        }
+      }
+    },
+    "Type the balance as a number." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib den Kontostand als Zahl ein."
+          }
+        }
+      }
+    },
+    "Type the balance." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib den Kontostand ein."
+          }
+        }
+      }
+    },
+    "Type the booked balance at the end of that day, without pending payments. Aresium counts on from it with the account’s payments." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib den gebuchten Kontostand am Ende dieses Tages ein, ohne vorgemerkte Buchungen. Aresium zählt von dort mit den Buchungen des Kontos weiter."
           }
         }
       }
@@ -8765,6 +9409,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was davon bezahlt wurde, kommt dann wieder aus anderem Bargeld."
+          }
+        }
+      }
+    },
+    "What you paid in and out shows under %@ each month. Bank files don't say what it is worth today." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was du eingezahlt und ausgezahlt hast, steht jeden Monat unter %@. Was es heute wert ist, steht nicht in den Bankdateien."
           }
         }
       }
@@ -9199,6 +9853,16 @@
         }
       }
     },
+    "Your data changed meanwhile, so nothing was saved. Check the balance and save again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Daten haben sich inzwischen geändert, deshalb wurde nichts gespeichert. Prüfe den Kontostand und speichere noch mal."
+          }
+        }
+      }
+    },
     "Your data on this iPhone" : {
       "localizations" : {
         "de" : {
@@ -9429,6 +10093,16 @@
         }
       }
     },
+    "on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "am %@"
+          }
+        }
+      }
+    },
     "pays back %@" : {
       "localizations" : {
         "de" : {
@@ -9505,6 +10179,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "erhalten"
+          }
+        }
+      }
+    },
+    "since %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seit %@"
           }
         }
       }

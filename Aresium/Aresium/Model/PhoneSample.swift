@@ -60,7 +60,8 @@ enum PhoneSample {
         // `-sampleTourOnly` (brief 397, the App Store screenshots): only the tour's nine months up to today, without the
         // February 2026 files below (the PayPal line and the engine's PayPal and CAMT samples), which leave the months
         // before the tour's at €0 and dip the graph.
-        let tourOnly = LaunchArguments.current.contains("-sampleTourOnly")
+        // Brief 426d: `-sampleAccounts <setup>` (`AccountsSample`) too, so its accounts span the tour's months alone.
+        let tourOnly = LaunchArguments.current.contains("-sampleTourOnly") || AccountsSample.setup != nil
         // `-sampleMadeUpNames` (the App Store screenshots): the tour's contracts under made-up names (`MadeUpContracts`).
         let madeUpNames = LaunchArguments.current.contains("-sampleMadeUpNames")
         var tourFile = TourData.vrBankCSV(now: .now)
@@ -114,6 +115,7 @@ enum PhoneSample {
             files.append(ImportFile(name: "Umsaetze-Sparen.csv", data: Data(lines.current.utf8)))
             files.append(ImportFile(name: "Umsaetze-Tagesgeld.xml", data: Data(lines.savings.utf8)))
         }
+        if let setup = AccountsSample.setup { files += AccountsSample.files(setup) }
         for name in ["sample-paypal.csv", "sample-camt.xml"] where !tourOnly {
             let parts = name.split(separator: ".")
             if let url = Bundle.main.url(forResource: String(parts[0]), withExtension: String(parts[1])) {
@@ -133,6 +135,7 @@ enum PhoneSample {
         if paybackGroup { try await sortPaybackGroup(backend) }
         if sharedBill { try await SharedBill.link(backend) }
         if fixedCosts { try await sortFixedCosts(backend) }
+        if let setup = AccountsSample.setup { try await AccountsSample.finish(setup, backend) }
         // Confirmation screenshots: give a category made-up primary payments, never changing the real store.
         if let key = LaunchArguments.value("-sampleCategoryPayments"),
            let id = try await backend.categories().id(named: key) ?? (backend.summary.chosen.contains { $0.id == key } ? key : nil) {

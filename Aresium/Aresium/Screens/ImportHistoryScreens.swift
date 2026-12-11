@@ -12,22 +12,26 @@ struct ImportHistoryScreen: View {
     @State private var problem: String?
     @State private var malformedCount = 0
     @State private var malformedBalanceCount = 0
+    #if DEBUG
+    /// Screenshots (brief 426d): `-openImport <text>` opens the page of the first import whose file contains the text.
+    @State private var debugOpened: ImportListEntry?
+    @State private var debugOpenedOnce = false
+    #endif
     @Environment(\.locale) private var locale
 
     var body: some View {
         ScrollView {
+            let language = AppLanguage.preferred([locale.identifier])
             if malformedCount > 0 {
-                FormProblem(text: String(localized: "Import membership is damaged for \(malformedCount) payments. They are outside the numbers."))
+                FormProblem(text: ImportPresentation.damagedMemberships(malformedCount, language: language))
             }
-            if malformedBalanceCount > 0,
-               let message = LedgerError.unreadableBackupBalances(malformedBalanceCount).errorDescription {
-                FormProblem(text: message)
+            if malformedBalanceCount > 0 {
+                FormProblem(text: ImportPresentation.unreadableBalances(malformedBalanceCount, language: language))
             }
             if let entries {
                 if entries.isEmpty {
                     FormNote(text: String(localized: "No imports yet."))
                 } else {
-                    let language = AppLanguage.preferred([locale.identifier])
                     let names = ImportNames(entries.map(\.record))
                     VStack(spacing: 0) {
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
@@ -55,6 +59,14 @@ struct ImportHistoryScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: phone.summary) { await load() }
         .onChange(of: phone.importEdit) { Task { await load() } }
+        #if DEBUG
+        .navigationDestination(isPresented: Binding(get: { debugOpened != nil }, set: { if !$0 { debugOpened = nil } })) {
+            if let entry = debugOpened, let entries {
+                ImportDetailScreen(model: ImportDetailModel(phone: phone, entry: entry,
+                                                            names: ImportNames(entries.map(\.record))), changed: changed)
+            }
+        }
+        #endif
     }
 
     private func load() async {
@@ -65,6 +77,12 @@ struct ImportHistoryScreen: View {
             malformedBalanceCount = history.malformedBalanceCount
         }
         catch { problem = error.ledgerFailureMessage }
+        #if DEBUG
+        if !debugOpenedOnce, let text = LaunchArguments.value("-openImport") {
+            debugOpenedOnce = true
+            debugOpened = entries?.first { ($0.record.fileName ?? "").localizedCaseInsensitiveContains(text) }
+        }
+        #endif
     }
 }
 
@@ -80,15 +98,15 @@ private struct ImportRow: View {
         let place = ImportPresentation.place(entry, language: language)
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: names.title(record, language: language))
-                    .font(AppFont.text(15, weight: .semibold)).foregroundStyle(Ink.primary)
-                    .padding(.bottom, 1)
+                TitleWithTag(title: names.title(record, language: language), leftOut: record.isLeftOut) {
+                    Text(verbatim: $0).font(AppFont.text(15, weight: .semibold)).foregroundStyle(Ink.primary)
+                }
+                .padding(.bottom, 1)
                 if let file = record.fileName, !record.earlier { Text(verbatim: file) }
                 if !place.isEmpty { Text(verbatim: place).foregroundStyle(Ink.secondary) }
                 if !record.earlier {
                     Text(verbatim: ImportPresentation.counts(record, language: language))
                 }
-                if record.isLeftOut { Text("Left out") }
                 if entry.openMarks > 0 {
                     OpenChecksLine(count: entry.openMarks, language: language).padding(.top, 3)
                 }
@@ -104,6 +122,39 @@ private struct ImportRow: View {
         .frame(minHeight: 58)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// An import's name with "Left out" beside it as a quiet tag while it is left out (brief 426d); at the accessibility text
+/// sizes the tag stands under the name.
+private struct TitleWithTag<Title: View>: View {
+    let title: String
+    let leftOut: Bool
+    @ViewBuilder let label: (String) -> Title
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if leftOut {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                                                      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            layout {
+                label(title).fixedSize(horizontal: false, vertical: true)
+                LeftOutTag()
+            }
+        } else {
+            label(title).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// "Left out" as a quiet tag: small semibold words in the secondary ink on the field's fill, a hairline around.
+private struct LeftOutTag: View {
+    var body: some View {
+        Text("Left out").font(AppFont.text(11.5, weight: .semibold)).foregroundStyle(Ink.secondary)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Ink.field, in: Capsule())
+            .overlay(Capsule().strokeBorder(Ink.line))
     }
 }
 
@@ -180,6 +231,10 @@ private struct FactLines: View {
 }
 
 private struct ImportDetailScreen: View {
+    #if DEBUG
+    /// `-openDeleteImport` has opened the deletion in this launch.
+    private static var debugOpenedDeletion = false
+    #endif
     @State var model: ImportDetailModel
     let changed: () async -> Void
     @State private var confirming = false
@@ -207,16 +262,26 @@ private struct ImportDetailScreen: View {
         .sheet(isPresented: $confirming, onDismiss: model.cancel) {
             confirmation
         }
+        #if DEBUG
+        .task {
+            // Screenshots (brief 426d): `-openDeleteImport` opens the deletion's confirmation, as Delete import… does.
+            guard LaunchArguments.current.contains("-openDeleteImport"), !confirming, !Self.debugOpenedDeletion else { return }
+            Self.debugOpenedDeletion = true                  // once per launch, not on every return to the page
+            try? await Task.sleep(for: .milliseconds(800))
+            await model.prepare()
+            confirming = model.plan != nil
+        }
+        #endif
     }
 
     /// The receipt page's order: the title and when, the labelled lines, the open checks, Delete at the end.
     @ViewBuilder private func page(_ entry: ImportListEntry) -> some View {
         let record = entry.record
         VStack(alignment: .leading, spacing: 7) {
-            Text(verbatim: model.names.title(record, language: language))
-                .font(AppFont.text(22, weight: .bold)).foregroundStyle(Ink.primary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            TitleWithTag(title: model.names.title(record, language: language), leftOut: record.isLeftOut) {
+                Text(verbatim: $0).font(AppFont.text(22, weight: .bold)).foregroundStyle(Ink.primary)
+                    .accessibilityAddTraits(.isHeader)
+            }
             if !record.earlier {
                 VStack(alignment: .leading, spacing: 3) {
                     if let file = record.fileName { Text(verbatim: file) }

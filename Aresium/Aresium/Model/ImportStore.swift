@@ -21,6 +21,9 @@ struct ImportBanner: Identifiable {
         return results.isEmpty ? notice : ImportWording.summary(results, language: language)
     }
 
+    /// The bookings the files had but could not be read, as a warning line of its own; nil for none.
+    func unread(language: AppLanguage) -> String? { ImportWording.unread(results, language: language) }
+
     func files(language: AppLanguage) -> [String] {
         results.isEmpty ? noticeFiles : results.map { $0.displayMessage(language: language) }
     }
@@ -426,9 +429,9 @@ final class ImportStore {
     /// `-sampleQuickSortOffer` in the phone sample: as after an import, the quick sort offers what is Not sorted.
     func debugOfferQuickSort() { offersQuickSort = true }
     /// `-sampleImportResult` in the phone sample: an import's result that stays (no timer), for screenshots.
-    func debugShowResult(_ message: String, files: [String]) {
+    func debugShowResult(_ results: [PhoneImportResult]) {
         bannerTask?.cancel()
-        banner = ImportBanner(notice: message, success: true, noticeFiles: files)
+        banner = ImportBanner(success: true, results: results)
     }
     func seedDebugImportFailure() {
         attempted = [ImportAttempt(file: ImportFile(name: "bank.csv", data: Data("fictional".utf8)))]

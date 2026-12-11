@@ -27,6 +27,12 @@ nonisolated struct Dashboard: Codable {
     var accounts: AccountsProjection? = nil
 
     var accountNames: [String: String] = [:]
+    /// Phone mode: the accounts that have a typed balance, whatever the engine's rows count on (the Accounts page's pen,
+    /// review of 426d #1). Not a wire field.
+    var typedBalanceAccounts: Set<String> = []
+    /// Phone mode: there is an import that brought payments, and every such import is left out (Numbers then offers
+    /// Imports, brief 426d). Not a wire field.
+    var everyImportLeftOut = false
     var ledgerRevision: LedgerRevision? = nil
     var reviewAccounts: [String: Set<String>]? = nil
 

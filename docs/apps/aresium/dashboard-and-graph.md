@@ -323,6 +323,48 @@ pan, not read from the pages' geometry (which reports only where an animated sli
 slides with the pages after a release or a tap.
 DEBUG `-openMonthPage <YYYY-MM>` (with `-samplePhone`) opens it at launch.
 
+## The Accounts page
+
+**The Accounts page** (brief 426d; `Screens/AccountsMonthScreen.swift`, `Model/AccountsPage.swift`; route
+`.accounts(month:)` from Numbers' Accounts row). Everything on it is a field of the engine's `AccountsProjection`
+written out: the one sum in the app is "Counted differently" (payback + receipt-and-cash + covered cash + PayPal
+timing). An unknown balance or total has no amount (never €0): Numbers' row shows "—" with "1 of 3 known", the header
+shows the change since the first month instead of the total, a row shows "Balance unknown" and "Type balance". Any
+engine failure (`error`, such as `reconciliationMismatch`) shows only "Accounts unavailable". The graph is the total
+while today's total is known, else the change since the first month (signed axis); each `ChartPoint.segment` is a line
+of its own, so a month left out, a month without a total and an unknown total between two month ends part the line.
+A tap on a month, or VoiceOver's adjustable action on the graph, picks the month the card and the rows show; the
+page opens on Numbers' month. The card: Result, Savings & investing ("paid in, paid out" beneath only when both moved),
+Own transfers and Counted differently only when not zero, then On the accounts with "From … to …" only when both ends
+are known and lie exactly the booked change apart (the ends come from balance anchors, the booked change from the
+bookings, and anchors that disagree would contradict the line; the engine leaves bookings after today out of both).
+The accounts are listed at the picked month's end, each with its month's change, known or not. The card's
+lines and the rows show cents (`Money.precise`), so the shown lines add up to the shown total; the header's big number,
+the graph's axis and Numbers' Accounts row stay in whole euros. The graph has no "Month" title under it (other graphs
+keep theirs); for VoiceOver the graph is one slider, "Month", whose value is the picked month and its point
+(`AccountsPage.spoken(_:)`), swiped up and down month by month (AXe shows a slider's number, the month's index, not
+that text).
+
+**Typing a balance** (`Screens/TypedBalanceSheet.swift`, `Model/TypedBalanceEntry.swift`): "Type balance" on a row
+whose balance is unknown, or the pen on the row of any account that has a typed balance (also when the row's figure
+comes from the bank: a typed balance that disagrees with a later bank file's closing for its day breaks the graph there,
+and the pen is the way to fix or remove it; `Dashboard.typedBalanceAccounts` → `AccountsPage.Row.editsTypedBalance`),
+opens a sheet built like Add cash's: the account's name, the
+booked balance at the end of the day, in euros (a minus for an account in the red; "1.234,56", "1,234.56" and
+"1 234,56" read, a space only between groups of three and "€" only at the start or the end, anything else is refused:
+`TypedBalanceAmount`), the day (today by default, never after today, `TypedBalance.validate`), Save, and "Remove
+balance" (with a confirmation) only when one is saved. While Save or Remove runs, the amount and the day take no
+edits. Cancel asks before discarding a typed change (`DiscardingCancel`). The sheet keeps the ledger
+revision it opened on and writes through `DashboardStore.setTypedBalance(_:accountID:matching:)`; when the data changed
+meanwhile the store refuses, the sheet says "nothing was saved", the page loads again and the sheet takes the new
+revision, keeping what was typed: never a silent overwrite.
+DEBUG: `-openAccounts <YYYY-MM>` opens it at launch; `-samplePhone -sampleAccounts known|partial|break|failure`
+(`Model/AccountsSample.swift`, made-up files on the tour's months) shows every account known (typed balances), 1 of 3
+known, an account with a break (2 of 3 known), and the engine's failure; two months back has Own transfers, money paid
+back and cash, four months back a fund sold. `-openTypeBalance <part of an account's name>` opens the sheet for that
+row at launch, `-typedBalanceAmount <text>` types into it and `-typedBalanceStale` makes its revision stale, so Save
+shows the refusal; with `-holdWork` a tapped Save or Remove waits a minute before it writes.
+
 ## The graph moves away
 
 **The graph moves away** (Settings → Dashboard, under Layout and only in Graph: "Graph moves away when
