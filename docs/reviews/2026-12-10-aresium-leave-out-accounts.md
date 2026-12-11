@@ -84,7 +84,8 @@ For the accounts page (whenever it ships):
   miss shows a plausible wrong number and will take its own review rounds); one seat would ship both together after
   reviewing the boundary first. **Both ship in one update (owner, 2026-12-10).** So the read boundary and store V10 get
   their own full review before the accounts part is joined to them.
-- The reconciliation's last line is named when the accounts screen is drawn (it is now an attributed sum).
+- The reconciliation's last line is "Counted differently" ("Anders gezählt"), one line with its non-zero parts
+  beneath; account rows show the picked month's end with each account's change under its balance (owner, 2026-12-11).
 - The tour's update waits for the shorter tour's design, so it is not rewritten twice.
 
 ## Outcome
