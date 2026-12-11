@@ -487,8 +487,12 @@ from anywhere** takes a one-time setup code at home, and from then on Turn off a
 or passcode prompt on either route. Before the upload: GitHub's checks on PR54 (the Aresium unit run failed once on a
 timing test, `CoverSheetTests`, and passed on rerun; Arestia passed), the setup screenshots checked by the lead, and the
 release resource audit on the archive passed. The box runs flatd `95e265d` and the remote proxy rules from it since
-2026-12-11 12:57. Tested on the iPhone simulator against the fake flatd; not yet used on the owner's iPhone. Known limits
-are in PR #54's comment.
+2026-12-11 12:57. Tested on the iPhone simulator against the fake flatd, then on the owner's iPhone the same evening
+(19:39–19:44, at home with the lead): setup with a one-time code, the fingerprint matched flatd's key id, two
+turn-offs in a row each asked Face ID, a turn-off right after unlocking still asked, the passcode fallback worked,
+the key kept working after a passcode change, and a turn-off over the remote route (Wi-Fi off) arrived signed. flatd
+logged every one as `source: key`. `signed_only` on since 19:44:51; a token turn-off on the home network now gets 403.
+Known limits are in PR #54's comment.
 
 ### Build 9 uploaded 2026-12-11 00:30
 

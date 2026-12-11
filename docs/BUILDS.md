@@ -26,7 +26,7 @@ upload a build. How to upload: `docs/SHARED.md` → TestFlight and App Store Con
 **Build 6 uploaded 2026-12-04 12:41** (remembers the 3D view's choices; the square lamp's levels from the 3D view get time to
 answer). Tested on the iPhone simulator against the fake flatd; not yet used on the owner's iPhone.
 **Build 10 uploaded 2026-12-11 18:51** (the Face ID turn-off key: Settings → Alarm → Turn off from anywhere, set up at home with a one-time code).
-Tested on the iPhone simulator against the fake flatd; not yet used on the owner's iPhone.
+The owner set up the key on his iPhone the same evening and passed every check; the box takes only the key since 19:44.
 **Build 9 uploaded 2026-12-11 00:30** (the alarm's one Turn on button, home mode, Switch to away, offline doors).
 Tested on the iPhone simulator against the fake flatd; not yet used on the owner's iPhone.
 **Build 8 uploaded 2026-12-10 15:27** (the alarm card, the BLU climate screens and door contacts, the Home tiles).
