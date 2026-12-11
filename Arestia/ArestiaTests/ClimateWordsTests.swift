@@ -121,6 +121,25 @@ struct ClimateWordsTests {
         }
     }
 
+    @Test func flatRuleNamesTheCommonRoomOrCountsThePlaces() throws {
+        let sensors = try Flat.devices([
+            ["id": "ht:test_a", "kind": "ht", "room": "living",
+             "state": ["temp_c": 20, "online": true, "counts_for_flat": true]],
+            ["id": "ht:test_b", "kind": "ht", "room": "hall",
+             "state": ["temp_c": 21, "online": true, "counts_for_flat": true]],
+        ])
+        let living = FlatTemperature(Array(sensors.prefix(1)))
+        #expect(ClimateWords.flatRule(living, language: .english) == "Mean of the living-room sensors")
+        #expect(ClimateWords.flatRule(living, language: .german) == "Mittelwert der Wohnzimmer-Sensoren")
+        let hall = FlatTemperature(Array(sensors.suffix(1)))
+        #expect(ClimateWords.flatRule(hall, language: .english) == "Mean of sensors in Hall")
+        #expect(ClimateWords.flatRule(hall, language: .german) == "Mittelwert der Sensoren (Flur)")
+        #expect(ClimateWords.flatRule(FlatTemperature(sensors), language: .english) == "Mean of 2 places")
+        #expect(ClimateWords.flatRule(nil, language: .english) == "No place reporting")
+        #expect(ClimateWords.placeGroup(nil, language: .english) == "Not placed")
+        #expect(ClimateWords.placeGroup("hall", language: .german) == "Flur")
+    }
+
     /// VoiceOver hears what Home's flat temperature row shows (Codex's review of PR40, finding 7).
     @Test func flatTemperatureValueCarriesTheReadingOfflineAndBattery() throws {
         let sensors = try Flat.devices([

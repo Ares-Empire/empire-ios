@@ -1821,6 +1821,26 @@
         }
       }
     },
+    "Mean of sensors in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittelwert der Sensoren (%@)"
+          }
+        }
+      }
+    },
+    "Mean of the living-room sensors" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittelwert der Wohnzimmer-Sensoren"
+          }
+        }
+      }
+    },
     "Mid" : {
       "localizations" : {
         "de" : {
@@ -2897,16 +2917,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Wohnungsdienst lehnt den Schlüssel ab"
-          }
-        }
-      }
-    },
-    "The flat's temperature is the mean of the fixed sensors that are online. The mobile sensor isn't counted." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Wohnungstemperatur ist das Mittel der festen Sensoren, die online sind. Der mobile Sensor zählt nicht mit."
           }
         }
       }

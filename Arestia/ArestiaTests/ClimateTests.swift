@@ -102,6 +102,78 @@ struct ClimateTests {
         #expect(FlatTemperature([]) == nil)
     }
 
+    /// The shared B450 step 1 flat-temperature fixtures, with made-up device IDs.
+    @Test func flatTemperatureContractFixtures() throws {
+        func sensor(_ room: String, _ temp: Double?, online: Bool = true, movable: Bool? = nil,
+                    counts: Bool? = nil) -> [String: Any] {
+            var state: [String: Any] = ["temp_c": temp as Any? ?? NSNull(), "online": online]
+            state["movable"] = movable
+            state["counts_for_flat"] = counts
+            return device("ht:test_probe", room: room, state: state)
+        }
+
+        let selected = try Flat.devices([
+            sensor("living", 21.6, movable: false, counts: true),
+            sensor("living", 20.8, movable: false, counts: true),
+            sensor("hall", 24.9, movable: false, counts: false),
+            sensor("living", 25.3, movable: true, counts: false),
+            sensor("living", 30, online: false, movable: false, counts: true),
+            sensor("living", nil, movable: false, counts: true),
+        ])
+        #expect(selected.map(\.state.countsForFlat) == [true, true, false, false, true, true])
+        #expect(FlatTemperature(selected)?.celsius == 21.2)
+        #expect(FlatTemperature(selected)?.places == 2)
+        #expect(FlatTemperature(selected)?.room == "living")
+
+        let older = try Flat.devices([
+            sensor("living", 21, movable: false),
+            sensor("hall", 23.4, movable: false),
+            sensor("living", 26, movable: true),
+            sensor("living", 28),
+        ])
+        #expect(FlatTemperature(older)?.celsius == 22.2)
+        #expect(FlatTemperature(older)?.places == 2)
+        #expect(FlatTemperature(older)?.room == nil)
+
+        let mixed = try Flat.devices([
+            sensor("living", 20, counts: true),
+            sensor("living", 21, movable: false),
+            sensor("hall", 28, movable: false, counts: false),
+        ])
+        #expect(mixed.map(\.state.countsForFlat) == [true, nil, false])
+        #expect(FlatTemperature(mixed)?.celsius == 20.5)
+
+        let noReading = try Flat.devices([
+            sensor("hall", 23, movable: false, counts: false),
+            sensor("living", 20, online: false, counts: true),
+            sensor("living", nil, counts: true),
+        ])
+        #expect(FlatTemperature(noReading) == nil)
+
+        let positiveTie = try Flat.devices([sensor("living", 20.1, counts: true), sensor("living", 20.2, counts: true)])
+        let negativeTie = try Flat.devices([sensor("living", -2.2, counts: true), sensor("living", -2.3, counts: true)])
+        #expect(FlatTemperature(positiveTie)?.celsius == 20.2)
+        #expect(FlatTemperature(negativeTie)?.celsius == -2.3)
+    }
+
+    @Test func placesFollowFirstRoomChoicesThenConfigOrderWithUnplacedLast() throws {
+        let devices = try Flat.devices([
+            device("ht:unplaced", room: "living", state: ["movable": true, "room": NSNull()]),
+            device("ht:desk", room: "living", state: [:]),
+            device("ht:hall", room: "hall", state: [:]),
+            device("ht:mobile", room: "living", state: ["movable": true, "room": "hall",
+                                                       "room_choices": ["hall", "kitchen", "living"]]),
+            device("ht:study", room: "study", state: ["room_choices": ["study", "hall", "living"]]),
+        ])
+        let groups = ClimateRoom.grouped(devices)
+        #expect(groups.map(\.id) == ["hall", "living", "study", nil])
+        #expect(groups.map { $0.sensors.map(\.id) } == [
+            ["ht:hall", "ht:mobile"], ["ht:desk"], ["ht:study"], ["ht:unplaced"],
+        ])
+        #expect(ClimateRoom.grouped(Array(devices.prefix(3))).map(\.id) == ["living", "hall", nil])
+        #expect(ClimateRoom.grouped([]).isEmpty)
+    }
+
     /// The contract's rule needs `online: true` and `movable: false` said: a partial state (a reading without
     /// `online`, or without `movable`) is not a current, fixed reading (Codex's review of PR40, finding 6).
     @Test func meanLeavesOutSensorsWithoutOnlineOrMovable() throws {
@@ -342,6 +414,72 @@ struct ClimateTests {
         #expect(ThermostatTarget.stepped(4, up: false, step: 0.5, range: 4...30) == 4)
         #expect(ThermostatTarget.stepped(30, up: true, step: 0.5, range: 4...30) == 30)
         #expect(ThermostatTarget.body(21.3) == Data(#"{"target_c":21.3}"#.utf8))
+    }
+
+    @Test func configuredSliderHasOffAndEveryStepBetweenItsEnds() {
+        let state = DeviceState(fields: ["slider_min_c": .number(16), "slider_max_c": .number(26),
+                                         "target_step_c": .number(0.5)])
+        let slider = ThermostatSlider(state)
+        #expect(state.sliderMinC == 16)
+        #expect(state.sliderMaxC == 26)
+        #expect(state.targetRange == 4...30)
+        #expect(slider.positions == 0...21)
+        #expect(slider.positionStep == 1)
+        #expect((0...21).map { slider.target(at: Double($0)) } == [4] + (32...52).map { Double($0) / 2 })
+        #expect(slider.position(for: 4) == 0)
+        #expect(slider.position(for: 16) == 1)
+        #expect(slider.position(for: 26) == 21)
+        #expect(slider.next(from: 4, up: true) == 16)
+        #expect(slider.next(from: 16, up: false) == 4)
+        #expect(slider.next(from: 4, up: false) == nil)
+        #expect(slider.next(from: 26, up: true) == nil)
+        #expect(slider.next(from: 21.3, up: true) == 21.5)
+        #expect(slider.next(from: 21.3, up: false) == 21)
+    }
+
+    /// The shared B450 step 1 thermostat fixtures. A disabled button leaves its target unchanged.
+    @Test func thermostatSliderContractFixtures() {
+        let cases: [(target: Double, range: ClosedRange<Double>?, label: String, thumb: Double, minus: Double, plus: Double)] = [
+            (4, 16...26, "Off", 4, 4, 16),
+            (17.5, 17.5...25, "17.5", 17.5, 4, 18),
+            (26, 16...26, "26.0", 26, 25.5, 26),
+            (12.3, 16...26, "12.3", 16, 4, 16),
+            (28.7, 16...26, "28.7", 26, 26, 28.7),
+            (21.3, 16...26, "21.3", 21.5, 21, 21.5),
+            (4, nil, "Off", 4, 4, 4.5),
+        ]
+        for item in cases {
+            var fields: [String: JSONValue] = ["online": .bool(true), "target_c": .number(item.target),
+                                              "target_min_c": .number(4), "target_max_c": .number(30),
+                                              "target_step_c": .number(0.5)]
+            if let range = item.range {
+                fields["slider_min_c"] = .number(range.lowerBound)
+                fields["slider_max_c"] = .number(range.upperBound)
+            }
+            let state = DeviceState(fields: fields)
+            let slider = ThermostatSlider(state)
+            let shown = ThermostatTarget.shown(draft: nil, sending: nil, state: state)
+            #expect(shown == item.target)
+            let label = ClimateWords.target(item.target, language: .english)
+            #expect(label == (item.label == "Off" ? "Off" : item.label + "\u{202F}°C"))
+            #expect(slider.target(at: slider.position(for: item.target)) == item.thumb)
+            #expect((slider.next(from: item.target, up: false) ?? item.target) == item.minus)
+            #expect((slider.next(from: item.target, up: true) ?? item.target) == item.plus)
+        }
+    }
+
+    @Test func missingSliderFieldsKeepTheLegacyRangeAndStep() {
+        let old = ThermostatSlider(DeviceState(fields: [:]))
+        #expect(old.positions == 4...30)
+        #expect(old.positionStep == 0.5)
+        #expect(old.next(from: 4, up: true) == 4.5)
+        #expect(old.next(from: 4.5, up: false) == 4)
+        #expect(old.position(for: 21.3) == 21.3)
+        #expect(old.target(at: 21.5) == 21.5)
+        let partial = ThermostatSlider(DeviceState(fields: ["slider_min_c": .number(16), "target_max_c": .number(28),
+                                                            "target_step_c": .number(0.2)]))
+        #expect(partial.positions == 4...28)
+        #expect(partial.positionStep == 0.2)
     }
 
     @Test func targetClientSendsTenthsAndWaitsForTheGateway() async throws {

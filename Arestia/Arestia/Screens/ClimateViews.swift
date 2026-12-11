@@ -93,7 +93,7 @@ private struct FlatTemperatureLink: View {
 }
 
 /// A radiator thermostat: its name and what it does now (heating with the valve's opening, or the target on its way),
-/// the target big on the right, − and + for one step (`target_step_c`) around a slider over the whole range, and the
+/// the target big on the right, − and + for one step (`target_step_c`) around the target slider, and the
 /// temperature it measures at the radiator. − and + send once the taps stop, the slider when it is let go; the target
 /// shows in the ember while it is on its way (sending, then flatd waiting for the thermostat), never as done before
 /// the thermostat reported it, and offline only as flatd last confirmed it. A target flatd gave up on is said in the
@@ -200,13 +200,13 @@ struct ThermostatRow: View {
     }
 
     private var controls: some View {
-        let range = state.targetRange
+        let slider = ThermostatSlider(state)
         return HStack(spacing: 10) {
             RoundStepButton(symbol: "minus", label: String(localized: "Lower the target")) { step(up: false) }
-                .disabled((shown ?? range.lowerBound) <= range.lowerBound)
-            Slider(value: Binding(get: { min(range.upperBound, max(range.lowerBound, shown ?? range.lowerBound)) },
-                                  set: { if online { draft = $0 } }),
-                   in: range, step: state.targetStep, onEditingChanged: { editing in
+                .disabled(shown.flatMap { slider.next(from: $0, up: false) } == nil)
+            Slider(value: Binding(get: { shown.map { slider.position(for: $0) } ?? slider.positions.lowerBound },
+                                  set: { if online { draft = slider.target(at: $0) } }),
+                   in: slider.positions, step: slider.positionStep, onEditingChanged: { editing in
                 sliding = editing
                 if editing { sendLater?.cancel() } else { sendNow() }
             })
@@ -214,16 +214,22 @@ struct ThermostatRow: View {
             .frame(minHeight: 44)
             .accessibilityLabel(Text("Target"))
             .accessibilityValue(Text(verbatim: shown.map { ClimateWords.target($0) } ?? ""))
-            .accessibilityAdjustableAction { direction in step(up: direction == .increment) }
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: step(up: true)
+                case .decrement: step(up: false)
+                @unknown default: break
+                }
+            }
             RoundStepButton(symbol: "plus", label: String(localized: "Raise the target")) { step(up: true) }
-                .disabled((shown ?? range.upperBound) >= range.upperBound)
+                .disabled(shown.flatMap { slider.next(from: $0, up: true) } == nil)
         }
     }
 
     /// One step from what is shown; sent once the taps have stopped for a moment.
     private func step(up: Bool) {
-        guard online, let from = shown else { return }
-        draft = ThermostatTarget.stepped(from, up: up, step: state.targetStep, range: state.targetRange)
+        guard online, let from = shown, let next = ThermostatSlider(state).next(from: from, up: up) else { return }
+        draft = next
         sendLater?.cancel()
         sendLater = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(900))
@@ -339,11 +345,6 @@ struct ClimateScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The fixed sensors first, then the others (the movable one), each group in flatd's order.
-    private var places: [Device] {
-        store.climateSensors.filter(\.state.isFixed) + store.climateSensors.filter { !$0.state.isFixed }
-    }
-
     var body: some View {
         let temperature = store.flatTemperature
         let live = store.link == .live
@@ -362,10 +363,11 @@ struct ClimateScreen: View {
                         VStack(alignment: .leading, spacing: 4) {
                             SectionHeading(text: String(localized: "Flat"))
                             Degrees(celsius: temperature?.celsius, size: 44, color: live ? Ink.primary : Ink.secondary)
-                            Text(verbatim: ClimateWords.flatLine(temperature))
+                            Text(verbatim: ClimateWords.flatRule(temperature))
                                 .font(AppFont.text(14)).foregroundStyle(Ink.secondary)
                         }
                         .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("arestia.climate.summary")
                         .padding(.top, 24)
                         placeList(live: live)
                     }
@@ -384,23 +386,30 @@ struct ClimateScreen: View {
     }
 
     @ViewBuilder private func placeList(live: Bool) -> some View {
+        let rooms = ClimateRoom.grouped(store.climateSensors)
         SectionTitle(text: String(localized: "Places")).padding(.top, 30).padding(.bottom, 10)
-        if places.isEmpty {
+        if rooms.isEmpty {
             Text("No sensors yet").font(AppFont.text(15)).foregroundStyle(Ink.secondary)
                 .frame(maxWidth: .infinity).padding(.vertical, 30).glassCard()
         } else {
-            VStack(spacing: 0) {
-                ForEach(Array(places.enumerated()), id: \.element.id) { index, sensor in
-                    if index > 0 { SettingsDivider() }
-                    PlaceRow(store: store, sensor: sensor, live: live)
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(rooms) { room in
+                    VStack(alignment: .leading, spacing: 6) {
+                        SectionHeading(text: ClimateWords.placeGroup(room.id))
+                            .accessibilityIdentifier(room.id.map { "arestia.climate.room.\($0)" }
+                                                     ?? "arestia.climate.not-placed")
+                            .padding(.horizontal, 4)
+                        VStack(spacing: 0) {
+                            ForEach(Array(room.sensors.enumerated()), id: \.element.id) { index, sensor in
+                                if index > 0 { SettingsDivider() }
+                                PlaceRow(store: store, sensor: sensor, live: live)
+                            }
+                        }
+                        .glassCard()
+                    }
                 }
             }
-            .glassCard()
         }
-        Text(verbatim: ClimateWords.flatRule())
-            .font(AppFont.text(12.5)).foregroundStyle(Ink.muted).lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 4).padding(.top, 10)
     }
 }
 

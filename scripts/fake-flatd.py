@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake flatd for Arestia on the simulator and in screenshots: the flat service's contract v1.9 as the app sees it
+"""A fake flatd for Arestia on the simulator and in screenshots: the flat service's contract as the app sees it
 (HTTPS only, with an identity the app pins through a pairing code; REST, the event stream over a WebSocket, Bonjour as
 `_flatd._tcp`) with made-up devices, and a stand-in 3D page at `/viewer` that speaks the viewer's bridge (BRIDGE.md v1).
 The viewer answers with a quoted ETag and Cache-Control: no-store, or an empty 304 for a matching If-None-Match.
@@ -24,9 +24,9 @@ refuse to talk to it until paired again). The test hooks need `curl -k https://�
 Never the real flatd: it runs on its own port (not 8787/8788) with its own key, and no real device is behind it.
 
 Made-up devices: Fan 1, Fan 2 (plugs with timers), Desk lamp (a light), Blind 1 (with a favourite spot), Blind 2
-(without), Corridor light (a dimmer) and Corridor motion (its sensor); `--extra` adds Plug 1. The climate devices of
-contract v1.9: four temperature sensors (Desk; Bed, low battery; Kitchen, offline for two hours; Mobile sensor,
-movable, placed with `PATCH {"room": …}`), a radiator thermostat (a target sent is pending for `--trv-confirm` seconds,
+(without), Corridor light (a dimmer) and Corridor motion (its sensor); `--extra` adds Plug 1. The climate devices:
+five temperature sensors (Desk and Bed count for the flat; Kitchen is offline; Hall is online; Mobile sensor can
+be placed with `PATCH {"room": …}`), a radiator thermostat (a target sent is pending for `--trv-confirm` seconds,
 then reported) and two door contacts (Balcony door open, Front door closed with a low battery). Every device can be renamed (`PATCH /api/devices/{id}` with `{"label": …}`, kept in
 memory until a restart or /fake/reset; every stream hears a `device` event). Mode `cooking` (both fans on and Blind 1 up; ended: fans off, Blind 1 to its favourite), scenes `air_out` (both
 fans for 30 min, Blind 1 up) and `all_down`. Blinds travel 100 % in `--travel` seconds and report every second.
@@ -594,7 +594,7 @@ class Flat:
                     failed[device_id] = answer.get("error", str(status))
             return 200, {**scene, "failed": failed}
 
-    # --- climate (contract v1.9): temperature sensors, a radiator thermostat, door contacts --------------------------
+    # --- climate: temperature sensors, a radiator thermostat, door contacts ----------------------------------------
 
     def seed_climate(self) -> None:
         """Made-up climate devices with every case the app shows: places online, one offline since a while, one with
@@ -604,6 +604,7 @@ class Flat:
 
         def ht(number, label, room, temp, humidity, battery=100, online=True, last=seen, movable=False):
             state = {"temp_c": temp, "humidity_pct": humidity, "battery": battery, "rssi": -61, "last_seen": last,
+                     "counts_for_flat": room == "living" and not movable,
                      "errors": [], "online": online, "movable": movable, "room": room,
                      "room_since": now_iso(time.time() - 3 * 3600), "room_note": None, "updated_at": last}
             if movable:
@@ -624,10 +625,12 @@ class Flat:
             ht(2, "Bed", "living", 19.8, 51, battery=14),
             ht(3, "Kitchen", "kitchen", 21.0, 55, online=False, last=long_ago),
             ht(4, "Mobile sensor", "bath", 22.6, 63, movable=True),
+            ht(5, "Hall sensor", "hall", 23.3, 54),
             {"id": "trv:radiator_1", "kind": "trv", "label": "Radiator", "default_label": "Radiator", "room": "living",
              "driver": "fake", "controls": ["target_c"],
              "state": {"target_c": 21.0, "pending_target_c": None, "current_c": 38.5, "valve_pct": 40,
-                       "target_min_c": 4, "target_max_c": 30, "target_step_c": 0.5, "battery": 100, "rssi": -54,
+                       "target_min_c": 4, "target_max_c": 30, "target_step_c": 0.5,
+                       "slider_min_c": 16, "slider_max_c": 26, "battery": 100, "rssi": -54,
                        "last_seen": seen, "errors": [], "online": True, "updated_at": seen}},
             contact(1, "Balcony door", True, online=not self.offline_contact),
             contact(2, "Front door", False, battery=12),
