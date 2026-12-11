@@ -225,6 +225,50 @@ struct CategorySideTests {
         await #expect(throws: LedgerError.self) { try await phone.setSide(.income, of: "friends") }
     }
 
+    @Test(arguments: [false, true])
+    func oneRetryReloadsAfterAStaleCategoryOptionEdit(creating: Bool) async throws {
+        let (phone, dashboard) = try await world()
+        try await phone.setOtherSide(true, for: "selling-things")
+        await dashboard.reloadIfCategoriesChanged()
+        let editor = try await window(dashboard, income: false)
+        _ = try await phone.switchCategory(id: editor.paymentID, to: "Friends")
+        let observer = await phone.ledger.batchObserver()
+        let revision = observer.token
+
+        if creating {
+            editor.newCategory.name = "Fictional Classes"
+            #expect(await editor.createCategory() == nil)
+            #expect(try await phone.categories().custom.isEmpty)
+        } else {
+            await editor.stopOffering("Selling things")
+            #expect(try await phone.categories().hasOtherSide("selling-things"))
+        }
+        #expect(editor.saveError == BatchChangeError.changed.errorDescription)
+        #expect(editor.canRetrySave && !editor.canSave)
+        #expect(observer.token == revision)
+        await editor.retrySave()
+        #expect(editor.currentCategory == "Friends" && editor.saveError == nil)
+        #expect(observer.token == revision)
+    }
+
+    @Test func batchSwitchRefusesAStaleSelectionWithoutWideningOffers() async throws {
+        let (phone, dashboard) = try await world()
+        let row = try #require(dashboard.dashboard?.transactions.first { $0.amount < 0 })
+        let route = DashboardRoute(category: row.categoryName, side: .expenses, month: row.month)
+        var outcomes: [SelectionOutcome] = []
+        let editor = SelectionCategoryChange(ids: [row.id], route: route, store: dashboard) { outcomes.append($0) }
+        editor.pickFromOtherSide("Selling things")
+        #expect(editor.target == "Selling things")
+        _ = try await phone.switchCategory(id: row.id, to: "Friends")
+        let observer = await phone.ledger.batchObserver()
+        let revision = observer.token
+        await editor.save()
+        #expect(editor.saveError == BatchChangeError.changed.errorDescription)
+        #expect(outcomes.isEmpty && observer.token == revision)
+        #expect(try await phone.ledger.countedPayment(row.id)?.category == "friends")
+        #expect(try await !phone.categories().hasOtherSide("selling-things"))
+    }
+
     @Test(arguments: [CategorySide.spend, .income])
     func changingHomeKeepsTheOldDirectionOnlyWhenItHasPayments(side: CategorySide) async throws {
         let phone = try await PhoneTest.backend()

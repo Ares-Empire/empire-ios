@@ -44,7 +44,7 @@ nonisolated final class BatchSaveObserver: @unchecked Sendable {
 
 nonisolated enum BatchLedgerAction: Sendable {
     case switchCategory(String), addCategory(String), rename(String, BatchRenameScope)
-    case editCategories(added: [String], removed: [String], dropCurrent: String?)
+    case editCategories(added: [String], removed: [String], dropCurrent: String?, promote: Set<String> = [])
     var kind: BatchChangeKind {
         switch self {
         case .switchCategory: .switchCategory
@@ -55,7 +55,7 @@ nonisolated enum BatchLedgerAction: Sendable {
     var category: String? {
         switch self {
         case let .switchCategory(name), let .addCategory(name): name
-        case let .editCategories(added, _, _): added.first
+        case let .editCategories(added, _, _, _): added.first
         case .rename: nil
         }
     }
@@ -135,10 +135,10 @@ extension PhoneLedger {
         } else { target = nil }
 
         // Add may switch just the rows in the list's current category, plus any unsorted rows.
-        let edit: (added: [String], removed: [String], drop: String?)?
+        let edit: (added: [String], removed: [String], drop: String?, promote: Set<String>)?
         switch action {
-        case let .addCategory(name): edit = ([name], [], nil)
-        case let .editCategories(added, removed, drop): edit = (added, removed, drop)
+        case let .addCategory(name): edit = ([name], [], nil, [])
+        case let .editCategories(added, removed, drop, promote): edit = (added, removed, drop, promote)
         default: edit = nil
         }
         // Own transfers and Savings & investing are never added as an extra; one a payment has from before may stay or go.
@@ -162,9 +162,10 @@ extension PhoneLedger {
         if case .switchCategory = action {
             switchingPayments = selected.payments
             switchingReceipts = selected.receipts
-        } else if edit != nil, let target {
+        } else if let edit, let target {
             switchingPayments = selected.payments.filter {
-                $0.category != target && ($0.category == nil || (drop != nil && $0.category == drop))
+                $0.category != target && ($0.category == nil || (drop != nil && $0.category == drop)
+                                          || edit.promote.contains($0.id))
             }
             switchingReceipts = selected.receipts.filter {
                 $0.category != target && ($0.category == nil || (drop != nil && $0.category == drop))

@@ -47,6 +47,7 @@ protocol CategoryWindow: AnyObject, Observable {
     var isSaving: Bool { get }
     var saveError: String? { get }
     var canSave: Bool { get }
+    var canRetrySave: Bool { get }
     func save() async
     func retrySave() async
     /// The question Save asks now, in one alert: remove from the current category, or the shop's other payments.
@@ -56,6 +57,9 @@ protocol CategoryWindow: AnyObject, Observable {
     func answer(_ answer: CategoryFollowUpAnswer)
     /// A change the grid makes at once (taking back an offer from the other side): busy meanwhile, its error shown.
     func working(_ work: () async throws -> Void) async
+    func checkCategoryOptionsRevision() async throws
+    func categoryOptionsChanged() async
+    func handleCategoryOptionsError(_ error: any Error) -> Bool
 }
 
 /// What is picked in the change window, for one payment or a selection: Switch's category, Add's extras (in the order
@@ -154,6 +158,11 @@ final class CategoryPicks {
 }
 
 extension CategoryWindow {
+    var canRetrySave: Bool { canSave }
+    func checkCategoryOptionsRevision() async throws {}
+    func categoryOptionsChanged() async {}
+    func handleCategoryOptionsError(_ error: any Error) -> Bool { false }
+
     var suggested: String? { nil }
 
     var mode: RecategorisationMode {
@@ -265,10 +274,12 @@ extension CategoryWindow {
               let list = picks.list, let id = list.id(named: name), list.hasOtherSide(id),
               let home = list.side(of: id), home != side, name != currentCategory else { return }
         await working {
+            try await checkCategoryOptionsRevision()
             try await phone.setOtherSide(false, for: id)
             picks.list = try await phone.categories()
             picks.forget(name)
             await dashboardStore.reloadIfCategoriesChanged()
+            await categoryOptionsChanged()
         }
     }
 
@@ -300,7 +311,8 @@ extension CategoryWindow {
         }
         var picked: String?
         picks.switchOnlyCategory = nil
-        await newCategory.create(in: phone, side: side) { id, name in
+        await newCategory.create(in: phone, side: side, beforeUse: { try await checkCategoryOptionsRevision() },
+                                 handleError: handleCategoryOptionsError) { id, name in
             // Transfers are already offered in Switch and must stay out of Add's new choices.
             if CategoryCatalog.alwaysThere.contains(id) {
                 if mode == .add {
@@ -312,6 +324,7 @@ extension CategoryWindow {
             }
             picks.list = try? await phone.categories()
             await dashboardStore.reloadAfterTransactionChange()
+            await categoryOptionsChanged()
             // Not offered only when the dashboard could not be built again: the category is made (Settings →
             // Categories shows it), but the window cannot offer it yet.
             guard choices.contains(where: { $0.name == name }) else { return dashboardStore.error }

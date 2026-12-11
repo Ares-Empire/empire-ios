@@ -153,7 +153,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
             }
             if let error = window.saveError {
                 Text(error).foregroundStyle(palette.expenseText).accessibilityIdentifier("recategorisationError")
-                Button("Retry") { Task { await window.retrySave() } }.disabled(!window.canSave)
+                Button("Retry") { Task { await window.retrySave() } }.disabled(!window.canRetrySave)
             }
         }
         .frame(minHeight: searching || !window.searched.isEmpty ? visibleHeight : nil, alignment: .top)

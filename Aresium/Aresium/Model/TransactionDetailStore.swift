@@ -66,6 +66,8 @@ final class TransactionDetailStore: CategoryWindow {
     private let transaction: Transaction
     let dashboardStore: DashboardStore
     private var retryDropCurrent = false
+    private var editorRevision: LedgerRevision?
+    private var needsEditorReload = false
     private(set) var removeCurrentQuestion: RemoveCurrentQuestion?
     var question: RecategorisationQuestion? {
         if let removeCurrentQuestion { return .remove(removeCurrentQuestion) }
@@ -107,7 +109,36 @@ final class TransactionDetailStore: CategoryWindow {
         isSaving = true
         saveError = nil
         defer { isSaving = false }
-        do { try await work() } catch { saveError = error.ledgerFailureMessage }
+        do { try await work() } catch { recordSaveError(error) }
+    }
+
+    private func recordSaveError(_ error: any Error) {
+        needsEditorReload = (error as? BatchChangeError) == .changed
+        saveError = error.ledgerFailureMessage
+    }
+
+    func handleCategoryOptionsError(_ error: any Error) -> Bool {
+        guard (error as? BatchChangeError) == .changed else { return false }
+        recordSaveError(error)
+        return true
+    }
+
+    func checkCategoryOptionsRevision() async throws {
+        guard let phone, let editorRevision,
+              await phone.ledger.batchObserver().token == editorRevision else { throw BatchChangeError.changed }
+    }
+
+    /// Creating a category or changing its availability is a separate edit made in this window. Read what it
+    /// changed before binding another save to the new revision.
+    func categoryOptionsChanged() async {
+        guard let phone, let previous = detail,
+              let updated = try? await phone.transactionDetail(id: previous.id), phone === self.phone else { return }
+        detail = updated
+        if previous.category != updated.category || previous.tags != updated.tags {
+            beginRecategorisation(mode: mode)
+        } else {
+            editorRevision = updated.ledgerRevision
+        }
     }
 
     func categoryColor(for name: String) -> String {
@@ -116,6 +147,9 @@ final class TransactionDetailStore: CategoryWindow {
     var canSave: Bool {
         guard !isSaving, !newCategory.isMaking, let detail else { return false }
         return mode == .add || (target != nil && target != detail.category)
+    }
+    var canRetrySave: Bool {
+        needsEditorReload ? !isLoading && !isSaving && !newCategory.isMaking : canSave
     }
     var canRemoveCurrent: Bool {
         !isSaving && !newCategory.isMaking && detail?.category != CategoryName.uncategorised
@@ -159,7 +193,7 @@ final class TransactionDetailStore: CategoryWindow {
     /// read again (a move to a transfer category drops its links, brief 202).
     func refresh() async {
         guard detail != nil, let phone = phone else { return }
-        if !isLoading, !isSaving,
+        if !isLoading, !isSaving, !showsRecategorisation,
            let reloaded = try? await phone.transactionDetail(id: transaction.id) {
             detail = reloaded
         }
@@ -214,6 +248,8 @@ final class TransactionDetailStore: CategoryWindow {
     func beginRecategorisation(mode: RecategorisationMode = .switchCategory) {
         guard !choices.isEmpty, !isSaving, let detail else { return }
         picks.begin(mode: countsOnNoSide ? .switchCategory : mode, extras: detail.tags)
+        editorRevision = detail.ledgerRevision
+        needsEditorReload = false
         saveError = nil
         removeCurrentQuestion = nil
         followUp = nil
@@ -248,14 +284,11 @@ final class TransactionDetailStore: CategoryWindow {
 
     private func save(dropCurrent: Bool, answeredRemoval: Bool) async {
         guard canSave, let detail, !dropCurrent || (mode == .add && !extras.isEmpty) else { return }
-        if dashboardStore.phone != nil, mode == .add, !dropCurrent, !answeredRemoval, canRemoveCurrent {
-            removeCurrentQuestion = RemoveCurrentQuestion(category: detail.category, categories: extras)
-            return
-        }
         guard !isSample else {
             saveError = "Not available with sample data"
             return
         }
+        let asksRemoval = mode == .add && !dropCurrent && !answeredRemoval && canRemoveCurrent
         retryDropCurrent = dropCurrent
         retryAnsweredRemoval = answeredRemoval
         isSaving = true
@@ -263,13 +296,20 @@ final class TransactionDetailStore: CategoryWindow {
         defer { isSaving = false }
         let phone = phone
         do {
-            guard let phone else { throw LedgerError.notFound }
-            try await picks.storeOtherSides(in: phone)
+            guard let phone, let editorRevision else { throw BatchChangeError.changed }
+            try await checkCategoryOptionsRevision()
+            if asksRemoval {
+                removeCurrentQuestion = RemoveCurrentQuestion(category: detail.category, categories: extras)
+                return
+            }
+            let offers = picks.pickedOtherSide.intersection(picks.savedNames)
             let result: SwitchResult
             if mode == .switchCategory, let target {
-                result = try await phone.switchCategory(id: detail.id, to: target)
+                result = try await phone.switchCategory(id: detail.id, to: target, expectedRevision: editorRevision,
+                                                        offerOnOtherSide: offers)
             } else {
-                result = try await phone.saveTags(id: detail.id, categories: extras, dropCurrent: dropCurrent)
+                result = try await phone.saveTags(id: detail.id, categories: extras, dropCurrent: dropCurrent,
+                                                  expectedRevision: editorRevision, offerOnOtherSide: offers)
             }
             guard phone === self.phone else { return }
             self.detail = result.detail
@@ -280,11 +320,18 @@ final class TransactionDetailStore: CategoryWindow {
             if followUp == nil { dashboardStore.onRecategorised?() }
         } catch {
             guard phone === self.phone else { return }
-            saveError = error.ledgerFailureMessage
+            recordSaveError(error)
         }
     }
 
-    func retrySave() async { await save(dropCurrent: retryDropCurrent, answeredRemoval: retryAnsweredRemoval) }
+    func retrySave() async {
+        if needsEditorReload {
+            await load()
+            if loadError == nil { beginRecategorisation(mode: mode) }
+        } else {
+            await save(dropCurrent: retryDropCurrent, answeredRemoval: retryAnsweredRemoval)
+        }
+    }
 
     /// The Receipt section's Unjoin: the receipt waits for its bank payment again (and counts on its own); a category
     /// this payment took from it goes.

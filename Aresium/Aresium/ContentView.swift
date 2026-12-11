@@ -1047,10 +1047,11 @@ struct ContentView: View {
         let store = dashboard ?? store
         let category = route.flatMap { route -> Category? in
             if route.foreignCurrency { return ForeignCurrencyRow.tile() }                     // brief 425
-            return route.cash || route.monthPage != nil || route.overview || route.fixedCosts ? nil
+            return route.cash || route.monthPage != nil || route.accountsMonth != nil || route.overview || route.fixedCosts ? nil
                 : store.category(route.category, side: route.side)
         }
         let subtitle: String? = route.flatMap { route -> String? in
+            if let month = route.accountsMonth { return store.monthTitle(month) }
             if route.search { return nil }                                                   // the search (brief 77)
             if route.fixedCosts { return nil }                                   // the fixed costs page (brief 209)
             // A month's page (brief 56), Overview's (brief 390).
@@ -1068,6 +1069,7 @@ struct ContentView: View {
         let title = route.map { route in
             if route.search { return String(localized: "Search") }
             if route.fixedCosts { return FixedCostWords.title(route.side) }
+            if route.accountsMonth != nil { return String(localized: "Accounts") }
             if let month = route.monthPage { return store.monthTitle(month) }
             if route.overview { return String(localized: "Overview") }
             if route.foreignCurrency { return ForeignCurrencyRow.title() }                  // brief 425

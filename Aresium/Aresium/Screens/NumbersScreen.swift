@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// The start screen of the layout Numbers (brief 390): one month as a big result with its income and expenses, then every
-/// month with its result, which a tap shows above. Accounts are to come between the cards and the months, and the result
-/// is to become a way to them: both are pieces of their own here for that.
+/// month with its result, which a tap shows above. Result and Accounts lead to the same month of account data.
 struct NumbersScreen: View {
     let store: DashboardStore
     let palette: Palette
@@ -53,10 +52,29 @@ struct NumbersScreen: View {
                 // The month's number and its two cards are one piece, the months another: the cards stand closer to the
                 // number they make up than to the list below (brief 401).
                 VStack(spacing: 0) {
-                    MonthNumber(month: month, result: result, lastPayment: months.lastPayment, palette: palette)
+                    monthNumber(month, result: result, lastPayment: months.lastPayment)
                         .padding(.horizontal, 18).padding(.top, Self.top)
                     SideCards(result: result, palette: palette) { pick(DashboardRoute(monthPage: month.key, side: $0)) }
                         .padding(.horizontal, 18).padding(.top, 28)
+                    if let accounts = store.dashboard?.accounts {
+                        if accounts.error != nil {
+                            Text("Accounts unavailable").foregroundStyle(palette.secondary)
+                                .frame(minHeight: 44).padding(.top, 12)
+                        } else if let data = accounts.months[month.key] {
+                            Button { pick(.accounts(month: month.key)) } label: {
+                                RowColumns { Text("Accounts") } amount: {
+                                    if let cents = data.totalCents {
+                                        Text(verbatim: Money.precise(Double(cents) / 100))
+                                    } else {
+                                        Text(verbatim: "—")
+                                    }
+                                }
+                                .foregroundStyle(palette.ink).frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 18).padding(.top, 12)
+                        }
+                    }
                     // Brief 215: while no category is chosen, the way to them.
                     if let openCategories, store.waitsForCategories {
                         CategoriesCard(palette: palette, open: openCategories).padding(.horizontal, 18).padding(.top, 18)
@@ -74,6 +92,16 @@ struct NumbersScreen: View {
                 }
                 if let openGuide { GuideLink(tint: palette.secondary, action: openGuide).padding(.top, -14) }
             }
+        }
+    }
+
+    @ViewBuilder private func monthNumber(_ month: Month, result: MonthResult, lastPayment: String?) -> some View {
+        let number = MonthNumber(month: month, result: result, lastPayment: lastPayment, palette: palette)
+        if let accounts = store.dashboard?.accounts, accounts.error == nil, accounts.months[month.key] != nil {
+            Button { pick(.accounts(month: month.key)) } label: { number.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+        } else {
+            number
         }
     }
 
@@ -294,7 +322,7 @@ private struct MonthsList: View {
     var body: some View {
         let byKey = Dictionary(names.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         let columns = ResultColumns(width: width - 4 * Self.margin, names: names.map { CurrentMonthWording.other($0) },
-                                    amounts: months.years.flatMap(\.rows).map { Money.signedTotal($0.result.value) },
+                                    amounts: months.years.flatMap(\.rows).filter(\.canSelect).map { Money.signedTotal($0.result.value) },
                                     typeSize: typeSize)
         VStack(spacing: 0) {
             heading.padding(.horizontal, 18).padding(.bottom, 8)
@@ -308,8 +336,9 @@ private struct MonthsList: View {
                     }
                     ForEach(year.rows) { row in
                         if let month = byKey[row.month] {
-                            ResultRow(month: month, result: row.result, scale: months.scale, columns: columns,
+                            ResultRow(month: month, row: row, scale: months.scale, columns: columns,
                                       picked: row.month == shown, palette: palette) { show(row.month) }
+                                .disabled(!row.canSelect)
                                 .tourAnchor(.month(row.month))
                         }
                     }
@@ -369,7 +398,7 @@ struct ResultColumns: Equatable {
 /// quietly and has no bar, as its result isn't final.
 private struct ResultRow: View {
     let month: Month
-    let result: MonthResult
+    let row: ResultMonths.Row
     let scale: ResultScale
     let columns: ResultColumns
     let picked: Bool
@@ -397,8 +426,8 @@ private struct ResultRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: ResultWording.spoken(month, result: result)))
-        .accessibilityHint(Text("Shows its numbers above."))
+        .accessibilityLabel(Text(verbatim: row.canSelect ? ResultWording.spoken(month, result: row.result) : CurrentMonthWording.other(month)))
+        .accessibilityHint(row.canSelect ? Text("Shows its numbers above.") : Text(""))
         .accessibilityAddTraits(picked ? .isSelected : [])
         .accessibilityIdentifier("month-" + month.key)
     }
@@ -408,9 +437,11 @@ private struct ResultRow: View {
             .foregroundStyle(month.partial ? palette.secondary : palette.ink)
     }
 
-    private var amount: some View {
-        Text(verbatim: Money.signedTotal(result.value)).font(AppFont.number(13.5))
-            .foregroundStyle(month.partial ? palette.secondary : palette.ink).lineLimit(1).fixedSize()
+    @ViewBuilder private var amount: some View {
+        if row.canSelect {
+            Text(verbatim: Money.signedTotal(row.result.value)).font(AppFont.number(13.5))
+                .foregroundStyle(month.partial ? palette.secondary : palette.ink).lineLimit(1).fixedSize()
+        }
     }
 
     /// The line runs through the rows; the bar goes from it to its side, rounded at its end.
@@ -418,8 +449,8 @@ private struct ResultRow: View {
         GeometryReader { proxy in
             let width = proxy.size.width, line = scale.line(in: width)
             Rectangle().fill(palette.line).frame(width: 1).offset(x: min(line, width - 1))
-            if !month.partial && month.coverage != "leftOut" {
-                let length = scale.length(result.value, in: width), gain = result.value > 0
+            if !month.partial && !month.isLeftOut {
+                let length = scale.length(row.result.value, in: width), gain = row.result.value > 0
                 UnevenRoundedRectangle(topLeadingRadius: gain ? 0 : 3, bottomLeadingRadius: gain ? 0 : 3,
                                        bottomTrailingRadius: gain ? 3 : 0, topTrailingRadius: gain ? 3 : 0)
                     .fill(gain ? palette.ink : palette.expense)

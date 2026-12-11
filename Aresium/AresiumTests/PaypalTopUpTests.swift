@@ -9,27 +9,75 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PaypalTopUpTests {
-    // MARK: the engine's flag
+    @Test func leavingOutPaypalUpdatesTheDetailAndCategoryEditor() async throws {
+        let store = try await store()
+        let phone = try #require(store.phone)
+        let topUp = try #require(store.dashboard?.transactions.first { $0.paypalTopUp == true })
+        let paypal = try #require(try await phone.export().imports.first { $0.fileName == Self.paypalFile.name })
+        try await phone.setImportLeftOut(paypal.id, to: true)
 
-    private static func payment(_ who: String, _ text: String, source: String = "bank", amount: Double,
-                                date: String = "2026-10-02") -> SortingPayment {
-        SortingPayment(counterparty: who, description: text, source: source, account: source == "paypal" ? "paypal" : "giro",
-                       amount: amount, currency: "EUR", date: date)
+        let dashboard = try #require(store.dashboard)
+        #expect(dashboard.categoryChangedPaymentIds?.contains(topUp.id) == true)
+        let row = try #require(dashboard.transactions.first { $0.id == topUp.id })
+        let detail = store.transactionDetailStore(for: row)
+        await detail.load()
+        #expect(detail.detail?.categorized == false)
+        detail.beginRecategorisation(mode: .add)
+        #expect(detail.mode == .add && detail.currentCategory == CategoryName.uncategorised)
+        detail.select("Groceries")
+        await detail.save()
+        #expect(detail.saveError == nil && detail.detail?.category == "Groceries")
+        #expect(try await phone.transactionDetail(id: topUp.id).category == "Groceries")
     }
 
-    /// The name job's one bridge call answers it beside the names: only the bank's line out to PayPal, within the dates
-    /// of PayPal's own rows.
-    @Test func theNameJobMarksOnlyTheBanksLineOutToPaypal() async throws {
-        let engine = try PhoneTest.engine()
-        let topUp = Self.payment("PayPal Europe S.a.r.l. et Cie S.C.A", "Ihr Einkauf bei Fiktiv Stream", amount: -9.99)
-        let purchase = Self.payment("Fiktiv Stream", "Fiktiv Stream", source: "paypal", amount: -9.99, date: "2026-10-01")
-        let payout = Self.payment("PayPal Europe S.a.r.l. et Cie S.C.A", "PayPal Auszahlung", amount: 25)
-        let ordinary = Self.payment("REWE Markt GmbH", "Kartenzahlung", amount: -12.40)
-        let checked = try await engine.nameKeys([topUp, purchase, payout, ordinary], lines: [])
-        #expect(checked.paypalTopUps == [true, false, false, false])
-        // Without PayPal's own file the bank's line is the only record of the purchase: it counts, so it is no top-up.
-        #expect(try await engine.nameKeys([topUp, ordinary], lines: []).paypalTopUps == [false, false])
-        #expect(try await engine.nameKeys([], lines: []).paypalTopUps.isEmpty)
+    @Test func batchAddPromotesAnEffectivelyUncategorisedPaypalDebit() async throws {
+        let store = try await store()
+        let phone = try #require(store.phone)
+        let topUp = try #require(store.dashboard?.transactions.first { $0.paypalTopUp == true })
+        let paypal = try #require(try await phone.export().imports.first { $0.fileName == Self.paypalFile.name })
+        try await phone.setImportLeftOut(paypal.id, to: true)
+        let row = try #require(store.dashboard?.transactions.first { $0.id == topUp.id })
+        #expect(row.categoryName == CategoryName.uncategorised)
+        #expect(try await phone.ledger.countedPayment(row.id)?.category == CategoryCatalog.ownTransfers)
+
+        let request = try store.prepareAddCategories(ids: [row.id], names: ["Groceries"],
+                                                     currentCategory: CategoryName.uncategorised)
+        #expect(request.question == nil)
+        _ = try await request.save()
+        let saved = try #require(try await phone.ledger.countedPayment(row.id))
+        #expect(saved.category == "groceries" && saved.extraCategories.isEmpty)
+        #expect(store.dashboard?.transactions.first { $0.id == row.id }?.categoryName == "Groceries")
+    }
+
+    @Test(arguments: [RecategorisationMode.switchCategory, .add])
+    func categorySaveRefusesTheRevisionThatChangedWhileEditing(mode: RecategorisationMode) async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["selling-things", "groceries"])
+        _ = try await phone.importFiles([PhoneTest.vrBank([("02.10.2026", "Fictional books", "Order", -1234)])])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let row = try #require(store.dashboard?.transactions.first)
+        let editor = store.transactionDetailStore(for: row)
+        await editor.load()
+        editor.beginRecategorisation(mode: mode)
+        try #require(editor.otherSideChoices.contains { $0.name == "Selling things" })
+        editor.pickFromOtherSide("Selling things")
+        #expect(editor.canSave)
+        let shownCategory = editor.currentCategory
+
+        _ = try await phone.switchCategory(id: row.id, to: "Groceries")
+        await editor.refresh()
+        #expect(editor.currentCategory == shownCategory)
+        let observer = await phone.ledger.batchObserver()
+        let revision = observer.token
+        let before = try await phone.export()
+        await editor.save()
+        #expect(editor.saveError == BatchChangeError.changed.errorDescription)
+        #expect(editor.showsRecategorisation && observer.token == revision)
+        #expect(try await phone.export() == before)
+        #expect(try await phone.categories().hasOtherSide("selling-things") == false)
+
+        await editor.retrySave()
+        #expect(editor.currentCategory == "Groceries" && editor.target == nil && editor.extras.isEmpty)
     }
 
     // MARK: the shop's page

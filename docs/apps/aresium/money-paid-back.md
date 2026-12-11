@@ -9,10 +9,10 @@ should show only his share; he chose a link made by hand, "it remains a complete
 rule** (brief 201, aresium `docs/API-DATA.md`; the second exception to counting as it happened): a payment that came
 in can pay back payments that went out, all or a part, because the person linked them; those euros come off the
 expense, in its month, day and categories (tags too, once in the headline), and are not income. Limits: a payment in
-pays back at most its own amount, an expense gets back at most its own; only stored bank payments in euros, never
-transfers, withdrawals, receipts or cash entries; nothing is matched automatically. The engine gives each transaction
+pays back at most its own amount, an expense gets back at most its own. New links use stored payments in euros and
+skip transfers, withdrawals, receipts and cash entries. Nothing is matched automatically. The engine gives each transaction
 `counted` (only when it differs), the expense `paidBack`/`paidBackBy`, the payment in `paysBack`, and the dashboard
-`paybacksIgnored` (logged in DEBUG; empty after any app operation). **The data** (brief 202, `Model/Paybacks.swift`,
+`paybacksIgnored` (logged in DEBUG). **The data** (brief 202, `Model/Paybacks.swift`,
 `Model/PaybackLedger.swift`): a link lives on the payment in (`LedgerPayment.paysBack`, ledger schema 7, export schema
 7); every number the app adds up itself uses `Transaction.countedAmount` (name groups, summed rows, the day page's
 totals, the selection's total, the quick sort); a move to a transfer category drops the links at either end (its
@@ -50,6 +50,10 @@ own amount; the chevron) or, while typing, what the search finds ("No payment fo
 payments (the one that came in over the expense), "How much of it was paid back?", the field with the suggestion's
 euros (else the smaller rest; `ReceiptAmount.typed`, whole cents), "At most €64.00." (in the expense colour when
 passed), **Link** / **Verknüpfen** in the bar, muted until it can. A change opens at Amount (Save, Remove link).
+
+Backup restore validates the stored payback graph (brief 426c). A link write checks the affected payers and expenses
+against all stored amounts. A new or raised link also needs both bookings in the live picker. Suspended and ignored
+links apply no adjustment and can still be removed.
 
 ## The lists
 

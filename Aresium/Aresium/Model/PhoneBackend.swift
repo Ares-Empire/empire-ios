@@ -296,7 +296,7 @@ final class PhoneBackend {
             var detail = try await ledger.namedDetail(id: id, engine: engine, catalog: catalogValue(), language: .current, enabled: ownNames)
             let dashboard = try await buildDashboard()
             guard token == dashboard.ledgerRevision, token == observer.token else { continue }
-            detail.applyPaybacks(from: dashboard)
+            detail.applyDashboard(from: dashboard)
             let links = try await ledger.storedPaybackLinks(for: id, matching: dashboard)
             guard token == observer.token else { continue }
             if detail.amount < 0 {
@@ -308,20 +308,24 @@ final class PhoneBackend {
                 let dormant = links.filter { link in !active.contains { $0.payment == link.payment } }
                 if !dormant.isEmpty { detail.paysBack = active + dormant }
             }
+            detail.ledgerRevision = token
             return detail
         }
         throw BatchChangeError.changed
     }
 
     /// Moves the payment by hand and asks before changing what its shop teaches when there is a conflict.
-    func switchCategory(id: String, to category: String) async throws -> SwitchResult {
+    func switchCategory(id: String, to category: String, expectedRevision: LedgerRevision? = nil,
+                        offerOnOtherSide: Set<String> = []) async throws -> SwitchResult {
         #if DEBUG
         try await beforeWork?(.change)
         #endif
-        return try await changeCategory(id: id, to: category, extras: nil)
+        return try await changeCategory(id: id, to: category, extras: nil,
+                                        expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
     }
 
-    private func changeCategory(id: String, to category: String, extras: [String]?) async throws -> SwitchResult {
+    private func changeCategory(id: String, to category: String, extras: [String]?,
+                                expectedRevision: LedgerRevision?, offerOnOtherSide: Set<String>) async throws -> SwitchResult {
         let result: BatchChangeResult
         if let extras {
             let list = try await categories()
@@ -329,9 +333,11 @@ final class PhoneBackend {
             let kept = extras.compactMap { list.name(of: $0) }
             let removed = payment.extraCategories.filter { !extras.contains($0) }.compactMap { list.name(of: $0) }
             result = try await batch(ids: [id], action: .editCategories(added: [category] + kept, removed: removed,
-                                        dropCurrent: payment.category.flatMap { list.name(of: $0) }))
+                                        dropCurrent: payment.category.flatMap { list.name(of: $0) }),
+                                     expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
         } else {
-            result = try await switchCategory(ids: [id], to: category)
+            result = try await batch(ids: [id], action: .switchCategory(category),
+                                     expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
         }
         let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
@@ -344,12 +350,19 @@ final class PhoneBackend {
     }
 
     /// Add's saved answer. Promoting an extra shares Switch's mutation, learning and follow-up code above.
-    func saveTags(id: String, categories names: [String], dropCurrent: Bool) async throws -> SwitchResult {
+    func saveTags(id: String, categories names: [String], dropCurrent: Bool, expectedRevision: LedgerRevision,
+                  offerOnOtherSide: Set<String> = []) async throws -> SwitchResult {
         #if DEBUG
         try await beforeWork?(.change)
         #endif
+        let observer = await ledger.batchObserver()
+        guard observer.token == expectedRevision else { throw BatchChangeError.changed }
         let list = try await categories()
-        guard let payment = try await ledger.countedPayment(id) else { throw LedgerError.notFound }
+        let stored = try await ledger.countedPayment(id)
+        let dashboard = try await buildDashboard()
+        guard dashboard.ledgerRevision == expectedRevision else { throw BatchChangeError.changed }
+        guard let payment = stored else { throw LedgerError.notFound }
+        let becameUncategorised = dashboard.effectivelyUncategorisedPayments.contains(id)
         // Own transfers and Savings & investing are never added as an extra; one a payment has from before may stay.
         let ids = try names.map { name in
             guard let id = list.id(named: name),
@@ -358,15 +371,17 @@ final class PhoneBackend {
             return id
         }
         // The first one picked becomes its category; an extra that is always there came from before and stays an extra.
-        if dropCurrent || payment.category == nil,
+        if dropCurrent || payment.category == nil || becameUncategorised,
            let first = ids.firstIndex(where: { !CategoryCatalog.alwaysThere.contains($0) }) {
             var extras = ids
             extras.remove(at: first)
-            return try await changeCategory(id: id, to: names[first], extras: extras)
+            return try await changeCategory(id: id, to: names[first], extras: extras,
+                                            expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
         }
         let added = zip(names, ids).filter { !payment.extraCategories.contains($0.1) && payment.category != $0.1 }.map(\.0)
         let removed = payment.extraCategories.filter { !ids.contains($0) }.compactMap { list.name(of: $0) }
-        let result = try await addCategories(ids: [id], names: added, removing: removed)
+        let result = try await batch(ids: [id], action: .editCategories(added: added, removed: removed, dropCurrent: nil),
+                                     expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
         let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
             MerchantFollowUp(shop: payment.place, category: question.category, count: question.count,
@@ -457,6 +472,11 @@ final class PhoneBackend {
         try checkActive()
         guard try await ledger.setImportLeftOut(id, to: leftOut, token: token) else { return }
         await finishImportEdit(removing: [])
+    }
+
+    func setTypedBalance(_ balance: TypedBalance?, accountID: String, matching token: LedgerRevision) async throws -> Bool {
+        try checkActive()
+        return try await ledger.setTypedBalance(balance, accountID: accountID, today: today(), matching: token)
     }
 
     func deletionPlan(_ id: UUID) async throws -> ImportDeletionPlan {
@@ -678,8 +698,6 @@ final class PhoneBackend {
         let export = try LedgerExport.decode(data)
         let catalog = try await catalogValue()
         try export.validate(catalog: catalog)
-        do { try await ledger.validatePaybackGraph(export, engine: engine, catalog: catalog, today: today()) }
-        catch is PaybackError { throw LedgerError.invalidExport("ignored payback") }
         try checkActive()
         defaults.removeObject(forKey: Self.learnedVersionKey)
         defaults.removeObject(forKey: Self.sortingRevisionKey)
@@ -750,17 +768,15 @@ nonisolated enum PhoneDashboard {
     }
 
     /// Each bank payment's row gets its text (brief 99: the quick sort shows a name's purpose lines), its account's
-    /// name (brief 387: "Not counted" shows which side of a transfer it is) and whether it is a PayPal top-up (brief 435,
-    /// `ShopSnapshot.paypalTopUps`). The engine's rows carry none of them; receipts and cash entries have none.
-    static func addBankDetails(to dashboard: inout Dashboard, payments: [LedgerPayment], accounts: [LedgerAccount],
-                               paypalTopUps: Set<String>? = []) {
+    /// name (brief 387: "Not counted" shows which side of a transfer it is).
+    static func addBankDetails(to dashboard: inout Dashboard, payments: [LedgerPayment], accounts: [LedgerAccount]) {
         let names = Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        dashboard.accountNames = names
         let stored = Dictionary(payments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for index in dashboard.transactions.indices where dashboard.transactions[index].receiptId == nil {
             guard let payment = stored[dashboard.transactions[index].id] else { continue }
             dashboard.transactions[index].purpose = payment.text
             dashboard.transactions[index].accountName = names[payment.account]
-            if let paypalTopUps { dashboard.transactions[index].paypalTopUp = paypalTopUps.contains(payment.id) ? true : nil }
         }
     }
 

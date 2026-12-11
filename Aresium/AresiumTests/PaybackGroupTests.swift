@@ -298,20 +298,14 @@ struct PaybackGroupTests {
 }
 
 extension PaybackGroupTests {
-    @Test func singleAndBatchLinksUseTheAllIncludedEngineValidator() async throws {
+    @Test func singleAndBatchLinksDoNotConsultEngineDiagnostics() async throws {
         let url = try #require(AresiumEngine.bundledScriptURL())
         let bundled = try String(contentsOf: url, encoding: .utf8)
         let script = bundled + """
 
         globalThis.AresiumEngine = {
           ...globalThis.AresiumEngine,
-          validatePaybackLinks(input) {
-            if (input.transactions.length !== 3 || input.phoneLedger.excludedPaymentIds.length !== 0 ||
-                input.phoneLedger.importSpans.some(span => !span.isIncluded)) {
-              throw new Error("Expected the complete all-included ledger");
-            }
-            return [{ from: "payer", to: "expense", reason: "fictional-test-refusal" }];
-          }
+          validatePaybackLinks() { throw new Error("Fictional diagnostic failure"); }
         };
         """
         let engine = try AresiumEngine(script: script)
@@ -325,12 +319,11 @@ extension PaybackGroupTests {
         let rows = try await phone.importFiles(attempts: [first, second, omitted])
         let expense = try #require(rows[0].newIDs.first), payer = try #require(rows[1].newIDs.first)
         try await phone.setImportLeftOut(omitted.id, to: true)
-        await #expect(throws: PaybackError.invalidPayment) {
-            try await phone.setPayback(from: payer, to: expense, amount: 30)
-        }
+        _ = try await phone.setPayback(from: payer, to: expense, amount: 30)
         let group = try #require(try await phone.paybackGroup(ids: [expense]))
-        await #expect(throws: PaybackError.invalidPayment) { try await phone.setPaybacks(group: group, others: [payer]) }
-        #expect(try await phone.export().payments.allSatisfy { $0.paysBack == nil })
-        #expect(try await phone.dashboard().total.expense == 100)
+        _ = try await phone.setPaybacks(group: group, others: [payer])
+        #expect(try await phone.export().payments.first { $0.id == payer }?.paysBack ==
+                [LedgerPayback(payment: expense, amount: "70.00")])
+        #expect(try await phone.dashboard().total.expense == 30)
     }
 }

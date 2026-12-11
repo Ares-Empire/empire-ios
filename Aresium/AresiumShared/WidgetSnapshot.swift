@@ -20,7 +20,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
     let phone: Bool
 
     init?(dashboard: Dashboard) {
-        guard let month = dashboard.months.last(where: { $0.coverage != "leftOut" }), let data = dashboard.byMonth[month.key],
+        guard let month = dashboard.barMonths.last, let data = dashboard.byMonth[month.key],
               let date = WidgetFormatting.monthDate(month.key),
               let days = WidgetFormatting.calendar.range(of: .day, in: .month, for: date)?.count else { return nil }
         monthKey = month.key

@@ -485,8 +485,9 @@ struct AresiumTests {
     }
 
     @Test(arguments: ["load", "save"])
-    func importCompletingDuringDetailOperationDoesNotDropIt(operation: String) async throws {
+    func importCompletingDuringDetailOperationKeepsTheLoadAndRefusesAStaleSave(operation: String) async throws {
         let (dashboard, detail, work) = try await phoneDetail()
+        let category = detail.currentCategory
         detail.beginRecategorisation()
         detail.select("Hobbies")
         let gate = TestSuspension()
@@ -502,10 +503,13 @@ struct AresiumTests {
         #expect(imports.banner?.success == true)
         gate.release()
         await task.value
-        #expect(detail.detail != nil && detail.loadError == nil && detail.saveError == nil)
+        #expect(detail.detail != nil && detail.loadError == nil)
         if operation == "save" {
-            #expect(!detail.showsRecategorisation)
-            #expect(work.count(.dashboard) == 3)
+            #expect(detail.saveError == BatchChangeError.changed.errorDescription)
+            #expect(detail.showsRecategorisation && detail.currentCategory == category)
+            #expect(work.count(.dashboard) == 2)
+        } else {
+            #expect(detail.saveError == nil)
         }
     }
 

@@ -206,7 +206,8 @@ struct ImportHistoryTests {
         #expect(results.allSatisfy { $0.marked == 0 })
         let payments = try await phone.ledger.payments()
         #expect(payments.count == 3)
-        #expect(payments.allSatisfy { $0.importIDs?.count == 2 && $0.keyImports?.count == 2 && $0.balance != nil })
+        #expect(payments.allSatisfy { $0.importIDs?.count == 2 && $0.keyImports?.count == 2 })
+        #expect(payments.allSatisfy { ($0.balance == nil) == camtFirst }, "CAMT has no closing")
         #expect(payments.allSatisfy { !ImportBookingEvidence($0).shownBalances.isEmpty })
         #expect(payments.allSatisfy { ($0.bankBalance == nil) == camtFirst })
     }

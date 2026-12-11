@@ -66,6 +66,17 @@ nonisolated enum Paybacks {
         String(cents / 100) + String(format: ".%02d", abs(cents % 100))
     }
 
+    private static func storedCents(_ link: LedgerPayback) -> Int? {
+        guard LedgerExport.isAmount(link.amount), let euros = Double(link.amount),
+              let amount = cents(euros), amount > 0 else { return nil }
+        return amount
+    }
+
+    private static func addingCents(_ amount: Int, to total: Int) -> Int {
+        let (sum, overflow) = total.addingReportingOverflow(amount)
+        return overflow ? .max : sum
+    }
+
     static func candidates(dashboard: Dashboard, payments: [LedgerPayment], transferIDs: Set<String>,
                            shopNames: [String: String] = [:], countedIDs: Set<String>? = nil,
                            includeReservedLinks: Bool = false) -> [PaybackCandidate] {
@@ -75,9 +86,9 @@ nonisolated enum Paybacks {
         if includeReservedLinks {
             for payment in payments {
                 for link in payment.paysBack ?? [] {
-                    let amount = Double(link.amount).flatMap(cents) ?? 0
-                    reserved[payment.id, default: 0] += amount
-                    reserved[link.payment, default: 0] += amount
+                    guard let amount = storedCents(link) else { continue }
+                    reserved[payment.id] = addingCents(amount, to: reserved[payment.id, default: 0])
+                    reserved[link.payment] = addingCents(amount, to: reserved[link.payment, default: 0])
                 }
             }
         }
@@ -143,26 +154,36 @@ nonisolated enum Paybacks {
     }
 
     /// Export integrity before restore: no dangling, repeated, non-cent, wrong-direction or over-limit links.
-    static func validateStored(payments: [LedgerPayment], transferIDs: Set<String>) throws {
+    static func validateStored(payments: [LedgerPayment], transferIDs: Set<String>,
+                               touching: Set<String>? = nil) throws {
         let byID = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
-        var received: [String: Int] = [:]
+        var received: [String: Int] = [:], paid: [String: Int] = [:]
+        var checkedPayers: [String: Int] = [:], checkedTargets: [String: Int] = [:]
+
         for payer in payments where !(payer.paysBack ?? []).isEmpty {
-            guard payer.currency == "EUR", payer.amountValue > 0,
-                  payer.category.map({ !transferIDs.contains($0) }) ?? true,
-                  let available = cents(payer.amountValue) else { throw LedgerError.invalidExport("payback payer") }
-            var paid = 0, targets = Set<String>()
+            var targets = Set<String>()
             for link in payer.paysBack ?? [] {
+                let amount = storedCents(link)
+                if let amount {
+                    paid[payer.id] = addingCents(amount, to: paid[payer.id, default: 0])
+                    received[link.payment] = addingCents(amount, to: received[link.payment, default: 0])
+                }
+                if let touching, !touching.contains(payer.id), !touching.contains(link.payment) { continue }
+                guard payer.currency == "EUR", payer.amountValue > 0,
+                      payer.category.map({ !transferIDs.contains($0) }) ?? true,
+                      let available = cents(payer.amountValue) else { throw LedgerError.invalidExport("payback payer") }
                 guard let expense = byID[link.payment], expense.currency == "EUR", expense.amountValue < 0,
                       expense.category.map({ !transferIDs.contains($0) }) ?? true,
-                      targets.insert(link.payment).inserted,
-                      LedgerExport.isAmount(link.amount), let euros = Double(link.amount),
-                      let amount = cents(euros), amount > 0, let maximum = cents(-expense.amountValue),
-                      amount <= available - paid, amount <= maximum - received[expense.id, default: 0]
+                      targets.insert(link.payment).inserted, amount != nil,
+                      let maximum = cents(-expense.amountValue)
                 else { throw LedgerError.invalidExport("payback link") }
-                paid += amount
-                received[expense.id, default: 0] += amount
+                checkedPayers[payer.id] = available
+                checkedTargets[expense.id] = maximum
             }
         }
+        guard checkedPayers.allSatisfy({ paid[$0.key, default: 0] <= $0.value }),
+              checkedTargets.allSatisfy({ received[$0.key, default: 0] <= $0.value })
+        else { throw LedgerError.invalidExport("payback link") }
     }
 }
 

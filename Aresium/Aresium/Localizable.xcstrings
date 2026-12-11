@@ -1027,6 +1027,7 @@
       }
     },
     "%lld payments stay because another import has them." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1277,6 +1278,7 @@
       }
     },
     "1 payment stays because another import has it." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1337,6 +1339,7 @@
       }
     },
     "A category or name you gave to this copy is removed. Its receipts wait for a payment again. Its payback links and fixed-cost marks are removed." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1502,6 +1505,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erfasst"
+          }
+        }
+      }
+    },
+    "Accounts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konten"
+          }
+        }
+      }
+    },
+    "Accounts unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konten nicht verfügbar"
           }
         }
       }
@@ -2642,6 +2665,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zwischen deinen Konten"
+          }
+        }
+      }
+    },
+    "Booked change" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gebuchte Veränderung"
           }
         }
       }
@@ -5844,6 +5877,7 @@
       }
     },
     "Only the entry in the list is removed." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

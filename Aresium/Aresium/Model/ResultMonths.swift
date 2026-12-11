@@ -12,6 +12,7 @@ nonisolated struct ResultMonths: Equatable {
         /// The month still runs: it stands quietly, without a bar, as its result isn't final.
         let running: Bool
         var leftOut = false
+        var canSelect: Bool { !leftOut || result.income != 0 || result.expense != 0 }
         var id: String { month }
     }
 
@@ -30,18 +31,19 @@ nonisolated struct ResultMonths: Equatable {
     var isEmpty: Bool { years.isEmpty }
 
     init(_ dashboard: Dashboard) {
-        let rows = dashboard.months.reversed().map { month in
+        let eligible = Set(dashboard.barMonthKeys)
+        let rows = dashboard.months.reversed().filter { $0.isLeftOut || eligible.contains($0.key) }.map { month in
             Row(month: month.key,
                 result: MonthResult(orZero: dashboard.byMonth[month.key]?.totals
                                         ?? Totals(expense: 0, income: 0, categories: [], incomeBuckets: []),
                                     soFar: month.partial),
-                running: month.partial, leftOut: month.coverage == "leftOut")
+                running: month.partial, leftOut: month.isLeftOut)
         }
         let byYear = Dictionary(grouping: rows) { Int($0.month.prefix(4)) ?? 0 }
         let newest = byYear.keys.max()
         years = byYear.keys.sorted(by: >).map { Year(year: $0, hasHeading: $0 != newest, rows: byYear[$0] ?? []) }
         scale = ResultScale(rows.filter { !$0.running && !$0.leftOut }.map(\.result.value))
-        let running = dashboard.months.last { $0.partial && $0.coverage != "leftOut" }?.key
+        let running = dashboard.barMonths.last { $0.partial }?.key
         lastPayment = running.flatMap { key in
             dashboard.transactions.lazy
                 .filter { $0.month == key && $0.receiptId == nil && $0.coveredBy == nil }
@@ -88,7 +90,7 @@ nonisolated struct ResultScale: Equatable {
 nonisolated enum ResultWording {
     /// The line above the big number: "November 2026", while it runs "December so far".
     static func month(_ month: Month, language: AppLanguage = .current) -> String {
-        guard month.coverage != "leftOut", !month.partial, let date = WidgetFormatting.monthDate(month.key) else {
+        guard !month.isLeftOut, !month.partial, let date = WidgetFormatting.monthDate(month.key) else {
             return CurrentMonthWording.other(month, language: language)
         }
         return written(date, language) { $0.month(.wide).year() }

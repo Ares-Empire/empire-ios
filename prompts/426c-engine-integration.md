@@ -42,8 +42,9 @@ at once. A simulator launch failure under load is not a result: re-run. Prefer `
    key in `byMonth`, never by position: 426b's known limit), `categoryChangedPaymentIds`, `suspendedPaybacks`,
    `accounts` incl. `error`, `BankTxn.balanceChecked`. Remove the legacy compatibility path and its new-bundle
    detection (426a review #25); one engine, one path.
-3. Payback validation uses the engine's `validatePaybackLinks` (all stored transactions, all spans included, empty
-   `excludedPaymentIds`), for edits and for restore.
+3. Validate payback links from stored data. Restore checks the whole graph. A write checks the touched payers and
+   targets, and a new or raised link also requires two live candidates. Unlinking skips link validation. Engine
+   diagnostics describe the live count and do not refuse writes or restores.
 4. Month status everywhere: Numbers, averages, current-month choice, widget selection, month reviews and messages use
    the engine's month status and bar months; a left-out month never shows as a zero month.
 5. Numbers' Accounts row and Result open the same month route (data and navigation only; the row's look is 426d).

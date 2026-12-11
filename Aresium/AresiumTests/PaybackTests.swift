@@ -3,14 +3,23 @@ import SwiftData
 import Testing
 @testable import Aresium
 
+private extension PhoneLedger {
+    func injectPaybackForTest(from: String, to: String, amount: String) throws {
+        let payer = try #require(try storedPayment(from))
+        payer.paysBack = [LedgerPayback(payment: to, amount: amount)]
+        try saveChanges()
+    }
+}
+
 @MainActor
 @Suite(.serialized)
 struct PaybackTests {
 
     private func payment(_ id: String, _ amount: String, day: String = "2026-10-10", name: String? = nil,
-                         category: String? = "other", links: [LedgerPayback]? = nil) -> LedgerPayment {
+                         category: String? = "other", links: [LedgerPayback]? = nil,
+                         currency: String = "EUR", text: String? = nil) -> LedgerPayment {
         LedgerPayment(id: id, account: "fictional-paybacks", source: "bank", externalId: "fictional-" + id,
-                      bookingDate: day, amount: amount, currency: "EUR", text: "Fictional payment " + id,
+                      bookingDate: day, amount: amount, currency: currency, text: text ?? "Fictional payment " + id,
                       counterparty: name ?? "Fictional " + id, category: category,
                       categorySource: category == nil ? .none : .manual, extraCategories: [], sequence: 0, paysBack: links)
     }
@@ -30,6 +39,24 @@ struct PaybackTests {
 
     private func clean(_ phone: PhoneBackend) async throws {
         #expect(try await phone.dashboard().paybacksIgnored?.isEmpty != false)
+    }
+
+    private func storedLinksAreValid(_ phone: PhoneBackend) async throws {
+        let backup = try await phone.export()
+        try Paybacks.validateStored(payments: backup.payments, transferIDs: #require(phone.catalog).transferIDs)
+    }
+
+    private func totals(_ dashboard: Dashboard) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(dashboard.total)
+    }
+
+    private func paypalPurchase(day: String = "04.10.2026") -> ImportAttempt {
+        ImportAttempt(file: ImportFile(name: "fictional-paypal.csv", data: Data("""
+            Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben
+            \(day),Fictional Books,Allgemeine Zahlung,EUR,"-40,00","-40,00",FICTIONAL-PURCHASE,Debit
+            """.utf8)))
     }
 
     @Test func theSwitchCountsLinkedPaymentsAsBookedAndKeepsTheLinks() async throws {
@@ -380,26 +407,277 @@ struct PaybackTests {
         try await clean(phone)
     }
 
-    @Test func rawEngineReportsIgnoredLinksAndRestoreRejectsThemBeforeWriting() async throws {
-        let (phone, _) = try await setup([payment("out", "-120.00", name: "Geldautomat Fiktivbank", category: "cash"),
-                                         payment("in", "60.00")])
-        var file = try await phone.export()
-        let index = try #require(file.payments.firstIndex { $0.id == "in" })
-        file.payments[index].paysBack = [LedgerPayback(payment: "out", amount: "60.00")]
-        let list = try await phone.categories()
-        let raw = try await phone.engine.dashboard(PhoneDashboard.input(payments: file.payments, list: list, today: phone.today()))
-        #expect(raw.paybacksIgnored?.first?.reason == "target-withdrawal")
-        let empty = try await PhoneCountingTests.backend()
-        await #expect(throws: LedgerError.invalidExport("ignored payback")) { try await empty.restore(file.encoded()) }
-        #expect(try await empty.ledger.summary().isEmpty)
-        for links in [[LedgerPayback(payment: "missing", amount: "1.00")],
-                      [LedgerPayback(payment: "out", amount: "0.001")],
-                      [LedgerPayback(payment: "out", amount: "60.01")],
-                      [LedgerPayback(payment: "out", amount: "40.00"), LedgerPayback(payment: "out", amount: "20.00")]] {
-            file.payments[index].paysBack = links
-            await #expect(throws: (any Error).self) { try await empty.restore(file.encoded()) }
+    @Test func ignoredWithdrawalSurvivesRestoreAndDoesNotBlockLaterEdits() async throws {
+        let (phone, _) = try await setup([
+            payment("withdrawal", "-120.00", day: "2026-10-02", name: "Geldautomat Fiktivbank", category: "cash",
+                    text: "PayPal Europe Bargeldauszahlung"),
+            payment("payer", "60.00", day: "2026-10-03"), payment("out", "-40.00")
+        ])
+        let paypal = paypalPurchase()
+        _ = try await phone.importFiles(attempts: [paypal])
+        var backup = try await phone.export()
+        let payer = try #require(backup.payments.firstIndex { $0.id == "payer" })
+        backup.payments[payer].paysBack = [LedgerPayback(payment: "withdrawal", amount: "20.00")]
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        try await restored.restore(backup.encoded())
+        let live = try await restored.dashboard()
+        #expect(live.paybacksIgnored?.first?.reason == "target-withdrawal")
+        #expect(live.total.income == 60)
+        #expect(live.transactions.first { $0.id == "payer" }?.paysBack == nil)
+        await #expect(throws: PaybackError.invalidPayment) {
+            try await restored.setPayback(from: "payer", to: "withdrawal", amount: 21)
+        }
+
+        try await restored.deleteImport(paypal.id, plan: restored.deletionPlan(paypal.id))
+        _ = try await restored.setPayback(from: "payer", to: "out", amount: 5)
+        _ = try await restored.setPayback(from: "payer", to: "out", amount: 10)
+        _ = try await restored.setPayback(from: "payer", to: "withdrawal", amount: 15)
+        let again = try await PhoneCountingTests.backend(engine: phone.engine)
+        try await again.restore(try await restored.export().encoded())
+        #expect(try await again.dashboard().paybacksIgnored?.first?.reason == "target-withdrawal")
+        #expect(try await again.dashboard().transactions.first { $0.id == "payer" }?.paysBack?.first?.amount == 10)
+        _ = try await again.removePayback(from: "payer", to: "withdrawal")
+        _ = try await again.removePayback(from: "payer", to: "out")
+        try await clean(again)
+        try await storedLinksAreValid(again)
+    }
+
+    @Test func restoreRejectsEveryStructurallyInvalidLink() async throws {
+        let (phone, _) = try await setup([payment("out", "-50.00"), payment("in", "60.00")])
+        let baseline = try await phone.export()
+        let empty = try await PhoneCountingTests.backend(engine: phone.engine)
+        func link(_ to: String = "out", _ amount: String = "20.00") -> LedgerPayback {
+            LedgerPayback(payment: to, amount: amount)
+        }
+        let cases: [[LedgerPayment]] = [
+            [payment("out", "-50.00"), payment("in", "60.00", links: [link("missing")])],
+            [payment("out", "-50.00"), payment("in", "60.00", links: [link(), link()])],
+            [payment("out", "-50.00"), payment("in", "60.00", links: [link("out", "0.001")])],
+            [payment("out", "-100.00"), payment("in", "60.00", links: [link("out", "60.01")])],
+            [payment("out", "-30.00"), payment("in", "60.00", links: [link()]),
+             payment("other-payer", "60.00", links: [link()])],
+            [payment("out", "-50.00"), payment("in", "-60.00", links: [link()])],
+            [payment("out", "50.00"), payment("in", "60.00", links: [link()])],
+            [payment("out", "-50.00", currency: "USD"), payment("in", "60.00", links: [link()])],
+            [payment("out", "-50.00", category: CategoryCatalog.savings), payment("in", "60.00", links: [link()])],
+            [payment("out", "-50.00"), payment("in", "60.00", links: [link("in")])]
+        ]
+        for rows in cases {
+            // Schema 10 gives each booking an Earlier import on restore.
+            let file = LedgerExport(schema: 10, exported: baseline.exported, accounts: baseline.accounts,
+                                    payments: rows, categories: baseline.categories, learned: [], layouts: [])
+            await #expect(throws: LedgerError.self) { try await empty.restore(file.encoded()) }
             #expect(try await empty.ledger.summary().isEmpty)
         }
+    }
+
+    @Test(arguments: [false, true])
+    func aLinkedPaypalDebitRestoresWithTheFutureOrLeftOutImport(leftOut: Bool) async throws {
+        var debit = payment("debit", "-40.00", day: "2026-10-02", name: "PayPal Europe",
+                            category: "groceries")
+        debit.categorySource = .learned
+        let (phone, _) = try await setup([
+            debit, payment("payer", "50.00", day: "2026-10-03"),
+            payment("other-expense", "-30.00", day: "2026-10-02"),
+            payment("other-payer", "30.00", day: "2026-10-03")
+        ])
+        phone.today = { "2026-10-03" }
+        _ = try await phone.setPayback(from: "payer", to: "debit", amount: 20)
+        let paypal = paypalPurchase()
+        let imported = try #require(try await phone.importFiles(attempts: [paypal]).first)
+        #expect(imported.added == 1)
+        if leftOut { try await phone.setImportLeftOut(paypal.id, to: true) }
+        let today = leftOut ? "2026-10-04" : "2026-10-03"
+        phone.today = { today }
+        let original = try await phone.dashboard()
+        let backup = try await phone.export()
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        restored.today = { today }
+        try await restored.restore(backup.encoded())
+        let dashboard = try await restored.dashboard()
+        #expect(dashboard.suspendedPaybacks == [] && dashboard.paybacksIgnored?.isEmpty != false)
+        #expect(try totals(dashboard) == totals(original))
+        #expect(try await restored.export().payments.first { $0.id == "payer" }?.paysBack ==
+                [LedgerPayback(payment: "debit", amount: "20.00")])
+        _ = try await restored.setPayback(from: "other-payer", to: "other-expense", amount: 10)
+        #expect(try await restored.dashboard().transactions.first { $0.id == "other-payer" }?.paysBack?.first?.amount == 10)
+    }
+
+    @Test func restoreDoesNotConsultEnginePaybackDiagnostics() async throws {
+        let (phone, _) = try await setup([
+            payment("expense", "-40.00"),
+            payment("payer", "50.00", links: [LedgerPayback(payment: "expense", amount: "20.00")])
+        ])
+        let bundle = try String(contentsOf: #require(AresiumEngine.bundledScriptURL()), encoding: .utf8)
+        let broken = try AresiumEngine(script: bundle + """
+
+            globalThis.AresiumEngine = {
+              ...globalThis.AresiumEngine,
+              validatePaybackLinks() { throw new Error("Fictional validation failure"); }
+            };
+            """)
+        let empty = try await PhoneCountingTests.backend(engine: broken)
+        let backup = try await phone.export().encoded()
+        try await empty.restore(backup)
+        #expect(try await empty.dashboard().transactions.first { $0.id == "payer" }?.paysBack?.first?.amount == 20)
+    }
+
+    @Test func aFutureEndpointRestoresSuspendedThenCountsOnItsBookingDay() async throws {
+        let (source, _) = try await setup([
+            payment("expense", "-40.00", day: "2026-10-04"),
+            payment("payer", "50.00", day: "2026-10-03", links: [LedgerPayback(payment: "expense", amount: "20.00")])
+        ])
+        let phone = try await PhoneCountingTests.backend(engine: source.engine)
+        phone.today = { "2026-10-03" }
+        try await phone.restore(try await source.export().encoded())
+        let before = try await phone.dashboard()
+        #expect(before.suspendedPaybacks == [SuspendedPayback(from: "payer", to: "expense")])
+        #expect(before.total.expense == 0 && before.total.income == 50)
+        await #expect(throws: PaybackError.invalidPayment) {
+            try await phone.setPayback(from: "payer", to: "expense", amount: 21)
+        }
+        _ = try await phone.setPayback(from: "payer", to: "expense", amount: 15)
+        phone.today = { "2026-10-04" }
+        let active = try await phone.dashboard()
+        #expect(active.suspendedPaybacks == [])
+        #expect(active.total.expense == 25 && active.total.income == 35)
+        _ = try await phone.setPayback(from: "payer", to: "expense", amount: 22)
+        #expect(try await phone.dashboard().total.expense == 18)
+    }
+
+    @Test func laterPaypalImportCanFoldOutALinkedEuroConversionWithoutBlockingWritesOrRestore() async throws {
+        let (phone, _) = try await setup([payment("payer", "50.00"), payment("other-expense", "-40.00")])
+        let header = "Datum,Name,Typ,Status,Währung,Brutto,Netto,Transaktionscode,Zugehöriger Transaktionscode,Auswirkung auf Guthaben"
+        let leg = ImportFile(name: "leg.csv", data: Data("""
+            \(header)
+            03.10.2026,,Allgemeine Währungsumrechnung,Abgeschlossen,EUR,"-9,20","-9,20",FICT-CONV-EUR,FICT-USD,Soll
+            """.utf8))
+        let imported = try #require(try await phone.importFiles([leg]).first)
+        let conversion = try #require(imported.newIDs.first)
+        _ = try await phone.switchCategory(id: conversion, to: "Groceries")
+        _ = try await phone.setPayback(from: "payer", to: conversion, amount: 4)
+        let purchase = ImportFile(name: "purchase.csv", data: Data("""
+            \(header)
+            03.10.2026,Fictional US Shop,Website-Zahlung,Abgeschlossen,USD,"-10,00","-10,00",FICT-USD,,Soll
+            03.10.2026,,Allgemeine Währungsumrechnung,Abgeschlossen,USD,"10,00","10,00",FICT-CONV-USD,FICT-USD,Haben
+            """.utf8))
+        _ = try await phone.importFiles([purchase])
+        let folded = try await phone.dashboard()
+        #expect(folded.paybacksIgnored == [PaybackIgnored(from: "payer", to: conversion, reason: "target-not-counted", amount: nil)])
+        #expect(folded.total.expense == 49.20 && folded.total.income == 50)
+        #expect(try await phone.ledger.countedPayment(conversion)?.category == "groceries")
+        _ = try await phone.setPayback(from: "payer", to: "other-expense", amount: 10)
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        try await restored.restore(try await phone.export().encoded())
+        let dashboard = try await restored.dashboard()
+        #expect(dashboard.paybacksIgnored == folded.paybacksIgnored)
+        #expect(dashboard.total.expense == 39.20 && dashboard.total.income == 40)
+        try await storedLinksAreValid(restored)
+    }
+
+    @Test func deferredRestoreSortKeepsTheSameTotalsAndValidStoredLinks() async throws {
+        var debit = payment("debit", "-40.00", day: "2026-10-02", name: "PayPal Europe", category: "groceries")
+        debit.categorySource = .learned
+        let (source, _) = try await setup([debit, payment("payer", "50.00", day: "2026-10-03"),
+                                          payment("other-payer", "30.00", day: "2026-10-03")])
+        source.today = { "2026-10-03" }
+        _ = try await source.setPayback(from: "payer", to: "debit", amount: 20)
+        _ = try await source.importFiles(attempts: [paypalPurchase()])
+        source.today = { "2026-10-04" }
+        let live = try await source.dashboard()
+        #expect(live.suspendedPaybacks == [SuspendedPayback(from: "payer", to: "debit")])
+        await #expect(throws: PaybackError.invalidPayment) {
+            try await source.setPayback(from: "other-payer", to: "debit", amount: 5)
+        }
+
+        let backup = try await source.export().encoded()
+        let normal = try await PhoneCountingTests.backend(engine: source.engine)
+        let deferred = try await PhoneCountingTests.backend(engine: source.engine)
+        normal.today = { "2026-10-04" }
+        deferred.today = { "2026-10-04" }
+        deferred.beforeSort = { throw CocoaError(.fileReadUnknown) }
+        try await normal.restore(backup)
+        try await deferred.restore(backup)
+        #expect(try await normal.dashboard().suspendedPaybacks == [])
+        #expect(try await deferred.dashboard().suspendedPaybacks == live.suspendedPaybacks)
+        #expect(try totals(await normal.dashboard()) == totals(live))
+        #expect(try totals(await deferred.dashboard()) == totals(live))
+        try await storedLinksAreValid(normal)
+        try await storedLinksAreValid(deferred)
+        deferred.beforeSort = nil
+        try await deferred.load()
+        #expect(try await deferred.dashboard().suspendedPaybacks == [])
+        #expect(try totals(await deferred.dashboard()) == totals(live))
+        #expect(try await deferred.export().payments.first { $0.id == "payer" }?.paysBack == nil)
+        try await storedLinksAreValid(deferred)
+    }
+
+    @Test func aBadStoredLinkBlocksOnlyWritesTouchingItsEndsAndCanBeUnlinked() async throws {
+        let (phone, _) = try await setup([
+            payment("bad-payer", "40.00"), payment("bad-target", "-40.00"),
+            payment("payer", "50.00"), payment("target", "-30.00")
+        ])
+        try await phone.ledger.injectPaybackForTest(from: "bad-payer", to: "bad-target", amount: "0.001")
+        _ = try await phone.setPayback(from: "payer", to: "target", amount: 8)
+        for (from, to) in [("bad-payer", "target"), ("payer", "bad-target")] {
+            await #expect(throws: LedgerError.invalidExport("payback link")) {
+                try await phone.setPayback(from: from, to: to, amount: 5)
+            }
+        }
+        let group = try #require(try await phone.paybackGroup(ids: ["target"]))
+        _ = try await phone.setPaybacks(group: group, others: ["payer"])
+        _ = try await phone.removePayback(from: "bad-payer", to: "bad-target")
+        try await storedLinksAreValid(phone)
+        try await clean(phone)
+    }
+
+    @Test func storedRuleHoldsThroughImportAdmissionTransfersSortAndUndo() async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["groceries"])
+        let expense = ImportAttempt(file: PhoneTest.vrBank([("02.10.2026", "Fictional Shop", "Order", -4000)]))
+        let payer = ImportAttempt(file: PhoneTest.vrBank([("03.10.2026", "Fictional Refund", "Repayment", 5000)]))
+        let imported = try await phone.importFiles(attempts: [expense, payer])
+        let out = try #require(imported[0].newIDs.first), incoming = try #require(imported[1].newIDs.first)
+        try await storedLinksAreValid(phone)
+        let linked = try await phone.setPayback(from: incoming, to: out, amount: 20)
+        try await storedLinksAreValid(phone)
+        #expect(try await linked.perform() == .undone)
+        try await storedLinksAreValid(phone)
+        _ = try await phone.setPayback(from: incoming, to: out, amount: 20)
+        try await phone.setImportLeftOut(expense.id, to: true)
+        try await storedLinksAreValid(phone)
+        await #expect(throws: PaybackError.invalidPayment) {
+            try await phone.setPayback(from: incoming, to: out, amount: 21)
+        }
+        try await phone.setImportLeftOut(expense.id, to: false)
+        try await storedLinksAreValid(phone)
+        let single = try await phone.switchCategory(id: out, to: "Own transfers")
+        try await storedLinksAreValid(phone)
+        let undoSingle = try #require(single.undo)
+        #expect(try await undoSingle.perform() == .undone)
+        try await storedLinksAreValid(phone)
+        let batch = try await phone.switchCategory(ids: [incoming], to: "Savings & investing")
+        try await storedLinksAreValid(phone)
+        #expect(try await batch.undo.perform() == .undone)
+        try await storedLinksAreValid(phone)
+        try await phone.sort()
+        try await storedLinksAreValid(phone)
+        try await phone.deleteImport(expense.id, plan: phone.deletionPlan(expense.id))
+        try await storedLinksAreValid(phone)
+        #expect(try await phone.export().payments.first?.paysBack == nil)
+    }
+
+    @Test func theTransferRuleUsesTheCatalogEvenForAnUnlistedTransfer() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let base = try #require(phone.catalog)
+        #expect(base.transferIDs == CategoryCatalog.alwaysThere)
+        let extra = EngineCategory(id: "fictional-transfer", name: .init(en: "Fictional transfer", de: "Fictional transfer"),
+                                   group: "Money", kind: "transfer")
+        let catalog = CategoryCatalog(defaults: base.defaults + [extra], builtIns: base.builtIns,
+                                      looks: base.looks, custom: base.custom)
+        let picker = PhoneCategoryList(catalog: catalog, chosen: [])
+        #expect(catalog.transferIDs.contains(extra.id) && !picker.sortingIDs.contains(extra.id))
+        await phone.ledger.configurePaybacks(catalog: catalog)
+        #expect(await phone.ledger.transferCategoryIDs == catalog.transferIDs)
     }
 
     @Test func receiptCashRowsAndForeignCurrencyCannotParticipate() async throws {

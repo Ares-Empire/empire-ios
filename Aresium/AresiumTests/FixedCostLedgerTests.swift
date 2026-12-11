@@ -71,6 +71,7 @@ struct FixedCostLedgerTests {
         let (phone, store) = try await setup()
         let entry = try #require(store.fixedCosts(side: .expenses)?.running.first)
         let undo = try await store.setNotFixed(entry, true)
+        phone.today = { "2026-11-03" }
         _ = try await phone.importFiles([PhoneTest.vrBank([("03.11.2026", "Fictional Rent", "Fictional monthly payment", -80000)])])
         await store.reloadAfterImport()
         let live = try #require(store.fixedCosts(side: .expenses)?.takenOut.first)

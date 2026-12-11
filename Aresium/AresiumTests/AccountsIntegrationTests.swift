@@ -1,0 +1,224 @@
+import Foundation
+import Testing
+@testable import Aresium
+
+@MainActor
+struct AccountsIntegrationTests {
+    private func statement(checked: Bool) -> ImportFile {
+        let closing = checked ? """
+            <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">107.67</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+            """ : ""
+        return ImportFile(name: checked ? "checked.xml" : "unchecked.xml", data: Data("""
+            <Document><BkToCstmrStmt><Stmt>
+              <Acct><Id><IBAN>DE55120300000000556699</IBAN></Id><Ccy>EUR</Ccy></Acct>
+              <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">100.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+              \(closing)
+              <Ntry><Amt Ccy="EUR">12.34</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-10-02</Dt></BookgDt>
+                <AcctSvcrRef>FICT-OUT</AcctSvcrRef><AddtlNtryInf>Fictional books</AddtlNtryInf></Ntry>
+              <Ntry><Amt Ccy="EUR">20.01</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-10-03</Dt></BookgDt>
+                <AcctSvcrRef>FICT-IN</AcctSvcrRef><AddtlNtryInf>Fictional refund</AddtlNtryInf></Ntry>
+            </Stmt></BkToCstmrStmt></Document>
+            """.utf8))
+    }
+
+    @Test func checkedStatementSuppliesAnAnchorForExistingBookings() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let unchecked = try #require(try await phone.importFiles([statement(checked: false)]).first)
+        #expect(unchecked.added == 2)
+        let before = try #require(try await phone.dashboard().accounts)
+        #expect(before.latest.knownCount == 0 && before.latest.totalCents == nil)
+        #expect(try await phone.export().payments.allSatisfy { $0.balance == nil && ($0.balanceEvidence ?? []).isEmpty })
+
+        let checked = try #require(try await phone.importFiles([statement(checked: true)]).first)
+        #expect(checked.added == 0 && checked.already == 2)
+        let dashboard = try await phone.dashboard()
+        let accounts = try #require(dashboard.accounts)
+        #expect(accounts.error == nil && accounts.latest.knownCount == 1)
+        #expect(accounts.latest.totalCents == 10_767)
+        #expect(accounts.latest.rows.first?.source == "bank")
+        #expect(accounts.latest.rows.first?.sourceDay == "2026-10-03")
+        let month = try #require(accounts.months["2026-10"])
+        #expect(month.bookedChangeCents == 767 && month.resultCents == 767)
+        let backup = try await phone.export()
+        #expect(backup.payments.allSatisfy { $0.balance == nil && $0.balanceEvidence?.first?.calculated == true })
+        let checkedImport = try #require(backup.imports.first { $0.fileName == checked.name })
+        try await phone.setImportLeftOut(checkedImport.id, to: true)
+        let excluded = try #require(try await phone.dashboard().accounts)
+        #expect(excluded.latest.totalCents == nil && excluded.months["2026-10"]?.bookedChangeCents == 767)
+
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        try await restored.restore(backup.encoded())
+        #expect(try await restored.dashboard().accounts == accounts)
+    }
+
+    @Test func aCheckedStatementCannotAnchorARedatedBookingWithTheSameReference() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([statement(checked: false)])
+        let checked = ImportFile(name: "redated.xml", data: Data("""
+            <Document><BkToCstmrStmt><Stmt>
+              <Acct><Id><IBAN>DE55120300000000556699</IBAN></Id><Ccy>EUR</Ccy></Acct>
+              <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">120.01</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+              <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">107.67</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+              <Ntry><Amt Ccy="EUR">12.34</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-10-05</Dt></BookgDt>
+                <AcctSvcrRef>FICT-OUT</AcctSvcrRef><AddtlNtryInf>Fictional books</AddtlNtryInf></Ntry>
+            </Stmt></BkToCstmrStmt></Document>
+            """.utf8))
+        let parsed = try await phone.engine.readBankFile(checked.data, layouts: [])
+        #expect(parsed.transactions.first?.balanceChecked == true)
+        let result = try #require(try await phone.importFiles([checked]).first)
+        #expect(result.added == 0 && result.already == 1)
+        let accounts = try #require(try await phone.dashboard().accounts)
+        #expect(accounts.latest.knownCount == 0 && accounts.latest.totalCents == nil)
+        #expect(accounts.months["2026-10"]?.bookedChangeCents == 767)
+    }
+
+    @Test func typedClosingEditsUseDisplayedRevisionAndRebuildAccounts() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let imported = try #require(try await phone.importFiles([statement(checked: false)]).first)
+        let accountID = try #require(imported.accountID)
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let initial = try #require(store.currentLedgerRevision)
+        let date = "2026-10-02"
+        let closing = TypedBalance(day: date, cents: -4_111)
+
+        await #expect(throws: LedgerError.self) {
+            try await store.setTypedBalance(.init(day: "2026-10-31", cents: 100), accountID: accountID, matching: initial)
+        }
+        try await store.setTypedBalance(closing, accountID: accountID, matching: initial)
+        let typed = try #require(store.currentLedgerRevision)
+        #expect(typed != initial)
+        #expect(store.dashboard?.accounts?.latest.totalCents == -2_110)
+        #expect(store.dashboard?.accounts?.latest.rows.first?.sourceDay == date)
+        #expect(store.dashboard?.accounts?.latest.rows.first?.source == "typed")
+
+        await #expect(throws: BatchChangeError.changed) {
+            try await store.setTypedBalance(nil, accountID: accountID, matching: initial)
+        }
+        await #expect(throws: BatchChangeError.changed) {
+            _ = try await phone.setTypedBalance(nil, accountID: accountID, matching: initial)
+        }
+        try await store.setTypedBalance(closing, accountID: accountID, matching: typed)
+        #expect(store.currentLedgerRevision == typed)
+        try await store.setTypedBalance(nil, accountID: accountID, matching: typed)
+        #expect(store.currentLedgerRevision != typed && store.dashboard?.accounts?.latest.totalCents == nil)
+        #expect(try await phone.export().accounts.first?.typedBalance == nil)
+    }
+
+    @Test func barMonthsKeepTheirAmountsWhenAnotherMonthIsLeftOut() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([
+            PhoneTest.vrBank([("02.06.2026", "Fictional books", "Books", -1234)], name: "june.csv"),
+            PhoneTest.vrBank([("03.07.2026", "Fictional books", "Books", -3210)], name: "july.csv"),
+            PhoneTest.vrBank([("03.09.2026", "Fictional books", "Books", -5678)], name: "september.csv"),
+            PhoneTest.vrBank([("03.10.2026", "Fictional books", "Books", -8000)], name: "october.csv"),
+        ])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        store.showCurrent(month: "2026-10")
+        for file in try await phone.export().imports where ["july.csv", "october.csv"].contains(file.fileName ?? "") {
+            try await phone.setImportLeftOut(file.id, to: true)
+        }
+
+        let dashboard = try #require(store.dashboard)
+        #expect(dashboard.months.map(\.coverage) == [.normal, .leftOut, .normal, .normal, .leftOut])
+        #expect(dashboard.overview.barMonthKeys == ["2026-06", "2026-09"])
+        #expect(store.currentMonth?.key == "2026-09" && store.result(.current)?.value == -56.78)
+        #expect(store.result(.month("2026-10")) == nil)
+        #expect(store.rangeLabel(.overview) == "\(store.monthTitle("2026-06")) – \(store.monthTitle("2026-09"))")
+        let points = store.startChart(side: .expenses, scope: .overview)
+        #expect(points.map(\.value) == [12.34, 56.78])
+        #expect(points.map { store.monthKey(atChartIndex: $0.index) } == ["2026-06", "2026-09"])
+        let shop = try #require(dashboard.transactions.first?.nameKey)
+        #expect(store.namePage(shop)?.chart.map(\.value) == [12.34, 56.78])
+        let category = try #require(dashboard.transactions.first?.categoryName)
+        let categoryMonths = store.months(category: category, side: .expenses)
+        #expect(categoryMonths.map(\.month.key) == ["2026-06", "2026-09"])
+        #expect(categoryMonths.map(\.total) == [12.34, 56.78])
+        let leftOut = try #require(store.resultMonths?.years.first?.rows.filter(\.leftOut))
+        #expect(leftOut.map(\.month) == ["2026-10", "2026-07"])
+        #expect(leftOut.allSatisfy { !$0.canSelect })
+        #expect(store.monthlyAverage(side: .expenses)?.count == 2)
+        #expect(store.monthlyAverage(side: .expenses)?.cents == 3456)
+        let snapshot = try #require(WidgetSnapshot(dashboard: dashboard))
+        #expect(snapshot.monthKey == "2026-09" && snapshot.expense == 56.78)
+
+        _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 4.03,
+                                                       date: "2026-07-04", what: "Fictional books"))
+        _ = try await phone.saveReceipt(ReceiptDraft(date: "2026-07-05", shop: "Fictional bookshop",
+            total: 2, currency: "EUR", method: .card, category: nil, categorySource: .none, rows: [], from: "text"))
+        await store.reload()
+        let july = try #require(store.resultMonths?.years.first?.rows.first { $0.month == "2026-07" })
+        #expect(july.leftOut && july.canSelect && july.result.value == -6.03)
+        #expect(store.currentMonth?.key == "2026-09")
+        store.showReview(month: "2026-07")
+        #expect(store.currentMonth?.key == "2026-09")
+        store.showCurrent(month: "2026-07")
+        #expect(store.currentMonth?.key == "2026-07" && store.result(.current)?.value == -6.03)
+        #expect(store.monthResult(.month("2026-07"))?.expense == 6.03)
+        #expect(store.startChart(side: .expenses, scope: .month("2026-07")).map(\.value).reduce(0, +) == 6.03)
+        #expect(store.months(category: category, side: .expenses).map(\.month.key) == ["2026-06", "2026-09"])
+        #expect(store.dashboard?.accounts?.months["2026-07"]?.receiptAndCashEntriesCents == 603)
+        #expect(store.monthlyAverage(side: .expenses)?.cents == 3456)
+    }
+
+    @Test func accountsErrorKeepsTheMonthResultAvailable() async throws {
+        let engine = try PhoneTest.engine()
+        let input = DashboardSourceInput(transactions: [
+            SourcePayment(id: "fictional", externalId: "fictional", date: "2026-10-02", amount: -12.34,
+                          currency: "EUR", description: "Fictional books", tags: [])
+        ], categories: [], today: "2026-10-30",
+            phoneLedger: EnginePhoneLedger(importSpans: [], excludedPaymentIds: [], transferContext: [],
+                                          accounts: [], balanceObservations: [], balanceBreaks: []))
+        let dashboard = try await engine.dashboard(input)
+        let accounts = try #require(dashboard.accounts)
+        #expect(accounts.error?.code == "missingAccountId" && accounts.error?.paymentId == "fictional")
+        #expect(accounts.months.isEmpty && accounts.latest.totalCents == nil)
+        let store = DashboardStore(sample: dashboard)
+        await store.reload()
+        #expect(store.currentMonth?.key == "2026-10" && store.result(.current)?.value == -12.34)
+    }
+
+    @Test func crossMonthPaybackAndTransferAreAttributedInExactCents() async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["groceries"])
+        let refund = ImportAttempt(file: PhoneTest.vrBank([
+            ("01.10.2026", "Fictional refund", "Refund", 789)
+        ], name: "refund.csv"))
+        let rows = try await phone.importFiles(attempts: [
+            ImportAttempt(file: PhoneTest.vrBank([
+                ("10.09.2026", "Fictional books", "Books", -1234),
+                ("11.09.2026", "Fictional deposit", "Savings", -456)
+            ])),
+            refund
+        ])
+        #expect(rows.map(\.added) == [2, 1])
+        let payments = try await phone.export().payments
+        let purchase = try #require(payments.first { $0.amount == "-12.34" })
+        let transfer = try #require(payments.first { $0.amount == "-4.56" })
+        let payer = try #require(payments.first { $0.amount == "7.89" })
+        _ = try await phone.switchCategory(id: transfer.id, to: "Savings & investing")
+        _ = try await phone.setPayback(from: payer.id, to: purchase.id, amount: 3.21)
+        let accounts = try #require(try await phone.dashboard().accounts)
+        let september = try #require(accounts.months["2026-09"])
+        let october = try #require(accounts.months["2026-10"])
+        #expect(september.resultCents == -913 && september.savingsAndInvestingCents == -456)
+        #expect(september.paybackAdjustmentCents == -321 && september.bookedChangeCents == -1690)
+        #expect(october.resultCents == 468 && october.paybackAdjustmentCents == 321 && october.bookedChangeCents == 789)
+        for month in accounts.months.values {
+            #expect(month.resultCents + month.savingsAndInvestingCents + month.ownTransfersCents
+                    + month.paybackAdjustmentCents + month.receiptAndCashEntriesCents
+                    + month.coveredCashCents + month.paypalFoldingTimingCents == month.bookedChangeCents)
+        }
+
+        try await phone.setImportLeftOut(refund.id, to: true)
+        let dormant = try await phone.dashboard()
+        #expect(dormant.suspendedPaybacks == [SuspendedPayback(from: payer.id, to: purchase.id)])
+        #expect(dormant.paybacksIgnored?.isEmpty != false)
+        #expect(dormant.accounts?.months["2026-09"]?.resultCents == -1234)
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        try await restored.restore(try await phone.export().encoded())
+        #expect(try await restored.dashboard().suspendedPaybacks == dormant.suspendedPaybacks)
+        try await restored.setImportLeftOut(refund.id, to: false)
+        #expect(try await restored.dashboard().accounts == accounts)
+    }
+}

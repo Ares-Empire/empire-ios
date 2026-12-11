@@ -293,9 +293,14 @@ nonisolated struct NamePage {
             return MonthAmount(month: month, total: amount(group.months[month.key]), other: other(group.months[month.key]),
                                rows: rows.sorted(by: Transaction.listOrder).map { TransactionRow(transaction: $0, tagged: false) })
         }
-        chart = dashboard.months.enumerated().map { index, month in
-            ChartPoint(index: index, label: month.shortTitle(language), value: amount(group.months[month.key]),
-                       title: month.title(language), running: month.partial)
+        let eligible = Set(dashboard.barMonths.map(\.key))
+        let values = dashboard.months.map { month in
+            eligible.contains(month.key) ? amount(group.months[month.key]) : nil
+        }
+        chart = ChartBalances.points(values) { index, value, segment in
+            let month = dashboard.months[index]
+            return ChartPoint(index: index, label: month.shortTitle(language), value: value,
+                              title: month.title(language), running: month.partial, segment: segment)
         }
         let titles = Dictionary(dashboard.months.map { ($0.key, $0.title(language)) }, uniquingKeysWith: { first, _ in first })
         category = Self.mostCommonCategory(group.rows, spends: spends, dashboard: dashboard)

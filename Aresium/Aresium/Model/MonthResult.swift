@@ -61,7 +61,9 @@ extension DashboardStore {
     }
 
     func monthResult(month key: String) -> MonthResult? {
-        guard let dashboard, let totals = dashboard.byMonth[key]?.totals else { return nil }
-        return MonthResult(totals, soFar: dashboard.months.first { $0.key == key }?.partial == true)
+        guard let dashboard, let month = dashboard.months.first(where: { $0.key == key }),
+              !month.isLeftOut || dashboard.hasLeftOutResult(month),
+              let totals = dashboard.byMonth[key]?.totals else { return nil }
+        return MonthResult(totals, soFar: month.partial)
     }
 }

@@ -139,14 +139,18 @@ extension PhoneLedger {
         ])).map(\.value)
     }
 
-    func setTypedBalance(_ balance: TypedBalance?, accountID: String, today: String) throws {
+    @discardableResult
+    func setTypedBalance(_ balance: TypedBalance?, accountID: String, today: String,
+                         matching token: LedgerRevision) throws -> Bool {
+        guard token == batchObserver().token else { throw BatchChangeError.changed }
         try balance?.validate(today: today)
         guard let account = try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == accountID })).first
         else { throw LedgerError.notFound }
-        guard account.typedBalance != balance || account.hasMalformedTypedBalance else { return }
+        guard account.typedBalance != balance || account.hasMalformedTypedBalance else { return false }
         do {
             account.typedBalance = balance
             try saveChanges()
+            return true
         } catch {
             modelContext.rollback()
             throw error
