@@ -234,7 +234,11 @@ copyright are 1.0's, unchanged so far. **1.1 (build 34) submitted for App Review
 through the API, the owner's yes), release manual; approved 2026-12-11 05:41 and **released 2026-12-11** (the
 owner's yes; `appStoreVersionReleaseRequests` through the API, `READY_FOR_SALE` at once). A new version copies the review notes and contact but **not the
 review attachment**: attach `app-review/aresium-tour-bank.zip` again to each version's `appStoreReviewDetail`
-(`appStoreReviewAttachments` through the API works for the ZIP) before submitting, since the notes point to it.
+(`appStoreReviewAttachments` through the API works for the ZIP) before submitting, since the notes point to it. **1.2 (build 35)**, created
+2026-12-11 through the API: description = 1.1's plus one line for the Accounts page, What's New one line per language,
+the seven screenshots per language (`07-accounts` new), the review ZIP attached again; the owner tried build 35 on the
+phone, then **submitted for App Review on 2026-12-11** (the owner's yes, also to release it once approved), release
+manual.
 
 | Field (limit) | en-US | de-DE |
 |---|---|---|
@@ -349,32 +353,33 @@ Two answers could be read otherwise:
 If App Store Connect asks a question not listed here, the answer is None or No as well: Aresium shows only the
 person's own payments, the tour's made-up data and the app's own texts.
 
-**Screenshots** (first update, made 2026-12-10, in version 1.1 since 2026-12-10): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
-Max simulator on iOS 27.0), which covers every iPhone in App Store Connect. Six per language that tell one story in
+**Screenshots** (first update, made 2026-12-10, in version 1.1 since 2026-12-10; `01-month` retaken 2026-12-11 from 1.2's code for the Accounts row, `07-accounts` added the same day): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
+Max simulator on iOS 27.0), which covers every iPhone in App Store Connect. Seven per language that tell one story in
 this order, each a screen in a phone frame under a caption: [`app-store/aresium/en/`](app-store/aresium/en/) and
 [`app-store/aresium/de/`](app-store/aresium/de/). (1.0 has six plain screens, no frame and no captions; they are in
 this folder's history.)
 
 | File | Caption (en / de) | What it shows | Launch arguments (besides the sample's) |
 |---|---|---|---|
-| `01-month.png` | See where your money goes / Sieh, wohin dein Geld geht | Numbers, the start screen, dark: last month's result, Income and Expenses, every month before | none |
+| `01-month.png` | See where your money goes / Sieh, wohin dein Geld geht | Numbers, the start screen, dark: last month's result, Income and Expenses, the Accounts row (1.2), every month before | none |
 | `02-import.png` | Your bank’s file, sorted automatically / Die Datei deiner Bank, automatisch sortiert | An import's result line (new · already there · sorted · not sorted) over the Categories layout | `-layout categories -sampleImportResult` |
 | `03-private.png` | Private. We never see your payments. / Privat. Wir sehen deine Buchungen nie. | Settings in the light look: Your data on this iPhone, "Your payments are kept only on this iPhone and in its backup", Lock with Face ID | `-openSheet settings`, light |
 | `04-shop.png` | What a shop costs you, month by month / Was dich ein Geschäft kostet, Monat für Monat | A made-up restaurant's page (Restaurant Fiktiva): its eight payments, the months in a graph and as rows | `-layout numbers -sampleCategory "Eating out" -sampleMonth <last month> -openName "Restaurant Fiktiva"` (German: `Essen gehen`) |
 | `05-fixed-costs.png` | Your fixed costs, a month and a year / Deine Fixkosten, im Monat und im Jahr (owner, 2026-12-10) | The fixed costs page, Expenses: seven contracts with their amount and next date, "€946 a month", "€11,358 a year" | `-sampleMadeUpNames -openFixedCosts expenses` |
 | `06-paid-back.png` | Shared a bill? Only your share counts. / Geteilte Rechnung? Nur dein Anteil zählt. | A payment's page: a made-up holiday house for four in Travel (€480), three made-up friends' €120 each paid back and linked, "Your share, €120.00, counts as spent." | `-sampleSharedBill -sampleCategory Travel -sampleMonth <last month> -samplePhoneTransaction Ferienhaus` (German: `Reisen`) |
+| `07-accounts.png` | Every account, month by month / Jedes Konto, Monat für Monat (owner, 2026-12-11) | The Accounts page (1.2), dark, at last month: the balance graph rising month by month with last month's point marked, today's total ("€11,012 on 11 December" when taken), the month's card (Result, Savings & investing, On the accounts "From €8,580.21 to €9,477.25"), two accounts at the month's end with their change: "Bank" (€7,877.25, +€697.04) and a made-up savings account "Savings" / "Sparkonto" (€1,600.00, +€200.00: €200 a month moved from Bank, sorted as Own transfers, no opening balance, so the total is shot 01's) | `-sampleSavingsAccount Savings -layout numbers -openAccounts <last month>` (German: `Sparkonto`) |
 
 Why these screens: Settings shows the privacy point in the app's own words and has no sign-in anywhere; it is also the
 set's one light screen. The tour's file names four real companies among its contracts (a phone company, a transport
 company, two streaming services), so screen 5 runs with `-sampleMadeUpNames`, which imports them under made-up names
 and sorts them as the tour does; the tour itself keeps its file. The payment lists were left out for the tour's real
 supermarkets. Screen 6's holiday house and its three paybacks come from `-sampleSharedBill` (both in `PhoneSample`).
-The twelve show only made-up names (Restaurant Fiktiva, Fiktiv Hausverwaltung, Ferienhaus Fiktivberg, Lena, Jonas and
-Mia Fiktiv) and category names.
+Screen 7 shows the tour's one account, named "Bank" (`-sampleAccountName`, below). The fourteen show only made-up names
+(Restaurant Fiktiva, Fiktiv Hausverwaltung, Ferienhaus Fiktivberg, Lena, Jonas and Mia Fiktiv, Bank) and category names.
 
 The look follows aresium.de's front page (aresium `src/web/login-page.ts`): near-black (`#08090c`), its faint grid, a
 soft dark-red glow (`196, 36, 58`), the screen in the site's phone frame (metal rim, black bezel, corners 14% of the
-screen's width), and above it the caption in Space Grotesk semibold, white, at most two lines, centred. All twelve
+screen's width), and above it the caption in Space Grotesk semibold, white, at most two lines, centred. All fourteen
 have one font size, the largest at which the widest line fits (100 px of 1320 now); the line breaks are set in the
 script's `shots()`.
 
@@ -384,8 +389,11 @@ holiday flat, and `-sampleAccountName Bank` names the account without a bank's b
 layout; owner, 2026-12-06). Made again with `python3 scripts/app-store-screenshots.py` (Bash sandbox off, about
 5 to 7 minutes; it builds, makes and deletes its own simulator, keeps the plain screens in `build/app-store/raw/`,
 captions them with headless Chrome, replaces both folders and writes a contact sheet to `build/app-store/`); with
-`--captions-only` it captions the plain screens again without a build or simulator, for new wording. Redo them when
-the accounts page lands.
+`--captions-only` it captions the plain screens again without a build or simulator, for new wording. Retaken 2026-12-11 from 1.2's code
+(66c9be5): only `01-month` changed (the Accounts row); `06-paid-back` differed only by the glass Done button's
+shading from run to run, so 1.1's images were kept. `07-accounts` added 2026-12-11 (from 28a4649): that run's 01–06
+differed from the kept images only by noise (14 pixels of `en/01-month` by 1 of 255, `06-paid-back`'s Done button), so
+those were kept. Its second account came the same day (`--only 07` takes and captions that shot alone).
 
 ## Missing before the App Store
 

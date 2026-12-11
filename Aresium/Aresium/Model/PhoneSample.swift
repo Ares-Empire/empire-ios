@@ -66,7 +66,14 @@ enum PhoneSample {
         let madeUpNames = LaunchArguments.current.contains("-sampleMadeUpNames")
         var tourFile = TourData.vrBankCSV(now: .now)
         if madeUpNames { tourFile = MadeUpContracts.rename(tourFile) }
+        // `-sampleSavingsAccount <name>` (the App Store's Accounts screenshot): a made-up savings account beside the
+        // tour's, €200 a month moved to it from the tour's (`SavingsAccount`).
+        let savingsAccount = LaunchArguments.value("-sampleSavingsAccount")
+        if savingsAccount != nil { tourFile = SavingsAccount.withTransfers(tourFile, now: .now) }
         var files = [ImportFile(name: "Umsaetze-Girokonto.csv", data: Data(tourFile.utf8))]
+        if savingsAccount != nil {
+            files.append(ImportFile(name: "Umsaetze-Sparkonto.csv", data: Data(SavingsAccount.file(now: .now).utf8)))
+        }
         if !tourOnly {
             files.append(ImportFile(name: "Umsaetze-Girokonto-Februar.csv", data: Data(paypalBankLine.utf8)))
         }
@@ -129,6 +136,7 @@ enum PhoneSample {
             try await ledger.renameAccountsForSample(to: name)
             try await backend.refresh()
         }
+        if let savingsAccount { try await SavingsAccount.finish(backend, name: savingsAccount) }
         if madeUpNames { try await MadeUpContracts.sort(backend) }
         // The made-up payback, linked as in the tour; `-sampleNoPayback` leaves it to be linked by hand (brief 203).
         if !LaunchArguments.current.contains("-sampleNoPayback") { try await TourData.linkSamplePayback(in: backend) }
@@ -544,6 +552,101 @@ enum PhoneSample {
                 try await backend.ledger.setCategory(payment.id, category: category, source: .manual)
             }
             try await backend.refresh()
+        }
+    }
+
+    /// `-sampleSavingsAccount <name>` (the App Store's Accounts screenshot, 2026-12-11): a made-up savings account of one's
+    /// own beside the tour's, named `<name>` ("Savings", "Sparkonto"; after `-sampleAccountName`, which names every
+    /// account), in the VR Bank layout with a made-up IBAN and its balance after each booking. €200 moves to it from the
+    /// tour's account on the 1st of each of the tour's nine months: the tour's file gets the transfers out too, its
+    /// balances counted on with them, so both accounts stay known. Both sides are sorted as Own transfers by hand, so
+    /// the months' results stay the tour's. The tour itself never gets them.
+    private enum SavingsAccount {
+        static let iban = "DE45120300000000202053"           // a made-up test account
+        static let opening = 0                               // cents before the first transfer: it holds only the
+                                                             // transfers, so today's total is the other shots'
+        static let monthly = 20_000
+        static let text = "Umbuchung Sparkonto"
+        static let fromName = "Girokonto"                    // the savings side's other party: the tour's account
+        static let header = "IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;"
+            + "Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"
+
+        /// The 1st of each of the tour's nine months, oldest first, as the bank writes a day ("01.11.2026").
+        static func days(now: Date) -> [String] {
+            let calendar = ReceiptDay.calendar
+            let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "de_DE")
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.dateFormat = "dd.MM.yyyy"
+            return (0..<9).reversed().compactMap { back in
+                calendar.date(byAdding: .month, value: -back, to: thisMonth).map(formatter.string(from:))
+            }
+        }
+
+        /// The tour's file with a transfer out to the savings account after each 1st's other bookings, and every
+        /// balance after it counted on.
+        static func withTransfers(_ csv: String, now: Date) -> String {
+            let lines = csv.split(separator: "\n").map(String.init)
+            // ;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
+            var rows = lines.dropFirst().map { $0.split(separator: ";", omittingEmptySubsequences: false).map(String.init) }
+            guard let first = rows.first, rows.allSatisfy({ $0.count == 10 }),
+                  let firstAmount = cents(first[6]), let firstBalance = cents(first[9]) else {
+                preconditionFailure("-sampleSavingsAccount: the tour's file is no longer in the VR Bank layout it expects")
+            }
+            var balance = firstBalance - (first[8] == "S" ? -firstAmount : firstAmount)
+            for day in days(now: now) {
+                let index = rows.lastIndex { sortable($0[1]) <= sortable(day) }.map { $0 + 1 } ?? 0
+                rows.insert(["", day, day, "Sparkonto", "Dauerauftrag", text, euros(monthly), "EUR", "S", ""], at: index)
+            }
+            for index in rows.indices {
+                guard let amount = cents(rows[index][6]) else { continue }
+                balance += rows[index][8] == "S" ? -amount : amount
+                rows[index][9] = euros(balance)
+            }
+            return ([lines[0]] + rows.map { $0.joined(separator: ";") }).joined(separator: "\n") + "\n"
+        }
+
+        /// The savings account's own file: each month's €200 in, its balance after it.
+        static func file(now: Date) -> String {
+            var balance = opening
+            let rows = days(now: now).map { day -> String in
+                balance += monthly
+                return "\(iban);\(day);\(day);\(fromName);Gutschrift;\(text);\(euros(monthly));EUR;H;\(euros(balance))"
+            }
+            return ([header] + rows).joined(separator: "\n") + "\n"
+        }
+
+        /// Both sides as Own transfers, and the savings account's name.
+        static func finish(_ backend: PhoneBackend, name: String) async throws {
+            var savings: String?
+            for payment in try await backend.ledger.allStoredPayments() where payment.text.contains(text) {
+                try await backend.ledger.setCategory(payment.id, category: CategoryCatalog.ownTransfers, source: .manual)
+                if payment.counterparty == fromName { savings = payment.account }
+            }
+            if let savings { try await backend.ledger.renameAccountsForSample(to: name, only: savings) }
+            try await backend.refresh()
+        }
+
+        /// "1.234,56" → 123456.
+        private static func cents(_ text: String) -> Int? {
+            Int(text.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ""))
+        }
+
+        /// 123456 → "1.234,56", as the bank writes it (a minus before a balance below zero).
+        private static func euros(_ cents: Int) -> String {
+            var whole = String(abs(cents) / 100), groups = ""
+            while whole.count > 3 {
+                groups = "." + whole.suffix(3) + groups
+                whole.removeLast(3)
+            }
+            return (cents < 0 ? "-" : "") + whole + groups + "," + String(format: "%02d", abs(cents) % 100)
+        }
+
+        /// "01.11.2026" → "2026-11-01", which sorts by day.
+        private static func sortable(_ day: String) -> String {
+            day.split(separator: ".").reversed().joined(separator: "-")
         }
     }
 

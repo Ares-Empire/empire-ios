@@ -566,9 +566,10 @@ actor PhoneLedger: ModelActor {
 
     #if DEBUG
     /// Samples only (`-sampleAccountName`, the App Store screenshots of brief 397): every stored account takes this name,
-    /// so a screenshot names no real bank. A later import keeps it, as it keeps any stored account's name.
-    func renameAccountsForSample(to name: String) throws {
-        for stored in try fetch(FetchDescriptor<StoredAccount>()) { stored.name = name }
+    /// so a screenshot names no real bank. A later import keeps it, as it keeps any stored account's name. `only`: that
+    /// account alone (`-sampleSavingsAccount`).
+    func renameAccountsForSample(to name: String, only id: String? = nil) throws {
+        for stored in try fetch(FetchDescriptor<StoredAccount>()) where id == nil || stored.id == id { stored.name = name }
         try saveChanges()
     }
     #endif
