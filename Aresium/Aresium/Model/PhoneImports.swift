@@ -564,6 +564,11 @@ extension PhoneLedger {
                 }
             }
             saveRun()
+            if let first = record.balanceBreakFirstDay, let last = record.balanceBreakLastDay {
+                // Accounts applies statement breaks to its EUR balance line.
+                modelContext.insert(StoredDeletionGap(DeletionGap(account: accountID, currency: "EUR",
+                                                                 firstDay: first, lastDay: last)))
+            }
             try removeImportedPayments(deleted)
             modelContext.delete(record)
             if try fetch(FetchDescriptor<StoredDeletedImport>(predicate: #Predicate { $0.id == id })).isEmpty {

@@ -162,8 +162,11 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         else { throw LedgerError.invalidExport("single category source before schema 9") }
     }
 
+    /// Store days use the local time zone and the Gregorian calendar.
     static func day(_ date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }
 

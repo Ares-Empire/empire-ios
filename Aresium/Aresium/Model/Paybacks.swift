@@ -41,7 +41,7 @@ nonisolated enum PaybackError: LocalizedError, Equatable {
         switch self {
         case .invalidAmount: String(localized: "Type the amount.")
         case .unreadableLink:
-            String(localized: "This link touches a payback that couldn't be read. Remove the unreadable link, then try again.")
+            String(localized: "A link on this payback no longer fits its payments. Remove that link, then try again.")
         default: String(localized: "This change is no longer available.")
         }
     }

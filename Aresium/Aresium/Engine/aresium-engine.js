@@ -13036,7 +13036,10 @@ var __AresiumEngine = (() => {
     const end = keys[svwz + 1]?.index ?? text3.length;
     return cleanText(text3.slice(start, end));
   }
-  function statementProblem(reason, days) {
+  function statementProblem(reason, bookingDays, openingDay, closingDay) {
+    const declared = openingDay !== null && closingDay !== null;
+    if (!declared && (reason === "mismatch" || bookingDays.includes(null))) return { reason };
+    const days = declared ? [openingDay, closingDay, ...bookingDays] : bookingDays;
     let firstDay, lastDay;
     for (const day2 of days) {
       if (!day2) continue;
@@ -14226,16 +14229,18 @@ var __AresiumEngine = (() => {
   var PENDING = /* @__PURE__ */ new Set(["PDNG", "INFO", "FUTR"]);
   var statusOf = (ntry) => textOf2(ntry.Sts?.Cd ?? ntry.Sts).trim().toUpperCase();
   function balances(stmt) {
-    const out = { days: [] };
+    const out = {};
     for (const bal of arr3(stmt.Bal)) {
       const code = textOf2(bal?.Tp?.CdOrPrtry?.Cd).toUpperCase();
       if (code !== "OPBD" && code !== "PRCD" && code !== "CLBD") continue;
-      out.days.push(dayOf2(bal.Dt?.Dt ?? bal.Dt?.DtTm));
-      const amount2 = signedAmount(bal);
-      if (!amount2) continue;
-      const balance = { amount: amount2, currency: amountCurrency(bal) };
-      if ((code === "OPBD" || code === "PRCD") && out.opening === void 0) out.opening = balance;
+      const sign = bal.CdtDbtInd;
+      const balance = {
+        amount: sign === "CRDT" || sign === "DBIT" ? signedAmount(bal) : null,
+        currency: amountCurrency(bal),
+        day: dayOf2(bal.Dt?.Dt ?? bal.Dt?.DtTm)
+      };
       if (code === "CLBD") out.closing = balance;
+      else out.opening ?? (out.opening = balance);
     }
     return out;
   }
@@ -14267,10 +14272,12 @@ var __AresiumEngine = (() => {
     const vr = isVrBank(iban, bic);
     const oneAccount = accountIds.size === 1 && (!accountIds.has("") || statements.length === 1);
     for (const stmt of statements) {
-      const { opening, closing: closing2, days: balanceDays } = balances(stmt);
+      const { opening, closing: closing2 } = balances(stmt);
       const from2 = dayOf2(stmt.FrToDt?.FrDtTm ?? stmt.FrToDt?.FrDt);
       const to = dayOf2(stmt.FrToDt?.ToDtTm ?? stmt.FrToDt?.ToDt);
-      const days = from2 && to ? [from2, to] : [...balanceDays, from2, to];
+      const firstDay = from2 && to ? from2 : opening?.day ?? null;
+      const lastDay = from2 && to ? to : closing2?.day ?? null;
+      const bookingDays = [];
       const statementCurrency = currencyCode(textOf2(stmt.Acct?.Ccy)) ?? currency;
       let skippedBooked = false;
       const start = transactions.length;
@@ -14282,7 +14289,7 @@ var __AresiumEngine = (() => {
         const amount2 = signedAmount(ntry);
         const valueDay = dayOf2(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm);
         const bookingDay3 = dayOf2(ntry.BookgDt?.Dt ?? ntry.BookgDt?.DtTm) ?? valueDay;
-        days.push(bookingDay3);
+        bookingDays.push(bookingDay3);
         if (!amount2 || !bookingDay3) {
           skipped++;
           skippedBookedCount++;
@@ -14326,16 +14333,20 @@ var __AresiumEngine = (() => {
           candidates.push({ id: ref && ref !== "NOTPROVIDED" ? ref : hashId(fields2), fields: fields2 });
         }
       }
-      if (skippedBooked) {
-        statementProblems.push(statementProblem("skippedBooked", days));
+      if (opening && (!opening.amount || !opening.currency) || closing2 && (!closing2.amount || !closing2.currency)) {
+        statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
         continue;
       }
-      if (opening?.currency !== statementCurrency || closing2?.currency !== statementCurrency) continue;
+      if (skippedBooked) {
+        statementProblems.push(statementProblem("skippedBooked", bookingDays, firstDay, lastDay));
+        continue;
+      }
+      if (!opening?.amount || !closing2?.amount || opening.currency !== statementCurrency || closing2.currency !== statementCurrency) continue;
       const own = transactions.slice(start);
       let running = opening.amount;
       const after = own.map((t) => running = addAmounts(running, t.amount));
       if (!sameAmount(running, closing2.amount)) {
-        statementProblems.push(statementProblem("mismatch", days));
+        statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
         continue;
       }
       if (!oneAccount || statementCurrency !== currency || !own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) continue;
@@ -14657,7 +14668,7 @@ ${line}`;
   }
   var amountOf = (value) => parseAmountStrict(value.endsWith(",") ? `${value}00` : value, "de");
   function balanceOf(value) {
-    const m = /^([CD])(\d{6})([A-Za-z]{3})([\d,]+)/.exec(value.trim());
+    const m = /^([CD])(\d{6})([A-Za-z]{3})([\d,]+)$/.exec(value);
     const amount2 = m ? amountOf(m[4]) : null;
     if (!m || !amount2) return null;
     return { amount: m[1] === "D" ? negate(amount2) : amount2, currency: currencyCode(m[3]) };
@@ -14740,18 +14751,17 @@ ${line}`;
         accountIds.add(value.replace(/\s/g, "").toUpperCase());
         iban ?? (iban = findIban(value));
         accountNumber || (accountNumber = value.split("/").pop().replace(/[^0-9]/g, ""));
-      } else if (field2.tag === "60F" || field2.tag === "60M") {
-        if (field2.tag === "60F") noteDay(date6(field2.value.trim().slice(1, 7)));
-        const bal = balanceOf(field2.value);
-        if (bal) {
-          openings.set(statement, bal);
-          currency = bal.currency;
+      } else if (field2.tag === "60F" || field2.tag === "60M" || field2.tag === "62F" || field2.tag === "62M") {
+        const value = field2.value.split("\n", 1)[0].trim();
+        const balance = balanceOf(value);
+        const entry = { balance, day: date6(value.slice(1, 7)), intermediate: field2.tag.endsWith("M") };
+        if (field2.tag.startsWith("60")) {
+          openings.set(statement, entry);
+          if (balance) currency = balance.currency;
+        } else {
+          closings.set(statement, entry);
+          last2 = null;
         }
-      } else if (field2.tag === "62F" || field2.tag === "62M") {
-        if (field2.tag === "62F") noteDay(date6(field2.value.trim().slice(1, 7)));
-        const bal = field2.tag === "62F" ? balanceOf(field2.value) : null;
-        if (bal) closings.set(statement, bal);
-        last2 = null;
       } else if (field2.tag === "61") {
         last2 = null;
         const [first] = field2.value.split("\n");
@@ -14764,7 +14774,7 @@ ${line}`;
         const dateFields = /^(\d{6})(\d{4})?/.exec(line);
         const valueDate = dateFields ? date6(dateFields[1]) : null;
         const day2 = valueDate ? bookingDay2(valueDate, dateFields?.[2]) : null;
-        noteDay(day2 ?? valueDate);
+        noteDay(day2);
         const amount2 = m ? amountOf(m[5]) : null;
         if (!m || !valueDate || !day2 || !amount2) {
           skipped++;
@@ -14805,25 +14815,32 @@ ${line}`;
     let skippedBookedCount = 0;
     for (let index = -1; index <= statement; index++) {
       if (intradayStatements.has(index)) continue;
-      const opening = openings.get(index), closing2 = closings.get(index);
+      const openingField = openings.get(index), closingField = closings.get(index);
+      const opening = openingField?.balance, closing2 = closingField?.balance;
       const own = bookings.get(index) ?? [];
+      const bookingDays = dates.get(index) ?? [];
+      const firstDay = openingField?.day ?? null, lastDay = closingField?.day ?? null;
       const statementCurrency = opening?.currency ?? closing2?.currency ?? own[0]?.currency;
       const unreadable = unreadableStatements.get(index) ?? 0;
+      skippedBookedCount += unreadable;
+      if (opening === null || closing2 === null) {
+        statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
+        continue;
+      }
       const codes = fundsCodes.get(index);
       const otherCurrency = codes && (codes.size !== 1 || !codes.has(statementCurrency?.slice(-1) ?? ""));
       if (unreadable || otherCurrency || own.some((t) => t.currency !== statementCurrency)) {
-        skippedBookedCount += unreadable;
-        statementProblems.push(statementProblem("skippedBooked", dates.get(index) ?? []));
+        statementProblems.push(statementProblem("skippedBooked", bookingDays, firstDay, lastDay));
         continue;
       }
       if (!opening || !closing2 || closing2.currency !== opening.currency) continue;
       let running = opening.amount;
       const after = own.map((t) => running = addAmounts(running, t.amount));
       if (!sameAmount(running, closing2.amount)) {
-        statementProblems.push(statementProblem("mismatch", dates.get(index) ?? []));
+        statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
         continue;
       }
-      if (accountIds.size > 1 || opening.currency !== currency || !own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) continue;
+      if (closingField?.intermediate || accountIds.size > 1 || opening.currency !== currency || !own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) continue;
       own.forEach((t, i2) => {
         t.balance = after[i2];
         t.balanceChecked = true;

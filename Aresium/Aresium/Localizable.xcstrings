@@ -1439,6 +1439,16 @@
         }
       }
     },
+    "A link on this payback no longer fits its payments. Remove that link, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Verknüpfung dieser Rückzahlung passt nicht mehr zu ihren Buchungen. Entferne diese Verknüpfung und versuch es dann noch mal."
+          }
+        }
+      }
+    },
     "A reminder every 2 weeks after your last import, and a review of last month on the 3rd." : {
       "localizations" : {
         "de" : {
@@ -8159,16 +8169,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das hat Aresium vom Beleg gelesen:"
-          }
-        }
-      }
-    },
-    "This link touches a payback that couldn't be read. Remove the unreadable link, then try again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Verknüpfung betrifft eine Rückzahlung, die nicht gelesen werden konnte. Entferne die unlesbare Verknüpfung und versuch es dann noch mal."
           }
         }
       }

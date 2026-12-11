@@ -141,6 +141,63 @@ struct AccountsIntegrationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func deletingAMarkedImportKeepsItsWholeBreak(hasReadableBooking: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let period = "<FrToDt><FrDt>2026-10-06</FrDt><ToDt>2026-10-09</ToDt></FrToDt>"
+        let skipped = entry("2026-10-06", amount: "unreadable", ref: "FICT-SKIPPED")
+        let readable = hasReadableBooking ? entry("2026-10-08", amount: "1.00", ref: "FICT-READABLE") : ""
+        let middle = ImportAttempt(file: camt(period + skipped + readable, name: "middle.xml"))
+        let later = camt(balance("OPBD", "106.67") + balance("CLBD", "105.67")
+                         + entry("2026-10-12", amount: "1.00", ref: "FICT-LATER"))
+        let results = try await phone.importFiles(attempts: [
+            ImportAttempt(file: statement(checked: true)), middle, ImportAttempt(file: later)
+        ])
+        #expect(results[1].added == (hasReadableBooking ? 1 : 0))
+        let account = try #require(results[1].accountID)
+        let plan = try await phone.deletionPlan(middle.id)
+        try await phone.deleteImport(middle.id, plan: plan)
+
+        let backup = try await phone.export()
+        #expect(!backup.imports.contains { $0.id == middle.id })
+        #expect(backup.deletionGaps.contains(DeletionGap(account: account, currency: "EUR",
+                                                         firstDay: "2026-10-06", lastDay: "2026-10-09")))
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        try await restored.restore(backup.encoded())
+        #expect(try await restored.export().deletionGaps == backup.deletionGaps)
+        for backend in [phone, restored] {
+            let days = try #require(try await backend.dashboard().byMonth["2026-10"]?.dayBalance)
+            #expect(days[4] == 107.67 && days[11] == 105.67)
+            #expect(days[5...8].allSatisfy { $0 == nil })
+        }
+    }
+
+    @Test func undatedStatementUsesGregorianDaysAndRestores() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([statement(checked: true)])
+        let date = try #require(ReceiptDay.date("2026-10-10"))
+        var hebrew = Calendar(identifier: .hebrew)
+        hebrew.locale = Locale(identifier: "he_IL")
+        hebrew.timeZone = .current
+        #expect(hebrew.component(.year, from: date) != 2026)
+        #expect(LedgerExport.day(date, calendar: hebrew) == "2026-10-10")
+
+        let file = camt(entry("2026-10-07", amount: "1.00", ref: "FICT-READABLE") + "<Ntry/>")
+        let read = try await phone.engine.readBankFile(file.data, layouts: [])
+        let id = UUID()
+        _ = try await phone.ledger.add(read, account: AccountKey.account(for: read), fileName: file.name,
+                                       attemptID: id, at: date)
+        let backup = try await phone.export()
+        let marked = try #require(backup.imports.first { $0.id == id })
+        #expect(marked.balanceBreakFirstDay == "2026-10-02")
+        #expect(marked.balanceBreakLastDay == "2026-10-10")
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        try await restored.restore(backup.encoded())
+        let restoredRecord = try #require(try await restored.export().imports.first { $0.id == id })
+        #expect(restoredRecord.balanceBreakFirstDay == marked.balanceBreakFirstDay)
+        #expect(restoredRecord.balanceBreakLastDay == marked.balanceBreakLastDay)
+    }
+
     @Test(arguments: [11, 12], [false, true])
     func statementBreakBackupRestoresCompatibleSchemas(schema: Int, includesMarker: Bool) async throws {
         let phone = try await PhoneCountingTests.backend()

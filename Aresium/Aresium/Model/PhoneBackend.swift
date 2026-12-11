@@ -41,8 +41,7 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     var sorted = 0
     var waiting = 0
     var account: String?
-    /// The stored account's id (`AccountKey`), also when the file added nothing new: an import of it happened
-    /// (Aresium's messages count a month as complete once each of its accounts was imported after it ended).
+    /// The stored account's id (`AccountKey`), including when the file produced only a statement break.
     var accountID: String?
     var error: EngineError?
     /// An unknown CSV: the guessed layout, which the person confirms before the file is read.

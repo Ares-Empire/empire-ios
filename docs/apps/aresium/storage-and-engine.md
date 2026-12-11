@@ -112,7 +112,8 @@ bookings and balance evidence. Deletion saves the inclusive day range of each co
 in the account, separately by currency. Those gaps can outlive an account record and travel with a backup. Imports
 deleted before V10 and periods never imported leave no gap record. An import with an unreliable bank statement
 keeps the affected day range even when all bookings were skipped or the import is left out. Accounts breaks across
-that range. Schema 12 backups keep the marker, and V9 stores migrate without it.
+that range, and deleting the import saves the range as a deletion gap. Schema 12 backups keep both kinds of break,
+and V9 stores migrate without them.
 
 A file's initial save records pending sorting and receipt matching. Retry preserves its inclusion flag and
 resumes due work. Deletion and merge apply the sort and link effects shown in the confirmation in one save.

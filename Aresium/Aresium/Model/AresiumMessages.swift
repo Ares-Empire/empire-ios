@@ -69,8 +69,7 @@ final class AresiumMessages {
         setPreferences(value)
     }
 
-    /// Called for every successful import's account, also one with no new rows (`PhoneImportResult.accountID`).
-    /// Every successful file read moves the reminder. The one-time offer still requires new payments.
+    /// An import with readable bookings moves the reminder. The one-time offer requires new payments.
     func recordImport(accounts: Set<String>, addedPayments: Int, at date: Date? = nil) {
         guard !deleting, context.permitsMessages else { return }
         let date = date ?? now()
@@ -167,12 +166,13 @@ final class AresiumMessages {
     func importFinished(_ files: [PhoneImportResult], ledger: PhoneLedger) async {
         guard !deleting, context.permitsMessages, ledger === self.ledger else { return }
         let generation = dataGeneration.current
-        let reads = files.filter { !$0.replayedAttempt }
+        let reads = files.filter { !$0.replayedAttempt && !$0.failed && ($0.added > 0 || $0.already > 0) }
+        guard !reads.isEmpty else { return }
         let ids = Set(reads.flatMap(\.newIDs))
         do {
-            // Every file read into an account counts as an import of it, also one that brought nothing new.
+            // A file with only known bookings still counts as an import of its account.
             let accounts = try await ledger.messageAccountsForNewPayments(ids)
-                .union(reads.filter { $0.error == nil }.compactMap(\.accountID))
+                .union(reads.compactMap(\.accountID))
             guard generation == dataGeneration.current else { return }
             recordImport(accounts: accounts, addedPayments: reads.reduce(0) { $0 + $1.added })
         } catch {
