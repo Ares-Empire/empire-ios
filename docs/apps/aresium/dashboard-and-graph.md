@@ -346,7 +346,10 @@ keep theirs); for VoiceOver the graph is one slider, "Month", whose value is the
 that text).
 
 **Typing a balance** (`Screens/TypedBalanceSheet.swift`, `Model/TypedBalanceEntry.swift`): "Type balance" on a row
-whose balance is unknown, or the pen beside a typed one, opens a sheet built like Add cash's: the account's name, the
+whose balance is unknown, or the pen on the row of any account that has a typed balance (also when the row's figure
+comes from the bank: a typed balance that disagrees with a later bank file's closing for its day breaks the graph there,
+and the pen is the way to fix or remove it; `Dashboard.typedBalanceAccounts` → `AccountsPage.Row.editsTypedBalance`),
+opens a sheet built like Add cash's: the account's name, the
 booked balance at the end of the day, in euros (a minus for an account in the red; "1.234,56", "1,234.56" and
 "1 234,56" read, a space only between groups of three and "€" only at the start or the end, anything else is refused:
 `TypedBalanceAmount`), the day (today by default, never after today, `TypedBalance.validate`), Save, and "Remove
