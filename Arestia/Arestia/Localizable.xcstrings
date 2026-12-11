@@ -1941,6 +1941,16 @@
         }
       }
     },
+    "No answer from the flat service. Check whether the alarm is off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Antwort vom Wohnungsdienst. Prüfe, ob der Alarm aus ist."
+          }
+        }
+      }
+    },
     "No camera" : {
       "localizations" : {
         "de" : {

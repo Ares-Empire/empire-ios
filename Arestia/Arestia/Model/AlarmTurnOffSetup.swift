@@ -16,6 +16,6 @@ enum AlarmTurnOffSetup: Equatable {
     }
 
     static func code(_ input: String) -> String {
-        String(input.uppercased().filter { $0.isASCII && ($0.isUppercase || $0.isNumber) }.prefix(8))
+        String(input.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.uppercased().prefix(8))
     }
 }

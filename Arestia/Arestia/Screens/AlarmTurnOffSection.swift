@@ -50,18 +50,20 @@ private struct AlarmTurnOffSetupScreen: View {
                     Text("Lets you turn the alarm off away from home, with Face ID. Ask for a setup code, enter it here.")
                         .font(AppFont.text(15)).foregroundStyle(Ink.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    SecureField("", text: $code, prompt: Text("Setup code").foregroundStyle(Ink.muted))
+                    TextField("", text: $code, prompt: Text("Setup code").foregroundStyle(Ink.muted))
                         .font(AppFont.number(16)).foregroundStyle(Ink.primary)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                         .keyboardType(.asciiCapable)
-                        .textContentType(.oneTimeCode)
+                        .textContentType(nil)
                         .focused($enteringCode)
                         .accessibilityLabel(Text("Setup code"))
                         .padding(.horizontal, 16).frame(minHeight: 52).glassCard()
                         .disabled(store.isSettingUpTurnOff)
                         .onChange(of: code) { _, value in
-                            if value.count > 8 { code = String(value.prefix(8)) }
+                            let normalized = AlarmTurnOffSetup.code(value)
+                            // Keep the in-progress edit intact until it contains a complete code.
+                            if normalized.count == 8, normalized != value { code = normalized }
                             if !value.isEmpty { result = nil }
                         }
                     if let message = problem?.message {

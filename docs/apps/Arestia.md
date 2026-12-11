@@ -298,21 +298,26 @@ one-time code privately at home and compares the eight-character fingerprint in 
 ID in flatd's CLI. A mismatch or failed setup calls for revocation from the maintenance socket and a fresh grant.
 The app uses a generic device name. The candidate P-256 key is created in the Secure Enclave in the device-only
 Keychain with `WhenPasscodeSetThisDeviceOnly` and `privateKeyUsage` plus `userPresence`. It is saved before the
-enrolment request, and the pinned home status can recover an interrupted enrolment by key ID. Settings checks for
-the local key before showing "On, this iPhone". Removing or replacing the server key is managed on flatd.
+enrolment request, and the pinned home status can recover an interrupted enrolment by key ID. Setup can replace
+an unusable leftover candidate. Settings checks for the local key before showing "On, this iPhone". Removing or
+replacing the server key is managed on flatd.
 
 The app pins the challenge's DER SPKI to the paired home identity and then verifies its P-256 signature. It compares
 the challenge's state and raw microsecond start time with both the alarm tapped and the live alarm after the prompt.
-Turn off and Cancel sign action 1 with a fresh unevaluated `LAContext` (reuse 0), sign once, and invalidate that
-context under `SystemPrompt`. The app can submit the signed response after a move between home and remote routes.
-An alarm change shows the current state and requires a new tap. A 401 reads key status and can retry once with a new
-challenge and fresh authentication. Only status authenticated over home TLS can confirm that a local key should be
-removed. A remote mismatch shows "Set up again at home" and is rechecked on the home route.
+Turn off and remote Cancel sign action 1 with a fresh unevaluated `LAContext` (reuse 0), sign once, and invalidate
+that context under `SystemPrompt`. Cancel at home uses the state-limited command without an authentication prompt.
+A route handoff can use an existing challenge once the replacement stream has delivered a live matching alarm.
+Flatd checks challenge expiry against its own clock. An alarm change shows the current state and requires a new tap.
+A 401 reads key status and can retry once with a new challenge and fresh authentication. Only current status
+authenticated over home TLS can confirm that a local key should be removed. A remote mismatch shows
+"Set up again at home" and is rechecked on the home route.
 
-The original home command can serve as a fallback for eligible key failures while flatd allows it. The maintenance
-switch `signed_only` controls flatd's acceptance of home token disarm. Before enabling it, the owner verifies on the
-TestFlight build that every signature prompts, signing right after unlock still prompts, the passcode fallback
-works, and a passcode change keeps the key. A bearer holder can delay remote turn-off by filling the challenge slots.
+The original home command can serve as a fallback for definite key failures while flatd allows it. An unanswered
+signed POST shows an uncertainty message and refreshes the alarm through the live stream.
+The maintenance switch `signed_only` controls flatd's acceptance of home token disarm. Before enabling it, the
+owner verifies on the TestFlight build that every signature prompts, signing right after unlock still prompts,
+the passcode fallback works, and a passcode change keeps the key. A bearer holder can delay remote turn-off by
+filling the challenge slots.
 
 For simulator checks, launch the Debug app with `-fakeTurnOffSigner` and use the fake flatd with
 `--turn-off-remote-port`. After the app learns the fake's remote URL at home, relaunch with `-fakeTurnOffRemote`

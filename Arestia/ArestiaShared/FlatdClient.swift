@@ -448,6 +448,13 @@ nonisolated struct FlatdClient: Sendable {
            let refusal = try? JSONDecoder().decode(AlarmNoLongerArming.self, from: data) {
             return .noLongerArming(refusal.alarm)
         }
+        if reply.statusCode == 403,
+           reply.mimeType == "text/plain", let text = String(data: data, encoding: .utf8) {
+            let prefix = "403: "
+            let sentence = (text.hasPrefix(prefix) ? String(text.dropFirst(prefix.count)) : text)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !sentence.isEmpty { throw FlatdError.failed(status: 403, message: sentence) }
+        }
         guard (200..<300).contains(reply.statusCode) else { throw Self.rejection(reply.statusCode, data: data) }
         return .done(try decode(FlatAlarm.self, data))
     }
@@ -482,6 +489,7 @@ nonisolated struct FlatdClient: Sendable {
         case done(FlatAlarm)
         case changed(FlatAlarm)
         case notVerified
+        case rejected(status: Int)
     }
 
     func signedTurnOff(_ signedResponse: Data) async throws -> TurnOffAnswer {
@@ -491,7 +499,7 @@ nonisolated struct FlatdClient: Sendable {
         case 200: return .done(try decode(FlatAlarm.self, data))
         case 401: return .notVerified
         case 409: return .changed(try decode(AlarmNoLongerArming.self, data).alarm)
-        default: throw Self.rejection(reply.statusCode, data: data)
+        default: return .rejected(status: reply.statusCode)
         }
     }
 
@@ -516,28 +524,30 @@ nonisolated struct FlatdClient: Sendable {
         guard reply.statusCode == 200 else { throw Self.rejection(reply.statusCode, data: data) }
         let answer = try decode(Answer.self, data)
         guard let bytes = TurnOffChallenge.decodeBase64URL(answer.challenge) else { throw FlatdError.invalidAnswer }
-        let challenge = try TurnOffChallenge(bytes: bytes, spki: answer.flatdSPKI, homePin: homePin)
-        guard challenge.matches(answer.alarm) else { throw FlatdError.invalidAnswer }
+        guard let challenge = try? TurnOffChallenge(bytes: bytes, spki: answer.flatdSPKI, homePin: homePin),
+              challenge.matches(answer.alarm) else { throw FlatdError.invalidAnswer }
         return .issued(challenge, answer.alarm)
     }
 
     nonisolated enum TurnOffEnrolmentError: Error {
         case wrongCode
+        case homeRequired
+        case failed
     }
 
     func enrolTurnOffKey(code: String, spki: Data, proof: Data) async throws -> TurnOffStatus {
-        struct Failure: Decodable { let error: String }
-        guard route == .home else { throw FlatdError.notPossible }
+        guard route == .home else { throw TurnOffEnrolmentError.homeRequired }
         let body = try JSONEncoder().encode([
             "code": code, "spki": spki.base64EncodedString(), "name": "Arestia iPhone",
             "proof": proof.base64EncodedString(),
         ])
         let (data, reply) = try await response(to: alarmRequest(Self.turnOffPath + "/key", body: body))
-        if reply.statusCode == 401, (try? decode(Failure.self, data).error) == "Wrong or expired grant code" {
-            throw TurnOffEnrolmentError.wrongCode
+        switch reply.statusCode {
+        case 200: return try decode(TurnOffStatus.self, data)
+        case 401: throw TurnOffEnrolmentError.wrongCode
+        case 403: throw TurnOffEnrolmentError.homeRequired
+        default: throw TurnOffEnrolmentError.failed
         }
-        guard reply.statusCode == 200 else { throw Self.rejection(reply.statusCode, data: data) }
-        return try decode(TurnOffStatus.self, data)
     }
 
     private func alarmRequest(_ path: String, body: Data) -> URLRequest {

@@ -43,10 +43,6 @@ nonisolated struct TurnOffChallenge: Sendable {
         state == alarm.state && sinceMicroseconds == alarm.sinceMicroseconds
     }
 
-    func isFresh(at now: Date) -> Bool {
-        now.timeIntervalSince1970 * 1_000_000 < Double(expiresMicroseconds)
-    }
-
     static func challengeSignedBytes(_ bytes: Data) -> Data {
         Data("flat-turn-off-challenge-v1".utf8) + bytes[1..<54]
     }

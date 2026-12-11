@@ -1,3 +1,4 @@
+import CryptoTokenKit
 import Foundation
 import LocalAuthentication
 import Security
@@ -11,23 +12,41 @@ protocol AlarmTurnOffKey {
     func allows(_ url: URL) -> Bool
 }
 
-nonisolated enum TurnOffKeyError: Error {
+nonisolated enum TurnOffKeyError: Error, Equatable {
     case unavailable
     case cancelled
+    case authenticationFailed
     case security(OSStatus)
 
     static func check(_ status: OSStatus) throws {
-        switch status {
-        case errSecSuccess: return
-        case errSecUserCanceled, errSecAuthFailed: throw Self.cancelled
-        default: throw Self.security(status)
-        }
+        guard status == errSecSuccess else { throw failure(domain: NSOSStatusErrorDomain, code: Int(status)) }
     }
 
     static func failure(_ error: Unmanaged<CFError>?) -> Self {
         guard let error = error?.takeRetainedValue() else { return .unavailable }
-        return CFErrorGetCode(error) == Int(errSecUserCanceled) || CFErrorGetCode(error) == Int(errSecAuthFailed)
-            ? .cancelled : .unavailable
+        return failure(domain: CFErrorGetDomain(error) as String, code: CFErrorGetCode(error))
+    }
+
+    static func failure(domain: String, code: Int) -> Self {
+        switch domain {
+        case NSOSStatusErrorDomain:
+            if code == Int(errSecUserCanceled) { return .cancelled }
+            if code == Int(errSecAuthFailed) { return .authenticationFailed }
+            return OSStatus(exactly: code).map(Self.security) ?? .unavailable
+        case LAError.errorDomain:
+            switch LAError.Code(rawValue: code) {
+            case .userCancel, .appCancel, .systemCancel: return .cancelled
+            case .authenticationFailed: return .authenticationFailed
+            default: return .unavailable
+            }
+        case TKError.errorDomain:
+            switch TKError.Code(rawValue: code) {
+            case .canceledByUser: return .cancelled
+            case .authenticationFailed: return .authenticationFailed
+            default: return .unavailable
+            }
+        default: return .unavailable
+        }
     }
 }
 

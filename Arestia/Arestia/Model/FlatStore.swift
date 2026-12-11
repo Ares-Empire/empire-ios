@@ -82,6 +82,7 @@ final class FlatStore {
     /// Turning the alarm off asks for the owner each time (the tests replace it).
     @ObservationIgnored var confirmOwner: @MainActor (String) async -> OwnerCheck = { await AlarmAuthentication.confirmOwner(reason: $0) }
     @ObservationIgnored private let turnOffSigner: (any AlarmTurnOffKey)?
+    @ObservationIgnored private var turnOffKeyEpoch: UInt64 = 0
     private(set) var turnOffKeyID: TurnOffKeyID?
     private(set) var turnOffNeedsSetup = false
     private(set) var isSettingUpTurnOff = false
@@ -230,11 +231,12 @@ final class FlatStore {
          marker: RemoteMarker = .live, homeProbeInterval: Duration = .seconds(60),
          loopClock: Deadline.Clock = .continuous, choiceClock: Deadline.Clock = .continuous,
          allowsCellularHomeOnlyPairing: Bool = FlatdReach.isGateBuild,
+         turnOffSigner: (any AlarmTurnOffKey)? = nil,
          reloadControl: @escaping @MainActor (String) -> Void = ArestiaControlKind.reload,
          pairingChanged: @escaping @MainActor () -> Void = {}) {
         self.pairingID = pairing?.id
         self.pin = pairing?.pin
-        self.turnOffSigner = pairing.map { Self.makeTurnOffSigner(pairingID: $0.id) }
+        self.turnOffSigner = turnOffSigner ?? pairing.map { Self.makeTurnOffSigner(pairingID: $0.id) }
         self.connection = connection
         self.transport = transport
         self.eventSource = eventSource
@@ -1297,12 +1299,16 @@ final class FlatStore {
 
     func disarmAlarm() {
         guard let alarm, link == .live, !isWorkingOnAlarm, !isRetired, !isSettingUpTurnOff else { return }
-        refreshTurnOffKey()
+        tappedAlarmAction = nil
+        if activeRoute == .home, alarm.state == .exiting {
+            sendDisarm(asked: nil)
+            return
+        }
+        guard refreshTurnOffKey() else { return }
         guard !alarmOffNeedsHome else {
             offer = UndoOffer(message: AlarmWords.offNeedsHome())
             return
         }
-        tappedAlarmAction = nil
         if let keyID = turnOffKeyID, let turnOffSigner {
             working.insert(Self.alarmCheckKey)
             perform { [weak self] in
@@ -1321,16 +1327,19 @@ final class FlatStore {
         }
         working.insert(Self.alarmCheckKey)
         perform { [weak self] in
-            guard let self else { return }
-            let check = await confirmOwner(AlarmWords.ownerCheckReason())
-            guard !isRetired else { return }
-            working.remove(Self.alarmCheckKey)
-            switch check {
-            case .confirmed: sendDisarm(asked: asked)   // checked again for `asked` before it is sent
-            case .cancelled: return                     // nothing sent; iOS said what went wrong
-            case .unavailable: offer = UndoOffer(message: AlarmWords.ownerCheckUnavailable())
-            case .notNow: offer = UndoOffer(message: AlarmWords.ownerCheckNotNow())
-            }
+            await self?.confirmAndSendDisarm(asked: asked)
+        }
+    }
+
+    private func confirmAndSendDisarm(asked: FlatAlarm) async {
+        defer { working.remove(Self.alarmCheckKey) }
+        let check = await confirmOwner(AlarmWords.ownerCheckReason())
+        guard !isRetired, !Task.isCancelled else { return }
+        switch check {
+        case .confirmed: sendDisarm(asked: asked)   // checked again for `asked` before it is sent
+        case .cancelled: return                     // nothing sent; iOS said what went wrong
+        case .unavailable: offer = UndoOffer(message: AlarmWords.ownerCheckUnavailable())
+        case .notNow: offer = UndoOffer(message: AlarmWords.ownerCheckNotNow())
         }
     }
 
@@ -1349,7 +1358,7 @@ final class FlatStore {
             return false
         }) { client in
             // A route chosen on the way (the stream had dropped) may be the remote one: never sent there.
-            guard client.route != .remote else { throw FlatdError.failed(status: 403, message: homeOnly) }
+            guard client.route == .home else { throw FlatdError.failed(status: 403, message: homeOnly) }
             return try await client.disarmAlarm(fromExiting: asked == nil)
         } done: { answer, stamp in
             switch answer {
@@ -1393,19 +1402,32 @@ final class FlatStore {
         try turnOffSigner?.publicKey().map(TurnOffKeyID.init(spki:))
     }
 
-    func refreshTurnOffKey() {
-        guard let confirmedTurnOffID else { turnOffKeyID = nil; return }
-        let local = try? localTurnOffKey()
-        turnOffKeyID = local.flatMap { $0.hex == confirmedTurnOffID ? $0 : nil }
+    @discardableResult
+    func refreshTurnOffKey() -> Bool {
+        guard let confirmedTurnOffID else {
+            turnOffKeyID = nil
+            return true
+        }
+        do {
+            let local = try localTurnOffKey()
+            turnOffKeyID = local.flatMap { $0.hex == confirmedTurnOffID ? $0 : nil }
+        } catch TurnOffKeyError.cancelled {
+            return false
+        } catch {
+            turnOffKeyID = nil
+        }
+        return true
     }
 
     func forgetTurnOffKey() {
+        turnOffKeyEpoch &+= 1
         try? turnOffSigner?.delete()
         confirmedTurnOffID = nil
         turnOffKeyID = nil
     }
 
     private func confirmTurnOffKey(_ keyID: TurnOffKeyID) {
+        turnOffKeyEpoch &+= 1
         confirmedTurnOffID = keyID.hex
         turnOffKeyID = keyID
         turnOffNeedsSetup = false
@@ -1426,8 +1448,20 @@ final class FlatStore {
     private func reconcileTurnOffKey(at client: FlatdClient) async {
         guard !isSettingUpTurnOff, !isWorkingOnAlarm, client.route == .home,
               turnOffSigner?.allows(client.baseURL) == true, let keyID = try? localTurnOffKey(),
-              let status = try? await client.turnOffStatus(), !isSettingUpTurnOff, !isWorkingOnAlarm else { return }
+              let status = try? await currentTurnOffStatus(at: client), !isSettingUpTurnOff, !isWorkingOnAlarm else { return }
         applyTurnOffStatus(status, keyID: keyID, route: client.route)
+    }
+
+    private func checkTurnOffKeyEpoch(_ epoch: UInt64) throws {
+        guard epoch == turnOffKeyEpoch, !isRetired, !Task.isCancelled else { throw CancellationError() }
+    }
+
+    /// A failed read allows the signed path to retry. An outdated answer cannot change the key or the recovery hint.
+    private func currentTurnOffStatus(at client: FlatdClient) async throws -> FlatdClient.TurnOffStatus? {
+        let epoch = turnOffKeyEpoch
+        let status = try? await client.turnOffStatus()
+        try checkTurnOffKeyEpoch(epoch)
+        return status
     }
 
     /// A setup code is kept by the form for this attempt only.
@@ -1435,40 +1469,76 @@ final class FlatStore {
         guard !isRetired, activeRoute == .home else { return .homeRequired }
         guard !isSettingUpTurnOff, !isWorkingOnAlarm, let turnOffSigner, let pin else { return .failed }
         guard code.count == 8, AlarmTurnOffSetup.code(code) == code else { return .wrongCode }
+        turnOffKeyEpoch &+= 1
+        let epoch = turnOffKeyEpoch
         isSettingUpTurnOff = true
         defer { isSettingUpTurnOff = false }
         do {
             let client = try await readyClient()
+            try checkTurnOffKeyEpoch(epoch)
             guard client.route == .home, turnOffSigner.allows(client.baseURL), activeRoute == .home else {
                 return .homeRequired
             }
-            let spki = try turnOffSigner.publicKey() ?? turnOffSigner.create()
-            let keyID = TurnOffKeyID(spki: spki)
+            let existing: Data?
+            do {
+                existing = try turnOffSigner.publicKey()
+            } catch TurnOffKeyError.cancelled {
+                return .cancelled
+            } catch {
+                guard confirmedTurnOffID == nil else { throw error }
+                try turnOffSigner.delete()
+                existing = nil
+            }
+            var spki = try existing ?? turnOffSigner.create()
+            var keyID = TurnOffKeyID(spki: spki)
             // If a previous enrol reply was lost, verify before using up a new grant.
-            if let status = try? await client.turnOffStatus(), status.matches(keyID) {
-                guard !isRetired, !Task.isCancelled else { return .cancelled }
+            if let status = try await currentTurnOffStatus(at: client), status.matches(keyID) {
                 confirmTurnOffKey(keyID)
                 return nil
             }
-            guard !isRetired, !Task.isCancelled else { return .cancelled }
-            let proof = try await turnOffSigner.sign(
-                TurnOffChallenge.enrolmentSignedBytes(homePin: pin, keyID: keyID, code: code),
-                reason: String(localized: "Set up turning off the alarm from anywhere")
-            )
-            guard !isRetired, !Task.isCancelled else { return .cancelled }
+            guard activeRoute == .home else { return .homeRequired }
+            let reason = String(localized: "Set up turning off the alarm from anywhere")
+            let proof: Data
+            do {
+                proof = try await turnOffSigner.sign(
+                    TurnOffChallenge.enrolmentSignedBytes(homePin: pin, keyID: keyID, code: code), reason: reason
+                )
+            } catch TurnOffKeyError.cancelled {
+                return .cancelled
+            } catch is CancellationError {
+                return .cancelled
+            } catch {
+                try checkTurnOffKeyEpoch(epoch)
+                guard existing != nil, confirmedTurnOffID == nil else { throw error }
+                guard activeRoute == .home else { return .homeRequired }
+                try turnOffSigner.delete()
+                spki = try turnOffSigner.create()
+                keyID = TurnOffKeyID(spki: spki)
+                proof = try await turnOffSigner.sign(
+                    TurnOffChallenge.enrolmentSignedBytes(homePin: pin, keyID: keyID, code: code), reason: reason
+                )
+            }
+            try checkTurnOffKeyEpoch(epoch)
             guard activeRoute == .home else { return .homeRequired }
             do {
                 let status = try await client.enrolTurnOffKey(code: code, spki: spki, proof: proof)
                 guard status.matches(keyID) else { throw FlatdError.invalidAnswer }
             } catch FlatdClient.TurnOffEnrolmentError.wrongCode {
                 return .wrongCode
+            } catch FlatdClient.TurnOffEnrolmentError.homeRequired {
+                return .homeRequired
+            } catch FlatdClient.TurnOffEnrolmentError.failed {
+                return .failed
             } catch {
-                guard let status = try? await client.turnOffStatus(), status.matches(keyID) else { throw error }
+                try checkTurnOffKeyEpoch(epoch)
+                guard let status = try await currentTurnOffStatus(at: client), status.matches(keyID) else { throw error }
             }
-            guard !isRetired, !Task.isCancelled else { return .cancelled }
+            try checkTurnOffKeyEpoch(epoch)
             confirmTurnOffKey(keyID)
             return nil
         } catch TurnOffKeyError.cancelled {
+            return .cancelled
+        } catch is CancellationError {
             return .cancelled
         } catch {
             return Task.isCancelled || isRetired ? .cancelled : .failed
@@ -1487,9 +1557,11 @@ final class FlatStore {
             }
         }
         guard let pin else { return }
+        let epoch = turnOffKeyEpoch
         do {
-            for _ in 0..<2 {
+            attempts: for attempt in 0..<2 {
                 let issuing = try await readyClient()
+                try checkTurnOffKeyEpoch(epoch)
                 guard signer.allows(issuing.baseURL) else { throw FlatdError.invalidAnswer }
                 let stamp = stamp(Self.alarmKey)
                 let challengeAnswer: FlatdClient.TurnOffChallengeAnswer
@@ -1497,9 +1569,11 @@ final class FlatStore {
                     challengeAnswer = try await issuing.turnOffChallenge(homePin: pin)
                 } catch let error as FlatdError where issuing.route == .home && Self.canFallBackAfterChallenge(error) {
                     // This request could only issue a challenge. Flatd still decides whether token disarm is allowed.
-                    if useHomeTurnOffFallback(asked) { return }
+                    try checkTurnOffKeyEpoch(epoch)
+                    if await useHomeTurnOffFallback(asked) { return }
                     break
                 }
+                try checkTurnOffKeyEpoch(epoch)
                 let challenge: TurnOffChallenge
                 let issuedAlarm: FlatAlarm
                 switch challengeAnswer {
@@ -1515,16 +1589,37 @@ final class FlatStore {
                     if !isRetired { take(issuedAlarm, since: stamp) }
                     return
                 }
-                guard challenge.isFresh(at: Date()) else { break }
-                let signature = try await signer.sign(challenge.responseSignedBytes(keyID: keyID),
-                                                      reason: AlarmWords.ownerCheckReason())
+                let body: Data
+                do {
+                    let signature = try await signer.sign(challenge.responseSignedBytes(keyID: keyID),
+                                                          reason: AlarmWords.ownerCheckReason())
+                    body = try challenge.response(keyID: keyID, rawSignature: signature)
+                } catch TurnOffKeyError.cancelled {
+                    return
+                } catch is CancellationError {
+                    return
+                } catch {
+                    try checkTurnOffKeyEpoch(epoch)
+                    if issuing.route == .home, await useHomeTurnOffFallback(asked) { return }
+                    throw error
+                }
                 // Reselect after the system prompt. The nonce can be used after switching routes.
-                let receiving = try await readyClient()
+                var receiving = try await readyClient()
+                try checkTurnOffKeyEpoch(epoch)
                 guard signer.allows(receiving.baseURL) else { throw FlatdError.invalidAnswer }
                 guard turnOffConsent(challenge, asked: asked) else { return }
-                let body = try challenge.response(keyID: keyID, rawSignature: signature)
                 let sentAt = self.stamp(Self.alarmKey)
-                switch try await receiving.signedTurnOff(body) {
+                receiving.action = FlatdActionDispatch()
+                let answer: FlatdClient.TurnOffAnswer
+                do {
+                    answer = try await receiving.signedTurnOff(body)
+                } catch FlatdError.noAnswer {
+                    guard !isRetired, !Task.isCancelled else { return }
+                    offer = UndoOffer(message: String(localized: "No answer from the flat service. Check whether the alarm is off."))
+                    retry()
+                    return
+                }
+                switch answer {
                 case let .done(alarm):
                     if !isRetired { take(alarm, since: sentAt) }
                     return
@@ -1535,23 +1630,25 @@ final class FlatStore {
                     }
                     return
                 case .notVerified:
-                    let status = try? await receiving.turnOffStatus()
-                    guard !isRetired, !Task.isCancelled else { return }
+                    try checkTurnOffKeyEpoch(epoch)
+                    let status = try await currentTurnOffStatus(at: receiving)
                     if let status, !status.matches(keyID) {
                         applyTurnOffStatus(status, keyID: keyID, route: receiving.route)
                         turnOffNeedsSetup = true
                         offer = UndoOffer(message: String(localized: "Set up again at home"))
                         return
                     }
+                    if attempt == 1, status?.matches(keyID) == true, receiving.route == .home,
+                       await useHomeTurnOffFallback(asked) { return }
+                case let .rejected(status):
+                    if receiving.route == .home, status == 400 || status == 403 || (500...599).contains(status),
+                       await useHomeTurnOffFallback(asked) { return }
+                    break attempts
                 }
             }
-        } catch TurnOffKeyError.cancelled {
+        } catch is CancellationError {
             return
-        } catch TurnOffKeyError.unavailable {
-            if useHomeTurnOffFallback(asked) { return }
-        } catch {
-            // Unverified challenges and ambiguous POST results are never followed by an unsigned command.
-        }
+        } catch {}
         guard !isRetired, !Task.isCancelled else { return }
         offer = UndoOffer(message: String(localized: "Couldn't turn off. Try again."))
     }
@@ -1565,21 +1662,22 @@ final class FlatStore {
         return false
     }
 
-    private func useHomeTurnOffFallback(_ asked: FlatAlarm) -> Bool {
-        guard !isRetired, !Task.isCancelled, activeRoute == .home,
-              alarm?.state == asked.state, alarm?.sinceMicroseconds == asked.sinceMicroseconds else { return false }
-        // Start after the signed attempt has cleared its working flag.
-        perform { [weak self] in
-            guard let self, !isRetired, !isWorkingOnAlarm, activeRoute == .home,
-                  alarm?.state == asked.state, alarm?.sinceMicroseconds == asked.sinceMicroseconds else { return }
-            legacyDisarm(asked: asked)
+    private func useHomeTurnOffFallback(_ asked: FlatAlarm) async -> Bool {
+        guard !isRetired, !Task.isCancelled, activeRoute == .home else { return false }
+        if let hold = disarmHold(asked) {
+            offer = UndoOffer(message: AlarmWords.disarmHeld(hold))
+        } else if asked.state == .exiting {
+            sendDisarm(asked: nil)
+        } else {
+            await confirmAndSendDisarm(asked: asked)
         }
         return true
     }
 
     private static func canFallBackAfterChallenge(_ error: FlatdError) -> Bool {
         switch error {
-        case .unknown, .unreachable, .noAnswer, .failed(status: 503, message: _): true
+        case .unknown, .unreachable, .noAnswer, .invalidAnswer,
+             .failed(status: 403, message: _), .failed(status: 503, message: _): true
         default: false
         }
     }
@@ -1792,6 +1890,13 @@ final class FlatStore {
         tasks[token] = task
         return task
     }
+
+    #if DEBUG
+    func waitForCurrentCommands() async {
+        let current = Array(tasks.values)
+        for task in current { await task.value }
+    }
+    #endif
 
     /// Runs `work` once every command given for `thing` before it has ended (`lines`), as a task the store cancels
     /// when it retires. Its place in line is taken now, when the command is given, so commands for one thing reach
