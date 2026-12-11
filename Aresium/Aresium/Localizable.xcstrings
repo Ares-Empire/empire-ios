@@ -1230,6 +1230,16 @@
         }
       }
     },
+    "%lld payments you turned down with “None of these” are forgotten." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen, die du mit „Keine davon“ abgelehnt hast, werden vergessen."
+          }
+        }
+      }
+    },
     "%lld receipts" : {
       "localizations" : {
         "de" : {
@@ -1450,16 +1460,6 @@
         }
       }
     },
-    "%lld “None of these” answers on receipts are cleared." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld Antworten „Keine davon“ bei Belegen werden zurückgesetzt."
-          }
-        }
-      }
-    },
     "1 cash entry goes back to Automatic for Paid from." : {
       "localizations" : {
         "de" : {
@@ -1580,6 +1580,16 @@
         }
       }
     },
+    "1 payment you turned down with “None of these” is forgotten." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung, die du mit „Keine davon“ abgelehnt hast, wird vergessen."
+          }
+        }
+      }
+    },
     "1 receipt counts as spending on its own while it waits." : {
       "localizations" : {
         "de" : {
@@ -1596,16 +1606,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 Beleg wartet wieder auf seine Buchung."
-          }
-        }
-      }
-    },
-    "1 “None of these” answer on a receipt is cleared." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 Antwort „Keine davon“ bei einem Beleg wird zurückgesetzt."
           }
         }
       }
@@ -4017,6 +4017,16 @@
         }
       }
     },
+    "Every import with bank payments is left out. Open Imports to take one back in." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Import mit Buchungen ist ausgelassen. Öffne Importe, um einen wieder aufzunehmen."
+          }
+        }
+      }
+    },
     "Every month" : {
       "localizations" : {
         "de" : {
@@ -5721,6 +5731,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nein"
+          }
+        }
+      }
+    },
+    "No bank payment counts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Buchung zählt mit"
           }
         }
       }
@@ -8147,16 +8167,6 @@
         }
       }
     },
-    "The balance your bank or app shows for this account on that day. Aresium counts on from it with the account’s payments." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Kontostand, den deine Bank oder App für dieses Konto an diesem Tag zeigt. Aresium zählt von dort mit den Buchungen des Kontos weiter."
-          }
-        }
-      }
-    },
     "The booking details shown are the same." : {
       "localizations" : {
         "de" : {
@@ -9049,6 +9059,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gib den Kontostand ein."
+          }
+        }
+      }
+    },
+    "Type the booked balance at the end of that day, without pending payments. Aresium counts on from it with the account’s payments." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib den gebuchten Kontostand am Ende dieses Tages ein, ohne vorgemerkte Buchungen. Aresium zählt von dort mit den Buchungen des Kontos weiter."
           }
         }
       }

@@ -76,6 +76,15 @@ struct NumbersScreen: View {
                                 .padding(.horizontal, 18).padding(.top, 12)
                         }
                     }
+                    // Every import left out while cash entries or receipts still give a month (review of 426d, #5): the way
+                    // to Imports, as the empty message has it.
+                    if store.noPaymentCounts, let openImports {
+                        ListCard(symbol: "tray.and.arrow.down", title: String(localized: "No bank payment counts"),
+                                 line: String(localized: "Every import with bank payments is left out. Open Imports to take one back in."),
+                                 palette: palette, open: openImports)
+                            .accessibilityIdentifier("openImports")
+                            .padding(.horizontal, 18).padding(.top, 18)
+                    }
                     // Brief 215: while no category is chosen, the way to them.
                     if let openCategories, store.waitsForCategories {
                         CategoriesCard(palette: palette, open: openCategories).padding(.horizontal, 18).padding(.top, 18)

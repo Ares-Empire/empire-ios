@@ -99,6 +99,38 @@ struct AccountsPageTests {
         #expect(page.card("2026-11")?.onAccounts.amount == "+€647.00")
     }
 
+    /// Review of 426d (#1): the ends come from balance anchors, "On the accounts" from the bookings; "From … to …" shows
+    /// only while the two agree to the cent, so it never contradicts the line above it.
+    @Test func fromAndToOnlyWhenTheEndsLieTheBookedChangeApart() throws {
+        // Two anchors that disagree (statements that don't add up, or a break between them): €100 at the start, €50 at
+        // the end, yet the bookings moved −€10.
+        let conflicting = Self.month("2026-09-30", total: 5_000, opening: 10_000, booked: -1_000, result: -1_000)
+        // One cent apart is a contradiction too.
+        let centOff = Self.month("2026-10-31", total: 8_999, opening: 10_000, booked: -1_000, result: -1_000)
+        // The control: the ends lie exactly the booked change apart.
+        let consistent = Self.month("2026-11-30", total: 9_000, opening: 10_000, booked: -1_000, result: -1_000)
+        // The running month is held to the same rule (the engine leaves bookings after today out of both, so this guards
+        // against any other cause).
+        let running = Self.month("2026-12-02", total: 9_000, opening: 10_000, booked: -1_500, result: -1_500)
+        let months = ["2026-09": conflicting, "2026-10": centOff, "2026-11": consistent, "2026-12": running]
+        let page = try #require(Self.page(Self.projection(latest: Self.point("2026-12-02", total: 9_000), months: months)))
+
+        let september = try #require(page.card("2026-09")?.onAccounts)
+        #expect(september.amount == "−€10.00" && september.detail == nil)
+        #expect(september.spoken == "On the accounts, minus €10.00")
+        #expect(page.card("2026-10")?.onAccounts.detail == nil)
+        #expect(page.card("2026-11")?.onAccounts.detail == "From €100.00 to €90.00")
+        #expect(page.card("2026-11")?.onAccounts.spoken == "On the accounts, minus €10.00, From €100.00 to €90.00")
+        let december = try #require(page.card("2026-12"))
+        #expect(december.heading == "December so far")
+        #expect(december.onAccounts.amount == "−€15.00" && december.onAccounts.detail == nil)
+
+        let german = try #require(Self.page(Self.projection(latest: Self.point("2026-12-02", total: 9_000), months: months),
+                                            language: .german))
+        #expect(german.card("2026-09")?.onAccounts.detail == nil)
+        #expect(german.card("2026-11")?.onAccounts.detail == "Von 100,00\u{a0}€ auf 90,00\u{a0}€")
+    }
+
     @Test func theRunningMonthIsSoFarAndALeftOutMonthSaysSo() throws {
         let page = try #require(Self.page(Self.allKnown(), months: [Self.dashboardMonth("2026-10", leftOut: true)]))
         #expect(page.card("2026-12")?.heading == "December so far")

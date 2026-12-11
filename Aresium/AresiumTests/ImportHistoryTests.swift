@@ -620,6 +620,25 @@ struct ImportHistoryTests {
         #expect(try await phone.receipt(receipt.id)?.declined == ["kept-out"])
     }
 
+    /// Review of 426d (#7): one "None of these" answer turns down every payment it was offered, so the plan counts the
+    /// payments turned down, not the answers; the line says payments.
+    @Test func oneNoneOfTheseAnswerCountsEachPaymentItTurnedDown() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let removed = UUID()
+        let first = payment("first", imports: [removed]), second = payment("second", imports: [removed])
+        var receipt = card("card", shop: "Fictional shop")
+        receipt.declined = [first.id, second.id]   // what one answer stores (`answer(_:with: nil)` declines every option)
+        let export = LedgerExport(exported: day, accounts: [account], payments: [first, second], categories: [],
+                                  learned: [], layouts: [], receipts: [receipt], fixedCostMarks: [],
+                                  imports: [record(removed, count: 2)])
+        try await phone.ledger.restore(export, catalog: try #require(phone.catalog))
+        let plan = try await phone.deletionPlan(removed)
+        #expect(plan.declinedReferences == 2)
+        let lines = ImportPresentation.deletion(plan, earlier: false, language: .english).items
+        #expect(lines.contains("2 payments you turned down with “None of these” are forgotten."))
+        #expect(!lines.contains { $0.contains("answers") })
+    }
+
     @Test func deletionPlanNamesPaybacksLostWhenAnOwnTransferPairsAgain() async throws {
         let phone = try await PhoneCountingTests.backend()
         let removed = UUID(), kept = UUID(), incomingImport = UUID()

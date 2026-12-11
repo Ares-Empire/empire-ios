@@ -336,7 +336,9 @@ of its own, so a month left out, a month without a total and an unknown total be
 A tap on a month, or VoiceOver's adjustable action on the graph, picks the month the card and the rows show; the
 page opens on Numbers' month. The card: Result, Savings & investing ("paid in, paid out" beneath only when both moved),
 Own transfers and Counted differently only when not zero, then On the accounts with "From … to …" only when both ends
-are known. The accounts are listed at the picked month's end, each with its month's change, known or not. The card's
+are known and lie exactly the booked change apart (the ends come from balance anchors, the booked change from the
+bookings, and anchors that disagree would contradict the line; the engine leaves bookings after today out of both).
+The accounts are listed at the picked month's end, each with its month's change, known or not. The card's
 lines and the rows show cents (`Money.precise`), so the shown lines add up to the shown total; the header's big number,
 the graph's axis and Numbers' Accounts row stay in whole euros. The graph has no "Month" title under it (other graphs
 keep theirs); for VoiceOver the graph is one slider, "Month", whose value is the picked month and its point
@@ -345,9 +347,11 @@ that text).
 
 **Typing a balance** (`Screens/TypedBalanceSheet.swift`, `Model/TypedBalanceEntry.swift`): "Type balance" on a row
 whose balance is unknown, or the pen beside a typed one, opens a sheet built like Add cash's: the account's name, the
-balance in euros (a minus for an account in the red; "1.234,56" and "1,234.56" both read, `TypedBalanceAmount`), the
-day (today by default, never after today, `TypedBalance.validate`), Save, and "Remove balance" (with a confirmation)
-only when one is saved. Cancel asks before discarding a typed change (`DiscardingCancel`). The sheet keeps the ledger
+booked balance at the end of the day, in euros (a minus for an account in the red; "1.234,56", "1,234.56" and
+"1 234,56" read, a space only between groups of three and "€" only at the start or the end, anything else is refused:
+`TypedBalanceAmount`), the day (today by default, never after today, `TypedBalance.validate`), Save, and "Remove
+balance" (with a confirmation) only when one is saved. While Save or Remove runs, the amount and the day take no
+edits. Cancel asks before discarding a typed change (`DiscardingCancel`). The sheet keeps the ledger
 revision it opened on and writes through `DashboardStore.setTypedBalance(_:accountID:matching:)`; when the data changed
 meanwhile the store refuses, the sheet says "nothing was saved", the page loads again and the sheet takes the new
 revision, keeping what was typed: never a silent overwrite.
@@ -356,7 +360,7 @@ DEBUG: `-openAccounts <YYYY-MM>` opens it at launch; `-samplePhone -sampleAccoun
 known, an account with a break (2 of 3 known), and the engine's failure; two months back has Own transfers, money paid
 back and cash, four months back a fund sold. `-openTypeBalance <part of an account's name>` opens the sheet for that
 row at launch, `-typedBalanceAmount <text>` types into it and `-typedBalanceStale` makes its revision stale, so Save
-shows the refusal.
+shows the refusal; with `-holdWork` a tapped Save or Remove waits a minute before it writes.
 
 ## The graph moves away
 

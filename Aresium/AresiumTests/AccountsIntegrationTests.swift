@@ -556,6 +556,35 @@ struct AccountsIntegrationTests {
         #expect(store.monthlyAverage(side: .expenses)?.cents == 3456)
     }
 
+    /// Review of 426d (#5): every import left out, then a cash entry. "Open Imports" stays offered whatever cash entries
+    /// there are: the phone has imported payments and none of them counts.
+    @Test(arguments: ["2026-09-04", "2026-10-04"])
+    func everyImportLeftOutStillOffersImportsWithACashEntry(cashDay: String) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([
+            PhoneTest.vrBank([("03.09.2026", "Fictional books", "Books", -1234)], name: "september.csv")
+        ])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        #expect(!store.noPaymentCounts)
+        for file in try await phone.export().imports { try await phone.setImportLeftOut(file.id, to: true) }
+        await store.reload()
+        #expect(store.currentMonth == nil && store.dashboard?.transactions.isEmpty == true)
+        #expect(store.noPaymentCounts && store.emptyNumbersMessage == "No payments in the numbers.")
+
+        // September is left out with its import; October has no import at all.
+        _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 4.03, date: cashDay,
+                                                       what: "Fictional books"))
+        await store.reload()
+        let dashboard = try #require(store.dashboard)
+        #expect(dashboard.transactions.map(\.date) == [cashDay])
+        #expect(dashboard.transactions.allSatisfy { $0.receiptId != nil })
+        // In left-out September Numbers has no month (the empty message, "No payments recorded." before the fix); in
+        // October the cash entry makes a month (the card under it).
+        #expect(store.currentMonth?.key == (cashDay.hasPrefix("2026-09") ? nil : "2026-10"))
+        #expect(store.noPaymentCounts && store.emptyNumbersMessage == "No payments in the numbers.")
+    }
+
     @Test func accountsErrorKeepsTheMonthResultAvailable() async throws {
         let engine = try PhoneTest.engine()
         let input = DashboardSourceInput(transactions: [
@@ -571,6 +600,55 @@ struct AccountsIntegrationTests {
         let store = DashboardStore(sample: dashboard)
         await store.reload()
         #expect(store.currentMonth?.key == "2026-10" && store.result(.current)?.value == -12.34)
+    }
+
+    /// Review of 426d (#1), through the bundled engine: a month's ends come from balance anchors, its booked change from
+    /// the bookings. Anchors that disagree set the two apart without an error; the Accounts card then shows the booked
+    /// change without "From … to …".
+    @Test func theEnginesEndsAndBookedChangeCanDisagreeAndTheCardThenShowsNoEnds() async throws {
+        let engine = try PhoneTest.engine()
+        /// One made-up account: (day, euros, the bank's balance after it).
+        func october(today: String, _ rows: [(String, Double, Int?)]) async throws -> (AccountsProjection.Month?, String?) {
+            let payments = rows.enumerated().map { index, row in
+                SourcePayment(id: "p\(index)", externalId: "p\(index)", accountId: "fictional", date: row.0, amount: row.1,
+                              currency: "EUR", description: "Fictional shop", tags: [])
+            }
+            let observations = rows.enumerated().compactMap { index, row in
+                row.2.map { EnginePhoneLedger.Observation(accountId: "fictional", paymentId: "p\(index)", day: row.0, cents: $0) }
+            }
+            let input = DashboardSourceInput(transactions: payments, categories: [], today: today,
+                phoneLedger: EnginePhoneLedger(importSpans: [], excludedPaymentIds: [], transferContext: [],
+                                              accounts: [.init(id: "fictional", typedBalance: nil)],
+                                              balanceObservations: observations, balanceBreaks: []))
+            let dashboard = try await engine.dashboard(input)
+            let accounts = try #require(dashboard.accounts)
+            #expect(accounts.error == nil)
+            let page = AccountsPage(accounts, names: [:], months: dashboard.months, savings: "Savings & investing",
+                                    ownTransfers: "Own transfers", language: .english)
+            return (accounts.months["2026-10"], page?.card("2026-10")?.onAccounts.detail)
+        }
+
+        // The bank said €100 after 30 September and €50 after a −€10 booking on 15 October.
+        let (conflicting, conflictingEnds) = try await october(today: "2026-11-15",
+            [("2026-09-30", 1, 10_000), ("2026-10-15", -10, 5_000)])
+        #expect(conflicting?.openingCents == 10_000 && conflicting?.totalCents == 5_000)
+        #expect(conflicting?.bookedChangeCents == -1_000)
+        #expect(conflictingEnds == nil)
+
+        // The control: €90 after the −€10 booking.
+        let (consistent, consistentEnds) = try await october(today: "2026-11-15",
+            [("2026-09-30", 1, 10_000), ("2026-10-15", -10, 9_000)])
+        #expect(consistent?.openingCents == 10_000 && consistent?.totalCents == 9_000)
+        #expect(consistentEnds == "From €100.00 to €90.00")
+
+        // October still running on the 20th, with a −€5 booking dated the 25th: the engine leaves a booking after today
+        // out of the booked change as out of the end (`admitted`, bookings up to today), so the two agree and the ends
+        // show. Were they ever apart, the card would drop them (`AccountsPageTests`, the running month).
+        let (running, runningEnds) = try await october(today: "2026-10-20",
+            [("2026-09-30", 1, 10_000), ("2026-10-15", -10, 9_000), ("2026-10-25", -5, nil)])
+        #expect(running?.asOf == "2026-10-20" && running?.openingCents == 10_000 && running?.totalCents == 9_000)
+        #expect(running?.bookedChangeCents == -1_000)
+        #expect(runningEnds == "From €100.00 to €90.00")
     }
 
     @Test func crossMonthPaybackAndTransferAreAttributedInExactCents() async throws {

@@ -314,10 +314,12 @@ nonisolated enum ImportPresentation {
             lines.append(language.string("\(plan.provisionalReceipts) receipts count as spending on their own while they wait."))
         }
         if plan.losesTypedBalance { lines.append(language.string("The balance you typed for this account is removed.")) }
+        // Each payment a receipt's "None of these" turned down, per receipt: one answer turns down every payment it was
+        // offered, so the count is of payments, not of answers (review of 426d, #7).
         if plan.declinedReferences == 1 {
-            lines.append(language.string("1 “None of these” answer on a receipt is cleared."))
+            lines.append(language.string("1 payment you turned down with “None of these” is forgotten."))
         } else if plan.declinedReferences > 1 {
-            lines.append(language.string("\(plan.declinedReferences) “None of these” answers on receipts are cleared."))
+            lines.append(language.string("\(plan.declinedReferences) payments you turned down with “None of these” are forgotten."))
         }
         if plan.categories == 1 { lines.append(language.string("The category you chose for 1 payment is lost.")) }
         else if plan.categories > 1 {

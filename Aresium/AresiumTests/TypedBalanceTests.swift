@@ -21,6 +21,24 @@ struct TypedBalanceTests {
         #expect(TypedBalanceAmount.cents(text) == nil)
     }
 
+    /// Review of 426d (#2): a space groups thousands only in threes, "€" stands only at the start or the end, in English
+    /// and in German style; anything else is refused, never read as other digits.
+    @Test(arguments: [("€1,234.56", 123_456), ("-€62.00", -6_200), ("€ -62", -6_200), ("+€ 50", 5_000),
+                      ("1 234.56", 123_456), ("€ 1 234 567.89", 123_456_789), ("1,234,567", 123_456_700),
+                      ("1 234,56 €", 123_456), ("−1.234,56 €", -123_456), ("-62 €", -6_200), ("62€", 6_200),
+                      ("1\u{a0}234,56\u{a0}€", 123_456), ("1\u{202f}234,56", 123_456), (" 62,50 ", 6_250),
+                      ("0,50", 50), ("100.000", 10_000_000)])
+    func spacesAndTheEuroSignOnlyWhereAmountsHaveThem(text: String, cents: Int) {
+        #expect(TypedBalanceAmount.cents(text) == cents)
+    }
+
+    @Test(arguments: ["12 34", "1€2", "1€2,50", "1 2 3", "12 34,5", "1 234 56", "1234 567", "62 ,50", "1. 234",
+                      "1 234.567,8", "€62€", "6€2", "62 € 5", "€", "- 62", "-€-62", "€+-62", "62-", "1\u{2009}234",
+                      "0,125", "0.125", "000.000", "01.234"])
+    func misplacedSpacesOrEuroSignsAreNoAmount(text: String) {
+        #expect(TypedBalanceAmount.cents(text) == nil)
+    }
+
     @Test func theFieldWritesTheSavedBalanceBack() {
         #expect(TypedBalanceAmount.field(-4_110, language: .english) == "-41.10")
         #expect(TypedBalanceAmount.field(123_456, language: .german) == "1234,56")
@@ -37,6 +55,8 @@ struct TypedBalanceTests {
         #expect(model.existing == nil && model.day == "2026-10-30" && !model.canSave)
         #expect(model.missing == "Type the balance.")
         model.amountText = "12a"
+        #expect(model.missing == "Type the balance as a number." && !model.canSave)
+        model.amountText = "12 34"              // no thousands: the sheet's problem line, never €1,234.00
         #expect(model.missing == "Type the balance as a number." && !model.canSave)
         model.amountText = "107,67"
         #expect(model.canSave && model.hasChanges)
@@ -73,6 +93,32 @@ struct TypedBalanceTests {
         #expect(model.amountText == "-41,10" && model.hasChanges)
         #expect(await model.save())
         #expect(try await phone.ledger.account(accountID)?.typedBalance == TypedBalance(day: "2026-10-30", cents: -4_110))
+    }
+
+    /// Review of 426d (#4): while a save or a remove runs, the amount and the day take no edits (the sheet disables both).
+    @Test func theFieldsTakeNoEditsWhileASaveOrARemoveRuns() async throws {
+        let (store, accountID) = try await Self.store()
+        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
+                                      language: .english)
+        #expect(!model.editable)
+        await model.load()
+        #expect(model.editable)
+        model.amountText = "50"
+        // The save runs up to the ledger's write on the main actor, then waits; this test runs on in that wait.
+        let saving = Task { await model.save() }
+        await Task.yield()
+        #expect(model.working == .save && !model.editable)
+        #expect(await saving.value)
+        #expect(model.working == nil && model.editable)
+
+        let saved = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
+                                      language: .english)
+        await saved.load()
+        let removing = Task { await saved.remove() }
+        await Task.yield()
+        #expect(saved.working == .remove && !saved.editable)
+        #expect(await removing.value)
+        #expect(saved.editable)
     }
 
     @Test func removeOnlyForASavedBalanceAndNoDayAfterToday() async throws {

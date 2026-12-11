@@ -263,10 +263,12 @@ final class DashboardStore {
         noPaymentCounts ? String(localized: "No payments in the numbers.") : String(localized: "No payments recorded.")
     }
 
-    /// The iPhone has payments, but none counts (every import left out, brief 426d): Numbers offers the way to Imports.
+    /// The iPhone has imported payments, but none counts (every import left out, brief 426d): Numbers offers the way to
+    /// Imports. Cash entries and receipts count without an import, so they don't change it (review of 426d, #5): a bank
+    /// payment is a row that is no receipt.
     var noPaymentCounts: Bool {
-        guard let phone, phone.summary.payments > 0 else { return false }
-        return dashboard?.transactions.isEmpty == true
+        guard let phone, phone.summary.payments > 0, let dashboard else { return false }
+        return !dashboard.transactions.contains { $0.receiptId == nil }
     }
 
     var currentLedgerRevision: LedgerRevision? { publishedRevision?.1 }

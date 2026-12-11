@@ -27,7 +27,7 @@ nonisolated struct AccountsPage {
         let heading: String
         /// Result, Savings & investing, Own transfers and Counted differently (the last two only when not zero).
         let lines: [Line]
-        /// Below the divider: the booked change, "From €X to €Y" beneath when both ends are known.
+        /// Below the divider: the booked change, "From €X to €Y" beneath when both ends are known and differ by exactly it.
         let onAccounts: Line
     }
 
@@ -219,8 +219,12 @@ nonisolated struct AccountsPage {
             }
             lines.append(line(language.string("Counted differently"), differently, detail: parts.joined(separator: ", ")))
         }
+        // "From … to …" only when both ends are known and lie exactly the booked change apart. The ends come from balance
+        // anchors (a file's closing, a typed balance), the booked change from the bookings: anchors that disagree (a break
+        // between them, statements that don't add up) would put ends beneath the line that contradict it. The running
+        // month is held to the same rule.
         var fromTo: String?
-        if let opening = month.openingCents, let closing = month.totalCents {
+        if let opening = month.openingCents, let closing = month.totalCents, closing - opening == month.bookedChangeCents {
             let from = Self.preciseBalance(opening, language: language)
             let to = Self.preciseBalance(closing, language: language)
             fromTo = language.string("From \(from) to \(to)")

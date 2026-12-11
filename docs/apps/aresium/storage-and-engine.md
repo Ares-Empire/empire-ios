@@ -110,7 +110,9 @@ The Imports screens say each count in plain words (brief 426d, `ImportPresentati
 back in says what the button does to the numbers ("Leaving it out takes 23 of its 25 payments out of the numbers.
 Other imports keep the rest in."), with no confirmation; a left-out import carries a quiet "Left out" tag in the list
 and on its page; the deletion's and the merge's lines each say what happens to payments, one short sentence with its
-plural. When every import is left out, Numbers' empty message has "Open Imports" (Settings → Imports). An import's
+plural. When the phone has imported payments and none counts (every import left out), Numbers offers Imports
+(Settings → Imports) whatever cash entries there are: "Open Imports" under the empty message, or, when cash entries or
+receipts still give a month, a card "No bank payment counts" under it (`DashboardStore.noPaymentCounts`). An import's
 summary shows its unread bookings on a line of their own in the warning tone. DEBUG: `-sampleLeftOut <part of a file
 name>|all` leaves imports out in the phone sample, `-openImport <part of a file name>` opens that import's page in
 Imports (with `-openSheet settings -openImports`), `-openDeleteImport` then opens its deletion, `-sampleImportResult -sampleUnread <n>` shows a summary with

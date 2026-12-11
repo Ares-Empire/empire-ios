@@ -19,7 +19,7 @@ struct TypedBalanceSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4).padding(.top, 16)
                             .accessibilityAddTraits(.isHeader)
-                        Text("The balance your bank or app shows for this account on that day. Aresium counts on from it with the account’s payments.")
+                        Text("Type the booked balance at the end of that day, without pending payments. Aresium counts on from it with the account’s payments.")
                             .font(AppFont.text(13.5)).foregroundStyle(Ink.secondary).lineSpacing(3)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4).padding(.top, 8)
@@ -92,7 +92,7 @@ struct TypedBalanceSheet: View {
                     .labelsHidden().environment(\.locale, AppLanguage.current.locale)
             }
         }
-        .disabled(!model.loaded)
+        .disabled(!model.editable)
     }
 
     /// Remove, as a receipt page's Delete: the soft red button at the end; it asks first.
@@ -120,6 +120,7 @@ struct TypedBalanceSheet: View {
                     .padding(.horizontal, 4)
             }
             Button {
+                typing = false
                 Task { if await model.save() { dismiss() } }
             } label: {
                 BusyLabel(text: Text("Save"), busy: model.working == .save)

@@ -2,30 +2,53 @@ import Foundation
 import Observation
 
 /// A balance as a person types it (brief 426d, the typed-balance sheet): euros with an optional sign, the app's
-/// language's separators or the other's. Strict, as it writes money into the ledger: anything but digits, separators,
-/// one leading sign, spaces and "€" is refused, and grouping must be in threes.
+/// language's separators or the other's. Strict, as it writes money into the ledger: digits with "," or "." as the
+/// decimal separator, thousands grouped in threes by ",", "." or a space, one sign at the start (or right after a
+/// leading "€"), "€" only at the start or the end; anything else is refused.
 nonisolated enum TypedBalanceAmount {
     /// The ledger's limit for a typed balance (`TypedBalance.validate`).
     static let limit = 9_007_199_254_740_991
 
-    /// "1.234,56", "1,234.56", "-120,5", "−80", "+50", "0", "€ 62,00" in cents; nil when it is no amount.
+    /// The spaces a number may group its thousands with: a plain one, a no-break one, a narrow no-break one.
+    private static let spaces: Set<Character> = [" ", "\u{a0}", "\u{202f}"]
+    private static let signs: Set<Character> = ["-", "−", "+"]
+
+    /// "1.234,56", "1,234.56", "1 234,56", "-120,5", "−80", "+50", "0", "€ 62,00", "-€62", "62 €" in cents; nil when it
+    /// is no amount.
     static func cents(_ text: String) -> Int? {
-        var rest = text.filter { !" \u{a0}\u{202f}€".contains($0) }
+        // Around the number: one sign at the start, and "€" either at the start (before or after the sign, a space after
+        // it allowed: "-€62", "€ -62") or at the end ("62 €").
+        var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
         var negative = false
-        if let first = rest.first, "-−+".contains(first) {
+        var signed = false
+        if let first = rest.first, signs.contains(first) {
             negative = first != "+"
+            signed = true
             rest.removeFirst()
         }
-        guard !rest.isEmpty, rest.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "," || $0 == ".") }) else { return nil }
-        // The last separator with one or two digits after it is the decimal one; any other separator groups thousands.
-        var whole = Substring(rest), fraction = Substring("")
+        if rest.first == "€" {
+            rest = rest.dropFirst().drop { spaces.contains($0) }
+            if !signed, let first = rest.first, signs.contains(first) {
+                negative = first != "+"
+                rest.removeFirst()
+            }
+        } else if rest.last == "€" {
+            rest = rest.dropLast()
+            while let last = rest.last, spaces.contains(last) { rest.removeLast() }
+        }
+        // The number: digits, "," and ".", and a space only as a thousands separator ("€" anywhere else is refused).
+        let number = String(rest.map { spaces.contains($0) ? " " : $0 })
+        guard !number.isEmpty, number.allSatisfy({ ($0.isASCII && $0.isNumber) || $0 == "," || $0 == "." || $0 == " " })
+        else { return nil }
+        // The last "," or "." with one or two digits after it is the decimal one; any other separator groups thousands.
+        var whole = Substring(number), fraction = Substring("")
         var decimal: Character?
-        if let last = rest.lastIndex(where: { $0 == "," || $0 == "." }) {
-            let after = rest[rest.index(after: last)...]
+        if let last = number.lastIndex(where: { $0 == "," || $0 == "." }) {
+            let after = number[number.index(after: last)...]
             if (1...2).contains(after.count) {
-                whole = rest[..<last]
+                whole = number[..<last]
                 fraction = after
-                decimal = rest[last]
+                decimal = number[last]
             }
         }
         guard !whole.isEmpty, fraction.allSatisfy(\.isNumber), let groups = grouped(whole, decimal: decimal) else { return nil }
@@ -37,13 +60,15 @@ nonisolated enum TypedBalanceAmount {
         return negative ? -cents : cents
     }
 
-    /// The whole euros' digits; nil when a separator groups them other than in threes, or is the decimal one too.
+    /// The whole euros' digits; nil when a separator (",", "." or a space) groups them other than in threes, is the
+    /// decimal one too, or follows a first group of 0 ("0.125" is no thousands).
     private static func grouped(_ whole: Substring, decimal: Character?) -> String? {
-        let separators = Set(whole.filter { $0 == "," || $0 == "." })
+        let separators = Set(whole.filter { !$0.isNumber })
         guard !separators.isEmpty else { return String(whole) }
         guard separators.count == 1, let separator = separators.first, separator != decimal else { return nil }
         let parts = whole.split(separator: separator, omittingEmptySubsequences: false)
-        guard let first = parts.first, (1...3).contains(first.count), parts.dropFirst().allSatisfy({ $0.count == 3 })
+        guard let first = parts.first, (1...3).contains(first.count), first.first != "0",
+              parts.dropFirst().allSatisfy({ $0.count == 3 })
         else { return nil }
         return parts.joined()
     }
@@ -107,6 +132,10 @@ final class TypedBalanceModel: Identifiable {
 
     var canSave: Bool { loaded && token != nil && missing == nil && working == nil && hasChanges }
 
+    /// The amount and the day take edits: once loaded, and not while a save or a remove runs (what is written is what
+    /// the fields held at the tap; an edit meanwhile would vanish as the sheet closes).
+    var editable: Bool { loaded && working == nil }
+
     /// Something was typed or changed since the sheet loaded: Cancel asks first, a swipe down is held back.
     var hasChanges: Bool { loaded && values != start }
 
@@ -156,6 +185,9 @@ final class TypedBalanceModel: Identifiable {
         working = work
         problem = nil
         defer { working = nil }
+        #if DEBUG
+        await DebugLaunch.holdWork()
+        #endif
         do {
             try await store.setTypedBalance(balance, accountID: accountID, matching: token)
             return true

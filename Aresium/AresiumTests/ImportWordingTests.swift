@@ -23,7 +23,7 @@ struct ImportWordingTests {
             "1 payment leaves the numbers: only left-out imports still have it.",
             "1 receipt counts as spending on its own while it waits.",
             "The balance you typed for this account is removed.",
-            "1 “None of these” answer on a receipt is cleared.",
+            "1 payment you turned down with “None of these” is forgotten.",
             "The category you chose for 1 payment is lost.",
             "The name you gave 1 payment is lost.",
             "1 receipt waits for its payment again.",
@@ -46,7 +46,7 @@ struct ImportWordingTests {
             "3 payments are kept outside the numbers: only left-out imports have them.",
             "2 payments leave the numbers: only left-out imports still have them.",
             "2 receipts count as spending on their own while they wait.",
-            "2 “None of these” answers on receipts are cleared.",
+            "2 payments you turned down with “None of these” are forgotten.",
             "The categories you chose for 2 payments are lost.",
             "The names you gave 3 payments are lost.",
             "2 receipts wait for a payment again.",
@@ -66,7 +66,7 @@ struct ImportWordingTests {
     }
 
     @Test func germanDeletionLines() {
-        var plan = Self.plan(deleted: ["a"], categories: 2)
+        var plan = Self.plan(deleted: ["a"], categories: 2, declined: 3)
         plan.retainedCounted = ["b", "c"]
         plan.newlyLeftOut = ["d"]
         plan.retainedLeftOut = ["d"]
@@ -76,8 +76,12 @@ struct ImportWordingTests {
             "2 Buchungen zählen weiter mit: Ein anderer Import hat sie auch.",
             "1 Buchung bleibt, zählt aber nicht mit: Nur ausgelassene Importe haben sie.",
             "1 Buchung zählt nicht mehr mit: Nur ausgelassene Importe haben sie noch.",
+            "3 Buchungen, die du mit „Keine davon“ abgelehnt hast, werden vergessen.",
             "Die Kategorien, die du für 2 Buchungen gewählt hast, gehen verloren.",
         ])
+        plan = Self.plan(deleted: ["a"], declined: 1)
+        #expect(ImportPresentation.deletion(plan, earlier: false, language: .german).items
+                == ["1 Buchung, die du mit „Keine davon“ abgelehnt hast, wird vergessen."])
     }
 
     // MARK: - removing a copy
