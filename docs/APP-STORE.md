@@ -231,7 +231,8 @@ screenshots' six points). Their drafts are in `drafts/aresium-app-store/store-te
 App Store Connect's version 1.1 on 2026-12-10: the description, What's New (the owner's OK the same day) and the six
 screenshots per language in the 6.7/6.9-inch set (`APP_IPHONE_67`), replacing 1.0's six. Name, subtitle, keywords and
 copyright are 1.0's, unchanged so far. **1.1 (build 34) submitted for App Review on 2026-12-10** (`reviewSubmissions`
-through the API, the owner's yes), release manual. A new version copies the review notes and contact but **not the
+through the API, the owner's yes), release manual; approved 2026-12-11 05:41 and **released 2026-12-11** (the
+owner's yes; `appStoreVersionReleaseRequests` through the API, `READY_FOR_SALE` at once). A new version copies the review notes and contact but **not the
 review attachment**: attach `app-review/aresium-tour-bank.zip` again to each version's `appStoreReviewDetail`
 (`appStoreReviewAttachments` through the API works for the ZIP) before submitting, since the notes point to it.
 
