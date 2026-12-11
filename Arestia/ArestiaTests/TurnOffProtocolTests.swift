@@ -22,12 +22,29 @@ struct TurnOffProtocolTests {
         let responseHex: String
         let responseLength: Int
 
+        private enum CodingKeys: String, CodingKey {
+            case flatdSpkiDerB64 = "flatd_spki_der_b64"
+            case flatdSpkiSha256Hex = "flatd_spki_sha256_hex"
+            case phoneSpkiDerB64 = "phone_spki_der_b64"
+            case keyIdHex = "key_id_hex"
+            case sinceIso = "since_iso"
+            case sinceEpochUs = "since_epoch_us"
+            case expiresEpochUs = "expires_epoch_us"
+            case challengeB64url = "challenge_b64url"
+            case challengeHex = "challenge_hex"
+            case challengeSignedBytesHex = "challenge_signed_bytes_hex"
+            case challengeSignatureHex = "challenge_signature_hex"
+            case responseSignedBytesHex = "response_signed_bytes_hex"
+            case responseSignatureHex = "response_signature_hex"
+            case responseB64url = "response_b64url"
+            case responseHex = "response_hex"
+            case responseLength = "response_length"
+        }
+
         init() throws {
             let bundle = Bundle(for: BundleAnchor.self)
             let file = try #require(bundle.url(forResource: "turn-off-vector", withExtension: "json"))
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            self = try decoder.decode(Self.self, from: Data(contentsOf: file))
+            self = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
         }
     }
 

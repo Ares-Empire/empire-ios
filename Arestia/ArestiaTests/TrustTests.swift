@@ -534,7 +534,10 @@ struct LiveFlatdTests {
             try #require(response.statusCode == 200)
             return body
         }
-        let client = liveClient(FlatdPairing(baseURL: base, token: code.token, pin: code.pin))
+        let pairing = FlatdPairing(baseURL: base, token: code.token, pin: code.pin)
+        let connection = Flat.connection(linked: false)
+        try connection.save(pairing)
+        let client = liveClient(pairing).gated(by: connection)
         let grant = try JSONDecoder().decode(Grant.self, from: await fakePost(base.appending(path: "fake/turn-off-grant")))
         let key = P256.Signing.PrivateKey()
         let spki = key.publicKey.derRepresentation
