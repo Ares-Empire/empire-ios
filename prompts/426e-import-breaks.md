@@ -1,6 +1,6 @@
 # 426e: Accounts break over statements that don't add up, plus three small fixes from PR52
 
-Status: building (2026-12-11)  
+Status: merged on main e8ebc12 (empire-ios PR53, 2026-12-11; aresium PR27 820ae3c, deployed)  
 Branch: `codex/426e-import-breaks` · Worktree: `../empire-ios-426e-import-breaks` · Engine branch: aresium `codex/426e-statement-problems` in `../aresium-426e-statement-problems` · Model: `gpt-6.2-sol`, effort `high` (tight brief on a reviewed contract; store format change, full review after)  
 Review: full review (both families), run by the lead
 
