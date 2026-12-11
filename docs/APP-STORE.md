@@ -349,7 +349,7 @@ Two answers could be read otherwise:
 If App Store Connect asks a question not listed here, the answer is None or No as well: Aresium shows only the
 person's own payments, the tour's made-up data and the app's own texts.
 
-**Screenshots** (first update, made 2026-12-10, in version 1.1 since 2026-12-10): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
+**Screenshots** (first update, made 2026-12-10, in version 1.1 since 2026-12-10; `01-month` retaken 2026-12-11 from 1.2's code for the Accounts row): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
 Max simulator on iOS 27.0), which covers every iPhone in App Store Connect. Six per language that tell one story in
 this order, each a screen in a phone frame under a caption: [`app-store/aresium/en/`](app-store/aresium/en/) and
 [`app-store/aresium/de/`](app-store/aresium/de/). (1.0 has six plain screens, no frame and no captions; they are in
@@ -357,7 +357,7 @@ this folder's history.)
 
 | File | Caption (en / de) | What it shows | Launch arguments (besides the sample's) |
 |---|---|---|---|
-| `01-month.png` | See where your money goes / Sieh, wohin dein Geld geht | Numbers, the start screen, dark: last month's result, Income and Expenses, every month before | none |
+| `01-month.png` | See where your money goes / Sieh, wohin dein Geld geht | Numbers, the start screen, dark: last month's result, Income and Expenses, the Accounts row (1.2), every month before | none |
 | `02-import.png` | Your bank’s file, sorted automatically / Die Datei deiner Bank, automatisch sortiert | An import's result line (new · already there · sorted · not sorted) over the Categories layout | `-layout categories -sampleImportResult` |
 | `03-private.png` | Private. We never see your payments. / Privat. Wir sehen deine Buchungen nie. | Settings in the light look: Your data on this iPhone, "Your payments are kept only on this iPhone and in its backup", Lock with Face ID | `-openSheet settings`, light |
 | `04-shop.png` | What a shop costs you, month by month / Was dich ein Geschäft kostet, Monat für Monat | A made-up restaurant's page (Restaurant Fiktiva): its eight payments, the months in a graph and as rows | `-layout numbers -sampleCategory "Eating out" -sampleMonth <last month> -openName "Restaurant Fiktiva"` (German: `Essen gehen`) |
@@ -384,8 +384,9 @@ holiday flat, and `-sampleAccountName Bank` names the account without a bank's b
 layout; owner, 2026-12-06). Made again with `python3 scripts/app-store-screenshots.py` (Bash sandbox off, about
 5 to 7 minutes; it builds, makes and deletes its own simulator, keeps the plain screens in `build/app-store/raw/`,
 captions them with headless Chrome, replaces both folders and writes a contact sheet to `build/app-store/`); with
-`--captions-only` it captions the plain screens again without a build or simulator, for new wording. Redo them when
-the accounts page lands.
+`--captions-only` it captions the plain screens again without a build or simulator, for new wording. Retaken 2026-12-11 from 1.2's code
+(66c9be5): only `01-month` changed (the Accounts row); `06-paid-back` differed only by the glass Done button's
+shading from run to run, so 1.1's images were kept.
 
 ## Missing before the App Store
 
