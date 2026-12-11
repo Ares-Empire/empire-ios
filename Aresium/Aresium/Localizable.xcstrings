@@ -7,6 +7,16 @@
     "%@ %@" : {
       "shouldTranslate" : false
     },
+    "%@ PayPal, another month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ PayPal, anderer Monat"
+          }
+        }
+      }
+    },
     "%@ a month" : {
       "localizations" : {
         "de" : {
@@ -77,6 +87,16 @@
         }
       }
     },
+    "%@ cash" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Bargeld"
+          }
+        }
+      }
+    },
     "%@ counted again." : {
       "localizations" : {
         "de" : {
@@ -93,6 +113,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "davon %@ fix"
+          }
+        }
+      }
+    },
+    "%@ in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ im %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ in %2$@"
           }
         }
       }
@@ -207,12 +243,44 @@
         }
       }
     },
+    "%@ out, %@ in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ raus, %@ rein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ out, %2$@ in"
+          }
+        }
+      }
+    },
     "%@ paid back" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ zurückgezahlt"
+          }
+        }
+      }
+    },
+    "%@ paid in, %@ paid out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ eingezahlt, %@ ausgezahlt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ paid in, %2$@ paid out"
           }
         }
       }
@@ -812,6 +880,22 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld of %2$lld digits"
+          }
+        }
+      }
+    },
+    "%lld of %lld known" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von %lld bekannt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld known"
           }
         }
       }
@@ -1565,6 +1649,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Konten"
+          }
+        }
+      }
+    },
+    "Accounts on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konten am %@"
+          }
+        }
+      }
+    },
+    "Accounts on %@, %lld of %lld known" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konten am %@, %lld von %lld bekannt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Accounts on %1$@, %2$lld of %3$lld known"
           }
         }
       }
@@ -2659,6 +2769,16 @@
         }
       }
     },
+    "Balance unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand unbekannt"
+          }
+        }
+      }
+    },
     "Bank" : {
       "localizations" : {
         "de" : {
@@ -2715,16 +2835,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zwischen deinen Konten"
-          }
-        }
-      }
-    },
-    "Booked change" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gebuchte Veränderung"
           }
         }
       }
@@ -3196,6 +3306,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zählt als seine Buchung"
+          }
+        }
+      }
+    },
+    "Counted differently" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anders gezählt"
+          }
+        }
+      }
+    },
+    "Counted on from what you typed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitergezählt ab deiner Eingabe"
           }
         }
       }
@@ -4006,6 +4136,22 @@
         }
       }
     },
+    "From %@ to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von %@ auf %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From %1$@ to %2$@"
+          }
+        }
+      }
+    },
     "From %lld names" : {
       "localizations" : {
         "de" : {
@@ -4112,6 +4258,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus der App der Bank"
+          }
+        }
+      }
+    },
+    "From the file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Datei"
+          }
+        }
+      }
+    },
+    "From the file, %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Datei, %@"
           }
         }
       }
@@ -4582,6 +4748,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einnahmen"
+          }
+        }
+      }
+    },
+    "Investments" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geldanlagen"
           }
         }
       }
@@ -5646,6 +5822,16 @@
         }
       }
     },
+    "Not included" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht enthalten"
+          }
+        }
+      }
+    },
     "Not now" : {
       "localizations" : {
         "de" : {
@@ -5822,6 +6008,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Am 3.: Ausgaben und Einnahmen des Vormonats."
+          }
+        }
+      }
+    },
+    "On the accounts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf den Konten"
           }
         }
       }
@@ -6193,6 +6389,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eigene Namen"
+          }
+        }
+      }
+    },
+    "Own transfers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Umbuchungen"
           }
         }
       }
@@ -7013,6 +7219,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gespeichert: Bargeld ausgegeben."
+          }
+        }
+      }
+    },
+    "Savings & investing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparen & Anlegen"
           }
         }
       }
@@ -8429,6 +8645,16 @@
         }
       }
     },
+    "Type balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand eingeben"
+          }
+        }
+      }
+    },
     "Type the amount." : {
       "localizations" : {
         "de" : {
@@ -8765,6 +8991,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was davon bezahlt wurde, kommt dann wieder aus anderem Bargeld."
+          }
+        }
+      }
+    },
+    "What you paid in and out shows under %@ each month. Bank files don't say what it is worth today." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was du eingezahlt und ausgezahlt hast, steht jeden Monat unter %@. Was es heute wert ist, steht nicht in den Bankdateien."
           }
         }
       }
@@ -9429,6 +9665,16 @@
         }
       }
     },
+    "on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "am %@"
+          }
+        }
+      }
+    },
     "pays back %@" : {
       "localizations" : {
         "de" : {
@@ -9505,6 +9751,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "erhalten"
+          }
+        }
+      }
+    },
+    "since %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seit %@"
           }
         }
       }

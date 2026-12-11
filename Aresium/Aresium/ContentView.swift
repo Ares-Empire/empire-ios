@@ -208,6 +208,8 @@ struct ContentView: View {
                 place.current = false
                 place.path = [DashboardRoute(monthPage: month, side: .expenses)]
             }
+            // Brief 426d: `-openAccounts <YYYY-MM>` the Accounts page at that month, as Numbers' Accounts row opens it.
+            if let month = LaunchArguments.value("-openAccounts") { place.path = [.accounts(month: month)] }
             // Brief 77: `-openDay <YYYY-MM-DD>` that day's page, as a tap on its point opens it (`-daySide income` on
             // the income side); `-openSearch` the search (`-searchText <text>` typed in it).
             if let day = LaunchArguments.value("-openDay") {
@@ -1051,7 +1053,8 @@ struct ContentView: View {
                 : store.category(route.category, side: route.side)
         }
         let subtitle: String? = route.flatMap { route -> String? in
-            if let month = route.accountsMonth { return store.monthTitle(month) }
+            // The Accounts page (brief 426d) names its month in its card, as the month changes on the page.
+            if route.accountsMonth != nil { return nil }
             if route.search { return nil }                                                   // the search (brief 77)
             if route.fixedCosts { return nil }                                   // the fixed costs page (brief 209)
             // A month's page (brief 56), Overview's (brief 390).

@@ -309,6 +309,14 @@ struct SeriesChart: View {
     /// A tap on a point opens it (the month graphs: Overview's month page, a category's month, a name's month); nil: the
     /// graph only shows its numbers (the day graphs).
     var onPick: ((Int) -> Void)? = nil
+    /// Every place along the graph, a point there or not (brief 426d, the Accounts page's months): the axis names them
+    /// and a tap picks the nearest; nil: the points themselves.
+    var axis: [ChartPoint]? = nil
+    /// The place the page shows (brief 426d): a dashed guide from the plot's foot to its top, a dot where the line has
+    /// a point, and its name under the graph in ink; nil: none.
+    var marked: Int? = nil
+    /// The values are changes (brief 426d): the axis and the chip write them with their sign, "+€2,000".
+    var signed = false
     /// The point a finger reads now (brief 56): a guide line and a dot on it, and the chip with its day or month and its
     /// amount above the plot; nil while no finger holds the graph.
     @State private var reading: Int?
@@ -339,7 +347,9 @@ struct SeriesChart: View {
     var body: some View {
         // One point (only one month of data so far): a line and its area need two, so they would draw nothing and leave
         // an empty plot. That point stands as a stem from zero with a dot, in the middle of the plot.
-        if let domain = ChartAxis.singlePointDomain(points) {
+        if let axis, let first = axis.first?.index, let last = axis.last?.index, first < last {
+            chart.chartXScale(domain: first...last, range: .plotDimension(padding: Self.plotPadding))
+        } else if let domain = ChartAxis.singlePointDomain(axis ?? points) {
             chart.chartXScale(domain: domain, range: .plotDimension(padding: Self.plotPadding))
         } else {
             chart.chartXScale(range: .plotDimension(padding: Self.plotPadding))
@@ -353,42 +363,53 @@ struct SeriesChart: View {
                     .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round))
                 PointMark(x: .value(xTitle, point.index), y: .value("EUR", point.value))
                     .foregroundStyle(color).symbolSize(90)
-                    .accessibilityLabel(point.label).accessibilityValue(Money.total(point.value))
+                    .accessibilityLabel(point.label).accessibilityValue(amount(point.value))
             } else {
                 // Brief 215: the stretch to a month still running is dashed over a fainter area (its amount is not
-                // final, and a solid fall read as "spent less"); no legend, the dashes say it.
-                let stretches = ChartStretches(points)
-                ForEach(stretches.done) { point in
-                    AreaMark(x: .value(xTitle, point.index), y: .value("EUR", point.value),
-                             series: .value(Self.stretch, "done"), stacking: .unstacked)
-                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.36), color.opacity(0)],
-                                                        startPoint: .top, endPoint: .bottom))
-                    LineMark(x: .value(xTitle, point.index), y: .value("EUR", point.value),
-                             series: .value(Self.stretch, "done"))
-                        .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
-                        .accessibilityLabel(point.label).accessibilityValue(Money.total(point.value))
-                }
-                ForEach(stretches.running) { point in
-                    AreaMark(x: .value(xTitle, point.index), y: .value("EUR", point.value),
-                             series: .value(Self.stretch, "running"), stacking: .unstacked)
-                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.14), color.opacity(0)],
-                                                        startPoint: .top, endPoint: .bottom))
-                    LineMark(x: .value(xTitle, point.index), y: .value("EUR", point.value),
-                             series: .value(Self.stretch, "running"))
-                        .foregroundStyle(color)
-                        .lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .butt, lineJoin: .round, dash: [5, 4]))
-                        // Its first point is the done stretch's last, read there already.
-                        .accessibilityHidden(point.index != stretches.running.last?.index)
-                        .accessibilityLabel(point.label).accessibilityValue(Money.total(point.value))
+                // final, and a solid fall read as "spent less"); no legend, the dashes say it. Brief 426d: each segment
+                // is a line of its own, so none runs across a point without a value (an unknown balance, a month left
+                // out); a segment of one point is a dot.
+                ForEach(ChartStretches.segments(points)) { part in
+                    if part.points.count == 1, let point = part.points.first {
+                        PointMark(x: .value(xTitle, point.index), y: .value("EUR", point.value))
+                            .foregroundStyle(color).symbolSize(36)
+                            .accessibilityLabel(point.label).accessibilityValue(amount(point.value))
+                    }
+                    ForEach(part.stretches.done) { point in
+                        AreaMark(x: .value(xTitle, point.index), y: .value("EUR", point.value),
+                                 series: .value(Self.stretch, "done \(part.id)"), stacking: .unstacked)
+                            .foregroundStyle(LinearGradient(colors: [color.opacity(0.36), color.opacity(0)],
+                                                            startPoint: .top, endPoint: .bottom))
+                        LineMark(x: .value(xTitle, point.index), y: .value("EUR", point.value),
+                                 series: .value(Self.stretch, "done \(part.id)"))
+                            .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                            .accessibilityHidden(part.points.count == 1)
+                            .accessibilityLabel(point.label).accessibilityValue(amount(point.value))
+                    }
+                    ForEach(part.stretches.running) { point in
+                        AreaMark(x: .value(xTitle, point.index), y: .value("EUR", point.value),
+                                 series: .value(Self.stretch, "running \(part.id)"), stacking: .unstacked)
+                            .foregroundStyle(LinearGradient(colors: [color.opacity(0.14), color.opacity(0)],
+                                                            startPoint: .top, endPoint: .bottom))
+                        LineMark(x: .value(xTitle, point.index), y: .value("EUR", point.value),
+                                 series: .value(Self.stretch, "running \(part.id)"))
+                            .foregroundStyle(color)
+                            .lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .butt, lineJoin: .round, dash: [5, 4]))
+                            // Its first point is the done stretch's last, read there already.
+                            .accessibilityHidden(point.index != part.stretches.running.last?.index)
+                            .accessibilityLabel(point.label).accessibilityValue(amount(point.value))
+                    }
                 }
             }
         }
         .chartYScale(domain: .automatic(includesZero: true))
         .chartXAxis {
-            AxisMarks(preset: .aligned, values: ChartAxis.ticks(points, width: pointsWidth, label: labelWidth)) { value in
+            let places = axis ?? points
+            AxisMarks(preset: .aligned, values: ChartAxis.ticks(places, width: pointsWidth, label: labelWidth)) { value in
                 AxisValueLabel(centered: false, anchor: .top, offsetsMarks: false) {
-                    if let index = value.as(Int.self), let point = points.first(where: { $0.index == index }) {
-                        Text(point.label).font(AppFont.number(10)).foregroundStyle(palette.muted)
+                    if let index = value.as(Int.self), let point = places.first(where: { $0.index == index }) {
+                        Text(point.label).font(AppFont.number(10, weight: index == marked ? .bold : .semibold))
+                            .foregroundStyle(index == marked ? palette.ink : palette.muted)
                     }
                 }
             }
@@ -398,7 +419,8 @@ struct SeriesChart: View {
                 AxisGridLine().foregroundStyle(palette.grid)
                 AxisValueLabel {
                     if let number = value.as(Double.self) {
-                        Text(Money.total(number)).font(AppFont.number(10)).foregroundStyle(palette.muted)
+                        Text(signed ? Money.signedTotal(number) : Money.total(number)).font(AppFont.number(10))
+                            .foregroundStyle(palette.muted)
                     }
                 }
             }
@@ -411,11 +433,14 @@ struct SeriesChart: View {
                     .gesture(ChartHold { location in read(location, proxy: proxy) })
                     .gesture(SpatialTapGesture().onEnded { event in
                         guard let onPick, reading == nil,
-                              let index = index(at: event.location, proxy: proxy, insidePlot: true) else { return }
+                              let index = index(at: event.location, proxy: proxy, insidePlot: true, in: axis ?? points)
+                        else { return }
                         onPick(index)
                     }, isEnabled: onPick != nil)
                 if let reading, let point = points.first(where: { $0.index == reading }) {
                     readingMarks(point, proxy: proxy)
+                } else if let marked {
+                    markedMarks(marked, proxy: proxy)
                 }
             }
             .onGeometryChange(for: ChartLayout.self) { geometry in
@@ -437,13 +462,16 @@ struct SeriesChart: View {
 
     /// The point under a place in the overlay: the nearest one along the plot (`ChartReading.nearest`); with
     /// `insidePlot`, only for a place inside the plot (a tap on the axes opens nothing).
-    private func index(at location: CGPoint, proxy: ChartProxy, insidePlot: Bool) -> Int? {
+    private func index(at location: CGPoint, proxy: ChartProxy, insidePlot: Bool, in places: [ChartPoint]? = nil) -> Int? {
         let plot = layout.plot
         guard !plot.isEmpty else { return nil }
         if insidePlot && !plot.contains(location) { return nil }
         guard let x: Double = proxy.value(atX: location.x - plot.minX) else { return nil }
-        return ChartReading.nearest(to: x, in: points)?.index
+        return ChartReading.nearest(to: x, in: places ?? points)?.index
     }
+
+    /// An amount as the graph writes it: whole euros, with its sign for a change.
+    private func amount(_ value: Double) -> String { signed ? Money.signedTotal(value) : Money.total(value) }
 
     /// The finger held, moved or let go (nil): the point it reads, set only when it changes (one haptic tick per point).
     private func read(_ location: CGPoint?, proxy: ChartProxy) {
@@ -463,25 +491,49 @@ struct SeriesChart: View {
         if !plot.isEmpty, let px = proxy.position(forX: point.index), let py = proxy.position(forY: point.value) {
             let x = plot.minX + px, y = plot.minY + py
             let chipBottom = plot.minY - 2
-            Path { path in
-                path.move(to: CGPoint(x: x, y: plot.maxY))
-                path.addLine(to: CGPoint(x: x, y: chipBottom))
-            }
-            .stroke(palette.guide, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-            Circle().fill(color).frame(width: 9, height: 9)
-                .overlay(Circle().stroke(palette.background, lineWidth: 2))
-                .position(x: x, y: y)
+            guide(at: x, to: chipBottom)
+            dot(at: CGPoint(x: x, y: y))
             // The chip's foot on a point just above the plot (an overlay of a point, so its height needs no measuring);
             // sideways it follows the finger and stops at the graph's edges.
             let half = chipWidth / 2
             Color.clear.frame(width: 1, height: 1)
                 .overlay(alignment: .bottom) {
-                    ChartChip(point: point, color: color, palette: palette)
+                    ChartChip(point: point, color: color, palette: palette, signed: signed)
                         .fixedSize()
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chipWidth = $0 }
                 }
                 .position(x: min(max(half, x), max(half, layout.size.width - half)), y: chipBottom)
         }
+    }
+
+    /// The place picked on the page (brief 426d): the guide up the plot and the dot on the line where it has a point
+    /// there; no chip, the page says the month's numbers.
+    @ViewBuilder
+    private func markedMarks(_ index: Int, proxy: ChartProxy) -> some View {
+        let plot = layout.plot
+        if !plot.isEmpty, let px = proxy.position(forX: index) {
+            let x = plot.minX + px
+            guide(at: x, to: plot.minY)
+            if let point = points.first(where: { $0.index == index }), let py = proxy.position(forY: point.value) {
+                dot(at: CGPoint(x: x, y: plot.minY + py))
+            }
+        }
+    }
+
+    /// The dashed guide from the plot's foot up to `top`.
+    private func guide(at x: CGFloat, to top: CGFloat) -> some View {
+        Path { path in
+            path.move(to: CGPoint(x: x, y: layout.plot.maxY))
+            path.addLine(to: CGPoint(x: x, y: top))
+        }
+        .stroke(palette.guide, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+    }
+
+    /// A dot on the line, ringed in the wall's colour.
+    private func dot(at place: CGPoint) -> some View {
+        Circle().fill(color).frame(width: 9, height: 9)
+            .overlay(Circle().stroke(palette.background, lineWidth: 2))
+            .position(place)
     }
 }
 
@@ -490,6 +542,26 @@ struct SeriesChart: View {
 struct ChartStretches {
     let done: [ChartPoint]
     let running: [ChartPoint]
+
+    /// One line of a graph (brief 426d): the points of one `ChartPoint.segment`, in their two stretches.
+    struct Segment: Identifiable {
+        let id: Int
+        let points: [ChartPoint]
+        var stretches: ChartStretches { ChartStretches(points) }
+    }
+
+    /// The graph's lines, one per segment in the points' order: a line never joins two segments.
+    static func segments(_ points: [ChartPoint]) -> [Segment] {
+        var segments: [Segment] = []
+        for point in points {
+            if let last = segments.last, last.id == point.segment {
+                segments[segments.count - 1] = Segment(id: last.id, points: last.points + [point])
+            } else {
+                segments.append(Segment(id: point.segment, points: [point]))
+            }
+        }
+        return segments
+    }
 
     init(_ points: [ChartPoint]) {
         guard points.count >= 2, let last = points.last, last.running else {
@@ -515,9 +587,10 @@ private struct ChartChip: View {
     let point: ChartPoint
     let color: Color
     let palette: Palette
+    var signed = false
 
     var body: some View {
-        let chip = ChartReading.chip(point)
+        let chip = ChartReading.chip(point, signed: signed)
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         HStack(spacing: 7) {
             Text(verbatim: chip.title).font(AppFont.number(11, weight: .bold)).foregroundStyle(palette.muted)

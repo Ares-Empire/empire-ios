@@ -213,7 +213,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                         FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
                                          shortcuts: rows, pick: open)
                     } else if let month = route.accountsMonth {
-                        AccountsMonthScreen(store: store, month: month, palette: palette)
+                        AccountsMonthScreen(store: store, month: month, palette: palette, band: band)
                     } else if let month = route.monthPage {
                         pages(.month(month), opensOn: route.side)
                     } else if route.overview {

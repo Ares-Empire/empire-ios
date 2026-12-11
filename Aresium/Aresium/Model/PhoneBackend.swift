@@ -267,11 +267,18 @@ final class PhoneBackend {
     @ObservationIgnored var beforeWork: ((Work) async throws -> Void)?
     @ObservationIgnored var beforeReceiptJoin: ((LedgerReceipt, String) async throws -> Void)?
     @ObservationIgnored var beforeSort: (() async throws -> Void)?
+    /// `-sampleAccounts failure` (brief 426d): every dashboard carries these accounts, as the engine sends a failure.
+    @ObservationIgnored var accountsFailure: AccountsProjection?
     #endif
 
     func dashboard(language: AppLanguage = .current) async throws -> Dashboard {
         #if DEBUG
         try await beforeWork?(.dashboard)
+        if let accountsFailure {
+            var dashboard = try await buildDashboard(language: language)
+            dashboard.accounts = accountsFailure
+            return dashboard
+        }
         #endif
         return try await buildDashboard(language: language)
     }

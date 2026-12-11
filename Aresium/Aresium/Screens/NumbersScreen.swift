@@ -56,23 +56,22 @@ struct NumbersScreen: View {
                         .padding(.horizontal, 18).padding(.top, Self.top)
                     SideCards(result: result, palette: palette) { pick(DashboardRoute(monthPage: month.key, side: $0)) }
                         .padding(.horizontal, 18).padding(.top, 28)
-                    if let accounts = store.dashboard?.accounts {
-                        if accounts.error != nil {
-                            Text("Accounts unavailable").foregroundStyle(palette.secondary)
-                                .frame(minHeight: 44).padding(.top, 12)
-                        } else if let data = accounts.months[month.key] {
-                            Button { pick(.accounts(month: month.key)) } label: {
-                                RowColumns { Text("Accounts") } amount: {
-                                    if let cents = data.totalCents {
-                                        Text(verbatim: Money.precise(Double(cents) / 100))
-                                    } else {
-                                        Text(verbatim: "—")
-                                    }
+                    if store.dashboard?.accounts != nil {
+                        // Brief 426d: today's total (or "—" and how many are known) and the month's change, between
+                        // hairlines; a tap opens the Accounts page at this month.
+                        if let page = store.accountsPage() {
+                            if page.accounts.months[month.key] != nil {
+                                Button { pick(.accounts(month: month.key)) } label: {
+                                    AccountsRow(row: page.numbersRow(month.key), palette: palette)
                                 }
-                                .foregroundStyle(palette.ink).frame(minHeight: 44).contentShape(Rectangle())
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("accountsRow")
+                                .padding(.horizontal, 18).padding(.top, 22)
                             }
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, 18).padding(.top, 12)
+                        } else {
+                            Text("Accounts unavailable").font(AppFont.text(14)).foregroundStyle(palette.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .padding(.horizontal, 18).padding(.top, 12)
                         }
                     }
                     // Brief 215: while no category is chosen, the way to them.
@@ -97,7 +96,7 @@ struct NumbersScreen: View {
 
     @ViewBuilder private func monthNumber(_ month: Month, result: MonthResult, lastPayment: String?) -> some View {
         let number = MonthNumber(month: month, result: result, lastPayment: lastPayment, palette: palette)
-        if let accounts = store.dashboard?.accounts, accounts.error == nil, accounts.months[month.key] != nil {
+        if let page = store.accountsPage(), page.accounts.months[month.key] != nil {
             Button { pick(.accounts(month: month.key)) } label: { number.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
         } else {
@@ -114,6 +113,45 @@ struct NumbersScreen: View {
 }
 
 // MARK: - the month in numbers
+
+/// Numbers' way to the Accounts page (brief 426d, drafts 01 and 12): "Accounts" with the month's change beneath, today's
+/// total with its day at the right (or "—" with how many are known), a chevron; between hairlines.
+private struct AccountsRow: View {
+    let row: AccountsPage.NumbersRow
+    let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: 10) {
+            RowColumns {
+                VStack(alignment: .leading, spacing: 3) {
+                    WholeWords(String(localized: "Accounts")).font(AppFont.text(16, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    if let change = row.change {
+                        Text(verbatim: change).font(AppFont.text(13)).foregroundStyle(palette.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } amount: {
+                VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                    Text(verbatim: row.total).font(AppFont.number(17, weight: .bold)).foregroundStyle(palette.ink).fixedSize()
+                    if let caption = row.caption {
+                        Text(verbatim: caption).font(AppFont.text(13)).foregroundStyle(palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.muted)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 13)
+        .overlay(alignment: .top) { Rectangle().fill(palette.line).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: row.spoken))
+    }
+}
 
 /// The month, its result as the screen's one big number, and what the number is.
 private struct MonthNumber: View {
@@ -286,7 +324,7 @@ private struct SideCard: View {
 /// The cards' surface, as the Empire's glass is lit (`GlassCard`) but drawn with shapes alone, as it lies on the start
 /// screen the chooser shrinks: a little light from the top and an edge bright at the top left that fades along it. On
 /// the light wall the card stands out on a soft shadow, its shape's own (no pass).
-private struct RaisedCard: View {
+struct RaisedCard: View {
     let shape: RoundedRectangle
     let palette: Palette
 

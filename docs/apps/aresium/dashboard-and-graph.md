@@ -323,6 +323,25 @@ pan, not read from the pages' geometry (which reports only where an animated sli
 slides with the pages after a release or a tap.
 DEBUG `-openMonthPage <YYYY-MM>` (with `-samplePhone`) opens it at launch.
 
+## The Accounts page
+
+**The Accounts page** (brief 426d; `Screens/AccountsMonthScreen.swift`, `Model/AccountsPage.swift`; route
+`.accounts(month:)` from Numbers' Accounts row). Everything on it is a field of the engine's `AccountsProjection`
+written out: the one sum in the app is "Counted differently" (payback + receipt-and-cash + covered cash + PayPal
+timing). An unknown balance or total has no amount (never €0): Numbers' row shows "—" with "1 of 3 known", the header
+shows the change since the first month instead of the total, a row shows "Balance unknown" and "Type balance". Any
+engine failure (`error`, such as `reconciliationMismatch`) shows only "Accounts unavailable". The graph is the total
+while today's total is known, else the change since the first month (signed axis); each `ChartPoint.segment` is a line
+of its own, so a month left out, a month without a total and an unknown total between two month ends part the line.
+A tap on a month, or VoiceOver's adjustable action on the graph, picks the month the card and the rows show; the
+page opens on Numbers' month. The card: Result, Savings & investing ("paid in, paid out" beneath only when both moved),
+Own transfers and Counted differently only when not zero, then On the accounts with "From … to …" only when both ends
+are known. The accounts are listed at the picked month's end, each with its month's change, known or not.
+DEBUG: `-openAccounts <YYYY-MM>` opens it at launch; `-samplePhone -sampleAccounts known|partial|break|failure`
+(`Model/AccountsSample.swift`, made-up files on the tour's months) shows every account known (typed balances), 1 of 3
+known, an account with a break (2 of 3 known), and the engine's failure; two months back has Own transfers, money paid
+back and cash, four months back a fund sold.
+
 ## The graph moves away
 
 **The graph moves away** (Settings → Dashboard, under Layout and only in Graph: "Graph moves away when

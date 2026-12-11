@@ -33,9 +33,12 @@ enum ChartReading {
     }
 
     /// The chip's two parts: the point's day or month written out ("Mon 14 Sep", "Sep 2026") and its amount to the
-    /// cent ("€1,234.50" / "1.234,50 €"), as the website's tooltip names the month and its amount.
-    static func chip(_ point: ChartPoint, language: AppLanguage = .current) -> (title: String, amount: String) {
-        (point.title, Money.precise(point.value, language: language))
+    /// cent ("€1,234.50" / "1.234,50 €"), as the website's tooltip names the month and its amount; a change with its
+    /// sign ("+€1,234.50", brief 426d).
+    static func chip(_ point: ChartPoint, signed: Bool = false, language: AppLanguage = .current)
+        -> (title: String, amount: String) {
+        guard signed, abs(point.value) >= 0.005 else { return (point.title, Money.precise(point.value, language: language)) }
+        return (point.title, (point.value < 0 ? "−" : "+") + Money.precise(abs(point.value), language: language))
     }
 
     /// The chip as one line of text (the real-touch checks log it): "Mon 14 Sep, €12.40".
