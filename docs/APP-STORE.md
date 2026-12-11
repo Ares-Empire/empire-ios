@@ -349,8 +349,8 @@ Two answers could be read otherwise:
 If App Store Connect asks a question not listed here, the answer is None or No as well: Aresium shows only the
 person's own payments, the tour's made-up data and the app's own texts.
 
-**Screenshots** (first update, made 2026-12-10, in version 1.1 since 2026-12-10; `01-month` retaken 2026-12-11 from 1.2's code for the Accounts row): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
-Max simulator on iOS 27.0), which covers every iPhone in App Store Connect. Six per language that tell one story in
+**Screenshots** (first update, made 2026-12-10, in version 1.1 since 2026-12-10; `01-month` retaken 2026-12-11 from 1.2's code for the Accounts row, `07-accounts` added the same day): 6.9-inch, 1320 × 2868 portrait (an iPhone 17 Pro
+Max simulator on iOS 27.0), which covers every iPhone in App Store Connect. Seven per language that tell one story in
 this order, each a screen in a phone frame under a caption: [`app-store/aresium/en/`](app-store/aresium/en/) and
 [`app-store/aresium/de/`](app-store/aresium/de/). (1.0 has six plain screens, no frame and no captions; they are in
 this folder's history.)
@@ -363,18 +363,19 @@ this folder's history.)
 | `04-shop.png` | What a shop costs you, month by month / Was dich ein Geschäft kostet, Monat für Monat | A made-up restaurant's page (Restaurant Fiktiva): its eight payments, the months in a graph and as rows | `-layout numbers -sampleCategory "Eating out" -sampleMonth <last month> -openName "Restaurant Fiktiva"` (German: `Essen gehen`) |
 | `05-fixed-costs.png` | Your fixed costs, a month and a year / Deine Fixkosten, im Monat und im Jahr (owner, 2026-12-10) | The fixed costs page, Expenses: seven contracts with their amount and next date, "€946 a month", "€11,358 a year" | `-sampleMadeUpNames -openFixedCosts expenses` |
 | `06-paid-back.png` | Shared a bill? Only your share counts. / Geteilte Rechnung? Nur dein Anteil zählt. | A payment's page: a made-up holiday house for four in Travel (€480), three made-up friends' €120 each paid back and linked, "Your share, €120.00, counts as spent." | `-sampleSharedBill -sampleCategory Travel -sampleMonth <last month> -samplePhoneTransaction Ferienhaus` (German: `Reisen`) |
+| `07-accounts.png` | Every account, month by month / Jedes Konto, Monat für Monat (owner, 2026-12-11) | The Accounts page (1.2), dark, at last month: the balance graph rising month by month with last month's point marked, today's total ("€11,012 on 11 December" when taken), the month's card (Result, Savings & investing, On the accounts "From €8,580.21 to €9,477.25"), the one account "Bank" at the month's end with its change | `-layout numbers -openAccounts <last month>` |
 
 Why these screens: Settings shows the privacy point in the app's own words and has no sign-in anywhere; it is also the
 set's one light screen. The tour's file names four real companies among its contracts (a phone company, a transport
 company, two streaming services), so screen 5 runs with `-sampleMadeUpNames`, which imports them under made-up names
 and sorts them as the tour does; the tour itself keeps its file. The payment lists were left out for the tour's real
 supermarkets. Screen 6's holiday house and its three paybacks come from `-sampleSharedBill` (both in `PhoneSample`).
-The twelve show only made-up names (Restaurant Fiktiva, Fiktiv Hausverwaltung, Ferienhaus Fiktivberg, Lena, Jonas and
-Mia Fiktiv) and category names.
+Screen 7 shows the tour's one account, named "Bank" (`-sampleAccountName`, below). The fourteen show only made-up names
+(Restaurant Fiktiva, Fiktiv Hausverwaltung, Ferienhaus Fiktivberg, Lena, Jonas and Mia Fiktiv, Bank) and category names.
 
 The look follows aresium.de's front page (aresium `src/web/login-page.ts`): near-black (`#08090c`), its faint grid, a
 soft dark-red glow (`196, 36, 58`), the screen in the site's phone frame (metal rim, black bezel, corners 14% of the
-screen's width), and above it the caption in Space Grotesk semibold, white, at most two lines, centred. All twelve
+screen's width), and above it the caption in Space Grotesk semibold, white, at most two lines, centred. All fourteen
 have one font size, the largest at which the widest line fits (100 px of 1320 now); the line breaks are set in the
 script's `shots()`.
 
@@ -386,7 +387,9 @@ layout; owner, 2026-12-06). Made again with `python3 scripts/app-store-screensho
 captions them with headless Chrome, replaces both folders and writes a contact sheet to `build/app-store/`); with
 `--captions-only` it captions the plain screens again without a build or simulator, for new wording. Retaken 2026-12-11 from 1.2's code
 (66c9be5): only `01-month` changed (the Accounts row); `06-paid-back` differed only by the glass Done button's
-shading from run to run, so 1.1's images were kept.
+shading from run to run, so 1.1's images were kept. `07-accounts` added 2026-12-11 (from 28a4649): that run's 01–06
+differed from the kept images only by noise (14 pixels of `en/01-month` by 1 of 255, `06-paid-back`'s Done button), so
+those were kept.
 
 ## Missing before the App Store
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Aresium's App Store screenshots: six captioned screens in English and German, 1320 x 2868, made-up sample data only.
+"""Aresium's App Store screenshots: seven captioned screens in English and German, 1320 x 2868, made-up sample data only.
 
-    python3 scripts/app-store-screenshots.py                  # build, take the screens, caption all twelve
+    python3 scripts/app-store-screenshots.py                  # build, take the screens, caption all fourteen
     python3 scripts/app-store-screenshots.py --skip-build     # use the app already built in build/app-store
     python3 scripts/app-store-screenshots.py --captions-only  # caption the screens already taken (no simulator)
 
@@ -15,8 +15,8 @@ status bar shows 9:41 (09:41 in German), full battery and signal. The plain scre
 Then each screen gets its caption: the website's look (aresium.de, `aresium/src/web/login-page.ts`: near-black, a faint
 grid, a soft dark-red glow, the screen in its phone frame), the caption in Space Grotesk above the phone. Headless
 Chrome renders the page (its own throwaway profile; Pillow here has no FreeType for the font). One font size serves
-all twelve: the largest at which every caption's longest line fits. The images are written without transparency, as
-App Store Connect wants them, to `docs/app-store/aresium/<en|de>/NN-name.png`; a contact sheet of all twelve goes to
+all fourteen: the largest at which every caption's longest line fits. The images are written without transparency, as
+App Store Connect wants them, to `docs/app-store/aresium/<en|de>/NN-name.png`; a contact sheet of all fourteen goes to
 `build/app-store/contact-sheet.png`. The page's texts are in `docs/APP-STORE.md` → App Store page (Aresium).
 
 Needs: Xcode 27 with the iOS 27.0 simulator runtime, AXe (/opt/homebrew/bin/axe), Google Chrome (or `CHROME=<path>`),
@@ -91,7 +91,7 @@ class Shot:
 
 
 def shots(language: str) -> list[Shot]:
-    """The six, in the store's order: one story from the month's result to money paid back."""
+    """The seven, in the store's order: one story from the month's result to money paid back, then the accounts."""
     settings = LANGUAGES[language]
     english = language == "en"
 
@@ -122,6 +122,11 @@ def shots(language: str) -> list[Shot]:
         Shot("06-paid-back", "dark", 12, (*SAMPLE, "-sampleSharedBill", "-sampleCategory", settings["travel"],
                                           "-sampleMonth", LAST_MONTH, "-samplePhoneTransaction", "Ferienhaus"),
              caption("Shared a bill?\nOnly your share counts.", "Geteilte Rechnung?\nNur dein Anteil zählt.")),
+        # The Accounts page (1.2) at last month, as Numbers' Accounts row opens it: the balance graph with a point per
+        # month (last month's marked), today's total, the month's card (Result, Savings & investing, On the accounts
+        # from and to) and the account "Bank" at the month's end with its change.
+        Shot("07-accounts", "dark", 12, (*SAMPLE, "-layout", "numbers", "-openAccounts", LAST_MONTH),
+             caption("Every account,\nmonth by month", "Jedes Konto,\nMonat für Monat")),
     ]
 
 
