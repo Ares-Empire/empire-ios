@@ -479,6 +479,17 @@ Measured 2026-11-28 and 2026-11-29 on the owner's iPhone, on mobile data unless 
 - Removing the passcode needs a spare iPhone. The after-locking window still needs measurements at
   different delays.
 
+### Build 10 uploaded 2026-12-11 18:51
+
+**Build 10 uploaded 2026-12-11 18:51** from `14cff8e` (PR #54, brief 447c with its fix round; the owner's OK in the
+session, board T1181). It adds the Face ID turn-off key ("Turn-off key (B447)" above): Settings → Alarm → **Turn off
+from anywhere** takes a one-time setup code at home, and from then on Turn off and remote Cancel sign with a fresh Face ID
+or passcode prompt on either route. Before the upload: GitHub's checks on PR54 (the Aresium unit run failed once on a
+timing test, `CoverSheetTests`, and passed on rerun; Arestia passed), the setup screenshots checked by the lead, and the
+release resource audit on the archive passed. The box runs flatd `95e265d` and the remote proxy rules from it since
+2026-12-11 12:57. Tested on the iPhone simulator against the fake flatd; not yet used on the owner's iPhone. Known limits
+are in PR #54's comment.
+
 ### Build 9 uploaded 2026-12-11 00:30
 
 **Build 9 uploaded 2026-12-11 00:30** from `03d4a07` (PR #50, brief 443c with its fix rounds; the owner's OK, board
