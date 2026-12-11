@@ -779,6 +779,12 @@ struct PhoneSettingsSection: View {
                 ImportHistoryScreen(phone: phone) { await holder.dashboard.reloadAfterTransactionChange() }
             }
         }
+        .onAppear {
+            // Numbers' way to Imports while no payment counts (brief 426d): Settings opens on it.
+            guard data.opensImports else { return }
+            data.opensImports = false
+            showsImports = true
+        }
         .confirmationDialog(Text("Delete Aresium data on this iPhone?"), isPresented: $confirmsDelete,
                             titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await data.deleteAll() } }

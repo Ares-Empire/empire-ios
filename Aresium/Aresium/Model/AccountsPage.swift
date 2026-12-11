@@ -6,7 +6,8 @@ import Foundation
 ///
 /// Every amount is an engine field written out. The one sum is "Counted differently": its four attributed parts in one
 /// line, and cash as receipt-and-cash entries plus covered cash, which cancel within a month (owner, 2026-12-11). An
-/// unknown balance or total stays unknown: it has no amount here, never €0 (council item 9).
+/// unknown balance or total stays unknown: it has no amount here, never €0 (council item 9). The month's card and the
+/// account rows show cents, so their lines add up to what they show; the header, the graph and Numbers' row whole euros.
 nonisolated struct AccountsPage {
     /// What the graph draws: the accounts' total while today's is known, else their change since the first month
     /// (council item 9: the total only where every listed account is known).
@@ -52,7 +53,7 @@ nonisolated struct AccountsPage {
         let sourceLine: String?
         /// The month's change, signed, under the balance or the button: there for unknown accounts too.
         let change: String
-        /// VoiceOver: "plus €524 in November".
+        /// VoiceOver: "plus €524.00 in November".
         let spokenChange: String
     }
 
@@ -192,15 +193,15 @@ nonisolated struct AccountsPage {
         var lines = [line(language.string("Result"), month.resultCents)]
         var savingsLine = line(savings, month.savingsAndInvestingCents)
         if month.savingsAndInvestingOutCents != 0 && month.savingsAndInvestingInCents != 0 {
-            let paidIn = Self.amount(month.savingsAndInvestingOutCents, language: language)
-            let paidOut = Self.amount(month.savingsAndInvestingInCents, language: language)
+            let paidIn = Self.preciseAmount(month.savingsAndInvestingOutCents, language: language)
+            let paidOut = Self.preciseAmount(month.savingsAndInvestingInCents, language: language)
             savingsLine = line(savings, month.savingsAndInvestingCents,
                                detail: language.string("\(paidIn) paid in, \(paidOut) paid out"))
         }
         lines.append(savingsLine)
         if month.ownTransfersCents != 0 {
-            let out = Self.amount(month.ownTransfersOutCents, language: language)
-            let incoming = Self.amount(month.ownTransfersInCents, language: language)
+            let out = Self.preciseAmount(month.ownTransfersOutCents, language: language)
+            let incoming = Self.preciseAmount(month.ownTransfersInCents, language: language)
             lines.append(line(ownTransfers, month.ownTransfersCents,
                               detail: language.string("\(out) out, \(incoming) in")))
         }
@@ -209,18 +210,19 @@ nonisolated struct AccountsPage {
         if differently != 0 {
             var parts: [String] = []
             if month.paybackAdjustmentCents != 0 {
-                parts.append(language.string("\(Self.signed(month.paybackAdjustmentCents, language: language)) paid back"))
+                parts.append(language.string("\(Self.preciseSigned(month.paybackAdjustmentCents, language: language)) paid back"))
             }
-            if cash != 0 { parts.append(language.string("\(Self.signed(cash, language: language)) cash")) }
+            if cash != 0 { parts.append(language.string("\(Self.preciseSigned(cash, language: language)) cash")) }
             if month.paypalFoldingTimingCents != 0 {
-                let timing = Self.signed(month.paypalFoldingTimingCents, language: language)
+                let timing = Self.preciseSigned(month.paypalFoldingTimingCents, language: language)
                 parts.append(language.string("\(timing) PayPal, another month"))
             }
             lines.append(line(language.string("Counted differently"), differently, detail: parts.joined(separator: ", ")))
         }
         var fromTo: String?
         if let opening = month.openingCents, let closing = month.totalCents {
-            let from = Self.balance(opening, language: language), to = Self.balance(closing, language: language)
+            let from = Self.preciseBalance(opening, language: language)
+            let to = Self.preciseBalance(closing, language: language)
             fromTo = language.string("From \(from) to \(to)")
         }
         return Card(heading: cardHeading(key), lines: lines,
@@ -228,8 +230,8 @@ nonisolated struct AccountsPage {
     }
 
     private func line(_ title: String, _ cents: Int, detail: String? = nil) -> Line {
-        let spoken = [title, ResultWording.spoken(Double(cents) / 100, language: language), detail].compactMap { $0 }
-        return Line(title: title, amount: Self.signed(cents, language: language), detail: detail,
+        let spoken = [title, Self.spokenPrecise(cents, language: language), detail].compactMap { $0 }
+        return Line(title: title, amount: Self.preciseSigned(cents, language: language), detail: detail,
                     spoken: spoken.joined(separator: ", "))
     }
 
@@ -259,12 +261,12 @@ nonisolated struct AccountsPage {
                 default: source = .unnamed
                 }
             }
-            let change = Double(row.changeCents) / 100
+            let change = Self.spokenPrecise(row.changeCents, language: language)
             return Row(id: row.accountId, name: names[row.accountId] ?? language.string("Account"),
-                       balance: row.balanceCents.map { Self.balance($0, language: language) }, source: source,
+                       balance: row.balanceCents.map { Self.preciseBalance($0, language: language) }, source: source,
                        sourceLine: sourceLine(source),
-                       change: Self.signed(row.changeCents, language: language),
-                       spokenChange: language.string("\(ResultWording.spoken(change, language: language)) in \(monthName)"))
+                       change: Self.preciseSigned(row.changeCents, language: language),
+                       spokenChange: language.string("\(change) in \(monthName)"))
         }
         return Accounts(heading: heading, rows: rows)
     }
@@ -379,9 +381,29 @@ nonisolated struct AccountsPage {
         Money.signedTotal(Double(cents) / 100, language: language)
     }
 
-    /// A sum that is always money moved one way (paid in, out, in): "€250".
-    static func amount(_ cents: Int, language: AppLanguage = .current) -> String {
-        Money.total(Double(abs(cents)) / 100, language: language)
+    /// A balance to the cent (the month's card and the account rows), its minus before the currency: "€5,452.30",
+    /// "−€120.00" / "−120,00 €".
+    static func preciseBalance(_ cents: Int, language: AppLanguage = .current) -> String {
+        let amount = Money.precise(Double(abs(cents)) / 100, language: language)
+        return cents < 0 ? "−" + amount : amount
+    }
+
+    /// A change to the cent with its sign: "+€41.50", "−€250.00"; "€0.00" has none.
+    static func preciseSigned(_ cents: Int, language: AppLanguage = .current) -> String {
+        let amount = Money.precise(Double(abs(cents)) / 100, language: language)
+        return cents == 0 ? amount : (cents < 0 ? "−" : "+") + amount
+    }
+
+    /// A sum that is always money moved one way (paid in, out, in), to the cent: "€250.00".
+    static func preciseAmount(_ cents: Int, language: AppLanguage = .current) -> String {
+        Money.precise(Double(abs(cents)) / 100, language: language)
+    }
+
+    /// VoiceOver, to the cent: "plus €41.50", "minus €250.00", "€0.00".
+    static func spokenPrecise(_ cents: Int, language: AppLanguage = .current) -> String {
+        let amount = preciseAmount(cents, language: language)
+        guard cents != 0 else { return amount }
+        return cents > 0 ? language.string("plus \(amount)") : language.string("minus \(amount)")
     }
 }
 

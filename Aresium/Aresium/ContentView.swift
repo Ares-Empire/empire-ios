@@ -313,7 +313,8 @@ struct ContentView: View {
                                             band: band(in: geometry), rest: .keeps(cover.startScroll),
                                             openGuide: { showsGuide = true },
                                             openDay: { place.day = $0 },
-                                            openCategories: { place.choosesCategories = true }) {
+                                            openCategories: { place.choosesCategories = true },
+                                            openImports: openImports) {
                                     place.path.append($0)
                                 }
                             }
@@ -633,6 +634,13 @@ struct ContentView: View {
     }
 
     /// The tour, from the first screen or Settings → Help: fills its made-up store in place of the dashboard.
+    /// Numbers' way to Imports while no payment counts (brief 426d): Settings, opened on Imports.
+    private func openImports() {
+        guard holder.phone != nil else { return }
+        phoneData.opensImports = true
+        cover.showsSettings = true
+    }
+
     private func startTour() {
         guard tour == nil else { return }
         cover.forgetLink()
@@ -836,6 +844,14 @@ struct ContentView: View {
                     try await phone.restore(export.encoded())
                 }
             }
+            // Brief 426d: `-sampleLeftOut <text>|all` leaves the imports whose file name contains the text out of the
+            // numbers (`all`: every import, so the iPhone has payments but none counts).
+            if let leftOut = LaunchArguments.value("-sampleLeftOut") {
+                for entry in try await phone.ledger.importList()
+                where leftOut == "all" || (entry.record.fileName ?? "").localizedCaseInsensitiveContains(leftOut) {
+                    try await phone.setImportLeftOut(entry.id, to: true)
+                }
+            }
             // Kept receipts before the store shows, so the first dashboard (and a page opened at launch) has them.
             if arguments.contains("-sampleReceipts") { try await PhoneSample.addReceipts(phone) }
             if arguments.contains("-sampleCash") { try await PhoneSample.addCash(phone) }
@@ -870,9 +886,12 @@ struct ContentView: View {
             if arguments.contains("-sampleFormat") { await showSampleFormat(phone) }
             await startQuickSortSample(arguments)
             if arguments.contains("-sampleImportResult") {
-                // An import's result line, as a bank file of 45 payments leaves it (made-up numbers).
-                let result = PhoneImportResult(name: "Umsaetze-Girokonto.csv", added: 42, already: 3, sorted: 38, waiting: 4)
-                imports.debugShowResult(ImportWording.summary([result]), files: [result.displayMessage])
+                // An import's result line, as a bank file of 45 payments leaves it (made-up numbers); brief 426d:
+                // `-sampleUnread <n>` with that many bookings the file had but couldn't be read.
+                let unread = LaunchArguments.value("-sampleUnread").flatMap(Int.init) ?? 0
+                let result = PhoneImportResult(name: "Umsaetze-Girokonto.csv", added: 42, already: 3,
+                                               skippedBookedCount: unread, sorted: 38, waiting: 4)
+                imports.debugShowResult([result])
             }
         } catch {
             holder.debugShow(.failed(error.localizedDescription))

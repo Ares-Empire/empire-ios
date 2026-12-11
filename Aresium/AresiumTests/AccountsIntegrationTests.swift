@@ -433,15 +433,16 @@ struct AccountsIntegrationTests {
 
     @Test(arguments: [0, 1, 3])
     func importSummaryUsesTheBookedSkipCount(count: Int) {
-        let summary = ImportWording.summary([PhoneImportResult(name: "statement.xml", skippedBookedCount: count)],
-                                            language: .english)
-        let base = "0 new · 0 already there · 0 sorted · 0 not sorted"
-        let expected = switch count {
-        case 0: base
-        case 1: base + "\n1 booking couldn't be read."
-        default: base + "\n3 bookings couldn't be read."
+        let results = [PhoneImportResult(name: "statement.xml", skippedBookedCount: count)]
+        // Brief 426d: the unread bookings are a line of their own, apart from the summary.
+        #expect(ImportWording.summary(results, language: .english) == "0 new · 0 already there · 0 sorted · 0 not sorted")
+        let expected: String? = switch count {
+        case 0: nil
+        case 1: "1 booking couldn't be read."
+        default: "3 bookings couldn't be read."
         }
-        #expect(summary == expected)
+        #expect(ImportWording.unread(results, language: .english) == expected)
+        #expect(ImportBanner(success: true, results: results).unread(language: .english) == expected)
     }
 
     @Test func aCheckedStatementCannotAnchorARedatedBookingWithTheSameReference() async throws {

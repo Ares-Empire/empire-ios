@@ -296,6 +296,16 @@ struct DashboardStatus: View {
     }
 }
 
+/// The graph's title under its x axis, or none (`SeriesChart.showsXTitle`).
+private struct XAxisTitle: ViewModifier {
+    let title: String
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        if shown { content.chartXAxisLabel(title, alignment: .center) } else { content }
+    }
+}
+
 struct SeriesChart: View {
     /// The graph's height on the start screen and on a category's page (the same on both, brief 42).
     static let dashboardHeight: CGFloat = 235
@@ -317,6 +327,8 @@ struct SeriesChart: View {
     var marked: Int? = nil
     /// The values are changes (brief 426d): the axis and the chip write them with their sign, "+€2,000".
     var signed = false
+    /// `xTitle` under the axis; the Accounts page's graph has none (brief 426d's drawings), its months name themselves.
+    var showsXTitle = true
     /// The point a finger reads now (brief 56): a guide line and a dot on it, and the chip with its day or month and its
     /// amount above the plot; nil while no finger holds the graph.
     @State private var reading: Int?
@@ -425,7 +437,8 @@ struct SeriesChart: View {
                 }
             }
         }
-        .chartXAxisLabel(xTitle, alignment: .center).chartYAxisLabel("EUR", position: .topLeading)
+        .modifier(XAxisTitle(title: xTitle, shown: showsXTitle))
+        .chartYAxisLabel("EUR", position: .topLeading)
         .chartOverlay { proxy in
             ZStack(alignment: .topLeading) {
                 // The finger's layer: a hold reads the graph (`ChartHold`), a tap opens a month where one opens.

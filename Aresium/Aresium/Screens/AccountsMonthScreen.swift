@@ -5,6 +5,10 @@ import SwiftUI
 /// month's end with its change, and what is not included. Every figure is `AccountsPage`'s, read from the engine; an
 /// unavailable projection (an engine failure such as `reconciliationMismatch`) shows only that state.
 struct AccountsMonthScreen: View {
+    #if DEBUG
+    /// `-openTypeBalance` has opened its sheet in this launch.
+    @MainActor private static var debugOpenedSheet = false
+    #endif
     let store: DashboardStore
     /// The month the page opened on (Numbers' month).
     let month: String
@@ -29,6 +33,21 @@ struct AccountsMonthScreen: View {
                 }
             } band: { _ in band }
         }
+        #if DEBUG
+        .task {
+            // Screenshots: `-openTypeBalance <text>` opens the typed-balance sheet of the first account whose name
+            // contains the text, as its "Type balance" or its pen does.
+            guard let text = LaunchArguments.value("-openTypeBalance"), !Self.debugOpenedSheet else { return }
+            Self.debugOpenedSheet = true                    // once per launch
+            for _ in 0..<80 where store.accountsPage() == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let page = store.accountsPage(),
+                  let row = page.accountsAt(page.opening(picked ?? month))?.rows.first(where: {
+                      $0.name.localizedCaseInsensitiveContains(text)
+                  }) else { return }
+            typeBalance(row.id)
+        }
+        #endif
     }
 
     private func content(_ page: AccountsPage, shown: String) -> some View {
@@ -72,19 +91,19 @@ struct AccountsMonthScreen: View {
     private func chart(_ page: AccountsPage, shown: String) -> some View {
         SeriesChart(points: page.chart, color: palette.balance, palette: palette, xTitle: String(localized: "Month"),
                     onPick: { index in if let key = page.key(at: index) { show(key) } },
-                    axis: page.axis, marked: page.index(of: shown), signed: page.chartMode == .change)
+                    axis: page.axis, marked: page.index(of: shown), signed: page.chartMode == .change,
+                    showsXTitle: false)
             .frame(height: SeriesChart.dashboardHeight)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Month"))
-            .accessibilityValue(Text(verbatim: page.spoken(shown)))
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: if let next = page.month(after: shown, by: 1) { show(next) }
-                case .decrement: if let before = page.month(after: shown, by: -1) { show(before) }
-                @unknown default: break
-                }
+            // One element in place of the chart's own (Swift Charts reads an adjustable chart's value as "nan"): the
+            // picked month and its point, as `AccountsPage.spoken(_:)` says it.
+            .accessibilityRepresentation {
+                Slider(value: Binding(get: { Double(page.keys.firstIndex(of: shown) ?? 0) },
+                                      set: { if let key = page.key(at: Int($0.rounded())) { show(key) } }),
+                       in: 0...Double(max(page.keys.count - 1, 1)), step: 1)
+                    .accessibilityLabel(Text("Month"))
+                    .accessibilityValue(Text(verbatim: page.spoken(shown)))
+                    .accessibilityIdentifier("accountsChart")
             }
-            .accessibilityIdentifier("accountsChart")
     }
 
     private func show(_ key: String) {

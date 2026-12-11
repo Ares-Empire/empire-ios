@@ -162,6 +162,16 @@ private struct ImportToast: View {
                 Text(banner.message(language: language)).font(AppFont.text(13, weight: .semibold))
                     .foregroundStyle(palette.ink).fixedSize(horizontal: false, vertical: true)
             }
+            // Bookings the file had but couldn't be read (brief 426e): a line of its own under the summary, in the
+            // failure's tone and not bold (brief 426d).
+            if let unread = banner.unread(language: language) {
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+                    Text(verbatim: unread).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(AppFont.text(12.5, weight: .medium)).foregroundStyle(palette.expenseText)
+                .accessibilityElement(children: .combine)
+            }
             ForEach(Array(banner.files(language: language).enumerated()), id: \.offset) { _, result in
                 Text(result).font(AppFont.text(12)).foregroundStyle(palette.secondary)
             }

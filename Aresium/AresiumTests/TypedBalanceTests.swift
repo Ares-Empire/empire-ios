@@ -1,0 +1,124 @@
+import Foundation
+import Testing
+@testable import Aresium
+
+/// Brief 426d: the typed-balance sheet: the amount as typed, and its writes through the store (a stale revision is
+/// refused and loads again, never overwrites). Made-up statements only.
+@MainActor
+struct TypedBalanceTests {
+    // MARK: - the amount as typed
+
+    @Test(arguments: [("62", 6_200), ("62,5", 6_250), ("62.05", 6_205), ("-41,10", -4_110), ("−41,10", -4_110),
+                      ("+50", 5_000), ("0", 0), ("-0,00", 0), ("1.234,56", 123_456), ("1,234.56", 123_456),
+                      ("1.000", 100_000), ("62,00 €", 6_200), ("€ 1 234,50", 123_450), ("1.234.567,8", 123_456_780)])
+    func aTypedAmountReadsInEitherLanguagesWay(text: String, cents: Int) {
+        #expect(TypedBalanceAmount.cents(text) == cents)
+    }
+
+    @Test(arguments: ["", " ", "-", "abc", "12a", "1,2,3", "1.23.4", "1..2", "--5", "5-", ",50", "1.234,567",
+                      "12,34,56", "100000000000000"])
+    func anythingElseIsNoAmount(text: String) {
+        #expect(TypedBalanceAmount.cents(text) == nil)
+    }
+
+    @Test func theFieldWritesTheSavedBalanceBack() {
+        #expect(TypedBalanceAmount.field(-4_110, language: .english) == "-41.10")
+        #expect(TypedBalanceAmount.field(123_456, language: .german) == "1234,56")
+        #expect(TypedBalanceAmount.cents(TypedBalanceAmount.field(-4_110, language: .german)) == -4_110)
+    }
+
+    // MARK: - the sheet's writes
+
+    @Test func saveTypesABalanceTodayAndTheSheetOpensOnItAgain() async throws {
+        let (store, accountID) = try await Self.store()
+        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
+                                      language: .english)
+        await model.load()
+        #expect(model.existing == nil && model.day == "2026-10-30" && !model.canSave)
+        #expect(model.missing == "Type the balance.")
+        model.amountText = "12a"
+        #expect(model.missing == "Type the balance as a number." && !model.canSave)
+        model.amountText = "107,67"
+        #expect(model.canSave && model.hasChanges)
+        #expect(await model.save())
+        let latest = try #require(store.dashboard?.accounts?.latest)
+        #expect(latest.totalCents == 10_767 && latest.rows.first?.source == "typed")
+        #expect(latest.rows.first?.sourceDay == "2026-10-30")
+
+        let again = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
+                                      language: .english)
+        await again.load()
+        #expect(again.existing == TypedBalance(day: "2026-10-30", cents: 10_767))
+        #expect(again.amountText == "107.67" && !again.hasChanges && !again.canSave)
+        again.amountText = "107,67"            // the same amount, written the other way: no change
+        #expect(!again.hasChanges)
+        again.date = try #require(ReceiptDay.date("2026-10-29"))
+        #expect(again.canSave)
+        #expect(await again.save())
+        #expect(store.dashboard?.accounts?.latest.rows.first?.sourceDay == "2026-10-29")
+    }
+
+    @Test func aStaleRevisionIsRefusedNotOverwrittenAndTheSecondSaveGoesThrough() async throws {
+        let (store, accountID) = try await Self.store()
+        let phone = try #require(store.phone)
+        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
+                                      language: .english)
+        await model.load()
+        // Another file arrives while the sheet is open: the ledger moves on.
+        _ = try await phone.importFiles([PhoneTest.vrBank([("02.10.2026", "Fiktiv Laden", "Einkauf", -500)])])
+        model.amountText = "-41,10"
+        #expect(await model.save() == false)
+        #expect(model.problem == "Your data changed meanwhile, so nothing was saved. Check the balance and save again.")
+        #expect(try await phone.ledger.account(accountID)?.typedBalance == nil)
+        #expect(model.amountText == "-41,10" && model.hasChanges)
+        #expect(await model.save())
+        #expect(try await phone.ledger.account(accountID)?.typedBalance == TypedBalance(day: "2026-10-30", cents: -4_110))
+    }
+
+    @Test func removeOnlyForASavedBalanceAndNoDayAfterToday() async throws {
+        let (store, accountID) = try await Self.store()
+        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
+                                      language: .english)
+        await model.load()
+        #expect(await model.remove() == false)
+
+        model.amountText = "50"
+        model.date = try #require(ReceiptDay.date("2026-10-31"))
+        #expect(await model.save() == false)
+        #expect(model.problem == "Pick a day up to today.")
+        #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == nil)
+        model.date = try #require(ReceiptDay.date("2026-10-30"))
+        #expect(await model.save())
+
+        let saved = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
+                                      language: .english)
+        await saved.load()
+        #expect(saved.existing != nil)
+        #expect(await saved.remove())
+        #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == nil)
+        #expect(store.dashboard?.accounts?.latest.totalCents == nil)
+    }
+
+    // MARK: - made-up data
+
+    /// The phone's today (`PhoneCountingTests.backend`), at noon.
+    private static func today() -> Date { ReceiptDay.date("2026-10-30") ?? .now }
+
+    /// A store over one made-up statement without balances: its account's balance is unknown until one is typed.
+    private static func store() async throws -> (DashboardStore, String) {
+        let phone = try await PhoneCountingTests.backend()
+        let file = ImportFile(name: "fiktivbank.xml", data: Data("""
+            <Document><BkToCstmrStmt><Stmt>
+              <Acct><Id><IBAN>DE89370400440532013000</IBAN></Id><Ccy>EUR</Ccy></Acct>
+              <Ntry><Amt Ccy="EUR">12.34</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-10-02</Dt></BookgDt>
+                <AcctSvcrRef>FICT-TB-OUT</AcctSvcrRef><AddtlNtryInf>Fictional books</AddtlNtryInf></Ntry>
+            </Stmt></BkToCstmrStmt></Document>
+            """.utf8))
+        let imported = try #require(try await phone.importFiles([file]).first)
+        let accountID = try #require(imported.accountID)
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        #expect(store.dashboard?.accounts?.latest.totalCents == nil)
+        return (store, accountID)
+    }
+}

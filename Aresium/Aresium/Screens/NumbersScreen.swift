@@ -10,6 +10,8 @@ struct NumbersScreen: View {
     let band: AresiumBand
     var openGuide: (() -> Void)? = nil
     var openCategories: (() -> Void)? = nil
+    /// Settings → Imports, while the iPhone has payments but none counts (brief 426d; nil: not offered).
+    var openImports: (() -> Void)? = nil
     var rest = StartRest.unkept
     let pick: (DashboardRoute) -> Void
     @State private var position = ScrollPosition(edge: .top)
@@ -84,12 +86,17 @@ struct NumbersScreen: View {
                 }
             } else {
                 EmptyMessage(text: store.emptyNumbersMessage, palette: palette)
+                // Every import left out (brief 426d): the way to Imports, where one is taken back in, under the message.
+                let leftOut = openImports != nil && store.noPaymentCounts
+                if leftOut, let openImports {
+                    ImportsLink(tint: palette.secondary, action: openImports).padding(.top, -14)
+                }
                 if !months.isEmpty {
                     MonthsList(months: months, names: store.dashboard?.months ?? [], shown: "", palette: palette,
                                openOverview: { pick(.overview()) }, show: show)
                         .padding(.top, 24)
                 }
-                if let openGuide { GuideLink(tint: palette.secondary, action: openGuide).padding(.top, -14) }
+                if !leftOut, let openGuide { GuideLink(tint: palette.secondary, action: openGuide).padding(.top, -14) }
             }
         }
     }
@@ -109,6 +116,25 @@ struct NumbersScreen: View {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { store.showCurrent(month: month) }
         guard numbersAway else { return }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { position.scrollTo(edge: .top) }
+    }
+}
+
+/// "Open Imports" under Numbers' empty message, in the look of "How do I get my file?" (`GuideLink`).
+private struct ImportsLink: View {
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text("Open Imports").font(AppFont.text(13.5, weight: .semibold))
+                Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+            }
+            .foregroundStyle(tint)
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("openImports")
     }
 }
 

@@ -111,11 +111,15 @@ nonisolated enum ImportWording {
         let joined = results.reduce(0) { $0 + $1.receiptsJoined }
         if joined > 0 { line += " · " + language.string("\(joined) receipts joined") }
         if failed > 0 { line += " · " + language.string("\(failed) files failed") }
-        let skipped = results.reduce(0) { $0 + $1.skippedBookedCount }
-        if skipped > 0 {
-            line += "\n" + language.string("\(skipped) bookings couldn't be read.")
-        }
         return line
+    }
+
+    /// Bookings the files had but could not be read (brief 426e), as a line of its own under the summary, in the warning
+    /// tone (brief 426d); nil when every booking was read.
+    static func unread(_ results: [PhoneImportResult], language: AppLanguage = .current) -> String? {
+        let skipped = results.reduce(0) { $0 + $1.skippedBookedCount }
+        guard skipped > 0 else { return nil }
+        return language.string("\(skipped) bookings couldn't be read.")
     }
 }
 

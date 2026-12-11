@@ -260,10 +260,13 @@ final class DashboardStore {
     }
 
     var emptyNumbersMessage: String {
-        if let phone, phone.summary.payments > 0, dashboard?.transactions.isEmpty == true {
-            return String(localized: "No payments in the numbers.")
-        }
-        return String(localized: "No payments recorded.")
+        noPaymentCounts ? String(localized: "No payments in the numbers.") : String(localized: "No payments recorded.")
+    }
+
+    /// The iPhone has payments, but none counts (every import left out, brief 426d): Numbers offers the way to Imports.
+    var noPaymentCounts: Bool {
+        guard let phone, phone.summary.payments > 0 else { return false }
+        return dashboard?.transactions.isEmpty == true
     }
 
     var currentLedgerRevision: LedgerRevision? { publishedRevision?.1 }

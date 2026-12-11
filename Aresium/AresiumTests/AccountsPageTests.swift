@@ -16,7 +16,7 @@ struct AccountsPageTests {
         let unknown = try #require(accounts.rows.first { $0.id == "tr" })
         #expect(unknown.balance == nil)
         #expect(unknown.source == .unknown && unknown.sourceLine == "Balance unknown")
-        #expect(!accounts.rows.compactMap(\.balance).contains("€0"))
+        #expect(!accounts.rows.compactMap(\.balance).contains { $0 == "€0" || $0 == "€0.00" })
 
         let row = page.numbersRow("2026-11")
         #expect(row.total == "—" && row.caption == "1 of 3 known")
@@ -43,6 +43,10 @@ struct AccountsPageTests {
         #expect(AccountsPage.balance(-12_000, language: .english) == "−€120")
         #expect(AccountsPage.balance(-12_000, language: .german) == "−120\u{a0}€")
         #expect(AccountsPage.balance(0, language: .english) == "€0")
+        #expect(AccountsPage.preciseBalance(-12_050, language: .english) == "−€120.50")
+        #expect(AccountsPage.preciseBalance(-12_050, language: .german) == "−120,50\u{a0}€")
+        #expect(AccountsPage.preciseSigned(0, language: .english) == "€0.00")
+        #expect(AccountsPage.preciseSigned(5, language: .english) == "+€0.05")
     }
 
     // MARK: - the month's card
@@ -56,10 +60,10 @@ struct AccountsPageTests {
         let october = try #require(page.card("2026-10"))
         #expect(october.heading == "October")
         #expect(october.lines.map(\.title) == ["Result", "Savings & investing", "Own transfers", "Counted differently"])
-        #expect(october.lines[2].amount == "+€300" && october.lines[2].detail == "€50 out, €350 in")
-        #expect(october.lines[3].amount == "+€102" && october.lines[3].detail == "+€42 paid back, +€60 cash")
-        #expect(october.lines[3].spoken == "Counted differently, plus €102, +€42 paid back, +€60 cash")
-        #expect(october.onAccounts.title == "On the accounts" && october.onAccounts.amount == "+€665")
+        #expect(october.lines[2].amount == "+€300.00" && october.lines[2].detail == "€50.00 out, €350.00 in")
+        #expect(october.lines[3].amount == "+€102.00" && october.lines[3].detail == "+€42.00 paid back, +€60.00 cash")
+        #expect(october.lines[3].spoken == "Counted differently, plus €102.00, +€42.00 paid back, +€60.00 cash")
+        #expect(october.onAccounts.title == "On the accounts" && october.onAccounts.amount == "+€665.00")
     }
 
     @Test func countedDifferentlyNamesOnlyItsNonZeroPartsAndCashIsReceiptsPlusCoveredCash() throws {
@@ -67,8 +71,8 @@ struct AccountsPageTests {
         let page = try #require(Self.page(Self.projection(latest: Self.point("2026-12-02", total: nil),
                                                           months: ["2026-10": month])))
         let line = try #require(page.card("2026-10")?.lines.last)
-        #expect(line.title == "Counted differently" && line.amount == "+€50")
-        #expect(line.detail == "+€60 cash, −€10 PayPal, another month")
+        #expect(line.title == "Counted differently" && line.amount == "+€50.00")
+        #expect(line.detail == "+€60.00 cash, −€10.00 PayPal, another month")
     }
 
     @Test func savingsPaidInAndOutOnlyWhenBothMoved() throws {
@@ -76,10 +80,10 @@ struct AccountsPageTests {
         let oneWay = Self.month("2026-09-30", savings: -25_000, savingsOut: 25_000)
         let page = try #require(Self.page(Self.projection(latest: Self.point("2026-12-02", total: nil),
                                                           months: ["2026-08": both, "2026-09": oneWay])))
-        #expect(page.card("2026-08")?.lines[1].detail == "€250 paid in, €500 paid out")
-        #expect(page.card("2026-08")?.lines[1].amount == "+€250")
+        #expect(page.card("2026-08")?.lines[1].detail == "€250.00 paid in, €500.00 paid out")
+        #expect(page.card("2026-08")?.lines[1].amount == "+€250.00")
         #expect(page.card("2026-09")?.lines[1].detail == nil)
-        #expect(page.card("2026-09")?.lines[1].amount == "−€250")
+        #expect(page.card("2026-09")?.lines[1].amount == "−€250.00")
         #expect(page.showsInvestments)
     }
 
@@ -89,10 +93,10 @@ struct AccountsPageTests {
         let noClosing = Self.month("2026-11-30", total: nil, opening: 750_000, booked: 64_700)
         let page = try #require(Self.page(Self.projection(latest: Self.point("2026-12-02", total: nil),
             months: ["2026-09": both, "2026-10": noOpening, "2026-11": noClosing])))
-        #expect(page.card("2026-09")?.onAccounts.detail == "From €6,185 to €6,850")
+        #expect(page.card("2026-09")?.onAccounts.detail == "From €6,185.00 to €6,850.00")
         #expect(page.card("2026-10")?.onAccounts.detail == nil)
         #expect(page.card("2026-11")?.onAccounts.detail == nil)
-        #expect(page.card("2026-11")?.onAccounts.amount == "+€647")
+        #expect(page.card("2026-11")?.onAccounts.amount == "+€647.00")
     }
 
     @Test func theRunningMonthIsSoFarAndALeftOutMonthSaysSo() throws {
@@ -156,9 +160,9 @@ struct AccountsPageTests {
     @Test func everyRowHasItsMonthsChangeKnownOrNot() throws {
         let page = try #require(Self.page(Self.partial()))
         let rows = try #require(page.accountsAt("2026-11")?.rows)
-        #expect(rows.map(\.change) == ["+€524", "+€150", "−€27"])
-        #expect(rows.map(\.balance) == ["€4,928", nil, nil])
-        #expect(rows[0].spokenChange == "plus €524 in November")
+        #expect(rows.map(\.change) == ["+€524.00", "+€150.00", "−€27.00"])
+        #expect(rows.map(\.balance) == ["€4,928.00", nil, nil])
+        #expect(rows[0].spokenChange == "plus €524.00 in November")
         #expect(rows[0].source == .file(day: "2026-11-30") && rows[0].sourceLine == "From the file, 30 November")
         #expect(rows.map(\.name) == ["VR Bank", "Trade Republic", "Account"])
     }
@@ -178,17 +182,55 @@ struct AccountsPageTests {
         #expect(page.range == "Oct 2026 – Dec 2026")
     }
 
+    // MARK: - cents
+
+    /// With real cents the card's lines add up to its total as shown, and a few-cent part is never "+€0" (whole euros
+    /// rounded 41.50 and 60.50 to 42 and 61, a euro more than the line they make up).
+    @Test func theCardAndTheRowsShowCentsSoTheLinesAddUpToTheTotal() throws {
+        let rows: [[String: Any]] = [Self.row("vr", balance: 492_830, change: 58_803, source: "bank", day: "2026-10-30"),
+                                     Self.row("tr", balance: nil, change: 5, source: nil)]
+        let october = Self.month("2026-10-31", count: 2, rows: rows, booked: 66_525, result: 51_325, savings: -25_000,
+                                 own: 30_000, payback: 4_150, receiptAndCash: 6_050, ownOut: 5_000, ownIn: 35_000)
+        let page = try #require(Self.page(Self.projection(latest: Self.point("2026-12-02", total: nil),
+                                                          months: ["2026-10": october])))
+        let card = try #require(page.card("2026-10"))
+        let differently = try #require(card.lines.last)
+        #expect(differently.amount == "+€102.00" && differently.detail == "+€41.50 paid back, +€60.50 cash")
+        #expect(card.lines.map(\.amount) == ["+€513.25", "−€250.00", "+€300.00", "+€102.00"])
+        #expect(card.onAccounts.amount == "+€665.25")
+        #expect(card.lines.map { Self.cents($0.amount) }.reduce(0, +) == Self.cents(card.onAccounts.amount))
+        #expect(Self.cents("+€41.50") + Self.cents("+€60.50") == Self.cents(differently.amount))
+
+        let shown = try #require(page.accountsAt("2026-10")?.rows)
+        #expect(shown.map(\.balance) == ["€4,928.30", nil])
+        #expect(shown.map(\.change) == ["+€588.03", "+€0.05"])
+        #expect(shown[1].spokenChange == "plus €0.05 in October")
+
+        let german = try #require(Self.page(Self.projection(latest: Self.point("2026-12-02", total: nil),
+                                                            months: ["2026-10": october]), language: .german))
+        #expect(german.card("2026-10")?.lines.last?.detail == "+41,50\u{a0}€ zurückgezahlt, +60,50\u{a0}€ Bargeld")
+        #expect(german.card("2026-10")?.onAccounts.amount == "+665,25\u{a0}€")
+    }
+
+    /// An English amount as shown ("+€1,234.56", "−€250.00") back in cents.
+    private static func cents(_ shown: String) -> Int {
+        let negative = shown.hasPrefix("−")
+        let digits = shown.filter(\.isNumber)
+        return (Int(digits) ?? 0) * (negative ? -1 : 1)
+    }
+
     // MARK: - German
 
     @Test func germanWords() throws {
         let page = try #require(Self.page(Self.allKnown(), language: .german))
         #expect(page.header == AccountsPage.Header(amount: "9.105\u{a0}€", caption: "am 2. Dezember"))
         let october = try #require(page.card("2026-10"))
-        #expect(october.lines[2].detail == "50\u{a0}€ raus, 350\u{a0}€ rein")
+        #expect(october.lines[2].detail == "50,00\u{a0}€ raus, 350,00\u{a0}€ rein")
         #expect(october.lines[3].title == "Anders gezählt")
-        #expect(october.lines[3].detail == "+42\u{a0}€ zurückgezahlt, +60\u{a0}€ Bargeld")
+        #expect(october.lines[3].detail == "+42,00\u{a0}€ zurückgezahlt, +60,00\u{a0}€ Bargeld")
         #expect(october.onAccounts.title == "Auf den Konten")
-        #expect(october.onAccounts.detail == "Von 6.185\u{a0}€ auf 6.850\u{a0}€")
+        #expect(october.onAccounts.detail == "Von 6.185,00\u{a0}€ auf 6.850,00\u{a0}€")
+        #expect(page.accountsAt("2026-10")?.rows.map(\.balance) == ["4.928,00\u{a0}€", "1.860,00\u{a0}€", "62,00\u{a0}€"])
         let rows = try #require(page.accountsAt("2026-10"))
         #expect(rows.heading == "Konten am 31. Oktober")
         #expect(rows.rows[0].sourceLine == "Aus der Datei, 30. Oktober")

@@ -106,6 +106,16 @@ Leaving out a file preserves the file, payment edits, receipts and links. A book
 membership belongs to an included import. Automatic sorting and matching can use all stored bookings. Manual
 financial choices use the counted ledger. A duplicate-only import can bring a booking back into the numbers.
 
+The Imports screens say each count in plain words (brief 426d, `ImportPresentation`): the line above Leave out / Take
+back in says what the button does to the numbers ("Leaving it out takes 23 of its 25 payments out of the numbers.
+Other imports keep the rest in."), with no confirmation; a left-out import carries a quiet "Left out" tag in the list
+and on its page; the deletion's and the merge's lines each say what happens to payments, one short sentence with its
+plural. When every import is left out, Numbers' empty message has "Open Imports" (Settings → Imports). An import's
+summary shows its unread bookings on a line of their own in the warning tone. DEBUG: `-sampleLeftOut <part of a file
+name>|all` leaves imports out in the phone sample, `-openImport <part of a file name>` opens that import's page in
+Imports (with `-openSheet settings -openImports`), `-openDeleteImport` then opens its deletion, `-sampleImportResult -sampleUnread <n>` shows a summary with
+unread bookings.
+
 Each bank balance observation keeps the import that supplied it. Upgrading a legacy balance requires an Earlier
 import that owns the original booking key. The dashboard receives individual import spans, the original admitted
 bookings and balance evidence. Deletion saves the inclusive day range of each consecutive run of removed bookings
