@@ -1,6 +1,6 @@
 # 426d: The Accounts page, typed balances and Imports, drawn
 
-Status: building (step 1)  
+Status: merged on main 50f860a (empire-ios PR55, 2026-12-11)  
 Branch: `claude/426d-look` · Worktree: `../empire-ios-426d-look` · Builder: Claude agents on Opus, one fresh agent per
 step (screens' look is Claude's; Opus by default for visual work; the contract and data are settled and reviewed)  
 Review: one fresh Codex reviewer, run by the lead (focus: every displayed number comes from the engine's fields,
