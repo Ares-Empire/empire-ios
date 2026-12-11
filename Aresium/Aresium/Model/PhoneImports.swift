@@ -11,6 +11,9 @@ nonisolated struct LedgerImport: Codable, Equatable, Identifiable, Sendable {
     let alreadyCount: Int
     let markedCount: Int
     var isLeftOut = false
+    var balanceBreakFirstDay: String?
+    var balanceBreakLastDay: String?
+    var skippedBookedCount: Int?
 }
 
 nonisolated struct ImportListEntry: Equatable, Identifiable, Sendable {
@@ -108,9 +111,26 @@ extension PhoneLedger {
              at date: Date = .now) throws -> AddedPayments {
         if let (_, counts) = try recordedImport(attemptID) { return counts }
         let accountID = account.id
-        var added = AddedPayments(accountName: account.name)
-        guard !file.transactions.isEmpty else { return added }
+        var added = AddedPayments(accountName: account.name, skippedBookedCount: file.skippedBookedCount ?? 0)
+        let problems = file.statementProblems ?? []
+        guard !file.transactions.isEmpty || !problems.isEmpty else { return added }
         let stored = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == accountID }))
+        var breakFirstDay: String?, breakLastDay: String?
+        if !problems.isEmpty {
+            let bookingDays = file.transactions.map(\.day).filter(LedgerExport.isDay)
+            let starts = problems.compactMap(\.firstDay).filter(LedgerExport.isDay)
+            let ends = problems.compactMap(\.lastDay).filter(LedgerExport.isDay)
+            var days = starts + ends + bookingDays
+            let first = (starts.count == problems.count ? days.min() : nil) ?? LedgerExport.openBreakStart
+            breakFirstDay = first
+            if ends.count != problems.count {
+                let calendar = ReceiptDay.calendar
+                let nextDay = calendar.date(byAdding: .day, value: 1, to: date) ?? date
+                days.append(LedgerExport.day(nextDay, calendar: calendar))
+            }
+            // The open-start sentinel must also form an ordered pair with any supplied end.
+            breakLastDay = days.reduce(first) { max($0, $1) }
+        }
         let rows = file.transactions.map { txn in
             (key: LedgerPayment.key(account: accountID, source: file.source, externalId: txn.externalId), txn: txn)
         }
@@ -251,9 +271,13 @@ extension PhoneLedger {
             }
             added.added = added.newIDs.count
             let record = LedgerImport(id: attemptID, account: accountID, fileName: fileName, importedAt: date,
-                                      earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked)
+                                      earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked,
+                                      balanceBreakFirstDay: breakFirstDay, balanceBreakLastDay: breakLastDay,
+                                      skippedBookedCount: file.skippedBookedCount)
             modelContext.insert(StoredImport(record))
-            modelContext.insert(StoredFollowUp(importID: attemptID, paymentIDs: added.newIDs, at: date))
+            if !rows.isEmpty {
+                modelContext.insert(StoredFollowUp(importID: attemptID, paymentIDs: added.newIDs, at: date))
+            }
         }
         return added
     }
@@ -268,7 +292,8 @@ extension PhoneLedger {
         let newIDs = due.first?.paymentIDs ?? []
         let name = try account(record.account)?.name ?? record.account
         return (record.value, AddedPayments(newIDs: newIDs, already: record.alreadyCount, accountName: name,
-                                           added: record.newCount, marked: record.markedCount))
+                                           added: record.newCount, marked: record.markedCount,
+                                           skippedBookedCount: record.skippedBookedCount ?? 0))
     }
 
     func sortedImportPaymentIDs() throws -> Set<String> {
@@ -536,6 +561,11 @@ extension PhoneLedger {
                 }
             }
             saveRun()
+            if let first = record.balanceBreakFirstDay, let last = record.balanceBreakLastDay {
+                // Accounts applies statement breaks to its EUR balance line.
+                modelContext.insert(StoredDeletionGap(DeletionGap(account: accountID, currency: "EUR",
+                                                                 firstDay: first, lastDay: last)))
+            }
             try removeImportedPayments(deleted)
             modelContext.delete(record)
             if try fetch(FetchDescriptor<StoredDeletedImport>(predicate: #Predicate { $0.id == id })).isEmpty {

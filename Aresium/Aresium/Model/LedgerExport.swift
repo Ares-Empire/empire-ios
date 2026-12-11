@@ -15,6 +15,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     /// The versions `decode` reads.
     static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
+    static let openBreakStart = "1900-01-01"
 
     var app = Self.appName
     var schema = Self.currentSchema
@@ -162,8 +163,11 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         else { throw LedgerError.invalidExport("single category source before schema 9") }
     }
 
+    /// Store days use the local time zone and the Gregorian calendar.
     static func day(_ date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }
 
@@ -316,6 +320,14 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
                   record.earlier ? (record.fileName == nil && earlierAccounts.insert(record.account).inserted)
                                  : (record.fileName?.isEmpty == false)
             else { throw LedgerError.invalidExport("import record") }
+            if let count = record.skippedBookedCount, count < 0 {
+                throw LedgerError.invalidExport("skipped booking count")
+            }
+            if record.balanceBreakFirstDay != nil || record.balanceBreakLastDay != nil {
+                guard let first = record.balanceBreakFirstDay, let last = record.balanceBreakLastDay,
+                      Self.isDay(first), Self.isDay(last), first <= last
+                else { throw LedgerError.invalidExport("statement balance break") }
+            }
         }
         let byPayment = Dictionary(payments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var keys = Set<String>()

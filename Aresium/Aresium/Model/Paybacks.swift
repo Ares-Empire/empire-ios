@@ -35,11 +35,13 @@ nonisolated struct PaybackCandidate: Sendable {
 }
 
 nonisolated enum PaybackError: LocalizedError, Equatable {
-    case invalidPayment, invalidAmount, payerLimit, expenseLimit, missingLink
+    case invalidPayment, invalidAmount, payerLimit, expenseLimit, missingLink, unreadableLink
 
     var errorDescription: String? {
         switch self {
         case .invalidAmount: String(localized: "Type the amount.")
+        case .unreadableLink:
+            String(localized: "A link on this payback no longer fits its payments. Remove that link, then try again.")
         default: String(localized: "This change is no longer available.")
         }
     }

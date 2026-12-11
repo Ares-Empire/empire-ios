@@ -176,6 +176,55 @@ struct MessageTests {
         #expect(await center.requests().first?.date == date("2026-11-15 18:00"))
     }
 
+    @Test func allSkippedStatementLeavesImportReminderAndMonthlyReviewUnchanged() async throws {
+        let center = FakeMessageCenter()
+        let now = date("2026-11-02")
+        let (model, defaults) = model(now: now, center: center)
+        let phone = try await PhoneTest.backend(chosen: ["groceries"])
+        phone.today = { "2026-11-02" }
+        func statement(amount: String) -> ImportFile {
+            ImportFile(name: "sample.xml", data: Data("""
+                <Document><BkToCstmrStmt><Stmt>
+                  <Acct><Id><IBAN>DE55120300000000556699</IBAN></Id><Ccy>EUR</Ccy></Acct>
+                  <Ntry><Amt Ccy="EUR">\(amount)</Amt><CdtDbtInd>DBIT</CdtDbtInd>
+                    <BookgDt><Dt>2026-10-12</Dt></BookgDt><AcctSvcrRef>FICT-OUT</AcctSvcrRef>
+                    <AddtlNtryInf>Sample groceries</AddtlNtryInf></Ntry>
+                </Stmt></BkToCstmrStmt></Document>
+                """.utf8))
+        }
+        let readable = statement(amount: "32.00")
+        let initial = try #require(try await phone.importFiles([readable]).first)
+        let account = try #require(initial.accountID)
+        let lastImport = date("2026-10-31")
+        model.setStore(phone.ledger)
+        model.setEnabled(true)
+        model.recordImport(accounts: [account], addedPayments: initial.added, at: lastImport)
+        model.dashboardBuilt(try await phone.dashboard())
+        await model.idle()
+        let before = await center.requests()
+        #expect(before.first { $0.url == AresiumURL.review("2026-10").url }?.body.contains("complete") == true)
+        #expect(before.first { $0.url == AresiumURL.importData.url }?.date == date("2026-11-14 18:00"))
+
+        let skipped = try await phone.importFiles([statement(amount: "unreadable")])
+        #expect(skipped.first?.accountID == account && skipped.first?.skippedBookedCount == 1)
+        #expect(try await phone.export().imports.contains { $0.balanceBreakFirstDay == "2026-10-12" })
+        await model.importFinished(skipped, ledger: phone.ledger)
+        model.dashboardBuilt(try await phone.dashboard())
+        await model.idle()
+        #expect(await center.requests() == before)
+        let data = try #require(defaults.data(forKey: AresiumMessages.historyKey))
+        let unchanged = try JSONDecoder().decode(MessageHistory.self, from: data)
+        #expect(unchanged.lastImport == lastImport && unchanged.accountImports[account] == lastImport)
+
+        let duplicates = try await phone.importFiles([readable])
+        #expect(duplicates.first?.added == 0 && duplicates.first?.already == 1)
+        await model.importFinished(duplicates, ledger: phone.ledger)
+        model.dashboardBuilt(try await phone.dashboard())
+        await model.idle()
+        #expect(await center.requests().first { $0.url == AresiumURL.review("2026-10").url }?.body.contains("complete") == false)
+        #expect(await center.requests().first { $0.url == AresiumURL.importData.url }?.date == date("2026-11-16 18:00"))
+    }
+
     @Test func reviewUsesDashboardTotalsAndTopCategoryOnThird() throws {
         let history = MessageHistory(accountImports: ["account-a": date("2026-11-02")])
         let requests = plan(now: date("2026-11-02"), history: history, dashboard: dashboard(), accounts: ["2026-10": ["account-a"]])

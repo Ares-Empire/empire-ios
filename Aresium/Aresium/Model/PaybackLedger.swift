@@ -63,7 +63,11 @@ extension PhoneLedger {
         }
         if amount != nil {
             configurePaybacks(catalog: catalog)
-            try Paybacks.validateStored(payments: proposed.payments, transferIDs: transferCategoryIDs, touching: [from, to])
+            do {
+                try Paybacks.validateStored(payments: proposed.payments, transferIDs: transferCategoryIDs, touching: [from, to])
+            } catch LedgerError.invalidExport {
+                throw PaybackError.unreadableLink
+            }
         }
         guard observer.value == revision else { throw BatchChangeError.changed }
         guard let payment = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == from })).first
@@ -206,8 +210,12 @@ extension PhoneLedger {
             else { links.append(value) }
             proposed.payments[position].paysBack = links
         }
-        try Paybacks.validateStored(payments: proposed.payments, transferIDs: transferCategoryIDs,
-                                   touching: payers.union(plan.links.map(\.to)))
+        do {
+            try Paybacks.validateStored(payments: proposed.payments, transferIDs: transferCategoryIDs,
+                                       touching: payers.union(plan.links.map(\.to)))
+        } catch LedgerError.invalidExport {
+            throw PaybackError.unreadableLink
+        }
         do {
             for id in payers {
                 guard let payment = try storedPayment(id), let position = indices[id] else { throw PaybackError.invalidPayment }

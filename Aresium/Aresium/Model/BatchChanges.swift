@@ -271,15 +271,17 @@ extension DashboardStore {
     }
 
     func prepareAddCategories(ids: Set<String>, names: [String], currentCategory: String,
-                              removing: [String] = [], offerOnOtherSide: Set<String> = []) throws -> BatchAddRequest {
+                              removing: [String] = [], expectedRevision: LedgerRevision? = nil,
+                              offerOnOtherSide: Set<String> = []) throws -> BatchAddRequest {
         guard phone != nil else { throw BatchChangeError.unavailable }
+        guard let revision = currentLedgerRevision, expectedRevision == nil || expectedRevision == revision
+        else { throw BatchChangeError.changed }
         try validateSelection(ids)
         let rows = selectionRows(ids)
         let adds = names.filter { name in rows.contains { $0.categoryName != name && !$0.tags.contains(name) } }
         let question: RemoveCurrentQuestion? = currentCategory != CategoryName.uncategorised
             && !names.contains(currentCategory) && !adds.isEmpty && rows.contains { $0.categoryName == currentCategory }
             ? RemoveCurrentQuestion(category: currentCategory, categories: names, selection: true) : nil
-        guard let revision = currentLedgerRevision else { throw BatchChangeError.changed }
         return BatchAddRequest(question: question) { [weak self] remove in
             guard let self else { throw BatchChangeError.unavailable }
             return try await self.addCategories(ids: ids, names: names, removing: removing,

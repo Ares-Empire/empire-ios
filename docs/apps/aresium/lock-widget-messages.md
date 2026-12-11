@@ -56,19 +56,20 @@ failure. Enabling asks once for **alert and sound**, no badge; a refusal leaves 
 refreshes permission and schedules again (also called on foreground/launch). `idle()` awaits queued work.
 - `shouldOfferReminder: Bool`: true after an import added payments, while Messages is off and the offer was never
 answered. `finishReminderOffer()` consumes it, including Not now; the offer page saves its switches separately.
-- `recordImport(accounts:addedPayments:at:)`: stable account IDs and a completion time; every account timestamp
-advances, but the reminder and offer move only with new payments. `ImportStore` calls `importFinished(_:ledger:)`
-after each batch, including confirmed layouts, before rebuilding the dashboard. Each file read into an account counts
-as an import of it, also one that added nothing (`PhoneImportResult.accountID`).
+- `recordImport(accounts:addedPayments:at:)`: stable account IDs and a completion time. `ImportStore` calls
+`importFinished(_:ledger:)` after each batch, including confirmed layouts, before rebuilding the dashboard.
+Files with readable bookings advance their accounts' timestamps and the reminder, including duplicate-only files.
+The one-time offer requires new payments.
 - `dashboardBuilt(_:)`, `setStore(_:)`, `setTour(_:)`, `setLocked(_:)`: wired to dashboard builds,
 store changes, the tour and `AppLock`'s saved settings. `deleteAll()` resets all message defaults and removes
 owned pending/delivered notifications; `PhoneStoreHolder.deleteLocalData()` awaits it (Settings and Forgot the code).
 Reminders are three absolute one-shot requests (`aresium.reminder.1...3`), each another interval after the anchor,
-at the chosen wall-clock time, using calendar arithmetic across DST. The anchor is the last import that added
-payments; before one exists it is when the reminder was enabled. Past dates are never queued again; persisted elapsed slots prevent a time/interval change or relaunch
-from resetting the limit. An import starts the three dates again. Text: "Time for your bank's new file" / "Your last
-import was 14 days ago." (calendar days at delivery, then 28/42 for a fortnight); before any import, or with the lock
-on, the body is "Import your bank's file to keep your dashboard up to date." (the lock hides the day count too).
+at the chosen wall-clock time, using calendar arithmetic across DST. The anchor is the last import with readable
+bookings, or the time the reminder was enabled if there is no such import. Past dates are never queued again.
+Persisted elapsed slots prevent a time/interval change or relaunch from resetting the limit. A new anchor starts
+the three dates again. The reminder title is "Time for your bank's new file", and its body counts calendar days
+at delivery, as in "Your last import was 14 days ago." Before any import or while the lock is on, the body says
+"Import your bank's file to keep your dashboard up to date."
 The next review is at the next 3rd, for its preceding calendar month, only with payments in the dashboard. It uses
 `byMonth`'s expense/income/category totals unchanged; complete requires every participating ledger account to have
 an import timestamp at or after the following month's midnight. No complete history means "Import your bank's file

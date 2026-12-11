@@ -2187,6 +2187,9 @@ nonisolated enum LedgerSchemaV10: VersionedSchema {
         var alreadyCount: Int
         var markedCount: Int
         var isLeftOut: Bool = false
+        var balanceBreakFirstDay: String?
+        var balanceBreakLastDay: String?
+        var skippedBookedCount: Int?
 
         fileprivate init(migratingAccount account: String, newCount: Int) {
             id = UUID()
@@ -2209,11 +2212,16 @@ nonisolated enum LedgerSchemaV10: VersionedSchema {
             alreadyCount = record.alreadyCount
             markedCount = record.markedCount
             isLeftOut = record.isLeftOut
+            balanceBreakFirstDay = record.balanceBreakFirstDay
+            balanceBreakLastDay = record.balanceBreakLastDay
+            skippedBookedCount = record.skippedBookedCount
         }
 
         var value: LedgerImport {
             LedgerImport(id: id, account: account, fileName: fileName, importedAt: importedAt, earlier: earlier,
-                         newCount: newCount, alreadyCount: alreadyCount, markedCount: markedCount, isLeftOut: isLeftOut)
+                         newCount: newCount, alreadyCount: alreadyCount, markedCount: markedCount, isLeftOut: isLeftOut,
+                         balanceBreakFirstDay: balanceBreakFirstDay, balanceBreakLastDay: balanceBreakLastDay,
+                         skippedBookedCount: skippedBookedCount)
         }
     }
 

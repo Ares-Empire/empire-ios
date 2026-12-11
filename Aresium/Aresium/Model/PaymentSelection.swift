@@ -212,13 +212,14 @@ enum SelectionOutcome {
 @MainActor @Observable
 final class SelectionCategoryChange: CategoryWindow, Identifiable {
     let id = UUID()
-    let ids: Set<String>
+    private(set) var ids: Set<String>
     /// The list's category: the one the payments are in now (Add never adds it, and asks about removing it).
-    let listCategory: String
+    private(set) var currentCategory: String?
     let side: DashboardSide
     let dashboardStore: DashboardStore
     let picks = CategoryPicks()
-    let summary: PaymentSelectionSummary
+    private(set) var summary: PaymentSelectionSummary
+    private var needsEditorReload = false
     @ObservationIgnored private var selectionRevision: LedgerRevision?
     private(set) var isSaving = false
     private(set) var saveError: String?
@@ -232,12 +233,13 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
     init(ids: Set<String>, route: DashboardRoute, store: DashboardStore,
          finished: @escaping (SelectionOutcome) -> Void) {
         self.ids = ids
-        listCategory = route.category
+        currentCategory = route.category
         dashboardStore = store
-        summary = store.selectionSummary(ids)
+        let initialSummary = store.selectionSummary(ids)
+        summary = initialSummary
         selectionRevision = store.currentLedgerRevision
         // A list that counts on neither side (brief 387): the ticked payments' own.
-        side = route.notCounted ? summary.side ?? route.side : route.side
+        side = route.notCounted ? initialSummary.side ?? route.side : route.side
         self.finished = finished
         if let phone = store.phone, let catalog = phone.catalog {
             picks.list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)
@@ -248,8 +250,10 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
     var heading: CategoryWindowHeading? {
         CategoryWindowHeading(title: SelectionWording.payments(summary.count),
                               amount: summary.side == .income ? summary.total : -summary.total,
-                              current: listCategory,
-                              currentColor: dashboardStore.category(listCategory, side: side)?.color ?? "#9ca3af",
+                              current: currentCategory,
+                              currentColor: currentCategory.flatMap {
+                                  dashboardStore.category($0, side: summary.side ?? side)?.color
+                              } ?? "#9ca3af",
                               selection: true)
     }
     var loadError: String? { nil }
@@ -266,19 +270,33 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
         return categories
     }
     var paymentSide: CategorySide? { summary.side.map { $0 == .income ? .income : .spend } }
-    var currentCategory: String? { listCategory }
     var isSample: Bool { dashboardStore.isSample }
 
     var canSave: Bool {
-        guard !isSaving, !newCategory.isMaking, summary.canSwitch else { return false }
+        guard !isSaving, !newCategory.isMaking, !needsEditorReload, summary.canSwitch else { return false }
         return mode == .switchCategory ? target != nil : !extras.isEmpty
+    }
+
+    var canRetrySave: Bool {
+        needsEditorReload ? !isSaving && !newCategory.isMaking : canSave
+    }
+
+    private func recordSaveError(_ error: any Error) {
+        needsEditorReload = (error as? BatchChangeError) == .changed
+        saveError = error.ledgerFailureMessage
+    }
+
+    func handleCategoryOptionsError(_ error: any Error) -> Bool {
+        guard (error as? BatchChangeError) == .changed else { return false }
+        recordSaveError(error)
+        return true
     }
 
     func working(_ work: () async throws -> Void) async {
         isSaving = true
         saveError = nil
         defer { isSaving = false }
-        do { try await work() } catch { saveError = error.ledgerFailureMessage }
+        do { try await work() } catch { recordSaveError(error) }
     }
 
     func checkCategoryOptionsRevision() async throws {
@@ -286,22 +304,45 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
               await phone.ledger.batchObserver().token == selectionRevision else { throw BatchChangeError.changed }
     }
 
-    func categoryOptionsChanged() async { selectionRevision = dashboardStore.currentLedgerRevision }
+    func categoryOptionsChanged() async { _ = await reloadSelection(resetPicks: false) }
+
+    /// The dashboard publishes its rows and ledger revision together. Keep the editor's old binding if the read fails.
+    private func reloadSelection(resetPicks: Bool) async -> Bool {
+        guard let phone = dashboardStore.phone else { return false }
+        let previousDashboardRevision = dashboardStore.revision
+        await dashboardStore.reloadAfterTransactionChange()
+        guard phone === dashboardStore.phone, dashboardStore.revision != previousDashboardRevision,
+              let revision = dashboardStore.currentLedgerRevision else { return false }
+        let liveIDs = Set(dashboardStore.selectionRows(ids).map(\.id))
+        let updated = dashboardStore.selectionSummary(liveIDs)
+        let changed = liveIDs != ids || summary.currentCategory != updated.currentCategory || summary.side != updated.side
+        if changed { currentCategory = updated.currentCategory }
+        ids = liveIDs
+        summary = updated
+        selectionRevision = revision
+        offeredCache = nil
+        if let catalog = phone.catalog {
+            picks.list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)
+        }
+        if resetPicks || changed { picks.begin(mode: mode, extras: []) }
+        return true
+    }
 
     /// Save: Switch moves them (and learns their shops); Add asks first whether to remove them from the list's category.
     func save() async {
         guard canSave, dashboardStore.phone != nil else { return }
         question = nil
         await working {
+            guard let selectionRevision else { throw BatchChangeError.changed }
             switch mode {
             case .switchCategory:
                 guard let target else { return }
-                guard let selectionRevision else { throw BatchChangeError.changed }
                 received(try await dashboardStore.switchCategory(ids: ids, to: target, expectedRevision: selectionRevision,
                     offerOnOtherSide: picks.pickedOtherSide.intersection([target])))
             case .add:
                 let request = try dashboardStore.prepareAddCategories(ids: ids, names: extras,
-                                                                     currentCategory: listCategory,
+                                                                     currentCategory: currentCategory ?? CategoryName.uncategorised,
+                                                                     expectedRevision: selectionRevision,
                                                                      offerOnOtherSide: picks.pickedOtherSide.intersection(extras))
                 if let asked = request.question {
                     self.request = request
@@ -313,7 +354,17 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
         }
     }
 
-    func retrySave() async { await save() }
+    func retrySave() async {
+        guard canRetrySave else { return }
+        if needsEditorReload {
+            await working {
+                guard await reloadSelection(resetPicks: true) else { throw BatchChangeError.changed }
+                needsEditorReload = false
+            }
+        } else {
+            await save()
+        }
+    }
 
     /// "Also remove them from Groceries?": Remove or Keep both, then saved.
     func answerRemoveCurrent(remove: Bool) async {

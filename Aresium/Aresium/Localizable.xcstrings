@@ -432,6 +432,46 @@
         }
       }
     },
+    "%lld bookings couldn't be read." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Buchung konnte nicht gelesen werden."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Buchungen konnten nicht gelesen werden."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld booking couldn't be read."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bookings couldn't be read."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld cash entries" : {
       "localizations" : {
         "de" : {
@@ -1395,6 +1435,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein vergessener Code lässt sich nicht zurücksetzen. Ohne ihn und ohne Face ID kommst du nur wieder hinein, indem du die Aresium-Daten auf diesem iPhone löschst. Exportier deine Daten also vorher."
+          }
+        }
+      }
+    },
+    "A link on this payback no longer fits its payments. Remove that link, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Verknüpfung dieser Rückzahlung passt nicht mehr zu ihren Buchungen. Entferne diese Verknüpfung und versuch es dann noch mal."
           }
         }
       }

@@ -620,11 +620,14 @@ struct PaybackTests {
         try await phone.ledger.injectPaybackForTest(from: "bad-payer", to: "bad-target", amount: "0.001")
         _ = try await phone.setPayback(from: "payer", to: "target", amount: 8)
         for (from, to) in [("bad-payer", "target"), ("payer", "bad-target")] {
-            await #expect(throws: LedgerError.invalidExport("payback link")) {
+            await #expect(throws: PaybackError.unreadableLink) {
                 try await phone.setPayback(from: from, to: to, amount: 5)
             }
         }
         let group = try #require(try await phone.paybackGroup(ids: ["target"]))
+        await #expect(throws: PaybackError.unreadableLink) {
+            try await phone.setPaybacks(group: group, others: ["bad-payer"])
+        }
         _ = try await phone.setPaybacks(group: group, others: ["payer"])
         _ = try await phone.removePayback(from: "bad-payer", to: "bad-target")
         try await storedLinksAreValid(phone)

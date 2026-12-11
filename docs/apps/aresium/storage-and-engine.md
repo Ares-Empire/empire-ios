@@ -18,10 +18,11 @@ version 4, brief 36), bank payments’ own names and merchant name rules (schema
 version 5, brief 43), category sides and other-side offers (schema
 version 6, brief 69), money paid back (version 7), fixed-cost marks (version 8), and import history, pending work,
 key provenance and bank-provided balances (version 9). Version 10 adds import inclusion, balance provenance,
-typed account balances, and deletion gaps.
-`LedgerSchemaCurrent` names the version the app and tests open. Older stores move through each migration stage in order (`LedgerMigrationPlan`; a model change always adds the next version, never edits one in place;
-`ReceiptBookTests` opens a version 1 store, `ReceiptCorrectionTests` a version 2 one, `OwnCategoryLookTests` a version 3
-one). **Own categories' looks** (brief 36, `Model/OwnCategoryLook.swift`): an icon from a word of the name (English and
+typed account balances, and deletion gaps. Brief 426e amended V10 with statement balance breaks.
+`LedgerSchemaCurrent` names the version the app and tests open. `LedgerMigrationPlan` moves older stores through
+each migration stage in order. A model change adds the next version once an uploaded build has saved that schema.
+`ReceiptBookTests` opens a version 1 store, `ReceiptCorrectionTests` a version 2 one, and `OwnCategoryLookTests` a version 3
+one. **Own categories' looks** (brief 36, `Model/OwnCategoryLook.swift`): an icon from a word of the name (English and
 German, matched on word beginnings), else the next unused of a spare set, and a colour no default category has; stored
 with the category when it is made, never two alike while icons are left. **Counting** (briefs 35, 37): own transfers
 never move with a shop's other payments. Import matching uses keys, aliases and the booking evidence below. The counting paths have tests
@@ -109,7 +110,16 @@ Each bank balance observation keeps the import that supplied it. Upgrading a leg
 import that owns the original booking key. The dashboard receives individual import spans, the original admitted
 bookings and balance evidence. Deletion saves the inclusive day range of each consecutive run of removed bookings
 in the account, separately by currency. Those gaps can outlive an account record and travel with a backup. Imports
-deleted before V10 and periods never imported leave no gap record.
+deleted before V10 and periods never imported leave no gap record. Final statement boundaries close each end of an
+unreliable statement's range independently, and readable booking dates widen any closed end. If all booked entries
+have readable dates and the problem is a skipped booking, those dates can close both ends. A statement whose final
+start is after its final end proves neither, so both ends stay open. CAMT takes the earliest final opening and the
+latest final closing day. MT940 pages of one account whose interim closing and next interim opening differ stay one
+chain, and the page after the gap reports a mismatch over the whole chain. An open start is stored as `1900-01-01`;
+the end is the latest of every problem start and end and readable booking day, plus the Gregorian day after import
+when an end is open, so a stored range never ends before it starts. The range applies even when all bookings were
+skipped or the import is left out. Deleting the import saves its range as a deletion gap. Schema 12 backups keep
+both kinds of break, and V9 stores migrate without them.
 
 A file's initial save records pending sorting and receipt matching. Retry preserves its inclusion flag and
 resumes due work. Deletion and merge apply the sort and link effects shown in the confirmation in one save.

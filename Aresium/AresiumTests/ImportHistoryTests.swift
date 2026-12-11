@@ -967,6 +967,8 @@ extension ImportHistoryTests {
         case .migratedV9:
             try await PhoneStoreTests.writeV9(storage, payments: [stored], imports: [record(original, count: 1)], account: account.id)
             phone = try await PhoneTest.backend(storage: storage)
+            let migrated = try #require(try await phone.ledger.importRecords().first)
+            #expect(migrated.id == original && migrated.balanceBreakFirstDay == nil && migrated.balanceBreakLastDay == nil)
             kept = stored.id
         case .restoredSchema11:
             phone = try await PhoneCountingTests.backend()
