@@ -234,7 +234,11 @@ copyright are 1.0's, unchanged so far. **1.1 (build 34) submitted for App Review
 through the API, the owner's yes), release manual; approved 2026-12-11 05:41 and **released 2026-12-11** (the
 owner's yes; `appStoreVersionReleaseRequests` through the API, `READY_FOR_SALE` at once). A new version copies the review notes and contact but **not the
 review attachment**: attach `app-review/aresium-tour-bank.zip` again to each version's `appStoreReviewDetail`
-(`appStoreReviewAttachments` through the API works for the ZIP) before submitting, since the notes point to it.
+(`appStoreReviewAttachments` through the API works for the ZIP) before submitting, since the notes point to it. **1.2 (build 35)**, created
+2026-12-11 through the API: description = 1.1's plus one line for the Accounts page, What's New one line per language,
+the seven screenshots per language (`07-accounts` new), the review ZIP attached again; the owner tried build 35 on the
+phone, then **submitted for App Review on 2026-12-11** (the owner's yes, also to release it once approved), release
+manual.
 
 | Field (limit) | en-US | de-DE |
 |---|---|---|
