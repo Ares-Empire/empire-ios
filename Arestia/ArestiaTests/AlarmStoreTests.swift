@@ -583,10 +583,12 @@ struct AlarmStoreFixture {
     let home: String
     private let route: HomeRoute
 
-    init(route: HomeRoute = .home, loopClock: Deadline.Clock = .continuous) throws {
+    init(route: HomeRoute = .home, loopClock: Deadline.Clock = .continuous, pin: FlatdPin = Flat.pin,
+         turnOffSigner: (any AlarmTurnOffKey)? = nil) throws {
         self.route = route
         let connection = Flat.connection(linked: false)
-        var pairing = Flat.pairing()
+        var pairing = FlatdPairing(baseURL: Flat.base, token: Flat.key, pin: pin,
+                                   id: turnOffSigner == nil ? Flat.id : UUID())
         home = try #require(pairing.baseURL.host())
         let listener = try #require(RemoteListener.parse(url: "https://\(away):8443",
                                                          pin: String(repeating: "cd", count: 32), homePin: pairing.pin))
@@ -597,7 +599,8 @@ struct AlarmStoreFixture {
         transport.answer("GET /api/remote", status: 404)
         store = FlatStore(pairing: pairing, connection: connection, transport: transport, eventSource: events,
                           rediscover: { [] }, paths: { AsyncStream { $0.yield(FlatNetworkPath(wifi: route == .home)) } },
-                          marker: RemoteMarker(read: { true }), loopClock: loopClock, reloadControl: { _ in })
+                          marker: RemoteMarker(read: { true }), loopClock: loopClock,
+                          turnOffSigner: turnOffSigner, reloadControl: { _ in })
     }
 
     func start(with state: FlatAlarm.State, mode: FlatAlarm.Mode? = nil) async throws {

@@ -28,7 +28,15 @@ enum AlarmDisarmHold: Equatable {
     static func check(asked: FlatAlarm, now current: FlatAlarm?, live: Bool) -> AlarmDisarmHold? {
         guard live else { return .noConnection }
         guard let current, current.state == asked.state, current.since == asked.since,
+              current.sinceMicroseconds == asked.sinceMicroseconds,
               current.state.needsOwnerToTurnOff else { return .changed }
+        return nil
+    }
+
+    static func check(challenge: TurnOffChallenge, asked: FlatAlarm, now current: FlatAlarm?,
+                      live: Bool) -> AlarmDisarmHold? {
+        guard live else { return .noConnection }
+        guard let current, challenge.matches(asked), challenge.matches(current) else { return .changed }
         return nil
     }
 }

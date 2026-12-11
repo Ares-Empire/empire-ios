@@ -48,7 +48,10 @@ POST /fake/reset (back to the start state, the names too), GET /fake/requests (h
 The alarm supports leaving, home and away. Use POST /fake/alarm?state=… to stage a card,
 POST /fake/alarm-expire to finish a running exit timer, and POST /fake/online?id=contact:door_1&online=0
 to show an offline contact, or start with --offline-contact. --no-alarm hides the card, --remote-listener refuses disarm,
-and --alarm-report-down simulates unavailable remote alerts.
+and --alarm-report-down simulates unavailable remote alerts. For B447, --turn-off-remote-port starts a second
+loopback TLS listener sharing the alarm and enrolled key. POST /fake/turn-off-grant issues a simulated setup code
+and POST /fake/turn-off-revoke clears the simulated enrolment, both on loopback home only. The fake logs requests
+without their code or signatures.
 """
 from __future__ import annotations
 
@@ -68,6 +71,7 @@ import ssl
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unicodedata
@@ -1040,8 +1044,153 @@ class WebSocket:
         return data
 
 
+class FakeTurnOff:
+    """B447 over the fake's HTTPS listeners. It uses only the fake certificate and simulator keys."""
+
+    path = "/api/alarm/turn-off"
+    states = {"exiting": 1, "armed": 2, "entry": 3, "alarm": 4}
+
+    def __init__(self, flat: Flat, identity_key: Path):
+        self.flat = flat
+        self.identity_key = identity_key
+        self.spki = subprocess.run(
+            ["openssl", "pkey", "-in", str(identity_key), "-pubout", "-outform", "DER"],
+            check=True, capture_output=True,
+        ).stdout
+        self.digest = hashlib.sha256(self.spki).digest()
+        self.generation = 0
+        self.key = None
+        self.grant = None
+        self.nonces = {}
+
+    @staticmethod
+    def micros(value: str) -> int:
+        moment = dt.datetime.fromisoformat(value)
+        delta = moment - dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
+        return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
+
+    @staticmethod
+    def raw_signature(der: bytes) -> bytes:
+        # openssl generated this P-256 DER sequence of two short, positive INTEGERs.
+        end_r = 4 + der[3]
+        return der[4:end_r][-32:].rjust(32, b"\x00") + der[end_r + 2:][-32:].rjust(32, b"\x00")
+
+    def verify(self, spki: bytes, raw: bytes, message: bytes) -> bool:
+        if len(raw) != 64:
+            return False
+
+        def integer(part):
+            part = part.lstrip(b"\x00") or b"\x00"
+            if part[0] & 0x80:
+                part = b"\x00" + part
+            return bytes((2, len(part))) + part
+
+        parts = integer(raw[:32]) + integer(raw[32:])
+        with tempfile.TemporaryDirectory(dir=self.identity_key.parent) as tmp:
+            public = Path(tmp) / "public.der"
+            signature = Path(tmp) / "signature.der"
+            public.write_bytes(spki)
+            signature.write_bytes(bytes((0x30, len(parts))) + parts)
+            return subprocess.run(
+                ["openssl", "dgst", "-sha256", "-keyform", "DER", "-verify", str(public),
+                 "-signature", str(signature)],
+                input=message, capture_output=True,
+            ).returncode == 0
+
+    def status(self) -> dict:
+        return {"enrolled": self.key is not None, "key_id": self.key[0].hex() if self.key else None,
+                "generation": self.generation}
+
+    def issue_grant(self) -> tuple[int, dict]:
+        # Skip Y and Z as well so the code can be typed on either simulator keyboard.
+        code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWX23456789") for _ in range(8))
+        self.grant = (code, time.monotonic() + 600, 0)
+        return 200, {"code": code}
+
+    def revoke(self) -> tuple[int, dict]:
+        self.key = None
+        self.grant = None
+        self.generation += 1
+        return 200, self.status()
+
+    def enrol(self, body: dict) -> tuple[int, dict]:
+        code = body.get("code")
+        if not self.grant or time.monotonic() >= self.grant[1] or code != self.grant[0]:
+            if self.grant:
+                expected, until, tries = self.grant
+                self.grant = (expected, until, tries + 1) if tries < 4 else None
+            return 401, {"error": "Wrong or expired grant code"}
+        try:
+            spki = base64.b64decode(body["spki"], validate=True)
+            signature = base64.b64decode(body["proof"], validate=True)
+            if set(body) != {"code", "spki", "name", "proof"} or not body["name"]:
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            return 400, {"error": "Invalid turn-off enrolment"}
+        key_id = hashlib.sha256(spki).digest()[:8]
+        signed = b"flat-turn-off-enrol-v1" + self.digest + key_id + code.encode("ascii")
+        if not self.verify(spki, signature, signed):
+            return 401, {"error": "Invalid enrolment proof"}
+        self.grant = None
+        self.key = (key_id, spki)
+        self.generation += 1
+        return 200, self.status()
+
+    def challenge(self, remote: bool) -> tuple[int, dict]:
+        now = time.time()
+        self.flat.alarm_tick(now)
+        alarm = self.flat.alarm
+        state = self.states.get(alarm["state"])
+        if state is None:
+            return 409, {"error": "The alarm is off", "alarm": copy.deepcopy(alarm)}
+        expires = self.micros(now_iso(now + 60))
+        if alarm["state"] == "entry" and alarm.get("deadline"):
+            expires = min(expires, self.micros(alarm["deadline"]))
+        since = self.micros(alarm["since"])
+        nonce = secrets.token_bytes(32)
+        fields = struct.pack(">32sBQIQ", nonce, state, since, self.generation, expires)
+        der = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-sign", str(self.identity_key)],
+            input=b"flat-turn-off-challenge-v1" + fields, check=True, capture_output=True,
+        ).stdout
+        self.nonces = {key: value for key, value in self.nonces.items() if value[4] > now * 1_000_000}
+        same_listener = [key for key, value in self.nonces.items() if value[5] == remote]
+        if len(same_listener) >= 2:
+            del self.nonces[same_listener[0]]
+        self.nonces[nonce[:8]] = (nonce, state, since, self.generation, expires, remote)
+        wire = b"\x01" + fields + self.raw_signature(der)
+        return 200, {"challenge": base64.urlsafe_b64encode(wire).rstrip(b"=").decode("ascii"),
+                     "flatd_spki": base64.b64encode(self.spki).decode("ascii"), "alarm": copy.deepcopy(alarm)}
+
+    def turn_off(self, body: dict) -> tuple[int, dict]:
+        refused = 401, {"error": "not verified"}
+        try:
+            encoded = body["response"]
+            wire = base64.b64decode(encoded + "==", altchars=b"-_", validate=True)
+        except (TypeError, KeyError, ValueError):
+            return refused
+        if len(wire) != 82:
+            return refused
+        now = time.time()
+        self.flat.alarm_tick(now)
+        record = self.nonces.pop(wire[10:18], None)
+        if record is None or wire[:2] != b"\x01\x01" or not self.key or self.key[0] != wire[2:10]:
+            return refused
+        nonce, state, since, generation, expires, _ = record
+        signed = b"flat-turn-off-v1\x01" + self.digest + self.key[0] + struct.pack(">I32sBQ", generation, nonce,
+                                                                                state, since)
+        if now * 1_000_000 >= expires or not self.verify(self.key[1], wire[18:], signed):
+            return refused
+        alarm = self.flat.alarm
+        if (generation != self.generation or self.states.get(alarm["state"]) != state
+                or self.micros(alarm["since"]) != since):
+            return 409, {"error": "The alarm or turn-off key has changed", "alarm": copy.deepcopy(alarm)}
+        self.flat.alarm_change("off")
+        return 200, copy.deepcopy(alarm)
+
+
 def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None, remote: dict, arrival,
-                 remote_listener: bool = False):
+                 remote_listener: bool = False, turn_off: FakeTurnOff | None = None):
     sockets: list[WebSocket] = []
 
     def broadcast(event: dict) -> None:
@@ -1135,6 +1284,9 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 return self.answer(200, light) if light else self.answer(404, {"error": "unknown motion light"})
             if url.path == "/fake/motion":
                 return self.fake(url.path, {key: values[0] for key, values in query.items()})
+            if turn_off and flat.alarm_on() and url.path == turn_off.path + "/key":
+                with flat.lock:
+                    return self.answer(200, turn_off.status())
             if url.path == "/api/alarm":
                 with flat.lock:
                     return (self.answer(200, copy.deepcopy(flat.alarm)) if flat.alarm_on()
@@ -1187,6 +1339,21 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 return self.answer(*flat.set_mode(unquote(url.path[len("/api/modes/"):]), active))
             if url.path.startswith("/api/scenes/"):
                 return self.answer(*flat.run_scene(unquote(url.path[len("/api/scenes/"):])))
+            if turn_off and flat.alarm_on():
+                with flat.lock:
+                    if url.path == turn_off.path + "/challenge":
+                        return self.answer(*turn_off.challenge(remote_listener)) if not body else self.answer(400, {"error": "Expected {}"})
+                    if url.path == turn_off.path:
+                        return self.answer(*turn_off.turn_off(body))
+                    if url.path == turn_off.path + "/key":
+                        if remote_listener:
+                            return self.answer(403, {"error": "Home route required"})
+                        return self.answer(*turn_off.enrol(body))
+                    if self.client_address[0] == "127.0.0.1" and not remote_listener:
+                        if url.path == "/fake/turn-off-grant":
+                            return self.answer(*turn_off.issue_grant())
+                        if url.path == "/fake/turn-off-revoke":
+                            return self.answer(*turn_off.revoke())
             if url.path in ("/api/alarm/arm", "/api/alarm/disarm"):
                 if not flat.alarm_on():
                     return self.answer(404, {"error": "no alarm configured"})
@@ -1483,12 +1650,14 @@ def main() -> None:
     parser.add_argument("--alarm-report-down", action="store_true", help="the alarm's report.ok false (no remote alerts)")
     parser.add_argument("--remote-listener", action="store_true",
                         help="answer as flatd's remote listener: turning the alarm off is refused with 403")
+    parser.add_argument("--turn-off-remote-port", type=int,
+                        help="also serve the same fake alarm over a second loopback TLS identity for B447")
     parser.add_argument("--remote-url")
     parser.add_argument("--remote-pin")
     args = parser.parse_args()
     if (args.remote_url is None) != (args.remote_pin is None):
         parser.error("--remote-url and --remote-pin must be set together")
-    if args.port in (8787, 8788):
+    if args.port in (8787, 8788) or args.turn_off_remote_port in (8787, 8788):
         sys.exit("8787 and 8788 are the real flatd's ports; pick another one.")
 
     private = bool(args.viewer or args.devices)
@@ -1529,8 +1698,19 @@ def main() -> None:
             with arrival_lock, args.arrivals.open("a") as log:
                 log.write(json.dumps({"event": event, **details}) + "\n")
 
+    turn_off = FakeTurnOff(flat, key_file)
     remote = {"url": args.remote_url, "spki_sha256": args.remote_pin}
-    handler = make_handler(flat, args.key, args.latency, viewer_file, remote, arrival, args.remote_listener)
+    remote_server = None
+    if args.turn_off_remote_port is not None:
+        remote_key, remote_cert, remote_pin = identity(args.identity_dir / "remote", args.new_identity)
+        remote_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        remote_context.minimum_version = ssl.TLSVersion.TLSv1_2
+        remote_context.load_cert_chain(remote_cert, remote_key)
+        remote_handler = make_handler(flat, args.key, args.latency, viewer_file, remote, arrival, True, turn_off)
+        remote_server = TLSServer(("127.0.0.1", args.turn_off_remote_port), remote_handler, remote_context, arrival)
+        remote = {"url": f"https://127.0.0.1:{remote_server.server_port}", "spki_sha256": remote_pin}
+        threading.Thread(target=remote_server.serve_forever, daemon=True).start()
+    handler = make_handler(flat, args.key, args.latency, viewer_file, remote, arrival, args.remote_listener, turn_off)
     server = TLSServer((args.host, args.port), handler, context, arrival)
     port = server.server_port
 
@@ -1559,6 +1739,9 @@ def main() -> None:
         pass
     finally:
         server.server_close()
+        if remote_server:
+            remote_server.shutdown()
+            remote_server.server_close()
         if bonjour:
             bonjour.terminate()
 

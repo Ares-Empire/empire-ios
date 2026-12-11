@@ -41,6 +41,23 @@ nonisolated enum JSONValue: Codable, Equatable, Sendable {
 
 /// flatd's times: ISO 8601 as Python writes them ("2026-11-19T18:42:05Z", "…05.123456+00:00", "…05+01:00").
 nonisolated enum FlatdDate {
+    /// Parse only whole seconds as a Date, adding the wire's fractional digits as an integer.
+    static func epochMicroseconds(_ text: String) -> UInt64? {
+        var whole = text
+        var micros: UInt64 = 0
+        if let dot = text.firstIndex(of: ".") {
+            let fraction = text[text.index(after: dot)...]
+            let digits = fraction.prefix { $0.isASCII && $0.isNumber }
+            guard (1...6).contains(digits.count),
+                  let value = UInt64(digits.padding(toLength: 6, withPad: "0", startingAt: 0)) else { return nil }
+            micros = value
+            whole = String(text[..<dot]) + fraction.dropFirst(digits.count)
+        }
+        guard let date = parse(whole), let seconds = UInt64(exactly: date.timeIntervalSince1970),
+              seconds <= (UInt64.max - micros) / 1_000_000 else { return nil }
+        return seconds * 1_000_000 + micros
+    }
+
     static func parse(_ text: String) -> Date? {
         let plain = ISO8601DateFormatter()
         plain.formatOptions = [.withInternetDateTime]

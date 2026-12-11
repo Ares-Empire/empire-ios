@@ -101,6 +101,7 @@ private struct FlatRoot: View {
             case .settings:
                 SettingsScreen(app: SettingsApp(name: "Arestia", accent: .arestia), identity: .arestia) {
                     ConnectionSection(store: store, session: session)
+                    if store.alarm != nil { AlarmTurnOffSection(store: store) }
                     #if DEBUG && ARESTIA_GATE
                     GateTimingSection()
                     #endif

@@ -53,11 +53,19 @@ nonisolated struct SPKIPin: Hashable, Sendable, Codable {
               let type = attributes[kSecAttrKeyType] as? String, type == kSecAttrKeyTypeECSECPrimeRandom as String,
               attributes[kSecAttrKeySizeInBits] as? Int == 256,
               let point = SecKeyCopyExternalRepresentation(key, nil) as Data?,
-              point.count == 65, point.first == 0x04 else { return nil }
+              let spki = p256SPKI(point: point) else { return nil }
         // The Security framework gives the bare curve point; the pin is over the whole SubjectPublicKeyInfo, which for
         // P-256 is always this header followed by the point.
-        let digest = SHA256.hash(data: Data(p256Header) + point)
-        return SPKIPin(digest.map { String(format: "%02x", $0) }.joined())
+        return SPKIPin(SHA256.hash(data: spki).map { String(format: "%02x", $0) }.joined())
+    }
+
+    func matches(spki: Data) -> Bool {
+        SHA256.hash(data: spki).map { String(format: "%02x", $0) }.joined() == hex
+    }
+
+    static func p256SPKI(point: Data) -> Data? {
+        guard point.count == 65, point.first == 0x04 else { return nil }
+        return Data(p256Header) + point
     }
 
     /// DER: SEQUENCE { SEQUENCE { OID ecPublicKey, OID prime256v1 }, BIT STRING (65 bytes follow) }.

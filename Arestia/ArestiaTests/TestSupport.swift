@@ -54,9 +54,17 @@ nonisolated final class FakeTransport: PreparingTransport, @unchecked Sendable {
                     guard !Task.isCancelled else { return }
                     await answer.beforeReply?()
                     if let failure = answer.fails { throw URLError(failure) }
-                    let data = try JSONSerialization.data(withJSONObject: answer.body)
+                    let data: Data
+                    let headers: [String: String]?
+                    if let text = answer.body as? String {
+                        data = Data(text.utf8)
+                        headers = ["Content-Type": "text/plain"]
+                    } else {
+                        data = try JSONSerialization.data(withJSONObject: answer.body)
+                        headers = nil
+                    }
                     let response = HTTPURLResponse(url: request.url!, statusCode: answer.status,
-                                                   httpVersion: nil, headerFields: nil)!
+                                                   httpVersion: nil, headerFields: headers)!
                     reply.end(.success(try await transform((data, response))))
                 } catch {
                     reply.end(.failure(error))
