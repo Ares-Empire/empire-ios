@@ -260,15 +260,15 @@ final class DashboardStore {
     }
 
     var emptyNumbersMessage: String {
-        noPaymentCounts ? String(localized: "No payments in the numbers.") : String(localized: "No payments recorded.")
+        everyImportLeftOut ? String(localized: "No payments in the numbers.") : String(localized: "No payments recorded.")
     }
 
-    /// The iPhone has imported payments, but none counts (every import left out, brief 426d): Numbers offers the way to
-    /// Imports. Cash entries and receipts count without an import, so they don't change it (review of 426d, #5): a bank
-    /// payment is a row that is no receipt.
-    var noPaymentCounts: Bool {
-        guard let phone, phone.summary.payments > 0, let dashboard else { return false }
-        return !dashboard.transactions.contains { $0.receiptId == nil }
+    /// Every import with payments is left out (brief 426d), as the card and the empty message say: Numbers offers the way
+    /// to Imports. Read from the imports' state, not from the rows: cash entries and receipts don't change it, nor does a
+    /// booking with no counted row (after today, malformed, in another currency) (review of 426d, #2 and #5).
+    var everyImportLeftOut: Bool {
+        guard phone != nil, let dashboard else { return false }
+        return dashboard.everyImportLeftOut
     }
 
     var currentLedgerRevision: LedgerRevision? { publishedRevision?.1 }

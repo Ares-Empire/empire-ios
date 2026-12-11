@@ -3907,6 +3907,16 @@
         }
       }
     },
+    "Edit your typed balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deinen eingegebenen Kontostand bearbeiten"
+          }
+        }
+      }
+    },
     "End tour" : {
       "localizations" : {
         "de" : {

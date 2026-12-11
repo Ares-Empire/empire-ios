@@ -78,7 +78,7 @@ struct NumbersScreen: View {
                     }
                     // Every import left out while cash entries or receipts still give a month (review of 426d, #5): the way
                     // to Imports, as the empty message has it.
-                    if store.noPaymentCounts, let openImports {
+                    if store.everyImportLeftOut, let openImports {
                         ListCard(symbol: "tray.and.arrow.down", title: String(localized: "No bank payment counts"),
                                  line: String(localized: "Every import with bank payments is left out. Open Imports to take one back in."),
                                  palette: palette, open: openImports)
@@ -96,7 +96,7 @@ struct NumbersScreen: View {
             } else {
                 EmptyMessage(text: store.emptyNumbersMessage, palette: palette)
                 // Every import left out (brief 426d): the way to Imports, where one is taken back in, under the message.
-                let leftOut = openImports != nil && store.noPaymentCounts
+                let leftOut = openImports != nil && store.everyImportLeftOut
                 if leftOut, let openImports {
                     ImportsLink(tint: palette.secondary, action: openImports).padding(.top, -14)
                 }

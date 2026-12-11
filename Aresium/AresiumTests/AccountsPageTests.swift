@@ -203,6 +203,17 @@ struct AccountsPageTests {
         let page = try #require(Self.page(Self.allKnown()))
         let rows = try #require(page.accountsAt("2026-11")?.rows)
         #expect(rows[1].source == .typed && rows[1].sourceLine == "Counted on from what you typed")
+        #expect(rows[1].editsTypedBalance && !rows[0].editsTypedBalance)
+    }
+
+    /// Fix round 2 of 426d (#1): an account with a typed balance has the pen on its row whatever the row counts on: the
+    /// bank's figure (a typed balance the file disagrees with is otherwise out of reach) or none.
+    @Test func everyAccountWithATypedBalanceHasThePen() throws {
+        let page = try #require(Self.page(Self.partial(), typedBalances: ["vr", "tr"]))
+        let rows = try #require(page.accountsAt("2026-11")?.rows)
+        #expect(rows[0].source == .file(day: "2026-11-30") && rows[0].balance == "€4,928.00")
+        #expect(rows.map(\.editsTypedBalance) == [true, true, false])
+        #expect(try #require(Self.page(Self.partial())?.accountsAt("2026-11")?.rows).allSatisfy { !$0.editsTypedBalance })
     }
 
     @Test func monthsStepAndOpenWhereTheyCan() throws {
@@ -279,14 +290,14 @@ struct AccountsPageTests {
 
     // MARK: - made-up projections
 
-    private static func page(_ projection: [String: Any], months: [Month] = [],
+    private static func page(_ projection: [String: Any], months: [Month] = [], typedBalances: Set<String> = [],
                              language: AppLanguage = .english) -> AccountsPage? {
         let data = try? JSONSerialization.data(withJSONObject: projection)
         let accounts = data.flatMap { try? JSONDecoder().decode(AccountsProjection.self, from: $0) }
         let savings = language == .german ? "Sparen & Anlegen" : "Savings & investing"
         let own = language == .german ? "Eigene Umbuchungen" : "Own transfers"
-        return AccountsPage(accounts, names: ["vr": "VR Bank", "tr": "Trade Republic"], months: months,
-                            savings: savings, ownTransfers: own, language: language)
+        return AccountsPage(accounts, names: ["vr": "VR Bank", "tr": "Trade Republic"], typedBalances: typedBalances,
+                            months: months, savings: savings, ownTransfers: own, language: language)
     }
 
     private static func dashboardMonth(_ key: String, leftOut: Bool) -> Month {

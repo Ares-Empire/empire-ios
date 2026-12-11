@@ -91,7 +91,8 @@ nonisolated struct ImportDeletionPlan: Identifiable, Sendable {
     let categories: Int
     let names: Int
     let joinedReceipts: Int
-    let declinedReferences: Int
+    /// The deleted payments some receipt's "None of these" turned down, each counted once.
+    let declinedPayments: Int
     let paidFromReferences: Int
     let paybacks: Int
     let fixedCostMarks: Int
@@ -515,7 +516,8 @@ extension PhoneLedger {
             categories: removed.count { $0.categorySource == .manual || $0.categorySource == .single || !$0.extraCategories.isEmpty },
             names: removed.count { $0.ownName != nil },
             joinedReceipts: receipts.count { $0.paymentID.map(deleted.contains) ?? false },
-            declinedReferences: receipts.reduce(0) { $0 + $1.declined.filter(deleted.contains).count },
+            // Each payment once, however many receipts' "None of these" turned it down (review of 426d, #3).
+            declinedPayments: Set(receipts.flatMap { $0.declined.filter(deleted.contains) }).count,
             paidFromReferences: receipts.count { $0.paidFrom.map(deleted.contains) ?? false },
             paybacks: paybacks, fixedCostMarks: try fixedCostMarks().count { deleted.contains($0.anchor) },
             resorted: sort.changedCategories.count, resortedPaybacks: sort.paybacks,

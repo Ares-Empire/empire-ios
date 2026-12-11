@@ -104,21 +104,32 @@ struct TypedBalanceTests {
         await model.load()
         #expect(model.editable)
         model.amountText = "50"
-        // The save runs up to the ledger's write on the main actor, then waits; this test runs on in that wait.
+        // Fix round 2 of 426d (#6): the write is held on a signal, not caught with a yield. After writing, the store loads
+        // the page again; that load waits here until the test lets it on, while the sheet's work still runs.
+        let work = PhoneWork(try #require(store.phone))
+        func holdTheNextLoad() -> (entered: TestSignal, release: TestSignal) {
+            let entered = TestSignal(), release = TestSignal()
+            work.intercept[.dashboard] = { entered.send(); await release.wait() }
+            return (entered, release)
+        }
+        let savingHold = holdTheNextLoad()
         let saving = Task { await model.save() }
-        await Task.yield()
+        await savingHold.entered.wait()
         #expect(model.working == .save && !model.editable)
+        savingHold.release.send()
         #expect(await saving.value)
         #expect(model.working == nil && model.editable)
 
         let saved = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
                                       language: .english)
         await saved.load()
+        let removingHold = holdTheNextLoad()
         let removing = Task { await saved.remove() }
-        await Task.yield()
+        await removingHold.entered.wait()
         #expect(saved.working == .remove && !saved.editable)
+        removingHold.release.send()
         #expect(await removing.value)
-        #expect(saved.editable)
+        #expect(saved.working == nil && saved.editable)
     }
 
     @Test func removeOnlyForASavedBalanceAndNoDayAfterToday() async throws {

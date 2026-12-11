@@ -165,7 +165,7 @@ struct ImportWordingTests {
                              declined: Int = 0, paidFrom: Int = 0, paybacks: Int = 0, marks: Int = 0,
                              resorted: Int = 0) -> ImportDeletionPlan {
         ImportDeletionPlan(id: UUID(), token: LedgerRevision(ledger: UUID(), revision: 1), deleted: deleted, shared: 0,
-                           categories: categories, names: names, joinedReceipts: joined, declinedReferences: declined,
+                           categories: categories, names: names, joinedReceipts: joined, declinedPayments: declined,
                            paidFromReferences: paidFrom, paybacks: paybacks, fixedCostMarks: marks, resorted: resorted,
                            resortedPaybacks: [])
     }

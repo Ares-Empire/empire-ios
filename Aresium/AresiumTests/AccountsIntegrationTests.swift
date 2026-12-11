@@ -566,11 +566,11 @@ struct AccountsIntegrationTests {
         ])
         let store = DashboardStore(phone: phone)
         await store.reload()
-        #expect(!store.noPaymentCounts)
+        #expect(!store.everyImportLeftOut)
         for file in try await phone.export().imports { try await phone.setImportLeftOut(file.id, to: true) }
         await store.reload()
         #expect(store.currentMonth == nil && store.dashboard?.transactions.isEmpty == true)
-        #expect(store.noPaymentCounts && store.emptyNumbersMessage == "No payments in the numbers.")
+        #expect(store.everyImportLeftOut && store.emptyNumbersMessage == "No payments in the numbers.")
 
         // September is left out with its import; October has no import at all.
         _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 4.03, date: cashDay,
@@ -582,7 +582,62 @@ struct AccountsIntegrationTests {
         // In left-out September Numbers has no month (the empty message, "No payments recorded." before the fix); in
         // October the cash entry makes a month (the card under it).
         #expect(store.currentMonth?.key == (cashDay.hasPrefix("2026-09") ? nil : "2026-10"))
-        #expect(store.noPaymentCounts && store.emptyNumbersMessage == "No payments in the numbers.")
+        #expect(store.everyImportLeftOut && store.emptyNumbersMessage == "No payments in the numbers.")
+    }
+
+    /// Fix round 2 of 426d (#2): the card says every import with bank payments is left out, so that is what it reads,
+    /// not whether a bank row shows. An included import whose only booking is after today has no row yet: no card.
+    @Test func anIncludedImportWithOnlyALaterBookingOffersNoImportsCard() async throws {
+        let phone = try await PhoneCountingTests.backend()   // today 2026-10-30
+        _ = try await phone.importFiles([
+            PhoneTest.vrBank([("05.11.2026", "Fictional books", "Books", -1234)], name: "november.csv")
+        ])
+        _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 4.03, date: "2026-10-04",
+                                                       what: "Fictional books"))
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let dashboard = try #require(store.dashboard)
+        #expect(phone.summary.payments == 1)
+        #expect(dashboard.transactions.allSatisfy { $0.receiptId != nil })   // the booking after today has no row
+        #expect(store.currentMonth?.key == "2026-10")
+        #expect(!store.everyImportLeftOut && store.emptyNumbersMessage == "No payments recorded.")
+
+        // Left out, the same import gives the card.
+        for file in try await phone.export().imports { try await phone.setImportLeftOut(file.id, to: true) }
+        await store.reload()
+        #expect(store.everyImportLeftOut)
+    }
+
+    /// Fix round 2 of 426d (#1), through the bundled engine: a typed balance the bank's file disagrees with on its day
+    /// breaks the graph there, while the month's end still counts on the file. The row shows the file's figure with the
+    /// pen, which opens that typed balance, so it can be changed or removed.
+    @Test func aTypedBalanceTheFileDisagreesWithStaysReachableFromItsRow() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let imported = try #require(try await phone.importFiles([statement(checked: true)]).first)
+        let accountID = try #require(imported.accountID)
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        func row() -> AccountsPage.Row? {
+            store.accountsPage(language: .english)?.accountsAt("2026-10")?.rows.first { $0.id == accountID }
+        }
+        let before = try #require(row())
+        #expect(before.source == .file(day: "2026-10-03") && !before.editsTypedBalance)
+
+        // The file has €87.66 after 2 October's booking; the person typed €5.00 more for that day.
+        let typed = TypedBalance(day: "2026-10-02", cents: 9_266)
+        try await store.setTypedBalance(typed, accountID: accountID, matching: try #require(store.currentLedgerRevision))
+        let accounts = try #require(store.dashboard?.accounts)
+        #expect(accounts.absolutePoints.contains { $0.asOf == "2026-10-02" && $0.totalCents == nil })
+        let shown = try #require(row())
+        #expect(shown.source == .file(day: "2026-10-03") && shown.balance == "€107.67")
+        #expect(shown.editsTypedBalance)
+
+        // The pen opens the sheet on that typed balance.
+        let sheet = TypedBalanceModel(accountID: shown.id, name: shown.name, store: store, language: .english)
+        await sheet.load()
+        #expect(sheet.existing == typed && sheet.amountText == "92.66" && sheet.day == "2026-10-02")
+        #expect(await sheet.remove())
+        #expect(row()?.editsTypedBalance == false)
     }
 
     @Test func accountsErrorKeepsTheMonthResultAvailable() async throws {

@@ -222,24 +222,29 @@ private struct AccountRow: View {
         .accessibilityIdentifier("account-\(row.id)")
     }
 
-    /// Where the balance comes from; a typed one with the pen, which opens the typed-balance sheet.
+    /// Where the balance comes from; with the pen while the account has a typed balance, also when the figure shown comes
+    /// from a bank's file (review of 426d, #1): the pen opens the typed-balance sheet on it.
     @ViewBuilder private var source: some View {
-        if let line = row.sourceLine {
-            if row.source == .typed {
-                Button(action: typeBalance) {
-                    // The pen ends the words' last line, as they wrap at the larger sizes.
-                    Text("\(Text(verbatim: line)) \(Text(Image(systemName: "pencil")))")
-                        .font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
-                        .contentShape(Rectangle())
-                        .minimumTapArea()
+        if row.editsTypedBalance {
+            Button(action: typeBalance) {
+                // The pen ends the words' last line, as they wrap at the larger sizes.
+                Group {
+                    if let line = row.sourceLine {
+                        Text("\(Text(verbatim: line)) \(Text(Image(systemName: "pencil")))")
+                    } else {
+                        Text(Image(systemName: "pencil"))
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: line))
-                .accessibilityHint(Text("Type balance"))
-                .accessibilityIdentifier("typedBalance-\(row.id)")
-            } else {
-                Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
+                .font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
+                .contentShape(Rectangle())
+                .minimumTapArea()
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: [row.sourceLine, String(localized: "Edit your typed balance")]
+                .compactMap { $0 }.joined(separator: ", ")))
+            .accessibilityIdentifier("typedBalance-\(row.id)")
+        } else if let line = row.sourceLine {
+            Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
         }
     }
 }

@@ -51,6 +51,10 @@ nonisolated struct AccountsPage {
         let source: Source
         /// The source's words; nil for `.unnamed`.
         let sourceLine: String?
+        /// The pen, which opens the typed-balance sheet: the account has a typed balance, also when the figure shown
+        /// comes from a bank's file (a typed balance the file disagrees with breaks the graph and must stay reachable,
+        /// review of 426d #1).
+        let editsTypedBalance: Bool
         /// The month's change, signed, under the balance or the button: there for unknown accounts too.
         let change: String
         /// VoiceOver: "plus €524.00 in November".
@@ -74,6 +78,8 @@ nonisolated struct AccountsPage {
     /// The months, oldest first (`YYYY-MM`).
     let keys: [String]
     private let names: [String: String]
+    /// The accounts that have a typed balance (`Dashboard.typedBalanceAccounts`).
+    private let typedBalances: Set<String>
     private let dashboardMonths: [String: Month]
     /// The two categories' names as the person's categories show them (the engine's catalog).
     private let savings: String
@@ -82,12 +88,13 @@ nonisolated struct AccountsPage {
 
     /// nil: the accounts are unavailable (no projection, an engine failure such as `reconciliationMismatch`, or no month);
     /// the page then shows that state and never a part of the card.
-    init?(_ accounts: AccountsProjection?, names: [String: String], months: [Month], savings: String,
-          ownTransfers: String, language: AppLanguage = .current) {
+    init?(_ accounts: AccountsProjection?, names: [String: String], typedBalances: Set<String> = [], months: [Month],
+          savings: String, ownTransfers: String, language: AppLanguage = .current) {
         guard let accounts, accounts.error == nil, !accounts.months.isEmpty else { return nil }
         self.accounts = accounts
         keys = accounts.months.keys.sorted()
         self.names = names
+        self.typedBalances = typedBalances
         dashboardMonths = Dictionary(months.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         self.savings = savings
         self.ownTransfers = ownTransfers
@@ -269,6 +276,7 @@ nonisolated struct AccountsPage {
             return Row(id: row.accountId, name: names[row.accountId] ?? language.string("Account"),
                        balance: row.balanceCents.map { Self.preciseBalance($0, language: language) }, source: source,
                        sourceLine: sourceLine(source),
+                       editsTypedBalance: source == .typed || typedBalances.contains(row.accountId),
                        change: Self.preciseSigned(row.changeCents, language: language),
                        spokenChange: language.string("\(change) in \(monthName)"))
         }
@@ -420,7 +428,8 @@ extension DashboardStore {
             ?? language.string("Savings & investing")
         let ownTransfers = catalog?.category(CategoryCatalog.ownTransfers)?.name(in: language)
             ?? language.string("Own transfers")
-        return AccountsPage(dashboard.accounts, names: dashboard.accountNames, months: dashboard.months, savings: savings,
+        return AccountsPage(dashboard.accounts, names: dashboard.accountNames,
+                            typedBalances: dashboard.typedBalanceAccounts, months: dashboard.months, savings: savings,
                             ownTransfers: ownTransfers, language: language)
     }
 }
