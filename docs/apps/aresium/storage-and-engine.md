@@ -112,9 +112,12 @@ bookings and balance evidence. Deletion saves the inclusive day range of each co
 in the account, separately by currency. Those gaps can outlive an account record and travel with a backup. Imports
 deleted before V10 and periods never imported leave no gap record. Final statement boundaries close each end of an
 unreliable statement's range independently, and readable booking dates widen any closed end. If all booked entries
-have readable dates and the problem is a skipped booking, those dates can close both ends. An open start is stored
-as `1900-01-01` and an open end as the Gregorian day after import, or the file's latest booking day when that is
-later. The range applies even when all bookings were
+have readable dates and the problem is a skipped booking, those dates can close both ends. A statement whose final
+start is after its final end proves neither, so both ends stay open. CAMT takes the earliest final opening and the
+latest final closing day. MT940 pages of one account whose interim closing and next interim opening differ stay one
+chain, and the page after the gap reports a mismatch over the whole chain. An open start is stored as `1900-01-01`;
+the end is the latest of every problem start and end and readable booking day, plus the Gregorian day after import
+when an end is open, so a stored range never ends before it starts. The range applies even when all bookings were
 skipped or the import is left out. Deleting the import saves its range as a deletion gap. Schema 12 backups keep
 both kinds of break, and V9 stores migrate without them.
 
