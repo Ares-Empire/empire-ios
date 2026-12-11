@@ -61,7 +61,7 @@ private struct AlarmTurnOffSetupScreen: View {
                         .padding(.horizontal, 16).frame(minHeight: 52).glassCard()
                         .disabled(store.isSettingUpTurnOff)
                         .onChange(of: code) { _, value in
-                            code = AlarmTurnOffSetup.code(value)
+                            if value.count > 8 { code = String(value.prefix(8)) }
                             if !value.isEmpty { result = nil }
                         }
                     if let message = problem?.message {
@@ -71,7 +71,7 @@ private struct AlarmTurnOffSetupScreen: View {
                         BusyLabel(text: Text("Set up"), busy: store.isSettingUpTurnOff)
                     }
                     .buttonStyle(FormButtonStyle(accent: .arestia, busy: store.isSettingUpTurnOff))
-                    .disabled(code.count != 8 || store.isSettingUpTurnOff || store.activeRoute != .home)
+                    .disabled(AlarmTurnOffSetup.code(code).count != 8 || store.isSettingUpTurnOff || store.activeRoute != .home)
                 }
                 .padding(18)
             }
@@ -93,7 +93,7 @@ private struct AlarmTurnOffSetupScreen: View {
 
     private func submit() {
         enteringCode = false
-        let submitted = code
+        let submitted = AlarmTurnOffSetup.code(code)
         code = ""
         Task {
             let outcome = await store.setupTurnOffKey(code: submitted)
