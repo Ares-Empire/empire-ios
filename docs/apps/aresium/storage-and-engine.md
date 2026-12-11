@@ -110,10 +110,13 @@ Each bank balance observation keeps the import that supplied it. Upgrading a leg
 import that owns the original booking key. The dashboard receives individual import spans, the original admitted
 bookings and balance evidence. Deletion saves the inclusive day range of each consecutive run of removed bookings
 in the account, separately by currency. Those gaps can outlive an account record and travel with a backup. Imports
-deleted before V10 and periods never imported leave no gap record. An import with an unreliable bank statement
-keeps the affected day range even when all bookings were skipped or the import is left out. Accounts breaks across
-that range, and deleting the import saves the range as a deletion gap. Schema 12 backups keep both kinds of break,
-and V9 stores migrate without them.
+deleted before V10 and periods never imported leave no gap record. Final statement boundaries close each end of an
+unreliable statement's range independently, and readable booking dates widen any closed end. If all booked entries
+have readable dates and the problem is a skipped booking, those dates can close both ends. An open start is stored
+as `1900-01-01` and an open end as the Gregorian day after import, or the file's latest booking day when that is
+later. The range applies even when all bookings were
+skipped or the import is left out. Deleting the import saves its range as a deletion gap. Schema 12 backups keep
+both kinds of break, and V9 stores migrate without them.
 
 A file's initial save records pending sorting and receipt matching. Retry preserves its inclusion flag and
 resumes due work. Deletion and merge apply the sort and link effects shown in the confirmation in one save.

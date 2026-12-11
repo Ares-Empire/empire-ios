@@ -115,23 +115,20 @@ extension PhoneLedger {
         let problems = file.statementProblems ?? []
         guard !file.transactions.isEmpty || !problems.isEmpty else { return added }
         let stored = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == accountID }))
-        var breakDays: [String] = []
+        var breakFirstDay: String?, breakLastDay: String?
         if !problems.isEmpty {
-            breakDays = file.transactions.map(\.day).filter(LedgerExport.isDay)
-            var needsFallback = false
-            for problem in problems {
-                if let first = problem.firstDay, let last = problem.lastDay,
-                   LedgerExport.isDay(first), LedgerExport.isDay(last), first <= last {
-                    breakDays.append(contentsOf: [first, last])
-                } else {
-                    needsFallback = true
-                }
-            }
-            if needsFallback {
-                breakDays.append(LedgerExport.day(date))
-                if let earliest = stored.lazy.map(\.bookingDate).filter(LedgerExport.isDay).min() {
-                    breakDays.append(earliest)
-                }
+            let bookingDays = file.transactions.map(\.day).filter(LedgerExport.isDay)
+            let starts = problems.compactMap(\.firstDay).filter(LedgerExport.isDay)
+            let ends = problems.compactMap(\.lastDay).filter(LedgerExport.isDay)
+            breakFirstDay = starts.count == problems.count ? (starts + bookingDays).min() : LedgerExport.openBreakStart
+            if ends.count == problems.count {
+                breakLastDay = (ends + bookingDays).max()
+            } else {
+                // An open end covers the day after import, and any later day the file itself books on (a future
+                // value date), since the statement runs at least that far.
+                let calendar = ReceiptDay.calendar
+                let nextDay = calendar.date(byAdding: .day, value: 1, to: date) ?? date
+                breakLastDay = ([LedgerExport.day(nextDay, calendar: calendar)] + ends + bookingDays).max()
             }
         }
         let rows = file.transactions.map { txn in
@@ -275,7 +272,7 @@ extension PhoneLedger {
             added.added = added.newIDs.count
             let record = LedgerImport(id: attemptID, account: accountID, fileName: fileName, importedAt: date,
                                       earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked,
-                                      balanceBreakFirstDay: breakDays.min(), balanceBreakLastDay: breakDays.max(),
+                                      balanceBreakFirstDay: breakFirstDay, balanceBreakLastDay: breakLastDay,
                                       skippedBookedCount: file.skippedBookedCount)
             modelContext.insert(StoredImport(record))
             if !rows.isEmpty {

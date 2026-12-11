@@ -121,7 +121,7 @@ struct AccountsIntegrationTests {
     }
 
     @Test(arguments: [false, true])
-    func allSkippedRecordsTheImportAndUsesAccountHistoryWhenUndated(hasHistory: Bool) async throws {
+    func allSkippedRecordsTheImportWithOpenEnds(hasHistory: Bool) async throws {
         let phone = try await PhoneCountingTests.backend()
         if hasHistory { _ = try await phone.importFiles([statement(checked: true)]) }
         let file = camt("<Ntry><Amt Ccy=\"EUR\">unreadable</Amt></Ntry>")
@@ -129,14 +129,13 @@ struct AccountsIntegrationTests {
         let result = try #require(try await phone.importFiles(attempts: [attempt]).first)
         #expect(result.added == 0 && result.skippedBookedCount == 1 && result.accountID != nil)
         let record = try #require(try await phone.export().imports.first { $0.id == attempt.id })
-        let importedDay = LedgerExport.day(record.importedAt)
-        let storedDay = hasHistory ? "2026-10-02" : importedDay
-        #expect(record.balanceBreakFirstDay == min(storedDay, importedDay))
-        #expect(record.balanceBreakLastDay == max(storedDay, importedDay))
+        let nextDay = try #require(ReceiptDay.calendar.date(byAdding: .day, value: 1, to: record.importedAt))
+        #expect(record.balanceBreakFirstDay == "1900-01-01")
+        #expect(record.balanceBreakLastDay == LedgerExport.day(nextDay))
         let replay = try #require(try await phone.importFiles(attempts: [attempt]).first)
         #expect(replay.replayedAttempt && replay.skippedBookedCount == 1)
         #expect(try await phone.export().imports.filter { $0.id == attempt.id }.count == 1)
-        if hasHistory, importedDay >= "2026-10-03" {
+        if hasHistory, LedgerExport.day(nextDay) >= "2026-10-03" {
             #expect(try await phone.dashboard().accounts?.latest.totalCents == nil)
         }
     }
@@ -172,6 +171,7 @@ struct AccountsIntegrationTests {
         }
     }
 
+    // design row 22
     @Test func undatedStatementUsesGregorianDaysAndRestores() async throws {
         let phone = try await PhoneCountingTests.backend()
         _ = try await phone.importFiles([statement(checked: true)])
@@ -189,13 +189,181 @@ struct AccountsIntegrationTests {
                                        attemptID: id, at: date)
         let backup = try await phone.export()
         let marked = try #require(backup.imports.first { $0.id == id })
-        #expect(marked.balanceBreakFirstDay == "2026-10-02")
-        #expect(marked.balanceBreakLastDay == "2026-10-10")
+        #expect(LedgerExport.isDay(LedgerExport.openBreakStart))
+        #expect(marked.balanceBreakFirstDay == "1900-01-01")
+        #expect(marked.balanceBreakLastDay == "2026-10-11")
         let restored = try await PhoneCountingTests.backend(engine: phone.engine)
         try await restored.restore(backup.encoded())
         let restoredRecord = try #require(try await restored.export().imports.first { $0.id == id })
         #expect(restoredRecord.balanceBreakFirstDay == marked.balanceBreakFirstDay)
         #expect(restoredRecord.balanceBreakLastDay == marked.balanceBreakLastDay)
+    }
+
+    private func mt940(_ body: String, name: String = "statement.sta") -> ImportFile {
+        ImportFile(name: name, data: Data("""
+            :20:FICT
+            :25:DE55120300000000556699
+            \(body)
+            -
+
+            """.utf8))
+    }
+
+    private var septemberFinalPage: ImportFile {
+        mt940("""
+            :60M:C260930EUR100,00
+            :61:260999D5,00NMSCNONREF
+            :61:260920D10,00NMSCNONREF
+            :62F:C260930EUR90,00
+            """)
+    }
+
+    private func importAtSeptemberEnd(_ file: ImportFile) async throws -> LedgerImport {
+        let phone = try await PhoneCountingTests.backend()
+        let read = try await phone.engine.readBankFile(file.data, layouts: [])
+        let date = try #require(ReceiptDay.date("2026-09-30"))
+        _ = try await phone.ledger.add(read, account: AccountKey.account(for: read), fileName: file.name, at: date)
+        return try #require(try await phone.export().imports.first)
+    }
+
+    // design row 2
+    @Test func standaloneFinalPageStoresAnOpenStart() async throws {
+        let record = try await importAtSeptemberEnd(septemberFinalPage)
+        #expect(record.balanceBreakFirstDay == "1900-01-01")
+        #expect(record.balanceBreakLastDay == "2026-09-30")
+    }
+
+    // design row 3
+    @Test func standaloneFirstPageStoresTheDayAfterImportAsItsEnd() async throws {
+        let file = mt940("""
+            :60F:C260901EUR100,00
+            :61:260999D5,00NMSCNONREF
+            :62M:C260930EUR100,00
+            """)
+        let record = try await importAtSeptemberEnd(file)
+        #expect(record.balanceBreakFirstDay == "2026-09-01")
+        #expect(record.balanceBreakLastDay == "2026-10-01")
+    }
+
+    // design row 4
+    @Test func standaloneMiddlePageStoresTwoOpenEnds() async throws {
+        let file = mt940("""
+            :60M:C260915EUR100,00
+            :61:260920D10,00NMSCNONREF
+            :62M:C260930EUR89,00
+            """)
+        let record = try await importAtSeptemberEnd(file)
+        #expect(record.balanceBreakFirstDay == "1900-01-01")
+        #expect(record.balanceBreakLastDay == "2026-10-01")
+    }
+
+    // Lead addition to design row 4: a booking dated after the day after import extends the open end to it.
+    @Test func openEndReachesALaterBookingInTheFile() async throws {
+        let file = mt940("""
+            :60M:C260915EUR100,00
+            :61:261005D10,00NMSCNONREF
+            :62M:C260930EUR89,00
+            """)
+        let record = try await importAtSeptemberEnd(file)
+        #expect(record.balanceBreakFirstDay == "1900-01-01")
+        #expect(record.balanceBreakLastDay == "2026-10-05")
+    }
+
+    // design row 18
+    @Test func zipWithAnOpenMemberStoresAnOpenStart() async throws {
+        // The archive contains two made-up MT940 members for the same account. closed.sta mismatches between
+        // September 1 and 15, and open.sta is the final page above. Packed with the engine's fflate library.
+        let data = try #require(Data(base64Encoded: """
+            UEsDBBQAAAAIACYoi10upPzrUQAAAGsAAAAKAAAAY2xvc2VkLnN0YS2KQQqAMAwE732LwiaaQHKt
+            LXiwQtX/f8UUuredGWd4PfObnMWPIkKMDXMiqmbJFdUzKwxUvk7AAgQlH4xwSPx2PbndrZcahmdP
+            Er3tI1/TD1BLAwQUAAAACAAmKItdFrTk7VgAAACGAAAACAAAAG9wZW4uc3RhVYxLCoAwDET3PYvC
+            NJJAsu0HXLRC1ftfxVZEdHYzb3hGsLyGwxmxxcTsCQueMIuoOhMUCyTQBelsHpiAvnobm2rk3mvZ
+            Q91qS/klhOjH9Ycof1R6m2Z3AVBLAQIUABQAAAAIACYoi10upPzrUQAAAGsAAAAKAAAAAAAAAAAA
+            AAAAAAAAAABjbG9zZWQuc3RhUEsBAhQAFAAAAAgAJiiLXRa05O1YAAAAhgAAAAgAAAAAAAAAAAAA
+            AAAAeQAAAG9wZW4uc3RhUEsFBgAAAAACAAIAbgAAAPcAAAAAAA==
+            """, options: .ignoreUnknownCharacters))
+        let phone = try await PhoneCountingTests.backend()
+        let read = try await phone.engine.readBankFile(data, layouts: [])
+        let problems = try #require(read.statementProblems)
+        #expect(problems.count == 2)
+        #expect(problems.contains { $0.firstDay == "2026-09-01" && $0.lastDay == "2026-09-15" })
+        #expect(problems.contains { $0.firstDay == nil && $0.lastDay == "2026-09-30" })
+        _ = try await phone.importFiles([ImportFile(name: "september.zip", data: data)])
+        let record = try #require(try await phone.export().imports.first)
+        #expect(record.balanceBreakFirstDay == "1900-01-01")
+        #expect(record.balanceBreakLastDay == "2026-09-30")
+    }
+
+    private func importAugustAnchor(into phone: PhoneBackend, account: String) async throws {
+        let august = camt(balance("OPBD", "101.00") + balance("CLBD", "100.00")
+                          + entry("2026-08-31", amount: "1.00", ref: "FICT-AUGUST"))
+        _ = try await phone.importFiles([august])
+        let booking = try #require(try await phone.export().payments.first { $0.bookingDate == "2026-08-31" })
+        #expect(booking.account == account && booking.balanceEvidence?.first?.calculated == true)
+    }
+
+    // design row 19
+    @Test func anOpenStartCoversAnOlderStatementImportedLater() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let result = try #require(try await phone.importFiles([septemberFinalPage]).first)
+        let account = try #require(result.accountID)
+        try await importAugustAnchor(into: phone, account: account)
+        let days = try #require(try await phone.dashboard().byMonth["2026-09"]?.dayBalance)
+        #expect(days.count == 30 && days.allSatisfy { $0 == nil })
+    }
+
+    // design row 20
+    @Test func reimportSuppliesTwoBreaksForTwoRecords() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let first = ImportAttempt(file: septemberFinalPage), second = ImportAttempt(file: septemberFinalPage)
+        let results = try await phone.importFiles(attempts: [first, second])
+        #expect(results.map(\.added) == [1, 0] && results.map(\.already) == [0, 1])
+        let backup = try await phone.export()
+        #expect(Set(backup.imports.map(\.id)) == [first.id, second.id])
+        let counted = try await phone.ledger.countedPayments()
+        let context = try await phone.ledger.enginePhoneLedger(counted: counted, stored: backup.payments,
+            accounts: backup.accounts, admission: PaymentAdmission(backup.imports))
+        let breaks = context.balanceBreaks.filter { $0.reason == .unreliableStatement }
+        #expect(breaks.count == 2 && breaks.allSatisfy {
+            $0.firstDay == "1900-01-01" && $0.lastDay == "2026-09-30"
+        })
+    }
+
+    // design row 21
+    @Test func deletingAnOpenStartKeepsItsGapThroughBackup() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let attempt = ImportAttempt(file: septemberFinalPage)
+        let result = try #require(try await phone.importFiles(attempts: [attempt]).first)
+        let account = try #require(result.accountID)
+        try await importAugustAnchor(into: phone, account: account)
+        let plan = try await phone.deletionPlan(attempt.id)
+        try await phone.deleteImport(attempt.id, plan: plan)
+
+        let backup = try await phone.export()
+        #expect(backup.deletionGaps.contains(DeletionGap(account: account, currency: "EUR",
+                                                         firstDay: "1900-01-01", lastDay: "2026-09-30")))
+        let restored = try await PhoneCountingTests.backend(engine: phone.engine)
+        try await restored.restore(backup.encoded())
+        #expect(try await restored.export().deletionGaps == backup.deletionGaps)
+        for backend in [phone, restored] {
+            let accounts = try #require(try await backend.dashboard().accounts)
+            let september = try #require(accounts.months["2026-09"])
+            #expect(september.knownCount == 0 && september.totalCents == nil)
+            let points = accounts.absolutePoints.filter { $0.asOf.hasPrefix("2026-09") }
+            #expect(!points.isEmpty && points.allSatisfy { $0.totalCents == nil })
+        }
+    }
+
+    // design row 24
+    @Test func cleanCamtAndChainedMt940StoreNoBreak() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let first = mt940(":60F:C260901EUR100,00\n:62M:C260930EUR100,00")
+        let final = mt940(":60M:C260930EUR100,00\n:61:260920D10,00NMSCNONREF\n:62F:C260930EUR90,00")
+        let chain = ImportFile(name: "september.sta", data: first.data + final.data)
+        let results = try await phone.importFiles([chain, statement(checked: true)])
+        #expect(results.map(\.added) == [1, 2])
+        let records = try await phone.export().imports
+        #expect(records.count == 2 && records.allSatisfy { $0.balanceBreakFirstDay == nil && $0.balanceBreakLastDay == nil })
     }
 
     @Test(arguments: [11, 12], [false, true])

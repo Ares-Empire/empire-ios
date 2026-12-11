@@ -15,6 +15,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     /// The versions `decode` reads.
     static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
+    static let openBreakStart = "1900-01-01"
 
     var app = Self.appName
     var schema = Self.currentSchema

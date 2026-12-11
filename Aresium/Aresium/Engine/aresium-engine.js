@@ -13036,17 +13036,19 @@ var __AresiumEngine = (() => {
     const end = keys[svwz + 1]?.index ?? text3.length;
     return cleanText(text3.slice(start, end));
   }
-  function statementProblem(reason, bookingDays, openingDay, closingDay) {
-    const declared = openingDay !== null && closingDay !== null;
-    if (!declared && (reason === "mismatch" || bookingDays.includes(null))) return { reason };
-    const days = declared ? [openingDay, closingDay, ...bookingDays] : bookingDays;
-    let firstDay, lastDay;
-    for (const day2 of days) {
+  function statementProblem(reason, bookingDays, start, end) {
+    const allDated = reason === "skippedBooked" && !bookingDays.includes(null);
+    let firstDay = start, lastDay = end;
+    for (const day2 of bookingDays) {
       if (!day2) continue;
-      if (firstDay === void 0 || day2 < firstDay) firstDay = day2;
-      if (lastDay === void 0 || day2 > lastDay) lastDay = day2;
+      if (firstDay === null || day2 < firstDay) firstDay = day2;
+      if (lastDay === null || day2 > lastDay) lastDay = day2;
     }
-    return firstDay === void 0 ? { reason } : { reason, firstDay, lastDay };
+    return {
+      reason,
+      ...(start !== null || allDated) && firstDay !== null ? { firstDay } : {},
+      ...(end !== null || allDated) && lastDay !== null ? { lastDay } : {}
+    };
   }
 
   // src/engine/readers/table.ts
@@ -14237,7 +14239,8 @@ var __AresiumEngine = (() => {
       const balance = {
         amount: sign === "CRDT" || sign === "DBIT" ? signedAmount(bal) : null,
         currency: amountCurrency(bal),
-        day: dayOf2(bal.Dt?.Dt ?? bal.Dt?.DtTm)
+        day: dayOf2(bal.Dt?.Dt ?? bal.Dt?.DtTm),
+        intermediate: textOf2(bal.Tp?.SubTp?.Cd).toUpperCase() === "INTM"
       };
       if (code === "CLBD") out.closing = balance;
       else out.opening ?? (out.opening = balance);
@@ -14275,8 +14278,10 @@ var __AresiumEngine = (() => {
       const { opening, closing: closing2 } = balances(stmt);
       const from2 = dayOf2(stmt.FrToDt?.FrDtTm ?? stmt.FrToDt?.FrDt);
       const to = dayOf2(stmt.FrToDt?.ToDtTm ?? stmt.FrToDt?.ToDt);
-      const firstDay = from2 && to ? from2 : opening?.day ?? null;
-      const lastDay = from2 && to ? to : closing2?.day ?? null;
+      const openingDay = opening?.intermediate ? null : opening?.day ?? null;
+      const closingDay = closing2?.intermediate ? null : closing2?.day ?? null;
+      const firstDay = from2 && openingDay ? from2 < openingDay ? from2 : openingDay : from2 ?? openingDay;
+      const lastDay = to && closingDay ? to > closingDay ? to : closingDay : to ?? closingDay;
       const bookingDays = [];
       const statementCurrency = currencyCode(textOf2(stmt.Acct?.Ccy)) ?? currency;
       let skippedBooked = false;
@@ -14721,6 +14726,7 @@ ${line}`;
     let statement = -1;
     const openings = /* @__PURE__ */ new Map(), closings = /* @__PURE__ */ new Map();
     const accountIds = /* @__PURE__ */ new Set(), unreadableStatements = /* @__PURE__ */ new Map();
+    const pageAccounts = /* @__PURE__ */ new Map();
     const bookings = /* @__PURE__ */ new Map();
     const dates = /* @__PURE__ */ new Map();
     const fundsCodes = /* @__PURE__ */ new Map();
@@ -14748,7 +14754,9 @@ ${line}`;
       }
       if (field2.tag === "25") {
         const value = field2.value.trim();
-        accountIds.add(value.replace(/\s/g, "").toUpperCase());
+        const accountID = value.replace(/\s/g, "").toUpperCase();
+        accountIds.add(accountID);
+        pageAccounts.set(statement, accountID);
         iban ?? (iban = findIban(value));
         accountNumber || (accountNumber = value.split("/").pop().replace(/[^0-9]/g, ""));
       } else if (field2.tag === "60F" || field2.tag === "60M" || field2.tag === "62F" || field2.tag === "62M") {
@@ -14811,6 +14819,24 @@ ${line}`;
         last2 = null;
       }
     }
+    const chains = /* @__PURE__ */ new Map();
+    let previous;
+    for (let index = -1; index <= statement; index++) {
+      if (intradayStatements.has(index)) continue;
+      const opening = openings.get(index), closing2 = closings.get(index);
+      const priorClosing = previous?.closing;
+      const accountID = pageAccounts.get(index);
+      const joins = previous && accountID && previous.accountID === accountID && priorClosing?.intermediate && priorClosing.balance && opening?.intermediate && opening.balance && priorClosing.balance.currency === opening.balance.currency && sameAmount(priorClosing.balance.amount, opening.balance.amount);
+      const chain = (joins ? previous?.chain : void 0) ?? {
+        start: opening?.intermediate ? null : opening?.day ?? null,
+        end: null,
+        days: []
+      };
+      chain.end = closing2?.intermediate ? null : closing2?.day ?? null;
+      for (const day2 of dates.get(index) ?? []) chain.days.push(day2);
+      chains.set(index, chain);
+      previous = { accountID, closing: closing2, chain };
+    }
     const statementProblems = [];
     let skippedBookedCount = 0;
     for (let index = -1; index <= statement; index++) {
@@ -14818,26 +14844,25 @@ ${line}`;
       const openingField = openings.get(index), closingField = closings.get(index);
       const opening = openingField?.balance, closing2 = closingField?.balance;
       const own = bookings.get(index) ?? [];
-      const bookingDays = dates.get(index) ?? [];
-      const firstDay = openingField?.day ?? null, lastDay = closingField?.day ?? null;
+      const { start, end, days } = chains.get(index);
       const statementCurrency = opening?.currency ?? closing2?.currency ?? own[0]?.currency;
       const unreadable = unreadableStatements.get(index) ?? 0;
       skippedBookedCount += unreadable;
       if (opening === null || closing2 === null) {
-        statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
+        statementProblems.push(statementProblem("mismatch", days, start, end));
         continue;
       }
       const codes = fundsCodes.get(index);
       const otherCurrency = codes && (codes.size !== 1 || !codes.has(statementCurrency?.slice(-1) ?? ""));
       if (unreadable || otherCurrency || own.some((t) => t.currency !== statementCurrency)) {
-        statementProblems.push(statementProblem("skippedBooked", bookingDays, firstDay, lastDay));
+        statementProblems.push(statementProblem("skippedBooked", days, start, end));
         continue;
       }
       if (!opening || !closing2 || closing2.currency !== opening.currency) continue;
       let running = opening.amount;
       const after = own.map((t) => running = addAmounts(running, t.amount));
       if (!sameAmount(running, closing2.amount)) {
-        statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
+        statementProblems.push(statementProblem("mismatch", days, start, end));
         continue;
       }
       if (closingField?.intermediate || accountIds.size > 1 || opening.currency !== currency || !own.every((t, i2) => i2 === 0 || own[i2 - 1].bookingDate <= t.bookingDate)) continue;
