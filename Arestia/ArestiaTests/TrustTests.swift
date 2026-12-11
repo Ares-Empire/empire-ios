@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 import Testing
@@ -520,6 +521,49 @@ struct LiveFlatdTests {
         try await client.verify()
         #expect(try await client.devices().isEmpty == false)
         #expect(try await client.viewerPage().isEmpty == false)
+    }
+
+    @Test func turnOffEnrolsAndSignsThroughTheFakeTLSListener() async throws {
+        struct Grant: Decodable { let code: String }
+        func fakePost(_ url: URL) async throws -> Data {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.httpBody = Data("{}".utf8)
+            request.setValue("Bearer " + code.token, forHTTPHeaderField: "Authorization")
+            let (body, response) = try await FlatdTransport(pin: code.pin).send(request)
+            try #require(response.statusCode == 200)
+            return body
+        }
+        let client = liveClient(FlatdPairing(baseURL: base, token: code.token, pin: code.pin))
+        let grant = try JSONDecoder().decode(Grant.self, from: await fakePost(base.appending(path: "fake/turn-off-grant")))
+        let key = P256.Signing.PrivateKey()
+        let spki = key.publicKey.derRepresentation
+        let keyID = TurnOffKeyID(spki: spki)
+        let proof = try key.signature(for: TurnOffChallenge.enrolmentSignedBytes(homePin: code.pin, keyID: keyID,
+                                                                                 code: grant.code))
+        let status = try await client.enrolTurnOffKey(code: grant.code, spki: spki, proof: proof.rawRepresentation)
+        #expect(status.matches(keyID))
+        #expect(try await client.turnOffStatus().matches(keyID))
+
+        var stage = URLComponents(url: base.appending(path: "fake/alarm"), resolvingAgainstBaseURL: false)!
+        stage.queryItems = [URLQueryItem(name: "state", value: "armed")]
+        _ = try await fakePost(try #require(stage.url))
+        guard case let .issued(challenge, alarm) = try await client.turnOffChallenge(homePin: code.pin) else {
+            Issue.record("The fake did not issue a challenge")
+            return
+        }
+        #expect(challenge.matches(alarm))
+        let signature = try key.signature(for: challenge.responseSignedBytes(keyID: keyID))
+        let response = try challenge.response(keyID: keyID, rawSignature: signature.rawRepresentation)
+        guard case let .done(off) = try await client.signedTurnOff(response) else {
+            Issue.record("The fake did not accept the signed response")
+            return
+        }
+        #expect(off.state == .off)
+        guard case .notVerified = try await client.signedTurnOff(response) else {
+            Issue.record("The fake accepted the same response more than once")
+            return
+        }
     }
 
     @Test func theEventStreamArrivesOverThePinnedSocket() async throws {

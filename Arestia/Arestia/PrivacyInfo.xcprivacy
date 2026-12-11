@@ -6,7 +6,8 @@
 <plist version="1.0">
 <dict>
 	<!-- No tracking: no analytics, ads or third-party SDKs. The flat's devices, modes, motion schedules and 3D page come
-	     from the owner's flatd. Light commands, motion settings and climate readings queries use that same service. -->
+	     from the owner's flatd. Light commands, motion settings and climate readings queries use that same service.
+	     The public turn-off key, setup code and proofs go only to flatd. The private key stays in the Secure Enclave. -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
@@ -19,7 +20,7 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<!-- CA92.1: this app's own defaults (Shared/Language/LanguageSetting.swift: the app's language; the
-				     appearance; Model/ConnectModel.swift: whether iOS asked about the local network yet). -->
+				     appearance; Model/ConnectModel.swift: whether iOS asked about the local network yet; the confirmed turn-off key ID). -->
 				<string>CA92.1</string>
 				<!-- 1C8F.1: Arestia's App Group, shared with its Control Center controls (ArestiaShared/FlatdConnection.swift:
 				     the devices' names as last seen; Shared/Language/WidgetLanguage.swift: the app's

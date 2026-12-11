@@ -81,6 +81,10 @@ final class FlatStore {
     @ObservationIgnored private var armConfirmationExpiry: Task<Void, Never>?
     /// Turning the alarm off asks for the owner each time (the tests replace it).
     @ObservationIgnored var confirmOwner: @MainActor (String) async -> OwnerCheck = { await AlarmAuthentication.confirmOwner(reason: $0) }
+    @ObservationIgnored private let turnOffSigner: (any AlarmTurnOffKey)?
+    private(set) var turnOffKeyID: TurnOffKeyID?
+    private(set) var turnOffNeedsSetup = false
+    private(set) var isSettingUpTurnOff = false
     /// When the stream last delivered something (for "last seen 18:40" while not live).
     private(set) var lastSeen: Date?
     /// Requests on their way, by what they change ("power:fan:…", "mode:cooking", "scene:air_out").
@@ -230,6 +234,7 @@ final class FlatStore {
          pairingChanged: @escaping @MainActor () -> Void = {}) {
         self.pairingID = pairing?.id
         self.pin = pairing?.pin
+        self.turnOffSigner = pairing.map { Self.makeTurnOffSigner(pairingID: $0.id) }
         self.connection = connection
         self.transport = transport
         self.eventSource = eventSource
@@ -560,6 +565,8 @@ final class FlatStore {
                     liveBase = LiveBase(address: client.baseURL, route: route, owner: generation)
                     switch route {
                     case .home:
+                        refreshTurnOffKey()
+                        perform { [weak self] in await self?.reconcileTurnOffKey(at: client) }
                         let enrollment = RemoteEnrollment.signal(snapshot: streamPairing, at: client.baseURL,
                                                                  connection: connection, transport: transport)
                         Task { [weak self] in
@@ -571,6 +578,7 @@ final class FlatStore {
                             learnEnrollment(reading, refreshSettings: true)
                         }
                     case .remote:
+                        refreshTurnOffKey()
                         if homeProbe == nil {
                             let start = loopClock.now()
                             homeProbe = Task { [weak self] in
@@ -1279,8 +1287,7 @@ final class FlatStore {
         }
     }
 
-    /// Whether turning off can be sent from here: only over the home network (flatd's remote listener refuses it).
-    var alarmOffNeedsHome: Bool { activeRoute == .remote }
+    var alarmOffNeedsHome: Bool { activeRoute == .remote && turnOffKeyID == nil }
 
     /// The last alarm state heard was entry or alarm, live or not: Home's "All quiet" would be wrong then (the card
     /// says what is going on, or that the state is unknown without a connection).
@@ -1288,22 +1295,30 @@ final class FlatStore {
 
     var isWorkingOnAlarm: Bool { isWorking(Self.alarmKey) || isWorking(Self.alarmCheckKey) }
 
-    /// Turn off and It was me: a fresh Face ID or passcode each time (no earlier unlock counts), then disarm, on the
-    /// home route only, and only if the alarm is still the one the person was asked about (`AlarmDisarmHold`). Cancel
-    /// while arming (`exiting`, as shown when tapped) needs no Face ID: flatd switches off only while still arming.
-    /// Nothing shows as off before flatd answered.
     func disarmAlarm() {
-        guard let alarm, link == .live, !isWorkingOnAlarm, !isRetired else { return }
+        guard let alarm, link == .live, !isWorkingOnAlarm, !isRetired, !isSettingUpTurnOff else { return }
+        refreshTurnOffKey()
         guard !alarmOffNeedsHome else {
             offer = UndoOffer(message: AlarmWords.offNeedsHome())
             return
         }
         tappedAlarmAction = nil
-        guard alarm.state != .exiting else {
+        if let keyID = turnOffKeyID, let turnOffSigner {
+            working.insert(Self.alarmCheckKey)
+            perform { [weak self] in
+                await self?.turnOff(asked: alarm, keyID: keyID, signer: turnOffSigner)
+            }
+        } else {
+            legacyDisarm(asked: alarm)
+        }
+    }
+
+    /// Cancel while arming uses flatd's state-limited command; other home disarms need a fresh owner check.
+    private func legacyDisarm(asked: FlatAlarm) {
+        guard asked.state != .exiting else {
             sendDisarm(asked: nil)
             return
         }
-        let asked = alarm
         working.insert(Self.alarmCheckKey)
         perform { [weak self] in
             guard let self else { return }
@@ -1352,6 +1367,221 @@ final class FlatStore {
         self.alarm = alarm
         armConfirmation = nil
         tell(.alarm(alarm))
+    }
+
+    // MARK: turn-off key
+
+    private static func makeTurnOffSigner(pairingID: UUID) -> any AlarmTurnOffKey {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-fakeTurnOffSigner") {
+            return FakeAlarmTurnOffKey(pairingID: pairingID)
+        }
+        #endif
+        return SecureEnclaveTurnOffKey(pairingID: pairingID)
+    }
+
+    /// Only the public key's identifier is retained here. The candidate itself is already permanent in the Keychain
+    /// before the enrol request. A home status read can confirm it even after an interrupted request or app restart.
+    private var confirmedTurnOffID: String? {
+        get { pairingID.flatMap { UserDefaults.standard.string(forKey: "TurnOffKey.\($0)") } }
+        set {
+            if let pairingID { UserDefaults.standard.set(newValue, forKey: "TurnOffKey.\(pairingID)") }
+        }
+    }
+
+    private func localTurnOffKey() throws -> TurnOffKeyID? {
+        try turnOffSigner?.publicKey().map(TurnOffKeyID.init(spki:))
+    }
+
+    func refreshTurnOffKey() {
+        guard let confirmedTurnOffID else { turnOffKeyID = nil; return }
+        let local = try? localTurnOffKey()
+        turnOffKeyID = local.flatMap { $0.hex == confirmedTurnOffID ? $0 : nil }
+    }
+
+    func forgetTurnOffKey() {
+        try? turnOffSigner?.delete()
+        confirmedTurnOffID = nil
+        turnOffKeyID = nil
+    }
+
+    private func confirmTurnOffKey(_ keyID: TurnOffKeyID) {
+        confirmedTurnOffID = keyID.hex
+        turnOffKeyID = keyID
+        turnOffNeedsSetup = false
+    }
+
+    /// A remote status is a recovery hint only. The key can be removed automatically only after flatd's home TLS
+    /// identity has authenticated a status for this same local key.
+    private func applyTurnOffStatus(_ status: FlatdClient.TurnOffStatus, keyID: TurnOffKeyID, route: HomeRoute?) {
+        guard route == .home, !isRetired, !Task.isCancelled, (try? localTurnOffKey()) == keyID else { return }
+        if status.matches(keyID) {
+            confirmTurnOffKey(keyID)
+        } else if confirmedTurnOffID == keyID.hex {
+            forgetTurnOffKey()
+            turnOffNeedsSetup = true
+        }
+    }
+
+    private func reconcileTurnOffKey(at client: FlatdClient) async {
+        guard !isSettingUpTurnOff, !isWorkingOnAlarm, client.route == .home,
+              turnOffSigner?.allows(client.baseURL) == true, let keyID = try? localTurnOffKey(),
+              let status = try? await client.turnOffStatus(), !isSettingUpTurnOff, !isWorkingOnAlarm else { return }
+        applyTurnOffStatus(status, keyID: keyID, route: client.route)
+    }
+
+    /// A setup code is kept by the form for this attempt only.
+    func setupTurnOffKey(code: String) async -> AlarmTurnOffSetup? {
+        guard !isRetired, activeRoute == .home else { return .homeRequired }
+        guard !isSettingUpTurnOff, !isWorkingOnAlarm, let turnOffSigner, let pin else { return .failed }
+        guard code.count == 8, AlarmTurnOffSetup.code(code) == code else { return .wrongCode }
+        isSettingUpTurnOff = true
+        defer { isSettingUpTurnOff = false }
+        do {
+            let client = try await readyClient()
+            guard client.route == .home, turnOffSigner.allows(client.baseURL), activeRoute == .home else {
+                return .homeRequired
+            }
+            let spki = try turnOffSigner.publicKey() ?? turnOffSigner.create()
+            let keyID = TurnOffKeyID(spki: spki)
+            // If a previous enrol reply was lost, verify before using up a new grant.
+            if let status = try? await client.turnOffStatus(), status.matches(keyID) {
+                guard !isRetired, !Task.isCancelled else { return .cancelled }
+                confirmTurnOffKey(keyID)
+                return nil
+            }
+            guard !isRetired, !Task.isCancelled else { return .cancelled }
+            let proof = try await turnOffSigner.sign(
+                TurnOffChallenge.enrolmentSignedBytes(homePin: pin, keyID: keyID, code: code),
+                reason: String(localized: "Set up turning off the alarm from anywhere")
+            )
+            guard !isRetired, !Task.isCancelled else { return .cancelled }
+            guard activeRoute == .home else { return .homeRequired }
+            do {
+                let status = try await client.enrolTurnOffKey(code: code, spki: spki, proof: proof)
+                guard status.matches(keyID) else { throw FlatdError.invalidAnswer }
+            } catch FlatdClient.TurnOffEnrolmentError.wrongCode {
+                return .wrongCode
+            } catch {
+                guard let status = try? await client.turnOffStatus(), status.matches(keyID) else { throw error }
+            }
+            guard !isRetired, !Task.isCancelled else { return .cancelled }
+            confirmTurnOffKey(keyID)
+            return nil
+        } catch TurnOffKeyError.cancelled {
+            return .cancelled
+        } catch {
+            return Task.isCancelled || isRetired ? .cancelled : .failed
+        }
+    }
+
+    private func turnOff(asked: FlatAlarm, keyID: TurnOffKeyID, signer: any AlarmTurnOffKey) async {
+        defer {
+            working.remove(Self.alarmCheckKey)
+            // A home snapshot may have arrived during a remote status read, while reconciliation was busy.
+            if !isRetired, turnOffNeedsSetup, turnOffKeyID != nil, activeRoute == .home {
+                perform { [weak self] in
+                    guard let self, let home = try? await readyClient() else { return }
+                    await reconcileTurnOffKey(at: home)
+                }
+            }
+        }
+        guard let pin else { return }
+        do {
+            for _ in 0..<2 {
+                let issuing = try await readyClient()
+                guard signer.allows(issuing.baseURL) else { throw FlatdError.invalidAnswer }
+                let stamp = stamp(Self.alarmKey)
+                let challengeAnswer: FlatdClient.TurnOffChallengeAnswer
+                do {
+                    challengeAnswer = try await issuing.turnOffChallenge(homePin: pin)
+                } catch let error as FlatdError where issuing.route == .home && Self.canFallBackAfterChallenge(error) {
+                    // This request could only issue a challenge. Flatd still decides whether token disarm is allowed.
+                    if useHomeTurnOffFallback(asked) { return }
+                    break
+                }
+                let challenge: TurnOffChallenge
+                let issuedAlarm: FlatAlarm
+                switch challengeAnswer {
+                case let .issued(issued, alarm): (challenge, issuedAlarm) = (issued, alarm)
+                case let .changed(alarm):
+                    if !isRetired {
+                        take(alarm, since: stamp)
+                        offer = UndoOffer(message: AlarmWords.disarmHeld(.changed))
+                    }
+                    return
+                }
+                guard turnOffConsent(challenge, asked: asked) else {
+                    if !isRetired { take(issuedAlarm, since: stamp) }
+                    return
+                }
+                guard challenge.isFresh(at: Date()) else { break }
+                let signature = try await signer.sign(challenge.responseSignedBytes(keyID: keyID),
+                                                      reason: AlarmWords.ownerCheckReason())
+                // Reselect after the system prompt. The nonce can be used after switching routes.
+                let receiving = try await readyClient()
+                guard signer.allows(receiving.baseURL) else { throw FlatdError.invalidAnswer }
+                guard turnOffConsent(challenge, asked: asked) else { return }
+                let body = try challenge.response(keyID: keyID, rawSignature: signature)
+                let sentAt = self.stamp(Self.alarmKey)
+                switch try await receiving.signedTurnOff(body) {
+                case let .done(alarm):
+                    if !isRetired { take(alarm, since: sentAt) }
+                    return
+                case let .changed(alarm):
+                    if !isRetired {
+                        take(alarm, since: sentAt)
+                        offer = UndoOffer(message: AlarmWords.disarmHeld(.changed))
+                    }
+                    return
+                case .notVerified:
+                    let status = try? await receiving.turnOffStatus()
+                    guard !isRetired, !Task.isCancelled else { return }
+                    if let status, !status.matches(keyID) {
+                        applyTurnOffStatus(status, keyID: keyID, route: receiving.route)
+                        turnOffNeedsSetup = true
+                        offer = UndoOffer(message: String(localized: "Set up again at home"))
+                        return
+                    }
+                }
+            }
+        } catch TurnOffKeyError.cancelled {
+            return
+        } catch TurnOffKeyError.unavailable {
+            if useHomeTurnOffFallback(asked) { return }
+        } catch {
+            // Unverified challenges and ambiguous POST results are never followed by an unsigned command.
+        }
+        guard !isRetired, !Task.isCancelled else { return }
+        offer = UndoOffer(message: String(localized: "Couldn't turn off. Try again."))
+    }
+
+    private func turnOffConsent(_ challenge: TurnOffChallenge, asked: FlatAlarm) -> Bool {
+        guard !isRetired, !Task.isCancelled else { return false }
+        guard let hold = AlarmDisarmHold.check(challenge: challenge, asked: asked, now: alarm, live: link == .live) else {
+            return true
+        }
+        offer = UndoOffer(message: AlarmWords.disarmHeld(hold))
+        return false
+    }
+
+    private func useHomeTurnOffFallback(_ asked: FlatAlarm) -> Bool {
+        guard !isRetired, !Task.isCancelled, activeRoute == .home,
+              alarm?.state == asked.state, alarm?.sinceMicroseconds == asked.sinceMicroseconds else { return false }
+        // Start after the signed attempt has cleared its working flag.
+        perform { [weak self] in
+            guard let self, !isRetired, !isWorkingOnAlarm, activeRoute == .home,
+                  alarm?.state == asked.state, alarm?.sinceMicroseconds == asked.sinceMicroseconds else { return }
+            legacyDisarm(asked: asked)
+        }
+        return true
+    }
+
+    private static func canFallBackAfterChallenge(_ error: FlatdError) -> Bool {
+        switch error {
+        case .unknown, .unreachable, .noAnswer, .failed(status: 503, message: _): true
+        default: false
+        }
     }
 
     /// Renames a device in flatd, so every client shows the name (`DeviceNames`: an empty field or flatd's config name
@@ -1826,7 +2056,22 @@ final class FlatSession {
         self.viewerCache = viewerCache
         self.reloadControls = reloadControls
         self.makeStore = makeStore ?? { pairing, changed in
-            FlatStore(pairing: pairing, connection: connection, pairingChanged: changed)
+            #if DEBUG && targetEnvironment(simulator)
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("-fakeTurnOffSigner"), pairing?.baseURL.host() == "127.0.0.1" {
+                let remote = arguments.contains("-fakeTurnOffRemote") && pairing?.remote?.url.host() == "127.0.0.1"
+                return FlatStore(pairing: pairing, connection: connection, rediscover: { [] },
+                                 paths: {
+                                     AsyncStream { stream in
+                                         stream.yield(FlatNetworkPath(wifi: !remote))
+                                         stream.finish()
+                                     }
+                                 },
+                                 marker: remote ? RemoteMarker(read: { true }) : .live,
+                                 pairingChanged: changed)
+            }
+            #endif
+            return FlatStore(pairing: pairing, connection: connection, pairingChanged: changed)
         }
         load()
     }
@@ -1909,6 +2154,7 @@ final class FlatSession {
     func forget(deadline: Deadline = Deadline(after: .seconds(3600))) async -> Bool {
         guard !isForgetting else { return false }
         isForgetting = true
+        let forgottenStore = store
         defer { isForgetting = false }
         do {
             try await connection.forgetSavedPairing(deadline: deadline)
@@ -1917,6 +2163,7 @@ final class FlatSession {
             return false
         }
         let current = Self.current[ObjectIdentifier(connection.lock)]?.session
+        forgottenStore?.forgetTurnOffKey()
         let recipient = current ?? (hasEnded ? nil : self)
         if recipient !== self { store?.retire() }
         let owner = recipient ?? self

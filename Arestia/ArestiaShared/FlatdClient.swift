@@ -452,6 +452,94 @@ nonisolated struct FlatdClient: Sendable {
         return .done(try decode(FlatAlarm.self, data))
     }
 
+    private static let turnOffPath = "api/alarm/turn-off"
+
+    nonisolated struct TurnOffStatus: Decodable, Sendable {
+        let enrolled: Bool
+        let keyID: String?
+        let generation: UInt32
+
+        private enum CodingKeys: String, CodingKey {
+            case enrolled, generation
+            case keyID = "key_id"
+        }
+
+        func matches(_ id: TurnOffKeyID) -> Bool {
+            enrolled && keyID.flatMap(TurnOffKeyID.init(hex:)) == id
+        }
+    }
+
+    func turnOffStatus() async throws -> TurnOffStatus {
+        let data = try await send(request(Self.turnOffPath + "/key", timeout: readTimeout))
+        let status = try decode(TurnOffStatus.self, data)
+        guard !status.enrolled || status.keyID.flatMap(TurnOffKeyID.init(hex:)) != nil else {
+            throw FlatdError.invalidAnswer
+        }
+        return status
+    }
+
+    nonisolated enum TurnOffAnswer: Sendable {
+        case done(FlatAlarm)
+        case changed(FlatAlarm)
+        case notVerified
+    }
+
+    func signedTurnOff(_ signedResponse: Data) async throws -> TurnOffAnswer {
+        let body = try JSONEncoder().encode(["response": TurnOffChallenge.base64URL(signedResponse)])
+        let (data, reply) = try await response(to: alarmRequest(Self.turnOffPath, body: body))
+        switch reply.statusCode {
+        case 200: return .done(try decode(FlatAlarm.self, data))
+        case 401: return .notVerified
+        case 409: return .changed(try decode(AlarmNoLongerArming.self, data).alarm)
+        default: throw Self.rejection(reply.statusCode, data: data)
+        }
+    }
+
+    nonisolated enum TurnOffChallengeAnswer: Sendable {
+        case issued(TurnOffChallenge, FlatAlarm)
+        case changed(FlatAlarm)
+    }
+
+    func turnOffChallenge(homePin: FlatdPin) async throws -> TurnOffChallengeAnswer {
+        struct Answer: Decodable {
+            let challenge: String
+            let flatdSPKI: Data
+            let alarm: FlatAlarm
+
+            enum CodingKeys: String, CodingKey {
+                case challenge, alarm
+                case flatdSPKI = "flatd_spki"
+            }
+        }
+        let (data, reply) = try await response(to: alarmRequest(Self.turnOffPath + "/challenge", body: Data("{}".utf8)))
+        if reply.statusCode == 409 { return .changed(try decode(AlarmNoLongerArming.self, data).alarm) }
+        guard reply.statusCode == 200 else { throw Self.rejection(reply.statusCode, data: data) }
+        let answer = try decode(Answer.self, data)
+        guard let bytes = TurnOffChallenge.decodeBase64URL(answer.challenge) else { throw FlatdError.invalidAnswer }
+        let challenge = try TurnOffChallenge(bytes: bytes, spki: answer.flatdSPKI, homePin: homePin)
+        guard challenge.matches(answer.alarm) else { throw FlatdError.invalidAnswer }
+        return .issued(challenge, answer.alarm)
+    }
+
+    nonisolated enum TurnOffEnrolmentError: Error {
+        case wrongCode
+    }
+
+    func enrolTurnOffKey(code: String, spki: Data, proof: Data) async throws -> TurnOffStatus {
+        struct Failure: Decodable { let error: String }
+        guard route == .home else { throw FlatdError.notPossible }
+        let body = try JSONEncoder().encode([
+            "code": code, "spki": spki.base64EncodedString(), "name": "Arestia iPhone",
+            "proof": proof.base64EncodedString(),
+        ])
+        let (data, reply) = try await response(to: alarmRequest(Self.turnOffPath + "/key", body: body))
+        if reply.statusCode == 401, (try? decode(Failure.self, data).error) == "Wrong or expired grant code" {
+            throw TurnOffEnrolmentError.wrongCode
+        }
+        guard reply.statusCode == 200 else { throw Self.rejection(reply.statusCode, data: data) }
+        return try decode(TurnOffStatus.self, data)
+    }
+
     private func alarmRequest(_ path: String, body: Data) -> URLRequest {
         var request = request(path, method: "POST", body: body, timeout: commandTimeout)
         request.setValue("arestia", forHTTPHeaderField: "X-Flatd-Client")

@@ -126,6 +126,8 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
     /// Older servers omit the field. A null value from a current server means there is no timed transition.
     let reportsNext: Bool
     let since: Date?
+    /// Exact time from the wire for the signed consent check.
+    let sinceMicroseconds: UInt64?
     /// When the current timer ends.
     let deadline: Date?
     /// What started `entry` or `alarm`.
@@ -145,6 +147,7 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
         self.armedBy = armedBy
         self.reportsNext = reportsNext || next != nil
         self.since = since
+        sinceMicroseconds = nil
         self.deadline = deadline
         self.cause = cause
         self.unwatched = unwatched
@@ -172,7 +175,9 @@ nonisolated struct FlatAlarm: Equatable, Sendable, Decodable {
         next = (try? values.decode(String.self, forKey: .next)).flatMap(Next.init(rawValue:))
         armedBy = (try? values.decode(String.self, forKey: .armedBy)).flatMap(ArmedBy.init(rawValue:))
         reportsNext = values.contains(.next)
-        since = ((try? values.decodeIfPresent(String.self, forKey: .since)) ?? nil).flatMap(FlatdDate.parse)
+        let sinceText = try? values.decode(String.self, forKey: .since)
+        since = sinceText.flatMap(FlatdDate.parse)
+        sinceMicroseconds = sinceText.flatMap(FlatdDate.epochMicroseconds)
         deadline = ((try? values.decodeIfPresent(String.self, forKey: .deadline)) ?? nil).flatMap(FlatdDate.parse)
         cause = (try? values.decodeIfPresent(Item.self, forKey: .cause)) ?? nil
         unwatched = Self.items(values, .unwatched)

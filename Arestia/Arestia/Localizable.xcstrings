@@ -575,6 +575,16 @@
         }
       }
     },
+    "Alarm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarm"
+          }
+        }
+      }
+    },
     "Alarm system off" : {
       "localizations" : {
         "de" : {
@@ -1025,6 +1035,16 @@
         }
       }
     },
+    "Connect to the home Wi-Fi to set up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde dich mit dem Heim-WLAN."
+          }
+        }
+      }
+    },
     "Connected" : {
       "localizations" : {
         "de" : {
@@ -1081,6 +1101,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kochen wurde außerhalb der App gestartet. Keine Antwort von: %@."
+          }
+        }
+      }
+    },
+    "Couldn't set up. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einrichten fehlgeschlagen. Versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn't turn off. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschalten fehlgeschlagen. Versuch es erneut."
           }
         }
       }
@@ -1661,6 +1701,16 @@
         }
       }
     },
+    "Lets you turn the alarm off away from home, with Face ID. Ask for a setup code, enter it here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit lässt sich der Alarm auch unterwegs mit Face ID ausschalten. Lass dir einen Einrichtungscode geben und gib ihn hier ein."
+          }
+        }
+      }
+    },
     "Level" : {
       "localizations" : {
         "de" : {
@@ -2221,6 +2271,16 @@
         }
       }
     },
+    "On, this iPhone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An, dieses iPhone"
+          }
+        }
+      }
+    },
     "Only when dark" : {
       "localizations" : {
         "de" : {
@@ -2531,6 +2591,46 @@
         }
       }
     },
+    "Set up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einrichten"
+          }
+        }
+      }
+    },
+    "Set up again at home" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Hause neu einrichten"
+          }
+        }
+      }
+    },
+    "Set up at home" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Hause einrichten"
+          }
+        }
+      }
+    },
+    "Set up turning off the alarm from anywhere" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarm von überall ausschalten einrichten"
+          }
+        }
+      }
+    },
     "Setting to %@…" : {
       "localizations" : {
         "de" : {
@@ -2547,6 +2647,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einstellungen"
+          }
+        }
+      }
+    },
+    "Setup code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einrichtungscode"
           }
         }
       }
@@ -2821,6 +2931,16 @@
         }
       }
     },
+    "The setup code is wrong or expired." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Code ist falsch oder abgelaufen."
+          }
+        }
+      }
+    },
     "The thermostat's gateway didn't answer, so the target wasn't sent. Try again." : {
       "localizations" : {
         "de" : {
@@ -2907,6 +3027,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ausschalten"
+          }
+        }
+      }
+    },
+    "Turn off from anywhere" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von überall ausschalten"
           }
         }
       }

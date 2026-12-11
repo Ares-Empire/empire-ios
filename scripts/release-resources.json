@@ -543,7 +543,13 @@
     },
     "Arestia": {
       "sample_roots": [],
-      "classifications": [],
+      "classifications": [
+        {
+          "source": "Arestia/ArestiaTests/turn-off-vector.json",
+          "classification": "debug_only",
+          "reason": "The B447 protocol tests load these public test keys from the unit-test bundle."
+        }
+      ],
       "forbidden_patterns": [
         "Samples/*",
         "Preview Content/*",

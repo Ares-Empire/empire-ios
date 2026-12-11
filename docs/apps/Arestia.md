@@ -14,7 +14,8 @@ The owner's flat through his flat service flatd on the home network and through 
 - The 3D viewer's own panel holds the light, desk, cooking ventilation and square lamp choices (owner, 2026-12-03).
 - The alarm follows flatd's live state. Turn on starts the leaving phase at home and arms away immediately on the
   remote route. Staying home or letting the leaving timer expire without opening the entry door arms home mode.
-  Turning off an armed alarm requires fresh Face ID or the passcode on the home route (owner, 2026-12-10).
+  An enrolled turn-off key lets the owner turn off the alarm on either route with fresh Face ID or the passcode
+  (owner, 2026-12-11). Without a key, turn-off requires the home route (owner, 2026-12-10).
 - The mark is real fire, busts were rejected (owner, 2026-11-20); no
   Automations card (owner, 2026-11-20).
 
@@ -262,8 +263,8 @@ ignored. A snapshot with no alarm removes the card.
 
 - **Turn on** at home starts the leaving phase. **Turn on (away)** on the remote route arms away immediately.
 - During the leaving phase the card shows the current instruction and any time flatd supplies. **Staying home**
-  arms home immediately. **Cancel** works on the home route without Face ID because its request only cancels arming
-  during the leaving phase. If the alarm has armed by the time the request arrives, the app leaves it armed, shows
+  arms home immediately. Without a turn-off key, **Cancel** works on the home route without Face ID because its
+  request only cancels arming during the leaving phase. If the alarm has armed by the time the request arrives, the app leaves it armed, shows
   the returned state and explains that cancellation was too late.
 - The armed card shows when protection started, with separate wording for home mode. **Switch to away** is
   available remotely in home mode and on both routes after an exit expiry. The home-mode coverage line describes
@@ -284,18 +285,40 @@ offline), the confirm a plain button in ink. The question closes by itself on an
 link drops, and after 60 s; a refusal older than an `alarm` event that came meanwhile, or heard while not live, asks
 nothing. "Arm anyway" posts arm once more without accepting: when flatd's list then lies within what the question
 named (the same doors for the same reasons, or fewer), `accept_unwatched: true` follows (flatd's yes is for whatever is
-unwatched, so the app checks first); anything new is asked again. Turn off, It was me and
-Turn off for an unknown state ask for the owner first: a fresh `LAContext` per ask (reuse duration 0),
-`.deviceOwnerAuthentication` (Face ID, the passcode as fallback), reason "Switch the alarm off", inside
-`SystemPrompt.begin()/end()`; cancelled or failed sends nothing; without a passcode a line says to set one, and when
-iOS cannot ask just now (Face ID not available, not interactive) a line says to try again. After Face ID, and again
-just before sending, the disarm goes only while the link is live and the alarm is still the one asked about (the same
-state with the same `since`); otherwise nothing is sent and a line says why. Only then
-the disarm goes, on the home route only: on the remote route the buttons are disabled with "Turning off works on the
-home Wi-Fi", and a route chosen on the way that turns out remote sends nothing; a 403 from flatd shows flatd's own
-sentence. Every alarm command goes in line behind the earlier ones (`FlatStore.send`, key `alarm`), nothing shows as
-done before flatd answered, and an answer older than an `alarm` event that came meanwhile is dropped. The largest text
+unwatched, so the app checks first); anything new is asked again. Without an enrolled key, Turn off and It was me ask for fresh Face ID or the passcode on the home route.
+The app checks that the alarm is still live and in the same state and start time after authentication and before
+sending. The remote buttons are disabled with "Turning off works on the home Wi-Fi". Each command waits for flatd's
+answer. A more recent alarm event takes precedence over that answer. The largest text
 sizes drop the shield and let the buttons wrap. `NSFaceIDUsageDescription` in English and German.
+
+#### Turn-off key (B447)
+
+Settings → Alarm → **Turn off from anywhere** takes a setup code on the home route. The lead gives the owner the
+one-time code privately at home and compares the eight-character fingerprint in Settings with the start of the key
+ID in flatd's CLI. A mismatch or failed setup calls for revocation from the maintenance socket and a fresh grant.
+The app uses a generic device name. The candidate P-256 key is created in the Secure Enclave in the device-only
+Keychain with `WhenPasscodeSetThisDeviceOnly` and `privateKeyUsage` plus `userPresence`. It is saved before the
+enrolment request, and the pinned home status can recover an interrupted enrolment by key ID. Settings checks for
+the local key before showing "On, this iPhone". Removing or replacing the server key is managed on flatd.
+
+The app pins the challenge's DER SPKI to the paired home identity and then verifies its P-256 signature. It compares
+the challenge's state and raw microsecond start time with both the alarm tapped and the live alarm after the prompt.
+Turn off and Cancel sign action 1 with a fresh unevaluated `LAContext` (reuse 0), sign once, and invalidate that
+context under `SystemPrompt`. The app can submit the signed response after a move between home and remote routes.
+An alarm change shows the current state and requires a new tap. A 401 reads key status and can retry once with a new
+challenge and fresh authentication. Only status authenticated over home TLS can confirm that a local key should be
+removed. A remote mismatch shows "Set up again at home" and is rechecked on the home route.
+
+The original home command can serve as a fallback for eligible key failures while flatd allows it. The maintenance
+switch `signed_only` controls flatd's acceptance of home token disarm. Before enabling it, the owner verifies on the
+TestFlight build that every signature prompts, signing right after unlock still prompts, the passcode fallback
+works, and a passcode change keeps the key. A bearer holder can delay remote turn-off by filling the challenge slots.
+
+For simulator checks, launch the Debug app with `-fakeTurnOffSigner` and use the fake flatd with
+`--turn-off-remote-port`. After the app learns the fake's remote URL at home, relaunch with `-fakeTurnOffRemote`
+to select its loopback remote listener. The simulator signer uses a disposable software key and permits only loopback HTTPS.
+The fake issues a test grant at `POST /fake/turn-off-grant` on its home listener. The unit test vector uses public,
+deterministically generated test keys.
 
 Known limits (full review of PR41, round 1): an `alarm` event delayed on the socket behind an HTTP answer can briefly
 show the older state until the next event (flatd sends its own event for the change first, on the same ordered socket);

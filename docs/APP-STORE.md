@@ -23,7 +23,7 @@ filled the placeholders.
   | Aresus | Email Address, Name, User ID, Device ID, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
   | Aresus widget | User ID (fetches with the shared login) | UserDefaults `1C8F.1` (the app's language) |
   | Arestoteles | Email Address, Name, User ID, Other User Content, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
-  | Arestia | Email Address, Name, Customer Support (only from Contact & support; Arestia has no account, `docs/ARESTIA-APP.md`) | UserDefaults `CA92.1` (language, appearance, local network asked), `1C8F.1` (its own App Group: device names, language) |
+  | Arestia | Email Address, Name, Customer Support (only from Contact & support; Arestia has no account, `docs/ARESTIA-APP.md`) | UserDefaults `CA92.1` (language, appearance, local network asked, confirmed turn-off key ID), `1C8F.1` (its own App Group: device names, language) |
   | Arestia controls | none (Control Center; they talk only to flatd on the home network) | UserDefaults `1C8F.1` |
 
   To check again after a change, run both commands on each Release executable, including the widget's
@@ -58,7 +58,7 @@ Aresium has its own pages from version 1.1 on (App Store and TestFlight, 2026-12
 | Arestemis | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · Search History · User Content → Other User Content, Customer Support |
 | Aresus | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · User Content → Customer Support |
 | Arestoteles | Contact Info → Email Address, Name · Identifiers → User ID · User Content → Other User Content, Customer Support |
-| Arestia | Contact Info → Email Address, Name · User Content → Customer Support (only who writes to support; device state, motion schedules and commands are exchanged only with the owner's flatd, climate readings queries included) |
+| Arestia | Contact Info → Email Address, Name · User Content → Customer Support (only who writes to support; device state, motion schedules, readings queries, commands and turn-off key enrolment are exchanged only with the owner's flatd) |
 
 Why these and not others:
 
