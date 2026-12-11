@@ -4,6 +4,7 @@
     python3 scripts/app-store-screenshots.py                  # build, take the screens, caption all fourteen
     python3 scripts/app-store-screenshots.py --skip-build     # use the app already built in build/app-store
     python3 scripts/app-store-screenshots.py --captions-only  # caption the screens already taken (no simulator)
+    python3 scripts/app-store-screenshots.py --only 07        # build, take and caption shot 07 alone (both languages)
 
 Builds Aresium (Debug, for the simulator) into `build/app-store/` (git-ignored), makes a simulator of its own
 (`claude-app-store`, iPhone 17 Pro Max, iOS 27.0; the 6.9-inch size covers every iPhone in App Store Connect) and
@@ -64,12 +65,13 @@ STATUS_BAR = ["--time", "9:41", "--batteryState", "discharging", "--batteryLevel
               "--cellularBars", "4", "--wifiBars", "3", "--dataNetwork", "wifi"]
 
 # Per language: the app's language and formats (launch arguments), the simulator's region (the status bar's clock is
-# read from it when the simulator starts: en_US shows 9:41, de_DE 09:41) and the categories the pages open in.
+# read from it when the simulator starts: en_US shows 9:41, de_DE 09:41), the categories the pages open in and the
+# made-up savings account's name (screen 7).
 LANGUAGES = {
     "en": {"launch": ["-AppleLanguages", "(en)", "-AppleLocale", "en_GB"], "region": "en_US",
-           "travel": "Travel", "eating_out": "Eating out"},
+           "travel": "Travel", "eating_out": "Eating out", "savings_account": "Savings"},
     "de": {"launch": ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"], "region": "de_DE",
-           "travel": "Reisen", "eating_out": "Essen gehen"},
+           "travel": "Reisen", "eating_out": "Essen gehen", "savings_account": "Sparkonto"},
 }
 
 # The phone sample with only the tour's nine months (`-sampleTourOnly`), Travel ticked as well (screen 6's made-up
@@ -123,9 +125,10 @@ def shots(language: str) -> list[Shot]:
                                           "-sampleMonth", LAST_MONTH, "-samplePhoneTransaction", "Ferienhaus"),
              caption("Shared a bill?\nOnly your share counts.", "Geteilte Rechnung?\nNur dein Anteil zählt.")),
         # The Accounts page (1.2) at last month, as Numbers' Accounts row opens it: the balance graph with a point per
-        # month (last month's marked), today's total, the month's card (Result, Savings & investing, On the accounts
-        # from and to) and the account "Bank" at the month's end with its change.
-        Shot("07-accounts", "dark", 12, (*SAMPLE, "-layout", "numbers", "-openAccounts", LAST_MONTH),
+        # month (last month's marked), today's total, the month's card and two accounts at the month's end with their
+        # change: "Bank" and a made-up savings account (`-sampleSavingsAccount`, €200 a month moved to it from Bank).
+        Shot("07-accounts", "dark", 12, (*SAMPLE, "-sampleSavingsAccount", settings["savings_account"],
+                                         "-layout", "numbers", "-openAccounts", LAST_MONTH),
              caption("Every account,\nmonth by month", "Jedes Konto,\nMonat für Monat")),
     ]
 
@@ -200,6 +203,11 @@ def built_app() -> Path:
     return path
 
 
+def chosen(language: str, only: str | None) -> list[Shot]:
+    """The language's shots, or only those whose name starts with `only` ("07")."""
+    return [shot for shot in shots(language) if only is None or shot.name.startswith(f"{only}-")]
+
+
 def screenshot(udid: str, shot: Shot, language: str) -> Path:
     """Launches the app from the home screen for one shot and keeps the plain screen, without an alpha channel."""
     run(["xcrun", "simctl", "terminate", udid, BUNDLE_ID], check=False)
@@ -217,8 +225,9 @@ def screenshot(udid: str, shot: Shot, language: str) -> Path:
     return path
 
 
-def take_screens(skip_build: bool) -> None:
-    """Every plain screen of both languages into build/app-store/raw, on a simulator made and deleted here."""
+def take_screens(skip_build: bool, only: str | None) -> None:
+    """Every plain screen of both languages (or the `only` one) into build/app-store/raw, on a simulator made and
+    deleted here."""
     for udid in own_simulators():                                       # left over from an interrupted run
         delete_simulator(udid)
     say(f"Making the simulator {SIMULATOR_NAME}")
@@ -230,9 +239,10 @@ def take_screens(skip_build: bool) -> None:
         for language, settings in LANGUAGES.items():
             say(f"{language}: {settings['region']}")
             set_region(udid, settings["region"], language)
-            for old in (RAW / language).glob("*.png"):                  # a renamed or dropped shot leaves no file
-                old.unlink()
-            for shot in shots(language):
+            if only is None:
+                for old in (RAW / language).glob("*.png"):              # a renamed or dropped shot leaves no file
+                    old.unlink()
+            for shot in chosen(language, only):
                 path = screenshot(udid, shot, language)
                 say(f"  {path.relative_to(ROOT)}")
         run(["xcrun", "simctl", "terminate", udid, BUNDLE_ID], check=False)
@@ -405,8 +415,9 @@ def compose(chrome: Chrome, font: str, folder: Path, screen: Path, shot: Shot, l
     return path
 
 
-def caption_all() -> None:
-    """Every plain screen in build/app-store/raw, captioned into docs/app-store/aresium/<en|de>/."""
+def caption_all(only: str | None) -> None:
+    """Every plain screen in build/app-store/raw (or the `only` one), captioned into docs/app-store/aresium/<en|de>/;
+    the font size is still measured over all the captions."""
     missing = [RAW / language / f"{shot.name}.png" for language in LANGUAGES for shot in shots(language)
                if not (RAW / language / f"{shot.name}.png").exists()]
     if missing:
@@ -417,9 +428,10 @@ def caption_all() -> None:
         size = caption_size(chrome, font, folder)
         say(f"Captions at {size} px")
         for language in LANGUAGES:
-            for old in (OUT / language).glob("*.png"):                  # a renamed or dropped shot leaves no file
-                old.unlink()
-            for shot in shots(language):
+            if only is None:
+                for old in (OUT / language).glob("*.png"):              # a renamed or dropped shot leaves no file
+                    old.unlink()
+            for shot in chosen(language, only):
                 path = compose(chrome, font, folder, RAW / language / f"{shot.name}.png", shot, language, size)
                 say(f"  {path.relative_to(ROOT)}  {path.stat().st_size / 1024:.0f} KB")
 
@@ -456,13 +468,16 @@ def main() -> None:
     parser.add_argument("--skip-build", action="store_true", help="use the app already built in build/app-store")
     parser.add_argument("--captions-only", action="store_true",
                         help="caption the plain screens already in build/app-store/raw (no build, no simulator)")
+    parser.add_argument("--only", metavar="NN", help="take and caption only the shot whose number is NN (e.g. 07)")
     options = parser.parse_args()
+    if options.only is not None and not any(chosen(language, options.only) for language in LANGUAGES):
+        parser.error(f"no shot {options.only}: the shots are {', '.join(shot.name for shot in shots('en'))}")
 
     started = time.time()
     WORK.mkdir(parents=True, exist_ok=True)
     if not options.captions_only:
-        take_screens(options.skip_build)
-    caption_all()
+        take_screens(options.skip_build, options.only)
+    caption_all(options.only)
     say(f"Contact sheet: {contact_sheet().relative_to(ROOT)}")
     say(f"Took {(time.time() - started) / 60:.1f} min")
 

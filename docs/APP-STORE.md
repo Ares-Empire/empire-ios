@@ -363,7 +363,7 @@ this folder's history.)
 | `04-shop.png` | What a shop costs you, month by month / Was dich ein Geschäft kostet, Monat für Monat | A made-up restaurant's page (Restaurant Fiktiva): its eight payments, the months in a graph and as rows | `-layout numbers -sampleCategory "Eating out" -sampleMonth <last month> -openName "Restaurant Fiktiva"` (German: `Essen gehen`) |
 | `05-fixed-costs.png` | Your fixed costs, a month and a year / Deine Fixkosten, im Monat und im Jahr (owner, 2026-12-10) | The fixed costs page, Expenses: seven contracts with their amount and next date, "€946 a month", "€11,358 a year" | `-sampleMadeUpNames -openFixedCosts expenses` |
 | `06-paid-back.png` | Shared a bill? Only your share counts. / Geteilte Rechnung? Nur dein Anteil zählt. | A payment's page: a made-up holiday house for four in Travel (€480), three made-up friends' €120 each paid back and linked, "Your share, €120.00, counts as spent." | `-sampleSharedBill -sampleCategory Travel -sampleMonth <last month> -samplePhoneTransaction Ferienhaus` (German: `Reisen`) |
-| `07-accounts.png` | Every account, month by month / Jedes Konto, Monat für Monat (owner, 2026-12-11) | The Accounts page (1.2), dark, at last month: the balance graph rising month by month with last month's point marked, today's total ("€11,012 on 11 December" when taken), the month's card (Result, Savings & investing, On the accounts "From €8,580.21 to €9,477.25"), the one account "Bank" at the month's end with its change | `-layout numbers -openAccounts <last month>` |
+| `07-accounts.png` | Every account, month by month / Jedes Konto, Monat für Monat (owner, 2026-12-11) | The Accounts page (1.2), dark, at last month: the balance graph rising month by month with last month's point marked, today's total ("€11,012 on 11 December" when taken), the month's card (Result, Savings & investing, On the accounts "From €8,580.21 to €9,477.25"), two accounts at the month's end with their change: "Bank" (€7,877.25, +€697.04) and a made-up savings account "Savings" / "Sparkonto" (€1,600.00, +€200.00: €200 a month moved from Bank, sorted as Own transfers, no opening balance, so the total is shot 01's) | `-sampleSavingsAccount Savings -layout numbers -openAccounts <last month>` (German: `Sparkonto`) |
 
 Why these screens: Settings shows the privacy point in the app's own words and has no sign-in anywhere; it is also the
 set's one light screen. The tour's file names four real companies among its contracts (a phone company, a transport
@@ -389,7 +389,7 @@ captions them with headless Chrome, replaces both folders and writes a contact s
 (66c9be5): only `01-month` changed (the Accounts row); `06-paid-back` differed only by the glass Done button's
 shading from run to run, so 1.1's images were kept. `07-accounts` added 2026-12-11 (from 28a4649): that run's 01–06
 differed from the kept images only by noise (14 pixels of `en/01-month` by 1 of 255, `06-paid-back`'s Done button), so
-those were kept.
+those were kept. Its second account came the same day (`--only 07` takes and captions that shot alone).
 
 ## Missing before the App Store
 
