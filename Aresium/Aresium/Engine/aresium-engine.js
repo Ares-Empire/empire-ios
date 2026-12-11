@@ -13037,6 +13037,7 @@ var __AresiumEngine = (() => {
     return cleanText(text3.slice(start, end));
   }
   function statementProblem(reason, bookingDays, start, end) {
+    if (start !== null && end !== null && start > end) return { reason };
     const allDated = reason === "skippedBooked" && !bookingDays.includes(null);
     let firstDay = start, lastDay = end;
     for (const day2 of bookingDays) {
@@ -14231,19 +14232,25 @@ var __AresiumEngine = (() => {
   var PENDING = /* @__PURE__ */ new Set(["PDNG", "INFO", "FUTR"]);
   var statusOf = (ntry) => textOf2(ntry.Sts?.Cd ?? ntry.Sts).trim().toUpperCase();
   function balances(stmt) {
-    const out = {};
+    const out = { openingDay: null, closingDay: null };
     for (const bal of arr3(stmt.Bal)) {
       const code = textOf2(bal?.Tp?.CdOrPrtry?.Cd).toUpperCase();
       if (code !== "OPBD" && code !== "PRCD" && code !== "CLBD") continue;
       const sign = bal.CdtDbtInd;
       const balance = {
         amount: sign === "CRDT" || sign === "DBIT" ? signedAmount(bal) : null,
-        currency: amountCurrency(bal),
-        day: dayOf2(bal.Dt?.Dt ?? bal.Dt?.DtTm),
-        intermediate: textOf2(bal.Tp?.SubTp?.Cd).toUpperCase() === "INTM"
+        currency: amountCurrency(bal)
       };
       if (code === "CLBD") out.closing = balance;
       else out.opening ?? (out.opening = balance);
+      if (textOf2(bal.Tp?.SubTp?.Cd).toUpperCase() === "INTM") continue;
+      const day2 = dayOf2(bal.Dt?.Dt ?? bal.Dt?.DtTm);
+      if (day2 === null) continue;
+      if (code === "CLBD") {
+        if (out.closingDay === null || day2 > out.closingDay) out.closingDay = day2;
+      } else if (out.openingDay === null || day2 < out.openingDay) {
+        out.openingDay = day2;
+      }
     }
     return out;
   }
@@ -14275,11 +14282,9 @@ var __AresiumEngine = (() => {
     const vr = isVrBank(iban, bic);
     const oneAccount = accountIds.size === 1 && (!accountIds.has("") || statements.length === 1);
     for (const stmt of statements) {
-      const { opening, closing: closing2 } = balances(stmt);
+      const { opening, closing: closing2, openingDay, closingDay } = balances(stmt);
       const from2 = dayOf2(stmt.FrToDt?.FrDtTm ?? stmt.FrToDt?.FrDt);
       const to = dayOf2(stmt.FrToDt?.ToDtTm ?? stmt.FrToDt?.ToDt);
-      const openingDay = opening?.intermediate ? null : opening?.day ?? null;
-      const closingDay = closing2?.intermediate ? null : closing2?.day ?? null;
       const firstDay = from2 && openingDay ? from2 < openingDay ? from2 : openingDay : from2 ?? openingDay;
       const lastDay = to && closingDay ? to > closingDay ? to : closingDay : to ?? closingDay;
       const bookingDays = [];
@@ -14820,18 +14825,22 @@ ${line}`;
       }
     }
     const chains = /* @__PURE__ */ new Map();
+    const pagesAfterGap = /* @__PURE__ */ new Set();
     let previous;
     for (let index = -1; index <= statement; index++) {
       if (intradayStatements.has(index)) continue;
       const opening = openings.get(index), closing2 = closings.get(index);
       const priorClosing = previous?.closing;
       const accountID = pageAccounts.get(index);
-      const joins = previous && accountID && previous.accountID === accountID && priorClosing?.intermediate && priorClosing.balance && opening?.intermediate && opening.balance && priorClosing.balance.currency === opening.balance.currency && sameAmount(priorClosing.balance.amount, opening.balance.amount);
-      const chain = (joins ? previous?.chain : void 0) ?? {
+      let chain = {
         start: opening?.intermediate ? null : opening?.day ?? null,
         end: null,
         days: []
       };
+      if (previous && accountID && previous.accountID === accountID && priorClosing?.intermediate && priorClosing.balance && opening?.intermediate && opening.balance) {
+        chain = previous.chain;
+        if (priorClosing.balance.currency !== opening.balance.currency || !sameAmount(priorClosing.balance.amount, opening.balance.amount)) pagesAfterGap.add(index);
+      }
       chain.end = closing2?.intermediate ? null : closing2?.day ?? null;
       for (const day2 of dates.get(index) ?? []) chain.days.push(day2);
       chains.set(index, chain);
@@ -14848,7 +14857,7 @@ ${line}`;
       const statementCurrency = opening?.currency ?? closing2?.currency ?? own[0]?.currency;
       const unreadable = unreadableStatements.get(index) ?? 0;
       skippedBookedCount += unreadable;
-      if (opening === null || closing2 === null) {
+      if (pagesAfterGap.has(index) || opening === null || closing2 === null) {
         statementProblems.push(statementProblem("mismatch", days, start, end));
         continue;
       }

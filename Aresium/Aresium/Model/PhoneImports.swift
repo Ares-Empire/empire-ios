@@ -120,16 +120,16 @@ extension PhoneLedger {
             let bookingDays = file.transactions.map(\.day).filter(LedgerExport.isDay)
             let starts = problems.compactMap(\.firstDay).filter(LedgerExport.isDay)
             let ends = problems.compactMap(\.lastDay).filter(LedgerExport.isDay)
-            breakFirstDay = starts.count == problems.count ? (starts + bookingDays).min() : LedgerExport.openBreakStart
-            if ends.count == problems.count {
-                breakLastDay = (ends + bookingDays).max()
-            } else {
-                // An open end covers the day after import, and any later day the file itself books on (a future
-                // value date), since the statement runs at least that far.
+            var days = starts + ends + bookingDays
+            let first = (starts.count == problems.count ? days.min() : nil) ?? LedgerExport.openBreakStart
+            breakFirstDay = first
+            if ends.count != problems.count {
                 let calendar = ReceiptDay.calendar
                 let nextDay = calendar.date(byAdding: .day, value: 1, to: date) ?? date
-                breakLastDay = ([LedgerExport.day(nextDay, calendar: calendar)] + ends + bookingDays).max()
+                days.append(LedgerExport.day(nextDay, calendar: calendar))
             }
+            // The open-start sentinel must also form an ordered pair with any supplied end.
+            breakLastDay = days.reduce(first) { max($0, $1) }
         }
         let rows = file.transactions.map { txn in
             (key: LedgerPayment.key(account: accountID, source: file.source, externalId: txn.externalId), txn: txn)

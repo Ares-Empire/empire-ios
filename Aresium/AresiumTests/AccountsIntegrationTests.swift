@@ -366,6 +366,30 @@ struct AccountsIntegrationTests {
         #expect(records.count == 2 && records.allSatisfy { $0.balanceBreakFirstDay == nil && $0.balanceBreakLastDay == nil })
     }
 
+    @Test(arguments: [false, true])
+    func importBreakEndsStayOrderedThroughDeletion(hasOpenEnd: Bool) async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let account = LedgerAccount(id: "fictional", name: "Fictional bank", currency: "EUR")
+        let id = UUID()
+        let importedAt = try #require(ReceiptDay.date("2026-09-30"))
+        let suppliedEnd = hasOpenEnd ? nil : "2026-09-30"
+        let file = BankFile(format: "mt940", transactions: [], statementProblems: [
+            StatementProblem(reason: "skippedBooked", firstDay: "2026-10-05", lastDay: suppliedEnd)
+        ])
+        _ = try await phone.ledger.add(file, account: account, fileName: "fictional.sta", attemptID: id, at: importedAt)
+
+        let first = suppliedEnd ?? "2026-10-05"
+        let last = "2026-10-05"
+        let record = try #require(try await phone.export().imports.first { $0.id == id })
+        #expect(record.balanceBreakFirstDay == first && record.balanceBreakLastDay == last)
+
+        let plan = try await phone.deletionPlan(id)
+        try await phone.deleteImport(id, plan: plan)
+        let backup = try await phone.export()
+        #expect(backup.imports.isEmpty)
+        #expect(backup.deletionGaps == [DeletionGap(account: account.id, currency: "EUR", firstDay: first, lastDay: last)])
+    }
+
     @Test(arguments: [11, 12], [false, true])
     func statementBreakBackupRestoresCompatibleSchemas(schema: Int, includesMarker: Bool) async throws {
         let phone = try await PhoneCountingTests.backend()
