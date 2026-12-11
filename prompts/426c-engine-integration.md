@@ -1,6 +1,6 @@
 # 426c: New engine in the app, Accounts data, month status and typed balances
 
-Status: building (2026-12-10)  
+Status: merged on main 61ec54e (empire-ios PR52, 2026-12-11; aresium PR26 89d1852)  
 Branch: `codex/426c-engine-integration` · Worktree: `../empire-ios-426c-engine-integration` · Engine branch: aresium `codex/426c-statement-balances` in `../aresium-426c-statement-balances` · Model: `gpt-6.2-sol`, effort `high` (settled contract on both sides; integration work, full review after)  
 Review: full review (both families), run by the lead
 
