@@ -31,33 +31,39 @@ nonisolated final class ClimateUITests: XCTestCase {
         let lower = app.buttons["Lower the target"]
         XCTAssertTrue(slider.waitForExistence(timeout: 12))
 
-        // The 12.3 °C target is outside the slider range. Its thumb is one stop above Off.
-        let startingTarget = "12.3\u{202F}°C"
+        // The 12.3 °C fixture places the thumb one stop above Off. The valve changes if flatd takes 16 °C.
+        let startingStatus = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Heating · valve 40")).firstMatch
+        let minimumPosition = 1.0 / 21
         let minimumThumb = 0.13
-        assertTarget(slider, startingTarget)
+        XCTAssertTrue(startingStatus.waitForExistence(timeout: 8))
+        XCTAssertEqual(slider.normalizedSliderPosition, minimumPosition, accuracy: 0.02)
         slider.coordinate(withNormalizedOffset: CGVector(dx: minimumThumb, dy: 0.5)).press(forDuration: 0.15)
-        let sending = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sending")).firstMatch
+        let sending = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@",
+                                                           "Sending", "Setting")).firstMatch
         let noCommand = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: sending)
         noCommand.isInverted = true
         XCTAssertEqual(XCTWaiter.wait(for: [noCommand], timeout: 1.5), .completed)
-        XCTAssertEqual(slider.value as? String, startingTarget)
+        XCTAssertTrue(startingStatus.exists)
+        XCTAssertEqual(slider.normalizedSliderPosition, minimumPosition, accuracy: 0.02)
 
         drag(slider, from: minimumThumb, to: 0.99)
-        assertTarget(slider, "26.0\u{202F}°C")
+        let maximumStatus = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Heating · valve 100")).firstMatch
+        XCTAssertTrue(maximumStatus.waitForExistence(timeout: 8))
+        XCTAssertEqual(slider.normalizedSliderPosition, 1, accuracy: 0.02)
         XCTAssertFalse(raise.isEnabled)
 
         drag(slider, from: 0.92, to: 0.01)
-        assertTarget(slider, "Off")
         XCTAssertTrue(app.staticTexts["Off · frost protection"].waitForExistence(timeout: 8))
+        XCTAssertEqual(slider.normalizedSliderPosition, 0, accuracy: 0.02)
         XCTAssertFalse(lower.isEnabled)
 
         raise.tap()
-        assertTarget(slider, "16.0\u{202F}°C")
         XCTAssertTrue(app.staticTexts["Valve closed"].waitForExistence(timeout: 8))
+        XCTAssertEqual(slider.normalizedSliderPosition, minimumPosition, accuracy: 0.02)
 
         lower.tap()
-        assertTarget(slider, "Off")
         XCTAssertTrue(app.staticTexts["Off · frost protection"].waitForExistence(timeout: 8))
+        XCTAssertEqual(slider.normalizedSliderPosition, 0, accuracy: 0.02)
     }
 
     @MainActor private func launch(at arguments: [String]) throws -> XCUIApplication {
@@ -75,12 +81,6 @@ nonisolated final class ClimateUITests: XCTestCase {
                                "-AppleLocale", "en_GB", "-appearance", "light"] + arguments
         app.launch()
         return app
-    }
-
-    @MainActor private func assertTarget(_ slider: XCUIElement, _ value: String) {
-        let predicate = NSPredicate(format: "value == %@", value)
-        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: slider)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 8), .completed, "Expected target \(value)")
     }
 
     @MainActor private func drag(_ slider: XCUIElement, from start: CGFloat, to end: CGFloat) {
