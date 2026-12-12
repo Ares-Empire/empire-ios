@@ -100,9 +100,15 @@ enum ClimateWords {
         return language.string("Battery low · \(FlatWords.percent(Int(battery.rounded())))")
     }
 
-    /// The Climate screen's note under the places: how the one number is made.
-    static func flatRule(language: AppLanguage = .current) -> String {
-        language.string("The flat's temperature is the mean of the fixed sensors that are online. The mobile sensor isn't counted.")
+    /// The Climate screen names the room when all contributing readings come from there.
+    static func flatRule(_ temperature: FlatTemperature?, language: AppLanguage = .current) -> String {
+        guard let room = temperature?.room else { return flatLine(temperature, language: language) }
+        if room == "living" { return language.string("Mean of the living-room sensors") }
+        return language.string("Mean of sensors in \(roomName(room, language: language))")
+    }
+
+    static func placeGroup(_ room: String?, language: AppLanguage = .current) -> String {
+        room.map { roomName($0, language: language) } ?? language.string("Not placed")
     }
 
     // MARK: rooms

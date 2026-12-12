@@ -214,16 +214,15 @@ arguments with `-openMotion <id>`: `-openPhase <plan>:<index>`, `-changeMode <mo
 
 flatd 1.9's climate devices (`ht` temperature and humidity sensors, `trv` radiator thermostats, `contact` door and
 window contacts) read through accessors in `ArestiaShared/FlatdClimate.swift` over the state the app already keeps
-(everything the app needs is in `state` or `room`): the flat's one temperature (`FlatTemperature`: the mean of the
-sensors with `online: true` and `movable: false`, to 0.1 °C, the 3D page's rule; a sensor missing either field is left
-out), the thermostat's − / + stepping on its `target_step_c` grid in tenths (`ThermostatTarget`), a door's `leaf` (from
+(everything the app needs is in `state` or `room`): the flat's one temperature (`FlatTemperature`, see B450c1 below),
+the thermostat's − / + stepping on its `target_step_c` grid in tenths (`ThermostatTarget`), a door's `leaf` (from
 `open` when the word is missing or new). The three kinds count as online only with flatd's `online: true`
 (`isReportedOnline`; the switches still take a missing field as online). On Home:
 **Climate**, one card with the flat's temperature big (how many places it is the mean of, how many are offline, any low
 battery), which opens the **Climate screen** (each place with its temperature, humidity and when it was last seen; an
 offline one muted with "Offline · last seen 18:35", never in the issue colour; the movable sensor with its room and a
 Room menu of its `room_choices`, sent as `PATCH {"room": …}`), then each radiator thermostat (its status, the target big,
-− / + and a slider over 4–30 °C, the temperature at the radiator). − / + send once the taps stop (0.9 s), the slider
+− / + and a target slider, the temperature at the radiator). − / + send once the taps stop (0.9 s), the slider
 when let go, through the device POST path (`FlatdClient.setTarget`, 20 s for the gateway); the target is in the ember
 while it is on its way: "Sending 22.0 °C…" until flatd answered, "Setting to 22.0 °C…" while `pending_target_c` is set,
 then the confirmed target. A 504 there means flatd sent nothing, so the line says that instead of "didn't confirm".
@@ -243,12 +242,31 @@ quieter, and dimmed while flatd can't be reached. Names wrap at any text size; a
 the accessibility sizes.
 **Doors**: each online contact reads Closed, Tilted or Open (open in the ember). An offline contact has a muted sensor symbol, the word Offline and its last seen time. A battery shows
 only below 20 %. The kinds stay out of More. The pinned readings client can fetch measured samples, time buckets
-and sensor placements for future charts. The fake flatd has four sensors (one offline, one with a low battery, one movable),
+and sensor placements for future charts. The fake flatd has five sensors (one offline, one with a low battery, one movable),
 a thermostat (a target pending for `--trv-confirm` seconds; `/fake/pending`, `/fake/fail` for a 504 that also clears a
 pending target, `/fake/ignore` for a target flatd gives up on) and two doors
 (`/fake/door`). DEBUG launch arguments: `-openClimate`, `-scrollTo climate|doors`.
 
 Home shows temperature and flatd's chosen tiles first, then active Cooking, Fans, Lighting, Blinds, Climate, Doors and More. Home hides untiled actions when flatd supplies tile fields (owner, 2026-12-09).
+
+### Flat temperature and target slider (B450c1)
+
+With flatd API v1.14, the flat temperature averages `temp_c` from online temperature and humidity sensors with
+`counts_for_flat: true`. Each sensor without that flag falls back to `movable: false`. The mean rounds to 0.1 °C,
+with ties away from zero. The flat has no reading when no sensor contributes. The Climate screen names the room
+when all contributing readings come from the same known room and gives the number of places otherwise. Places
+includes every sensor, grouped by the first available `room_choices` order, then by config order for rooms
+outside that list. A movable sensor appears under its current room, or under Not placed at the end.
+
+`ThermostatSlider` gives Off (4 °C) its own stop before the inclusive `slider_min_c`–`slider_max_c` range.
+The − button at the minimum goes straight to Off and + at Off goes straight to the minimum. Targets set elsewhere
+keep their numeric value with the thumb at the nearer end of the range above Off. A slider release selects a target
+only when the thumb ends on a different stop from where the touch started. Older flatd
+states use their existing `target_min_c`–`target_max_c` range. The accepted POST targets still run from 4 to 30 °C.
+
+`ClimateUITests` in the `ArestiaPhoneUITests` scheme drives the room groups and slider on the simulator. Start
+a fresh `scripts/fake-flatd.py` on loopback with `--no-bonjour --port 0 --trv-confirm 1 --trv-target 12.3` and pass its printed pairing
+JSON through the test runner's `TEST_RUNNER_PHONE_TEST_FAKE_PAIRING` environment variable.
 
 ### The alarm (B423d, B443c)
 

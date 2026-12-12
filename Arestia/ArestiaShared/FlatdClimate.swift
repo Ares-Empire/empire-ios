@@ -1,6 +1,6 @@
 import Foundation
 
-// flatd's climate devices (contract v1.9): temperature and humidity sensors (`ht`), radiator thermostats (`trv`) and
+// flatd's climate devices: temperature and humidity sensors (`ht`), radiator thermostats (`trv`) and
 // door and window contacts (`contact`). The app keeps only a device's `id, kind, label, default_label, room, controls,
 // levels, state`, and the contract puts everything a client needs in `state` or `room`; these are the read-only
 // accessors for it, kept together here. Read leniently, as the rest of the state is: a missing or odd field is nil,
@@ -40,9 +40,12 @@ nonisolated extension DeviceState {
     }
     /// A sensor that can be placed in a room (`PATCH {"room": …}`); today only the mobile one.
     var isMovable: Bool { if case .bool(true)? = fields["movable"] { true } else { false } }
-    /// A sensor flatd says is fixed (`movable: false`). Only these count for the flat's temperature: one without the
-    /// field may be the movable one, so it is not taken as fixed.
+    /// A sensor flatd says is fixed (`movable: false`).
     var isFixed: Bool { if case .bool(false)? = fields["movable"] { true } else { false } }
+    /// The v1.14 flat-temperature flag. A missing flag leaves the v1.9 rule in effect.
+    var countsForFlat: Bool? {
+        if case let .bool(counts)? = fields["counts_for_flat"] { counts } else { nil }
+    }
 
     /// Online for the climate kinds (`ht`, `trv`, `contact`): only when flatd says `online: true`. Their state always
     /// carries the field (contract v1.9), so one without it is not shown as live or counted (unlike the switches'
@@ -83,6 +86,14 @@ nonisolated extension DeviceState {
         guard let step = climateNumber("target_step_c"), step >= 0.1 else { return 0.5 }
         return step
     }
+    var sliderMinC: Double? { climateNumber("slider_min_c") }
+    var sliderMaxC: Double? { climateNumber("slider_max_c") }
+    /// The v1.14 controls offer Off and this configured range above it.
+    var sliderRange: ClosedRange<Double>? {
+        guard let low = sliderMinC, let high = sliderMaxC,
+              ThermostatTarget.off < low, low < high, high <= 30 else { return nil }
+        return low...high
+    }
 
     // MARK: door and window contacts (`contact`)
 
@@ -113,22 +124,100 @@ nonisolated enum DoorLeaf: String, Equatable, Sendable {
     case closed, tilted, open
 }
 
-/// The flat's one temperature, the rule both clients share (contract v1.9, "BLU devices in Arestia and the 3D viewer"):
-/// the mean of `temp_c` of every `ht` sensor with `online: true` and `movable: false`, rounded to 0.1 °C; none without
-/// one. A sensor without either field is left out (a partial state is not taken as a current, fixed reading).
+/// The flat's one temperature, the mean of its reporting sensors under the v1.14 rule.
 nonisolated struct FlatTemperature: Equatable, Sendable {
     let celsius: Double
     /// How many sensors the mean is of.
     let places: Int
+    /// A room name is available only if all contributing readings come from the same known room.
+    let room: String?
 
     init?(_ devices: [Device]) {
-        let readings = devices.compactMap { device -> Double? in
-            guard device.isClimateSensor, device.state.isReportedOnline, device.state.isFixed else { return nil }
-            return device.state.temperatureC
+        let readings = devices.compactMap { device -> (celsius: Double, room: String?)? in
+            let state = device.state
+            let counts = state.fields["counts_for_flat"] == nil ? state.isFixed : state.countsForFlat == true
+            guard device.isClimateSensor, state.isReportedOnline, counts,
+                  let celsius = state.temperatureC else { return nil }
+            return (celsius, device.placedRoom)
         }
-        guard !readings.isEmpty else { return nil }
-        celsius = (readings.reduce(0, +) / Double(readings.count) * 10).rounded() / 10
+        guard let first = readings.first else { return nil }
+        // Sum the wire readings in tenths so binary addition cannot move a tie across the rounding boundary.
+        let tenths = readings.reduce(0.0) { $0 + ($1.celsius * 10).rounded() }
+        let rounded = (tenths / Double(readings.count)).rounded(.toNearestOrAwayFromZero)
+        celsius = rounded == 0 ? 0 : rounded / 10
         places = readings.count
+        room = readings.allSatisfy { $0.room == first.room } ? first.room : nil
+    }
+}
+
+/// The Climate screen's places, in room order and then in flatd's device order within each room.
+nonisolated struct ClimateRoom: Identifiable {
+    let id: String?
+    let sensors: [Device]
+
+    static func grouped(_ sensors: [Device]) -> [Self] {
+        let choices = sensors.lazy.map(\.state.roomChoices).first { !$0.isEmpty } ?? []
+        let byRoom = Dictionary(grouping: sensors, by: \.placedRoom)
+        var seen = Set<String>()
+        let rooms = (choices + sensors.compactMap(\.placedRoom)).filter { seen.insert($0).inserted }
+        var groups = rooms.compactMap { room in byRoom[room].map { Self(id: room, sensors: $0) } }
+        if let unplaced = byRoom[nil] {
+            groups.append(Self(id: nil, sensors: unplaced))
+        }
+        return groups
+    }
+}
+
+/// The slider's positions and the − / + controls share the same selectable targets.
+nonisolated struct ThermostatSlider {
+    private let configured: ClosedRange<Double>?
+    private let accepted: ClosedRange<Double>
+    private let step: Double
+
+    init(_ state: DeviceState) {
+        configured = state.sliderRange
+        accepted = state.targetRange
+        step = state.targetStep
+    }
+
+    var positions: ClosedRange<Double> {
+        guard let configured else { return accepted }
+        return 0...(1 + ((configured.upperBound - configured.lowerBound) / step).rounded())
+    }
+
+    var positionStep: Double { configured == nil ? step : 1 }
+
+    func position(for target: Double) -> Double {
+        guard let configured else { return min(accepted.upperBound, max(accepted.lowerBound, target)) }
+        if ThermostatTarget.isOff(target) { return 0 }
+        let clamped = min(configured.upperBound, max(configured.lowerBound, target))
+        return 1 + ((clamped - configured.lowerBound) / step).rounded()
+    }
+
+    func target(at position: Double) -> Double {
+        guard let configured else { return position }
+        if position < 1 { return ThermostatTarget.off }
+        return ((configured.lowerBound + (position - 1) * step) * 10).rounded() / 10
+    }
+
+    /// Only a release at a different stop selects a target. The original stop can represent a target set elsewhere.
+    func targetAfterDrag(from start: Double, to end: Double) -> Double? {
+        let origin = positions.lowerBound
+        let first = ((start - origin) / positionStep).rounded()
+        let last = ((end - origin) / positionStep).rounded()
+        return first == last ? nil : target(at: origin + last * positionStep)
+    }
+
+    func next(from target: Double, up: Bool) -> Double? {
+        let next: Double
+        if let configured, up && target < configured.lowerBound {
+            next = configured.lowerBound
+        } else if let configured, !up && target <= configured.lowerBound {
+            next = ThermostatTarget.off
+        } else {
+            next = ThermostatTarget.stepped(target, up: up, step: step, range: configured ?? accepted)
+        }
+        return (up ? next > target : next < target) && !ThermostatTarget.same(next, target) ? next : nil
     }
 }
 
