@@ -4,8 +4,8 @@ import UIKit
 @testable import Aresium
 
 /// Brief 387, part 6: what the light mode writes in ink, the dark green and the second ink reads at 4.5 to 1 at least, on
-/// the wall, the cards and the tinted tiles; dark and red mode keep their colours. Computed from the palette, with every
-/// category's colour.
+/// the wall and the cards; dark and red mode keep their colours. Computed from the palette. Since the calmer look no
+/// category has a colour on screen: its name is ink and its symbol the second ink on the quiet tile, in every mode.
 struct ReadableTextTests {
     private typealias RGB = (r: Double, g: Double, b: Double)
 
@@ -69,22 +69,39 @@ struct ReadableTextTests {
         check("Overview's average line", light.muted, light.secondary, Array(walls(light).prefix(2)))
         check("the month's result", light.secondary, light.secondary, Array(walls(light).prefix(2)))
         check("Not counted's amounts", light.secondary, light.secondary, Array(walls(light).prefix(2)))
-        // A category's name: each colour's own text before, ink now, on that colour's tint over the wall.
-        for (name, tint) in [("tile names", 0.08), ("picked tile's name", 0.17), ("chip names", 0.12)] {
+        // A category's name: each colour's own text on its tint before, ink on the quiet tile now (the calmer look).
+        for (name, tint, tile) in [("tile names", 0.08, light.categoryTile), ("picked tile's name", 0.17, light.pickedTile),
+                                   ("chip names", 0.12, light.categoryTile)] {
             let before = colors.map { contrast(Color(hex: $0), on: [light.background, Color(hex: $0).opacity(tint)]) }
-            let now = colors.map { contrast(light.categoryText($0), on: [light.background, Color(hex: $0).opacity(tint)]) }
-            #expect(now.allSatisfy { $0 >= 4.5 })
-            table.append(String(format: "CONTRAST %@ (%d colours): %.1f to %.1f -> %.1f at least", name, colors.count,
-                                before.min() ?? 0, before.max() ?? 0, now.min() ?? 0))
+            let now = contrast(light.ink, on: [light.background, tile])
+            #expect(now >= 4.5, "\(name): \(now)")
+            table.append(String(format: "CONTRAST %@ (%d colours): %.1f to %.1f -> %.1f", name, colors.count,
+                                before.min() ?? 0, before.max() ?? 0, now))
         }
         for line in table { print(line) }
+    }
+
+    /// The calmer look: a category's name (ink) reads at 4.5 to 1 and its symbol and bar (the second ink) at 3 to 1, as
+    /// WCAG asks of graphics, on its tile and on the wall, picked or not, in every mode.
+    @Test func categoriesReadWithoutColours() {
+        for theme in AppTheme.allCases {
+            let palette = Palette(theme: theme)
+            for (place, layers) in [("the tile", [palette.background, palette.categoryTile]),
+                                    ("a picked tile", [palette.background, palette.pickedTile]),
+                                    ("the wall", [palette.background])] {
+                let name = contrast(palette.ink, on: layers), mark = contrast(palette.categoryMark, on: layers)
+                #expect(name >= 4.5, "\(theme) name on \(place): \(name)")
+                #expect(mark >= 3, "\(theme) symbol on \(place): \(mark)")
+            }
+            let bar = contrast(palette.categoryBar, on: [palette.background, palette.grid])
+            #expect(bar >= 3, "\(theme) bar: \(bar)")
+        }
     }
 
     @Test func darkAndRedKeepTheirColours() {
         for theme in [AppTheme.dark, .red] {
             let palette = Palette(theme: theme)
             #expect(parts(palette.incomeText) == parts(Color(hex: "34E27A")))
-            #expect(parts(palette.categoryText("60A5FA")) == parts(Color(hex: "60A5FA")))
         }
         // The graph's line stays the bright green in every mode.
         for theme in [AppTheme.light, .dark, .red] { #expect(parts(Palette(theme: theme).income) == parts(Color(hex: "34E27A"))) }

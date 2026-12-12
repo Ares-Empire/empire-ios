@@ -39,14 +39,27 @@ struct Palette {
     /// Text in the expense colour (headings, amounts, errors): in red mode the light ink, since black text on the red
     /// wall cannot be read (about 1.3:1).
     var expenseText: Color { red ? ink : expense }
-    var balance: Color { Color(hex: red ? "FFFFFF" : dark ? "2E8BFF" : "1452F0") }
+    /// The accounts' graph and heading: ink, since money kept is neither spent nor received (the calmer look: red and green
+    /// are only for money out and in, and the accounts' blue went with the category colours).
+    var balance: Color { ink }
     var income: Color { Color(hex: "34E27A") }
     /// Text in the income colour (headings, amounts): the bright green can't be read on the light wall (1.4 to 1), so there
     /// it is Settings' dark one (brief 387). Graph lines and bars keep the bright one.
     var incomeText: Color { dark ? income : Color(hex: "12784A") }
-    /// A category's name on its own tint (the change window's and the sorting's tiles, the payment page's chip): ink in light
-    /// mode, where the category colours are too light to read (brief 387); its icon, outline and fill keep the colour.
-    func categoryText(_ color: String) -> Color { dark ? Color(hex: color) : ink }
+
+    // Categories (the calmer look, the owner's idea of 2026-12-11): no category has a colour of its own on screen. They
+    // are told apart by their names and symbols, and red and green stay for money out and in. A category's mark is drawn
+    // as the Cash row's and the day tiles are: its symbol in the second ink on the second card colour, inside the line.
+    // The engine's colours stay in the data (the export, own categories' looks); nothing on screen reads them.
+    /// A category's symbol: on its tile, in a category page's header, in the widget.
+    var categoryMark: Color { secondary }
+    /// The fill of a category's tile, chip and the change window's choices.
+    var categoryTile: Color { card2 }
+    /// A category's share of the list's largest, the bar under its name: one quiet ink for all, so its length and the
+    /// amount beside it say how much.
+    var categoryBar: Color { secondary }
+    /// The change window's choice while it is picked: a little more fill, with an edge and the tick in ink.
+    var pickedTile: Color { ink.opacity(red ? 0.14 : dark ? 0.12 : 0.07) }
 
     func wordGradient(width: CGFloat, height: CGFloat) -> LinearGradient {
         let stops: [Gradient.Stop] = red ? [

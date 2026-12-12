@@ -110,7 +110,7 @@ struct ScreenHeader: View {
                 HStack(spacing: 7) {
                     if let category {
                         Image(systemName: CategorySymbol.name(for: category.icon))
-                            .foregroundStyle(Color(hex: category.color)).font(.system(size: 17))
+                            .foregroundStyle(palette.categoryMark).font(.system(size: 17))
                     }
                     // Two lines where a name needs them (brief 387); on one line it was cut.
                     WholeWords(title).font(AppFont.text(17, weight: .bold)).lineLimit(2)
@@ -221,13 +221,13 @@ struct ValueRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryTile(icon: category.icon, color: category.color)
+            CategoryTile(icon: category.icon, palette: palette)
             VStack(alignment: .leading, spacing: 7) {
                 WholeWords(title).font(AppFont.text(14.5, weight: .semibold))
                 if typeSize.isAccessibilitySize { number }
                 GeometryReader { geometry in
                     Capsule().fill(palette.grid).overlay(alignment: .leading) {
-                        Capsule().fill(Color(hex: category.color))
+                        Capsule().fill(palette.categoryBar)
                             .frame(width: geometry.size.width * (maximum > 0 ? min(1, total / maximum) : 0))
                     }
                 }.frame(height: 3).accessibilityHidden(true)
@@ -242,19 +242,34 @@ struct ValueRow: View {
     private var number: some View { (amount ?? Text(Money.total(total))).font(AppFont.number(13.5)).fixedSize() }
 }
 
-/// A category's mark as the dashboard's rows draw it (the website's `.cat-icon`): its icon in its colour on a faint tile
-/// of the same colour. The category picker and the untick question use it too.
+/// A category's mark as the dashboard's rows draw it (the website's `.cat-icon`): its symbol on a quiet tile, in the
+/// look of the Cash row's and the day tiles (the calmer look: no category has a colour of its own, `Palette.categoryMark`).
+/// The category picker and the untick question, drawn in the shared ink, use it too.
 struct CategoryTile: View {
     let icon: String
-    let color: String
+    let mark: Color
+    let fill: Color
+    let edge: Color
+
+    /// On the dashboard, in the palette's colours (red mode has its own).
+    init(icon: String, palette: Palette) {
+        self.init(icon: icon, mark: palette.categoryMark, fill: palette.categoryTile, edge: palette.line)
+    }
+
+    /// In Settings' screens, which are drawn in the shared ink.
+    init(icon: String) { self.init(icon: icon, mark: Ink.secondary, fill: Ink.card2, edge: Ink.line) }
+
+    private init(icon: String, mark: Color, fill: Color, edge: Color) {
+        (self.icon, self.mark, self.fill, self.edge) = (icon, mark, fill, edge)
+    }
 
     var body: some View {
         Image(systemName: CategorySymbol.name(for: icon))
             .font(.system(size: 19, weight: .medium))
-            .foregroundStyle(Color(hex: color))
+            .foregroundStyle(mark)
             .frame(width: 38, height: 38)
-            .background(Color(hex: color).opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(hex: color).opacity(0.20)))
+            .background(fill, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(edge))
     }
 }
 

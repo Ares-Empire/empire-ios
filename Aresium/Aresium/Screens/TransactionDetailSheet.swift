@@ -39,7 +39,7 @@ struct TransactionDetailSheet: View {
                 linked.removeSubrange(index...)
             }
         }
-        .font(AppFont.text(14)).foregroundStyle(palette.ink).tint(palette.balance)
+        .font(AppFont.text(14)).foregroundStyle(palette.ink).tint(palette.ink)
     }
 
     /// A link's card: the other payment's page; one already open (this sheet's first page, or one pushed) is gone back
@@ -477,7 +477,7 @@ private struct PaymentDetailPage: View {
             title(detail).tourAnchor(.paymentName)
             WholeWords(detail.signedAmount).font(AppFont.number(28, weight: .bold))
                 .foregroundStyle(store.countsOnNoSide ? palette.ink
-                                 : detail.amount < 0 ? palette.expenseText : palette.balance)
+                                 : detail.amount < 0 ? palette.expenseText : palette.incomeText)
             Text(page.date).font(AppFont.text(13.5)).foregroundStyle(palette.secondary)
         }.padding(.bottom, 20)
         if let openName, let line = store.nameRoute(namePage: namePage) {
@@ -543,11 +543,11 @@ private struct PaymentDetailPage: View {
                 // The chip and its pen open the change window (brief 47: the Change button and the reason sentence went;
                 // the reason is the window's first line). Without categories to change to, the chip alone.
                 if store.choices.isEmpty {
-                    CategoryChip(name: detail.category, color: detail.categoryColor, palette: palette)
+                    CategoryChip(name: detail.category, palette: palette)
                 } else {
                     HStack(alignment: .center, spacing: 4) {
                         Button { store.beginRecategorisation() } label: {
-                            CategoryChip(name: detail.category, color: detail.categoryColor, palette: palette).minimumTapArea()
+                            CategoryChip(name: detail.category, palette: palette).minimumTapArea()
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint(Text("Change category"))
@@ -561,7 +561,7 @@ private struct PaymentDetailPage: View {
                 // The extra categories: a tap opens Add, or Switch if the payment is a transfer.
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(detail.tags, id: \.self) { name in
-                        let chip = CategoryChip(name: name, color: store.categoryColor(for: name), palette: palette)
+                        let chip = CategoryChip(name: name, palette: palette)
                         if store.choices.isEmpty {
                             chip
                         } else {
@@ -700,15 +700,16 @@ struct PenButton: View {
     }
 }
 
+/// A category's name as a chip (the payment page, the change window's heading, a receipt's page): ink on the quiet tile
+/// colour inside the line, as its tile (`CategoryTile`).
 struct CategoryChip: View {
     let name: String
-    let color: String
     let palette: Palette
     var body: some View {
         WholeWords(CategoryName.shown(name)).font(AppFont.text(12.5, weight: .semibold))
-            .foregroundStyle(palette.categoryText(color))
+            .foregroundStyle(palette.ink)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(Color(hex: color).opacity(0.12), in: Capsule())
-            .overlay(Capsule().stroke(Color(hex: color).opacity(0.20)))
+            .background(palette.categoryTile, in: Capsule())
+            .overlay(Capsule().stroke(palette.line))
     }
 }

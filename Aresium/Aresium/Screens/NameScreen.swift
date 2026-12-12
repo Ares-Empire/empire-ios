@@ -56,7 +56,8 @@ struct NameScreen: View {
             }
             // A name with nothing counted (brief 387) has no line to draw.
             if showsGraph && page.count > 0 {
-                SeriesChart(points: page.chart, color: Color(hex: page.category.color), palette: palette,
+                // In the colour of the money it draws, as the start screen's graph.
+                SeriesChart(points: page.chart, color: page.spends ? palette.expense : palette.income, palette: palette,
                             xTitle: String(localized: "Month")) { index in
                     guard let months = store.dashboard?.months, months.indices.contains(index) else { return }
                     open(months[index].key, page: page)

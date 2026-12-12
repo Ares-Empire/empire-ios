@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 // The own screens, built from Aresium's pieces: the dashboard's rows (`CategoryTile`, `DayTile`, the metrics
 // of `ValueRow` and the payment list: 38 pt tiles, 14.5 pt titles, 12.5 pt lines; the website's `.cat-row` and
 // `.txn-row`), the Settings pieces (`SettingsSection`, glass cards, `FormNote`, `FormButtonStyle`) and Aresium's palette.
-// Ink only: the colours are the categories' own and the dashboard's expense and income. The logic is in Model/
+// Ink only: the only colours are the dashboard's expense and income (categories have none). The logic is in Model/
 // (PhoneStoreHolder, CategoryPickerModel, PhoneDataModel). An unknown bank's file has its own window (FileCheck*.swift).
 
 /// The file types phone mode imports: bank CSVs, CAMT XML, MT940 (`.sta`, `.mt940`, `.txt`), ZIP (a bank's statements
@@ -538,7 +538,7 @@ private struct CategoryPickerRow: View, Equatable {
 
     private var content: some View {
         HStack(spacing: 12) {
-            CategoryTile(icon: item.look.icon, color: item.look.color)
+            CategoryTile(icon: item.look.icon)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: item.name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
                 sideLine
@@ -629,7 +629,7 @@ private struct UntickSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 12) {
-                        CategoryTile(icon: untick.look.icon, color: untick.look.color)
+                        CategoryTile(icon: untick.look.icon)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: untick.name).font(AppFont.text(17, weight: .semibold))
                                 .foregroundStyle(Ink.primary)
@@ -665,7 +665,7 @@ private struct UntickSheet: View {
     private func target(_ name: String, look: CategoryLook, id: String?, detail: Text? = nil) -> some View {
         Button { resolve(id) } label: {
             HStack(spacing: 12) {
-                CategoryTile(icon: look.icon, color: look.color)
+                CategoryTile(icon: look.icon)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
                     if let detail { detail.font(AppFont.text(12.5)).foregroundStyle(Ink.muted) }

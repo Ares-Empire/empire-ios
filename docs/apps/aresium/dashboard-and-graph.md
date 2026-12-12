@@ -136,12 +136,28 @@ fills. As text on the light wall they were hard to read: the income green 1.4 to
 to 3.4 to 1.
 - `Palette.incomeText` for the word Income and amounts received: #12784A in light mode (4.6 to 1 at its lowest), the
   bright green in dark and red. The graph keeps `Palette.income`.
-- `Palette.categoryText(_:)` for a category's name on its tint (the change window's and the sorting's tiles, the chips):
-  ink in light mode, the category's colour in dark and red.
+- A category's name on its tile or chip is ink in every mode (it was `Palette.categoryText(_:)`, the category's colour in
+  dark and red; the calmer look below).
 - Overview's average line takes the second ink in every mode, like the month's result, which stands in its place one swipe
   away.
 - Quiet grey for side notes and the expenses' red stay. Tests: `ReadableTextTests` (at least 4.5 to 1 for each, computed
   from the palette with every category's colour; it prints the table).
+
+## Calmer colours (draft)
+
+**Categories have no colour of their own on screen** (the owner's idea, 2026-12-11; a draft for comparison, branch
+`claude/calm-colors`): red and green only for money out and in, everything else ink and greys, the Empire's one-accent
+rule. `AresiumShared/Theme.swift` names the pieces: `categoryMark` (a category's symbol: the second ink), `categoryTile`
+(its tile's and chip's fill: the second card colour, inside the line, as the Cash row's and the day tiles),
+`categoryBar` (its share bar in a list: the second ink), `pickedTile` (the change window's picked choice: a little ink,
+with an ink edge and tick). Greys, not shades of an accent: Aresium's accent is the Mars red of its wall, which is also
+the expenses' colour, so tinted categories would read as money out.
+- A category's page and a name's page draw their graph in their side's colour, as the start screen; the Accounts page
+  and its heading in ink (`balance`), as money kept is neither spent nor received. Money in is green wherever it stood
+  blue (the payment's page, the change window's heading, the quick sort's card, money paid back's heading).
+- The line under the side shown (`ThreeNumbers`), an import's and a sent bank format's tick are ink; errors stay red.
+- The engine's colours stay in the data (the export, own categories' looks, `TransactionDetail.categoryColor`,
+  `CategoryWindowHeading.currentColor`); no view reads them. Tests: `ReadableTextTests.categoriesReadWithoutColours`.
 
 ## Larger text
 

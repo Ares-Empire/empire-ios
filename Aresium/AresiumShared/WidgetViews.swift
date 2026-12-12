@@ -99,15 +99,17 @@ struct CategoriesWidgetView: View {
     private func row(_ category: WidgetSnapshot.SpendCategory) -> some View {
         Link(destination: AresiumURL.category(category.name).url) {
             HStack(spacing: 8) {
+                // The calmer look: the category's symbol and name in the second ink, its amount in ink.
                 Image(systemName: CategorySymbol.name(for: category.icon))
-                    .font(.system(size: 17, weight: .medium)).frame(width: 21)
+                    .font(.system(size: 17, weight: .medium)).frame(width: 21).foregroundStyle(palette.categoryMark)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CategoryName.shown(category.name)).font(AppFont.text(11)).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(palette.secondary)
                     Text(Money.precise(category.total)).privacySensitive().font(AppFont.number(16)).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(Color(hex: category.color))
+            .foregroundStyle(palette.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }.buttonStyle(.plain)

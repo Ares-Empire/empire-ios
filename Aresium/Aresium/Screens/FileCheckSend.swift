@@ -21,7 +21,7 @@ struct BankFormatCardView: View {
             case .asking, .sending:
                 form
             case .sent:
-                outcome("checkmark.circle", tint: palette.income,
+                outcome("checkmark.circle", tint: palette.ink,
                         Text("Thank you. Aresium learns your bank with the next update."))
             case .kept:
                 outcome("clock", tint: palette.secondary,

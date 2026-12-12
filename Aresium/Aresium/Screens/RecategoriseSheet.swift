@@ -174,14 +174,14 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 if let amount = heading.amount {
                     WholeWords(Money.transaction(amount)).font(AppFont.number(20, weight: .bold))
                         .foregroundStyle(window.countsOnNoSide ? palette.ink
-                                         : amount < 0 ? palette.expenseText : palette.balance)
+                                         : amount < 0 ? palette.expenseText : palette.incomeText)
                         .accessibilityIdentifier("selectionTotal")
                 }
             }
             if heading.current != nil || heading.reason != nil {
                 VStack(alignment: .leading, spacing: 8) {
                     if let current = heading.current {
-                        let chip = CategoryChip(name: current, color: heading.currentColor, palette: palette)
+                        let chip = CategoryChip(name: current, palette: palette)
                         let words = Text("Currently in").foregroundStyle(palette.muted)
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 8) {
@@ -255,7 +255,7 @@ struct CategoryGrid<Window: CategoryWindow>: View {
     }
 
     /// Other category… (brief 70), New category's quiet look: Apple's menu of the other side's categories not offered
-    /// here yet, each with its icon in its colour, under one line saying where they come from ("From spending"). Picking
+    /// here yet, each with its icon, under one line saying where they come from ("From spending"). Picking
     /// one closes the menu and shows it before the action tiles, picked (`pickFromOtherSide`). In a fixed order, so the
     /// line stays on top and the list reads as the window's (iOS would turn it round when it opens upwards).
     private var otherCategoryTile: some View {
@@ -282,22 +282,23 @@ struct CategoryGrid<Window: CategoryWindow>: View {
 
     private func choice(_ category: Category, current: String?) -> some View {
         let selected = window.isPicked(category.name)
-        let color = Color(hex: category.color)
+        // The calmer look: every category in ink on the quiet tile colour (`Palette.categoryMark`); picked, a little more
+        // fill and an edge in ink. The action tiles (New category, Other category…) have the edge alone.
         return Button { (pick ?? window.select)(category.name) } label: {
             HStack(spacing: TileLook.spacing) {
-                TileSymbol(name: CategorySymbol.name(for: category.icon))
+                TileSymbol(name: CategorySymbol.name(for: category.icon)).foregroundStyle(palette.categoryMark)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(category.shownName).font(AppFont.text(TileLook.name, weight: .semibold))
                     if category.name == current { Text("current").font(AppFont.text(9, weight: .semibold)) }
                     else if category.name == window.suggested { Text("Suggestion").font(AppFont.text(9, weight: .semibold)) }
                 }
-                .foregroundStyle(palette.categoryText(category.color)).frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if selected { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
             }
             .dynamicTypeSize(...TileLook.largest)
-            .foregroundStyle(color).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
-                .background(color.opacity(selected ? 0.17 : 0.08), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(color.opacity(selected ? 1 : 0.33), lineWidth: selected ? 2 : 1))
+            .foregroundStyle(palette.ink).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
+                .background(selected ? palette.pickedTile : palette.categoryTile, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? palette.ink : palette.line, lineWidth: selected ? 2 : 1))
         }.buttonStyle(.plain)
             .disabled(window.mode == .add && category.name == current)
             // A category being made (brief 60), or the quick sort's tap at work: the others greyed and still, as the
@@ -379,20 +380,11 @@ private struct ActionTile: View {
     }
 }
 
-/// A category's symbol in its own colour inside Apple's menu, which draws plain symbols in its own ink (an image drawn
-/// as it is keeps its colour there).
+/// A category's symbol inside Apple's menu, in the menu's own ink (the calmer look: no category has a colour of its own).
 struct CategoryMenuIcon: View {
     let category: Category
 
-    var body: some View {
-        let symbol = CategorySymbol.name(for: category.icon)
-        if let image = UIImage(systemName: symbol)?
-            .withTintColor(UIColor(Color(hex: category.color)), renderingMode: .alwaysOriginal) {
-            Image(uiImage: image)
-        } else {
-            Image(systemName: symbol)
-        }
-    }
+    var body: some View { Image(systemName: CategorySymbol.name(for: category.icon)) }
 }
 
 private extension View {

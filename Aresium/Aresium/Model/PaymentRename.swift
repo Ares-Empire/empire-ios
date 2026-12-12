@@ -268,7 +268,7 @@ nonisolated struct NamePage {
     /// The months with a payment of the name, oldest first; a month without any has no row.
     let months: [MonthAmount]
     let chart: [ChartPoint]
-    /// The category most of the payments are in: the bars' and the graph's colour and icon.
+    /// The category most of the payments are in: the rows' icon.
     let category: Category
     /// "Feb 2026 – Oct 2026", or one month: the counted payments' (a name without any: the others').
     let range: String

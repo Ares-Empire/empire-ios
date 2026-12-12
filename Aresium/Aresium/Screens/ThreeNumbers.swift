@@ -152,7 +152,8 @@ final class PageTurn {
     }
 }
 
-/// The line under the side shown, in its colour: it goes along with the pages, finger or tap.
+/// The line under the side shown, in ink (the calmer look: it marks a choice, not money): it goes along with the pages,
+/// finger or tap.
 private struct TurnLine: View {
     /// The two choices' places, in the sides' order.
     let spans: [CGRect]
@@ -168,8 +169,7 @@ private struct TurnLine: View {
             let between = { (edge: KeyPath<CGRect, CGFloat>) in
                 spans[0][keyPath: edge] + (spans[1][keyPath: edge] - spans[0][keyPath: edge]) * part
             }
-            Rectangle().fill(palette.incomeText)
-                .overlay { Rectangle().fill(palette.expenseText).opacity(part) }
+            Rectangle().fill(palette.ink)
                 .frame(width: between(\.width), height: Self.height)
                 .offset(x: between(\.minX), y: between(\.maxY) - Self.height)
                 .allowsHitTesting(false).accessibilityHidden(true)

@@ -223,7 +223,7 @@ private struct PaybackChoice: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: window.heading.amount).font(AppFont.number(17, weight: .bold))
-                .foregroundStyle(window.heading.isExpense ? palette.expenseText : palette.balance)
+                .foregroundStyle(window.heading.isExpense ? palette.expenseText : palette.incomeText)
             if let leftOut = window.heading.leftOut {
                 Text(verbatim: leftOut).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -351,7 +351,7 @@ private struct PaybackChoiceRow: View {
         let transaction = suggestion.transaction
         let category = store.categoryLook(named: transaction.categoryName)
         HStack(spacing: 12) {
-            CategoryTile(icon: category?.icon ?? "Tag", color: category?.color ?? SearchPage.noCategoryColor)
+            CategoryTile(icon: category?.icon ?? "Tag", palette: palette)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: transaction.place).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
                 line.font(AppFont.text(12.5)).lineLimit(1)
@@ -574,14 +574,12 @@ private struct PaybackParty {
     let date: String
     let amount: Double
     let category: Category?
-    let color: String
 
     init(detail: TransactionDetail, store: DashboardStore) {
         name = detail.place
         date = detail.bookingDate
         amount = detail.amount
         category = store.categoryLook(named: detail.category)
-        color = detail.categoryColor
     }
 
     init(transaction: Transaction, store: DashboardStore) {
@@ -589,7 +587,6 @@ private struct PaybackParty {
         date = transaction.date
         amount = transaction.amount
         category = store.categoryLook(named: transaction.categoryName)
-        color = category?.color ?? SearchPage.noCategoryColor
     }
 }
 
@@ -599,7 +596,7 @@ private struct PaybackPartyRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryTile(icon: party.category?.icon ?? "Tag", color: party.category?.color ?? party.color)
+            CategoryTile(icon: party.category?.icon ?? "Tag", palette: palette)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: party.name).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
                 Text(verbatim: PaybackWording.day(party.date)).font(AppFont.text(12.5)).foregroundStyle(palette.muted)

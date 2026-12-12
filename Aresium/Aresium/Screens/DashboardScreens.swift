@@ -892,11 +892,12 @@ struct CategoryScreen: View {
         }
     }
 
-    /// Above the months, as on the start screen and at its height: about eight months show below it on an iPhone 17. A
-    /// tap on a month's point opens that month, as its row does; VoiceOver reads the rows.
+    /// Above the months, as on the start screen, at its height and in its side's colour: about eight months show below it
+    /// on an iPhone 17. A tap on a month's point opens that month, as its row does; VoiceOver reads the rows.
     private func chart(_ category: Category) -> some View {
         SeriesChart(points: store.categoryChart(route.category, side: route.side),
-                    color: Color(hex: category.color), palette: palette, xTitle: String(localized: "Month")) { index in
+                    color: route.side == .income ? palette.income : palette.expense, palette: palette,
+                    xTitle: String(localized: "Month")) { index in
             if let month = store.monthKey(atChartIndex: index) { open(month) }
         }
         .frame(height: SeriesChart.dashboardHeight)

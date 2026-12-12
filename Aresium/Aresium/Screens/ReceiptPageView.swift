@@ -168,7 +168,7 @@ struct ReceiptPageView: View {
             if receipt.state != .joined {
                 line(String(localized: "Category")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        CategoryChip(name: model.categoryName ?? PhoneDashboard.uncategorised.name, color: model.categoryColor, palette: palette)
+                        CategoryChip(name: model.categoryName ?? PhoneDashboard.uncategorised.name, palette: palette)
                         Menu {
                             Picker(String(localized: "Category"), selection: Binding(
                                 get: { receipt.category },

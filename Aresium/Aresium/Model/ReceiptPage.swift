@@ -137,12 +137,6 @@ final class ReceiptPageModel: Identifiable {
         return choices.first { $0.id == receipt.category }?.name
     }
 
-    var categoryColor: String {
-        guard let category = receipt?.category, let look = choices.first(where: { $0.id == category })?.look
-        else { return PhoneDashboard.uncategorised.color }
-        return look.color
-    }
-
     func load() async {
         do {
             let observer = await phone.ledger.batchObserver()

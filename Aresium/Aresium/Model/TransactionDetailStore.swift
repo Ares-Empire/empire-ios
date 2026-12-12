@@ -141,9 +141,6 @@ final class TransactionDetailStore: CategoryWindow {
         }
     }
 
-    func categoryColor(for name: String) -> String {
-        dashboardStore.dashboard?.categories.first { $0.name == name }?.color ?? detail?.categoryColor ?? "#9ca3af"
-    }
     var canSave: Bool {
         guard !isSaving, !newCategory.isMaking, let detail else { return false }
         return mode == .add || (target != nil && target != detail.category)

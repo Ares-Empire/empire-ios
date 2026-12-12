@@ -140,7 +140,7 @@ private struct NameResultRow: View {
         let lines = SearchPage.Row(result, group: store.dashboard?.nameGroups?[result.key])
         let category = store.categoryLook(named: result.categoryName)
         HStack(spacing: 12) {
-            CategoryTile(icon: category?.icon ?? "Tag", color: category?.color ?? SearchPage.noCategoryColor)
+            CategoryTile(icon: category?.icon ?? "Tag", palette: palette)
             VStack(alignment: .leading, spacing: 2) {
                 RowColumns(alignment: .firstTextBaseline, spacing: 8) {
                     WholeWords(lines.title).font(AppFont.text(14.5, weight: .semibold)).lineLimit(typeSize.lines(1))

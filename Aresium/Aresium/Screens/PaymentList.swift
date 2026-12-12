@@ -216,7 +216,7 @@ struct PaymentRowLabel: View {
     var body: some View {
         HStack(spacing: 12) {
             if let category {
-                CategoryTile(icon: category.icon, color: category.color)
+                CategoryTile(icon: category.icon, palette: palette)
             } else {
                 DayTile(palette: palette) { Text(verbatim: DayWording.alone(transaction.day)) }
             }

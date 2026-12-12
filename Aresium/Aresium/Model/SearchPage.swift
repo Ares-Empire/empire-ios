@@ -40,8 +40,6 @@ extension NameSearch {
 nonisolated enum SearchPage {
     /// How many of the newest names show before anything is typed.
     static let latestCount = 8
-    /// A result whose category the dashboard no longer has: its tile in the neutral grey of the category looks.
-    static let noCategoryColor = "9AA6B8"
 
     /// The kind of the other name a result was found by.
     enum MatchKind: Equatable {

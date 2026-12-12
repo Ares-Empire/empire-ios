@@ -219,7 +219,7 @@ private struct FixedCostRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryTile(icon: row.entry.category.icon, color: row.entry.category.color)
+            CategoryTile(icon: row.entry.category.icon, palette: palette)
                 .opacity(row.quiet ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 RowColumns(alignment: .firstTextBaseline, spacing: 8) {

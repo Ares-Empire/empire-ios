@@ -158,7 +158,7 @@ private struct ImportToast: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
                 Image(systemName: banner.success ? "checkmark.circle" : "exclamationmark.circle")
-                    .foregroundStyle(banner.success ? palette.income : palette.expenseText)
+                    .foregroundStyle(banner.success ? palette.ink : palette.expenseText)
                 Text(banner.message(language: language)).font(AppFont.text(13, weight: .semibold))
                     .foregroundStyle(palette.ink).fixedSize(horizontal: false, vertical: true)
             }
