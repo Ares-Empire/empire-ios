@@ -9,7 +9,7 @@ goddess of the hearth and home), confirmed by the owner on 2026-11-19.
 
 Arestia is the flat on the iPhone: the fans, the blinds (Rollos), the modes and scenes and the flat in 3D, all through
 the owner's own flat service **flatd** on the home network or through its enrolled remote listener. The app talks
-only to flatd, never to a device; flatd is the
+to flatd for all commands. The Bluetooth presence board only relays signed challenges and responses. Flatd is the
 one place for drivers, modes, timers and history, and Claude, the desktop viewer, NFC tags and the app all use it.
 flatd's contract and the flat itself are private (they are not in any Ares Empire repo); this repo holds no flat data:
 devices, their names, rooms, modes and scenes come from flatd at runtime, and the 3D page is flatd's `GET /viewer`,
@@ -396,7 +396,9 @@ Each round's cases are fixed in the private viewer with a phone test that fails 
 - Control Center controls: yes (above). Siri and Shortcuts: yes, also the way to NFC tags.
 - Home and lock screen widgets: not yet (owner, 2026-11-19).
 - Live Activities: a good fit later (cooking on the lock screen with Done cooking); not built.
-- Face ID: only before turning the flat's alarm off (B423d), each time. Share sheet, Spotlight, Maps, Calendar,
+- Bluetooth accessory (B453). AccessorySetupKit authorizes one presence board. Core Bluetooth keeps a
+  pending connection for background recognition. Presence only records and cannot change the alarm.
+- Face ID or passcode for presence setup and each alarm turn-off. Share sheet, Spotlight, Maps, Calendar,
   on-device AI: none fit. The camera only reads flatd's QR code.
 
 ## Not in this repo

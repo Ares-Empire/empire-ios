@@ -1,14 +1,16 @@
+import os
 import AppIntents
 import SwiftUI
 
 @main
 struct ArestiaApp: App {
+    @UIApplicationDelegateAdaptor(ArestiaDelegate.self) private var delegate
     @Environment(\.scenePhase) private var scenePhase
 
     init() { AppFont.register() }
 
     var body: some Scene {
-        WindowGroup { AppRoot(widget: .arestia) { ContentView() } }
+        WindowGroup { AppRoot(widget: .arestia) { ContentView().environment(delegate.presence) } }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 if phase == .active {
                     Task.detached {
@@ -57,5 +59,20 @@ struct ArestiaShortcuts: AppShortcutsProvider {
                     phrases: ["Move a blind with \(.applicationName)"],
                     shortTitle: LocalizedStringResource("Move a blind", table: "ArestiaShared"),
                     systemImageName: "blinds.horizontal.open")
+    }
+}
+
+final class ArestiaDelegate: NSObject, UIApplicationDelegate {
+    lazy var presence = PresenceController()
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        #if DEBUG
+        if NSClassFromString("XCTestCase") != nil || DebugConnection.hasOverride(LaunchArguments.current) { return true }
+        #endif
+        presenceLog.notice("launch, background: \(application.applicationState == .background)")
+        presence.launch()
+        Task.detached { PresenceRemoval.retry() }
+        return true
     }
 }

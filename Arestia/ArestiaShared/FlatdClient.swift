@@ -180,12 +180,13 @@ nonisolated struct FlatdClient: Sendable {
 
     /// The same client, with each authenticated request started under the lock that Forget takes.
     func gated(by connection: FlatdConnection,
-               marker: RemoteMarker = .live, revision: UUID? = nil) -> FlatdClient {
+               marker: RemoteMarker = .live, revision: UUID? = nil,
+               mayStart: (@Sendable () -> Bool)? = nil) -> FlatdClient {
         guard let pairingID, let route else { return self }
         var client = self
         client.gate = FlatdGate(connection: connection, pairing: pairingID, route: route, pin: pin,
                                baseURL: baseURL, savedToken: token, remoteGeneration: remoteGeneration,
-                               marker: marker, revision: revision)
+                               marker: marker, revision: revision, mayStart: mayStart)
         return client
     }
 
@@ -646,6 +647,13 @@ nonisolated struct FlatdClient: Sendable {
         let (data, response) = try await response(to: request, within: limit, waitForWorker: waitForWorker)
         guard (200..<300).contains(response.statusCode) else { throw Self.rejection(response.statusCode, data: data) }
         return data
+    }
+
+    /// App-only features that need the exact HTTP status still use the pairing dispatch gate.
+    func homeResponse(_ path: String, body: Data? = nil) async throws -> HTTPReply {
+        guard route == .home, gate != nil else { throw FlatdError.notPaired }
+        return try await response(to: request(path, method: body == nil ? "GET" : "POST", body: body,
+                                              timeout: body == nil ? readTimeout : commandTimeout))
     }
 
     private func response(to request: URLRequest, within limit: Deadline? = nil,

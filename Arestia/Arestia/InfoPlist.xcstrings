@@ -35,6 +35,23 @@
         }
       }
     },
+    "NSBluetoothAlwaysUsageDescription" : {
+      "comment" : "Why Arestia uses Bluetooth",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Bluetooth kann das Anwesenheitsmodul dieses iPhone auch im Sperrzustand erkennen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Arestia uses Bluetooth to let the presence board recognise this iPhone, even when locked."
+          }
+        }
+      }
+    },
     "NSCameraUsageDescription" : {
       "comment" : "Why Arestia asks for the camera (Connect → Scan the QR code)",
       "localizations" : {
@@ -53,18 +70,18 @@
       }
     },
     "NSFaceIDUsageDescription" : {
-      "comment" : "Why Arestia asks for Face ID (Home → the alarm → Turn off)",
+      "comment" : "Why Arestia uses Face ID",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Face ID bestätigt, dass du es bist, bevor die Alarmanlage der Wohnung ausgeschaltet wird."
+            "value" : "Face ID bestätigt, dass du es bist, wenn du die Erkennung einrichtest oder den Alarm ausschaltest."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Face ID confirms it's you before the flat's alarm is switched off."
+            "value" : "Face ID confirms it’s you when you set up phone recognition or turn off the alarm."
           }
         }
       }

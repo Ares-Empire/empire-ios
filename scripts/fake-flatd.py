@@ -1066,6 +1066,7 @@ class FakeTurnOff:
         self.key = None
         self.grant = None
         self.nonces = {}
+        self.presence = FakePresence(self)
 
     @staticmethod
     def micros(value: str) -> int:
@@ -1193,6 +1194,96 @@ class FakeTurnOff:
         return 200, copy.deepcopy(alarm)
 
 
+class FakePresence:
+    """B453. The home and remote listeners share this state under flat.lock."""
+
+    invalid = (403, {"error": "setup code invalid"})
+    home_required = (403, {"error": "Home route required"})
+    header = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d03010703420004")
+
+    def __init__(self, identity: FakeTurnOff):
+        self.identity = identity
+        self.entries = {}
+        self.grant = None
+        self.reason = None
+        self.since = now_iso()
+
+    def issue_grant(self):
+        code = "".join(secrets.choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(8))
+        self.grant = (code, time.monotonic() + 600, 0)
+        return 200, {"code": code, "expires_at": now_iso(time.time() + 600)}
+
+    def wrong_try(self):
+        code, until, tries = self.grant
+        self.grant = (code, until, tries + 1) if tries < 4 else None
+        return self.invalid
+
+    def enrol(self, body):
+        if (not isinstance(body, dict) or set(body) != {"code", "spki", "name", "proof"}
+                or not all(isinstance(value, str) for value in body.values())
+                or len(body["code"]) != 8 or not body["code"].isascii()
+                or len(body["spki"]) > 256 or len(body["proof"]) > 128
+                or not 1 <= len(body["name"]) <= 64 or not body["name"].isprintable()
+                or not self.grant or time.monotonic() >= self.grant[1]):
+            return self.invalid
+        if not secrets.compare_digest(body["code"], self.grant[0]):
+            return self.wrong_try()
+        try:
+            spki = base64.b64decode(body["spki"], validate=True)
+        except ValueError:
+            return self.invalid
+        if len(spki) != 91 or not spki.startswith(self.header):
+            return self.invalid
+        # Load the point and require canonical P-256 DER before charging a proof attempt.
+        public = subprocess.run(
+            ["openssl", "pkey", "-pubin", "-inform", "DER", "-outform", "DER"],
+            input=spki, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        if public.returncode or public.stdout != spki:
+            return self.invalid
+        proof = body["proof"]
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{86}", proof):
+            return self.wrong_try()
+        raw = base64.urlsafe_b64decode(proof + "==")
+        key_id = hashlib.sha256(spki).digest()[:8]
+        signed = b"flat-presence-enrol-v1" + self.identity.digest + key_id + body["code"].encode("ascii")
+        if (base64.urlsafe_b64encode(raw).decode().rstrip("=") != proof
+                or not self.identity.verify(spki, raw, signed)):
+            return self.wrong_try()
+        if spki == self.identity.spki or (self.identity.key and self.identity.key[1] == spki):
+            return 409, {"error": "key already used"}
+        identifier = key_id.hex()
+        if identifier in self.entries:
+            return 409, {"error": "already enrolled", "key_id": identifier}
+        if len(self.entries) >= 32:
+            return 409, {"error": "registry full"}
+        self.entries[identifier] = {"id": identifier, "label": body["name"], "state": "not here", "since": now_iso()}
+        self.grant = None
+        return 201, {"key_id": identifier, "flatd_spki": self.spki(), "label": body["name"]}
+
+    def spki(self):
+        return base64.b64encode(self.identity.spki).decode()
+
+    def status(self):
+        return {"board": {"status": "unknown" if self.reason else "healthy", "reason": self.reason,
+                          "since": self.since},
+                "keys": [dict(key, state="unknown") if self.reason else dict(key) for key in self.entries.values()],
+                "bad_frames": 0, "dropped_frames": 0, "flatd_spki": self.spki()}
+
+    def change(self, query):
+        state = query.get("state", [""])[0]
+        identifier = query.get("id", [next(iter(self.entries), None)])[0]
+        if identifier not in self.entries or state not in ("here", "not here", "unknown", "missing"):
+            return 400, {"error": "bad key or state"}
+        self.reason = "no board" if state == "unknown" else None
+        self.since = now_iso()
+        if state == "missing":
+            del self.entries[identifier]
+        elif not self.reason:
+            self.entries[identifier].update(state=state, since=self.since)
+        return 200, self.status()
+
+
 def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None, remote: dict, arrival,
                  remote_listener: bool = False, turn_off: FakeTurnOff | None = None):
     sockets: list[WebSocket] = []
@@ -1272,6 +1363,12 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
                 return self.answer(200, {"ok": True, "version": f"{version}-fake"})
             if not self.authorized(query):
                 return self.refuse()
+            if turn_off and url.path == "/api/presence":
+                if remote_listener:
+                    return self.answer(*FakePresence.home_required)
+                with flat.lock:
+                    status = turn_off.presence.status()
+                return self.answer(200, status)
             if url.path == "/api/remote" and flat.renames:
                 return self.answer(200, remote)
             if url.path == "/api/devices":
@@ -1330,6 +1427,19 @@ def make_handler(flat: Flat, key: str, latency: float, viewer_file: Path | None,
             if not self.authorized(query):
                 return self.refuse()
             body = self.body()
+            if turn_off and url.path in ("/api/presence/key", "/fake/presence-grant", "/fake/presence"):
+                if remote_listener:
+                    return self.answer(*FakePresence.home_required)
+                with flat.lock:
+                    if url.path == "/api/presence/key":
+                        reply = turn_off.presence.enrol(body)
+                    elif self.server.server_address[0] != "127.0.0.1" or self.client_address[0] != "127.0.0.1":
+                        reply = FakePresence.home_required
+                    elif url.path == "/fake/presence-grant":
+                        reply = turn_off.presence.issue_grant()
+                    else:
+                        reply = turn_off.presence.change(query)
+                return self.answer(*reply)
             if body is None or not isinstance(body, dict):
                 return self.answer(400, {"error": "body must be a JSON object"})
             if latency:

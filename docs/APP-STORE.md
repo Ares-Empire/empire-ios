@@ -23,7 +23,7 @@ filled the placeholders.
   | Aresus | Email Address, Name, User ID, Device ID, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
   | Aresus widget | User ID (fetches with the shared login) | UserDefaults `1C8F.1` (the app's language) |
   | Arestoteles | Email Address, Name, User ID, Other User Content, Customer Support | UserDefaults `CA92.1`, `1C8F.1` |
-  | Arestia | Email Address, Name, Customer Support (only from Contact & support; Arestia has no account, `docs/ARESTIA-APP.md`) | UserDefaults `CA92.1` (language, appearance, local network asked, confirmed turn-off key ID), `1C8F.1` (its own App Group: device names, language) |
+  | Arestia | Email Address, Name, Customer Support (only from Contact & support; Arestia has no account, `docs/ARESTIA-APP.md`) | UserDefaults `CA92.1` (language, appearance, local network asked, confirmed turn-off key ID, presence verification time, stop reason and pending cleanup), `1C8F.1` (its own App Group: device names, language) |
   | Arestia controls | none (Control Center; they talk only to flatd on the home network) | UserDefaults `1C8F.1` |
 
   To check again after a change, run both commands on each Release executable, including the widget's
@@ -42,6 +42,12 @@ filled the placeholders.
 - "Customer Support" is the *Contact & support* form (brief E5). If an app ships without it, drop that entry from its
   manifest and its form.
 
+**Arestia Bluetooth (B453).** With the owner's consent, AccessorySetupKit authorizes a specific presence
+board. Core Bluetooth uses the central background mode to answer signed challenges while the iPhone is
+locked. The local service records recognition for the trial. The presence data stays on the phone and
+the owner's box. The app requests no location access. The existing app defaults declaration covers local
+verification history and key cleanup. No additional data is collected by the developer.
+
 ## App Privacy (App Store Connect → the app → App Privacy)
 
 For every app: **"Do you or your third-party partners collect data from this app?" Yes.** For each data type below:
@@ -58,7 +64,7 @@ Aresium has its own pages from version 1.1 on (App Store and TestFlight, 2026-12
 | Arestemis | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · Search History · User Content → Other User Content, Customer Support |
 | Aresus | Contact Info → Email Address, Name · Identifiers → User ID, Device ID · User Content → Customer Support |
 | Arestoteles | Contact Info → Email Address, Name · Identifiers → User ID · User Content → Other User Content, Customer Support |
-| Arestia | Contact Info → Email Address, Name · User Content → Customer Support (only who writes to support; device state, motion schedules, readings queries, commands and turn-off key enrolment are exchanged only with the owner's flatd) |
+| Arestia | Contact Info → Email Address, Name · User Content → Customer Support (only who writes to support; device state, motion schedules, readings queries, commands and turn-off and presence key enrolments are exchanged only with the owner's flatd) |
 
 Why these and not others:
 

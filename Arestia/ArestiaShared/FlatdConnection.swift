@@ -431,7 +431,8 @@ nonisolated struct FlatdConnection: @unchecked Sendable {
     /// when the process ends between the two steps (Codex's review of the renaming, round 3, finding 5: the Keychain
     /// item went first and the removal's failure was swallowed). Throws when the Keychain kept the item too; the names
     /// are gone then, which is harmless: the pairing's next snapshot keeps them again.
-    func forget(_ hold: Hold, lockBy: Deadline, onlyIfInvalid: Bool = false) throws {
+    func forget(_ hold: Hold, lockBy: Deadline, onlyIfInvalid: Bool = false,
+                afterDelete: @Sendable () -> Void = {}) throws {
         try lock.withLock(until: lockBy, hold: hold) {
             if onlyIfInvalid {
                 guard case .invalid = saved else { return }
@@ -439,6 +440,7 @@ nonisolated struct FlatdConnection: @unchecked Sendable {
             try hold.commit {}
             try names?.remove()
             try keychain.delete()
+            afterDelete()
             defaults?.removeObject(forKey: Self.namesKeyOfBuild2)
             defaults?.removeObject(forKey: Self.troubleKey)
             defaults?.removeObject(forKey: Self.troubleSeenKey)
@@ -446,10 +448,11 @@ nonisolated struct FlatdConnection: @unchecked Sendable {
     }
 
     func forgetSavedPairing(onlyIfInvalid: Bool = false,
-                            deadline: Deadline = Deadline(after: .seconds(3600))) async throws {
+                            deadline: Deadline = Deadline(after: .seconds(3600)),
+                            afterDelete: @escaping @Sendable () -> Void = {}) async throws {
         let lockBy = deadline.capped(by: .seconds(10))
         let outcome = await lockBy.blockingOutcome(finishAdmittedWork: true) { hold in
-            try forget(hold, lockBy: lockBy, onlyIfInvalid: onlyIfInvalid)
+            try forget(hold, lockBy: lockBy, onlyIfInvalid: onlyIfInvalid, afterDelete: afterDelete)
         }
         try outcome.result.get()
     }

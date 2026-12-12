@@ -1796,6 +1796,13 @@ final class FlatStore {
     /// The store's part ended under a command: it is dropped.
     private struct Retired: Error {}
 
+    func presenceClient(mayStart: @escaping @Sendable () -> Bool) -> FlatdClient? {
+        guard !isRetired, activeRoute == .home, let liveBase, let pairing = connection.pairing,
+              pairing.id == pairingID, pairing.pin == pin else { return nil }
+        return FlatdClient(pairing, at: liveBase.address, transport: transport)
+            .gated(by: connection, mayStart: mayStart)
+    }
+
     /// Commands and page fetches use the current stream's route, or choose one before sending any authenticated
     /// request. The saved pairing is reread so each client carries current credentials for that route.
     private func readyClient() async throws -> FlatdClient {
@@ -2249,6 +2256,8 @@ final class FlatSession {
         store = makeStore(pairing) { [weak self] in self?.load() }
     }
 
+    weak var presence: PresenceController?
+
     /// Settings → Forget this flat: the pairing and everything kept for it go (`FlatdConnection.forget`), the store
     /// retires (its work cancelled, its stream and 3D page gone) and a new one without a pairing takes its place; the
     /// controls read again. A choice made in a Shortcut or a control before acts on nothing afterwards (`SavedDevice`).
@@ -2262,8 +2271,11 @@ final class FlatSession {
         let forgottenStore = store
         defer { isForgetting = false }
         do {
-            try await connection.forgetSavedPairing(deadline: deadline)
+            let cleanup = presence?.beginForget(pairing: forgottenStore?.pairingID)
+            try await connection.forgetSavedPairing(deadline: deadline) { cleanup?.finish() }
+            presence?.endForget(success: true)
         } catch {
+            presence?.endForget(success: false)
             Self.log.error("the pairing could not be forgotten")
             return false
         }

@@ -75,6 +75,7 @@ private struct FlatRoot: View {
     @Bindable var navigation: ArestiaNavigation
     let follows: Bool
     @State private var flatPage = FlatPage()
+    @Environment(PresenceController.self) private var presence
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -85,10 +86,17 @@ private struct FlatRoot: View {
                 tabs
             }
         }
-        .task { if follows { store.start() } }
+        .onChange(of: scenePhase == .active, initial: true) { _, active in
+            guard follows else { return }
+            session.presence = presence
+            presence.update(store: store, active: active)
+        }
+        .onChange(of: store.activeRoute) { _, _ in
+            if follows { presence.update(store: store, active: scenePhase == .active) }
+        }
         // A language switch builds the app anew with a new store: this one stops following (Codex's review, 2026-11-19).
         .onDisappear { store.stop() }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { _, phase in
             guard follows else { return }
             switch phase {
             case .active: store.start()
@@ -115,7 +123,8 @@ private struct FlatRoot: View {
     private var tabs: some View {
         TabView(selection: $navigation.tab) {
             Tab(value: ArestiaNavigation.Tab.home) {
-                HomeScreen(store: store, openSettings: { navigation.sheet = .settings },
+                HomeScreen(store: store, visible: navigation.tab == .home && navigation.sheet == nil,
+                           openSettings: { navigation.sheet = .settings },
                            reconnect: { navigation.sheet = .connect(nil) })
                     .tint(Ink.primary)
             } label: {

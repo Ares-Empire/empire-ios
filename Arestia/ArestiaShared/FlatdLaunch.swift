@@ -127,6 +127,7 @@ nonisolated struct FlatdGate: Sendable {
     let remoteGeneration: UUID?
     let marker: RemoteMarker
     var revision: UUID? = nil
+    var mayStart: (@Sendable () -> Bool)? = nil
 
     fileprivate func admit<Value>(_ attempt: Attempt<Value>, rule: WriteRule, request: any SuspendedRequest) throws {
         do {
@@ -157,6 +158,7 @@ nonisolated struct FlatdGate: Sendable {
                 } else {
                     try attempt.commit {
                         try rule.check()
+                        guard mayStart?() != false else { throw CancellationError() }
                         rule.start(request)
                     }
                 }

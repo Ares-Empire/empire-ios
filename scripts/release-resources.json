@@ -545,6 +545,11 @@
       "sample_roots": [],
       "classifications": [
         {
+          "source": "Arestia/ArestiaTests/presence-vector.json",
+          "classification": "debug_only",
+          "reason": "The B453 protocol tests load public test keys from the unit-test bundle."
+        },
+        {
           "source": "Arestia/ArestiaTests/turn-off-vector.json",
           "classification": "debug_only",
           "reason": "The B447 protocol tests load these public test keys from the unit-test bundle."
