@@ -154,6 +154,21 @@ struct ClimateTests {
         let negativeTie = try Flat.devices([sensor("living", -2.2, counts: true), sensor("living", -2.3, counts: true)])
         #expect(FlatTemperature(positiveTie)?.celsius == 20.2)
         #expect(FlatTemperature(negativeTie)?.celsius == -2.3)
+
+        let tieAt2055 = try Flat.devices([sensor("living", 20.2, counts: true), sensor("living", 20.9, counts: true)])
+        let tieAt2005 = try Flat.devices([sensor("living", 19.9, counts: true), sensor("living", 20.2, counts: true)])
+        #expect(FlatTemperature(tieAt2055)?.celsius == 20.6)
+        #expect(FlatTemperature(tieAt2005)?.celsius == 20.1)
+    }
+
+    @Test func meanJustBelowZeroDisplaysPositiveZero() throws {
+        let readings = try Flat.devices([-0.1, 0, 0].enumerated().map { index, celsius in
+            device("ht:test_\(index)", state: ["temp_c": celsius, "online": true, "counts_for_flat": true])
+        })
+        let celsius = try #require(FlatTemperature(readings)).celsius
+        #expect(celsius == 0)
+        #expect(celsius.sign == .plus)
+        #expect(ClimateWords.number(celsius, language: .english) == "0.0")
     }
 
     @Test func placesFollowFirstRoomChoicesThenConfigOrderWithUnplacedLast() throws {
@@ -480,6 +495,22 @@ struct ClimateTests {
                                                             "target_step_c": .number(0.2)]))
         #expect(partial.positions == 4...28)
         #expect(partial.positionStep == 0.2)
+    }
+
+    @Test func aSliderReleaseSelectsATargetOnlyWhenItEndsAtAnotherStop() {
+        let slider = ThermostatSlider(DeviceState(fields: ["slider_min_c": .number(16), "slider_max_c": .number(26)]))
+        for target in [12.3, 5, 28.7, 30, 21.5] {
+            let start = slider.position(for: target)
+            #expect(slider.targetAfterDrag(from: start, to: start) == nil)
+            let sameStop = start == slider.positions.upperBound ? start - 0.1 : start + 0.1
+            #expect(slider.targetAfterDrag(from: start, to: sameStop) == nil)
+        }
+        #expect(slider.targetAfterDrag(from: slider.position(for: 12.3), to: 2) == 16.5)
+        #expect(slider.targetAfterDrag(from: slider.position(for: 30), to: 20) == 25.5)
+        #expect(slider.targetAfterDrag(from: slider.position(for: 21.5), to: 0) == 4)
+        let old = ThermostatSlider(DeviceState(fields: [:]))
+        #expect(old.targetAfterDrag(from: old.position(for: 21.3), to: 21.5) == nil)
+        #expect(old.targetAfterDrag(from: old.position(for: 21.3), to: 22) == 22)
     }
 
     @Test func targetClientSendsTenthsAndWaitsForTheGateway() async throws {

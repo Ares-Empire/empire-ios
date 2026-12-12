@@ -194,13 +194,14 @@ class Flat:
 
     def __init__(self, travel: float, extra: bool, devices: list[dict] | None = None, renames: bool = True,
                  trv_confirm: float = 8, tiles: bool = True, alarm: bool = True, entry_grace: float = 90,
-                 report_ok: bool = True, offline_contact: bool = False):
+                 report_ok: bool = True, offline_contact: bool = False, trv_target: float = 21.0):
         self.travel = travel
         self.has_alarm = alarm               # False: a flatd without `[alarm]` (or before v1.11)
         self.entry_grace = entry_grace
         self.report_ok = report_ok
         self.offline_contact = offline_contact
         self.trv_confirm = trv_confirm      # seconds until the made-up thermostat "reports" a target sent to it
+        self.trv_target = trv_target
         self.extra = extra
         self.renames = renames               # False: a flatd before v1.3 (no renaming, no default_label)
         self.tiles = tiles
@@ -628,7 +629,7 @@ class Flat:
             ht(5, "Hall sensor", "hall", 23.3, 54),
             {"id": "trv:radiator_1", "kind": "trv", "label": "Radiator", "default_label": "Radiator", "room": "living",
              "driver": "fake", "controls": ["target_c"],
-             "state": {"target_c": 21.0, "pending_target_c": None, "current_c": 38.5, "valve_pct": 40,
+             "state": {"target_c": self.trv_target, "pending_target_c": None, "current_c": 38.5, "valve_pct": 40,
                        "target_min_c": 4, "target_max_c": 30, "target_step_c": 0.5,
                        "slider_min_c": 16, "slider_max_c": 26, "battery": 100, "rssi": -54,
                        "last_seen": seen, "errors": [], "online": True, "updated_at": seen}},
@@ -1635,6 +1636,7 @@ def main() -> None:
     parser.add_argument("--extra", action="store_true", help="add a plug (More) besides the fans, lamp and blinds")
     parser.add_argument("--trv-confirm", type=float, default=8,
                         help="seconds until the thermostat reports a target sent to it (default 8)")
+    parser.add_argument("--trv-target", type=float, default=21.0, help="initial thermostat target in °C (default 21)")
     parser.add_argument("--no-tiles", action="store_true", help="omit Home tile fields and the Lamp scene")
     parser.add_argument("--no-rename", action="store_true",
                         help="answer as a flatd before v1.3: renaming refused with 405, no default_label")
@@ -1660,6 +1662,8 @@ def main() -> None:
     args = parser.parse_args()
     if (args.remote_url is None) != (args.remote_pin is None):
         parser.error("--remote-url and --remote-pin must be set together")
+    if not 4 <= args.trv_target <= 30 or abs(round(args.trv_target * 10) - args.trv_target * 10) > 1e-6:
+        parser.error("--trv-target must be 4 to 30 in steps of 0.1")
     if args.port in (8787, 8788) or args.turn_off_remote_port in (8787, 8788):
         sys.exit("8787 and 8788 are the real flatd's ports; pick another one.")
 
@@ -1691,7 +1695,8 @@ def main() -> None:
     viewer_file = Path(args.viewer) if args.viewer else None
     flat = Flat(travel=args.travel, extra=args.extra, devices=devices, renames=not args.no_rename,
                 trv_confirm=args.trv_confirm, tiles=not (args.no_tiles or args.no_rename), alarm=not args.no_alarm,
-                entry_grace=args.entry_grace, report_ok=not args.alarm_report_down, offline_contact=args.offline_contact)
+                entry_grace=args.entry_grace, report_ok=not args.alarm_report_down, offline_contact=args.offline_contact,
+                trv_target=args.trv_target)
     arrival_lock = threading.Lock()
     if args.arrivals:
         args.arrivals.write_text("")

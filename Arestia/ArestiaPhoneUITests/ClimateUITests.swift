@@ -31,9 +31,18 @@ nonisolated final class ClimateUITests: XCTestCase {
         let lower = app.buttons["Lower the target"]
         XCTAssertTrue(slider.waitForExistence(timeout: 12))
 
-        // The fake starts at 21 °C, near the middle. Drag the thumb because its accessibility value is a temperature.
-        assertTarget(slider, "21.0\u{202F}°C")
-        drag(slider, from: 0.5, to: 0.99)
+        // The 12.3 °C target is outside the slider range. Its thumb is one stop above Off.
+        let startingTarget = "12.3\u{202F}°C"
+        let minimumThumb = 0.13
+        assertTarget(slider, startingTarget)
+        slider.coordinate(withNormalizedOffset: CGVector(dx: minimumThumb, dy: 0.5)).press(forDuration: 0.15)
+        let sending = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sending")).firstMatch
+        let noCommand = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: sending)
+        noCommand.isInverted = true
+        XCTAssertEqual(XCTWaiter.wait(for: [noCommand], timeout: 1.5), .completed)
+        XCTAssertEqual(slider.value as? String, startingTarget)
+
+        drag(slider, from: minimumThumb, to: 0.99)
         assertTarget(slider, "26.0\u{202F}°C")
         XCTAssertFalse(raise.isEnabled)
 

@@ -143,7 +143,8 @@ nonisolated struct FlatTemperature: Equatable, Sendable {
         guard let first = readings.first else { return nil }
         // Sum the wire readings in tenths so binary addition cannot move a tie across the rounding boundary.
         let tenths = readings.reduce(0.0) { $0 + ($1.celsius * 10).rounded() }
-        celsius = (tenths / Double(readings.count)).rounded(.toNearestOrAwayFromZero) / 10
+        let rounded = (tenths / Double(readings.count)).rounded(.toNearestOrAwayFromZero)
+        celsius = rounded == 0 ? 0 : rounded / 10
         places = readings.count
         room = readings.allSatisfy { $0.room == first.room } ? first.room : nil
     }
@@ -197,6 +198,14 @@ nonisolated struct ThermostatSlider {
         guard let configured else { return position }
         if position < 1 { return ThermostatTarget.off }
         return ((configured.lowerBound + (position - 1) * step) * 10).rounded() / 10
+    }
+
+    /// Only a release at a different stop selects a target. The original stop can represent a target set elsewhere.
+    func targetAfterDrag(from start: Double, to end: Double) -> Double? {
+        let origin = positions.lowerBound
+        let first = ((start - origin) / positionStep).rounded()
+        let last = ((end - origin) / positionStep).rounded()
+        return first == last ? nil : target(at: origin + last * positionStep)
     }
 
     func next(from target: Double, up: Bool) -> Double? {

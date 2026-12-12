@@ -103,16 +103,21 @@ struct ThermostatRow: View {
     let thermostat: Device
     @Environment(RenameEditor.self) private var editor
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// A target chosen with − / + or the slider and not sent yet.
+    /// The target queued by the step buttons, or chosen when the slider is released.
     @State private var draft: Double?
-    @State private var sliding = false
+    @State private var sliderStart: Double?
+    @State private var sliderPosition: Double?
     @State private var sendLater: Task<Void, Never>?
 
     private var state: DeviceState { thermostat.state }
     private var online: Bool { state.isReportedOnline }
-    private var sending: Double? { draft ?? store.sendingTarget[thermostat.id] }
+    private var sliderDraft: Double? {
+        guard let sliderStart, let sliderPosition else { return nil }
+        return ThermostatSlider(state).targetAfterDrag(from: sliderStart, to: sliderPosition)
+    }
+    private var sending: Double? { sliderDraft ?? draft ?? store.sendingTarget[thermostat.id] }
     private var shown: Double? {
-        ThermostatTarget.shown(draft: draft, sending: store.sendingTarget[thermostat.id], state: state)
+        ThermostatTarget.shown(draft: sliderDraft ?? draft, sending: store.sendingTarget[thermostat.id], state: state)
     }
     private var onItsWay: Bool { online && (sending != nil || state.pendingTargetC != nil) }
     /// A target flatd gave up on, while nothing newer is being chosen or sent.
@@ -166,7 +171,7 @@ struct ThermostatRow: View {
         }
         // Leaving Home sends what − and + chose; a slider still under the finger was not let go, so it sends nothing.
         .onDisappear {
-            if sliding { drop() } else { sendNow() }
+            if sliderStart != nil { drop() } else { sendNow() }
         }
     }
 
@@ -205,10 +210,23 @@ struct ThermostatRow: View {
             RoundStepButton(symbol: "minus", label: String(localized: "Lower the target")) { step(up: false) }
                 .disabled(shown.flatMap { slider.next(from: $0, up: false) } == nil)
             Slider(value: Binding(get: { shown.map { slider.position(for: $0) } ?? slider.positions.lowerBound },
-                                  set: { if online { draft = slider.target(at: $0) } }),
+                                  set: { if online, sliderStart != nil { sliderPosition = $0 } }),
                    in: slider.positions, step: slider.positionStep, onEditingChanged: { editing in
-                sliding = editing
-                if editing { sendLater?.cancel() } else { sendNow() }
+                if editing {
+                    guard sliderStart == nil else { return }
+                    sliderStart = shown.map { slider.position(for: $0) }
+                    sendLater?.cancel()
+                } else {
+                    let chosen = sliderDraft
+                    sliderStart = nil
+                    sliderPosition = nil
+                    if let chosen {
+                        draft = chosen
+                        sendNow()
+                    } else if draft != nil {
+                        scheduleDraft()
+                    }
+                }
             })
             .tint(AppAccent.arestia.color)
             .frame(minHeight: 44)
@@ -230,10 +248,14 @@ struct ThermostatRow: View {
     private func step(up: Bool) {
         guard online, let from = shown, let next = ThermostatSlider(state).next(from: from, up: up) else { return }
         draft = next
+        scheduleDraft()
+    }
+
+    private func scheduleDraft() {
         sendLater?.cancel()
         sendLater = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(900))
-            guard !Task.isCancelled, !sliding else { return }
+            guard !Task.isCancelled, sliderStart == nil else { return }
             sendNow()
         }
     }
@@ -256,7 +278,8 @@ struct ThermostatRow: View {
     private func drop() {
         sendLater?.cancel()
         sendLater = nil
-        sliding = false
+        sliderStart = nil
+        sliderPosition = nil
         draft = nil
     }
 }

@@ -260,11 +260,12 @@ outside that list. A movable sensor appears under its current room, or under Not
 
 `ThermostatSlider` gives Off (4 °C) its own stop before the inclusive `slider_min_c`–`slider_max_c` range.
 The − button at the minimum goes straight to Off and + at Off goes straight to the minimum. Targets set elsewhere
-keep their numeric value with the thumb at the nearer end of the range above Off. Older flatd
+keep their numeric value with the thumb at the nearer end of the range above Off. A slider release selects a target
+only when the thumb ends on a different stop from where the touch started. Older flatd
 states use their existing `target_min_c`–`target_max_c` range. The accepted POST targets still run from 4 to 30 °C.
 
 `ClimateUITests` in the `ArestiaPhoneUITests` scheme drives the room groups and slider on the simulator. Start
-a fresh `scripts/fake-flatd.py` on loopback with `--no-bonjour --port 0 --trv-confirm 1` and pass its printed pairing
+a fresh `scripts/fake-flatd.py` on loopback with `--no-bonjour --port 0 --trv-confirm 1 --trv-target 12.3` and pass its printed pairing
 JSON through the test runner's `TEST_RUNNER_PHONE_TEST_FAKE_PAIRING` environment variable.
 
 ### The alarm (B423d, B443c)
