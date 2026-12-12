@@ -8,6 +8,9 @@ enum HomePage: Hashable {
 
 struct HomeScreen: View {
     let store: FlatStore
+    var visible = true
+    @Environment(PresenceController.self) private var presence
+    @Environment(\.scenePhase) private var scenePhase
     let openSettings: () -> Void
     let reconnect: () -> Void
     @State private var editor = RenameEditor()
@@ -29,6 +32,14 @@ struct HomeScreen: View {
                     case .climate: ClimateScreen(store: store).environment(editor)
                     }
                 }
+        }
+        .task(id: visible && path.isEmpty && scenePhase == .active) {
+            guard visible, path.isEmpty, scenePhase == .active else { return }
+            presence.refresh()
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                presence.refresh()
+            }
         }
         .undoBar(Binding(get: { store.offer }, set: { store.offer = $0 }), accent: .arestia)
         .alert(Text(verbatim: AlarmWords.armAnywayTitle()), isPresented: askingToArm,
@@ -100,6 +111,7 @@ struct HomeScreen: View {
 
     @ViewBuilder private func content(scroll: ScrollViewProxy) -> some View {
         StatusSummary(store: store).padding(.top, 14)
+        if !store.hasSnapshot || store.link == .refused { presenceLine }
         switch (store.link, store.hasSnapshot) {
         case (.refused, _):
             CalmCard(symbol: "key", title: String(localized: "The flat service refused the key"),
@@ -118,6 +130,18 @@ struct HomeScreen: View {
         }
     }
 
+    @ViewBuilder private var presenceLine: some View {
+        if let line = presence.line {
+            Text(verbatim: line.text())
+                .font(AppFont.text(14))
+                .foregroundStyle(line.tone.color(.arestia))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+                .accessibilityIdentifier("arestia.presence")
+                .id("presence")
+        }
+    }
+
     @ViewBuilder private func flat(scroll: ScrollViewProxy) -> some View {
         let actions = HomeActions(modes: store.modes, scenes: store.scenes)
         let hasSensors = !store.climateSensors.isEmpty
@@ -125,6 +149,7 @@ struct HomeScreen: View {
         if let alarm = store.alarm {
             AlarmCard(store: store, alarm: alarm).padding(.top, 18).id("alarm")
         }
+        presenceLine
         if hasSensors || !actions.tiles.isEmpty {
             let layout = dynamicTypeSize >= .xxLarge
                 ? AnyLayout(VStackLayout(spacing: 10))

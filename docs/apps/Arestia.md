@@ -347,6 +347,56 @@ Known limits (full review of PR41, round 1): an `alarm` event delayed on the soc
 show the older state until the next event (flatd sends its own event for the change first, on the same ordered socket);
 the entry countdown uses the iPhone's clock against flatd's `deadline`, so a skewed clock shifts it.
 
+### Phone presence (B453)
+
+Settings → Alarm → **Recognise this iPhone** sets up a separate presence key. The owner enters a one-time
+code at home and confirms with Face ID or the passcode. Compare the eight hex digits in Settings with the
+start of the enrolled ID in `flatd presence-keys`. If they disagree, remove the key on the box and check
+before issuing a new code. Only `presence-remove` removes an enrolment on the box.
+
+The app persists a P-256 candidate in its own Secure Enclave slot before the home TLS POST. The existing
+key stays in use until the pinned reply or a pinned home read confirms the candidate. A lost reply can
+therefore be recovered after relaunch. The pairing's Keychain record holds flatd's DER public key, checked
+against the home pin, and the Bluetooth identifier for its current revision. A new address keeps the
+pairing ID. Forget retires callbacks, cancels the link, clears both key slots, the record and local history,
+and requests accessory removal asynchronously. A refusal or a remote response never deletes a key.
+
+The system picker uses the service UUID alone. With several boards, keep the saved selection or ask the
+owner to pair again. The owner can remove extra boards. The app never scans, advertises or requests bonding.
+The app delegate recreates the central from the saved ID before waiting for AccessorySetupKit. It adopts
+restored subscriptions and pending connects. A fresh connection subscribes to the result first. A signed
+97-byte challenge from flatd permits one 73-byte response. The key works after the first unlock, including
+while locked, and cannot turn the alarm off. There is no background HTTP for presence.
+
+Home reads this key's state over pinned home TLS. Away or after a failed read it shows the local link and
+the time of the last verification. Three consecutive unverified attempts, a bad signature result or an
+unknown key stop reconnects. An unknown key in the first minute after enrolment counts as a failed attempt.
+A foreground home check can resume a listed key once. Reopening the app, setup and cycling Bluetooth can
+restart the link. The `presence` log category records timing, write limits and stop reasons without payloads.
+
+**Limits.** This trial only records. A phone left at home and a radio relay can look like the owner's
+presence. Copying the board address can stop the link until the app opens again. Replaying a genuine
+challenge produces a response for a nonce flatd has spent. No state changes the alarm or delays alerts.
+There is no enrolment report yet. Add one before presence affects the alarm or skips Face ID.
+
+**Day 1 on a phone.** After verifying the fingerprint, pair via the picker, check for no broad Bluetooth
+prompt and confirm `here` on the home route. Check the advertised service and MTU against the board trace.
+Test overnight locked, going out of range and returning, toggling Bluetooth in Control Center, swiping away,
+restarting before and after the first unlock, a TestFlight update, Low Power Mode and Wi-Fi off. Use the
+trial log to measure board `CONN` to verified result on a cold locked relaunch, recording the toggle,
+swipe-away and update separately, including any missed relaunch or 10-second deadline. Check removal in
+iOS Settings and Forget. [TN3115](https://developer.apple.com/documentation/technotes/tn3115-bluetooth-state-restoration-app-relaunch-rules)
+requires a pending operation and its corresponding event. The iOS 26 AccessorySetupKit rule covers the
+Control Center toggle. The table still says no for force quit and the note has led to conflicting reports.
+TestFlight updates are undocumented.
+
+**Simulator.** Use the loopback fake with `--host 127.0.0.1 --no-bonjour`. The fake home listener provides
+`POST /fake/presence-grant` and `POST /fake/presence?state=here` (also `not%20here`, `unknown`, `missing`,
+optional `id`). Debug simulator launches with `-fakePresenceLink live` use a software key. For screenshots
+use `-fakePresenceLink` with `setup`, `remote`, `pair`, `on`, `missing`, `empty` or `error` in Settings and
+`here`, `away`, `unknown`, `missing`, `verified`, `connecting`, `off`, `stopped`, `unknownKey`, `badSignature`,
+`locked` or `unauthorized` on Home.
+
 ### Remote enrollment and controls (B357, P7a)
 
 A live home snapshot queues `GET /api/remote` with the stream's pairing identity, even if the store's

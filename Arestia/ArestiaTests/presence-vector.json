@@ -1,0 +1,29 @@
+{
+  "about": "B453 presence test vector. Public test keys from fixed scalars; signatures are randomised per generation, so check signed bytes exactly and verify signatures. Formats: PROTOCOL.md (challenge, response) and brief-453 (enrol proof).",
+  "test_private_scalars_hex": {
+    "flatd": "d8e957b7476bf5995d391b569e39766196a2f82863e3cd43d4501259124c4e7a",
+    "phone": "86daa800df70d8370d7e47154fb677274307b55b63ff15e8b99efac111e4781d",
+    "other": "dc3a7dead23b7ab112615f3ad7e75100ab5262ea11afa5816148d4d06ac89702"
+  },
+  "flatd_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjr4Iahsi+aefk28YWK8qRDH/fqpeKyEAXl6nsj1MlBO367yJ58/G6ryzJgSiL81xQfOBD0rMQK3pa7Lu/1JINQ==",
+  "flatd_spki_sha256_hex": "9d67cc32448aa5ac0afc38335505537bebb2c07ced54e4aa3de368efa1d1cbbd",
+  "phone_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7dxLOvgbCsP/DNOyxu4PRHupQOHCEW74dCoBOKxd8ZpMYfB0dYbR9w/fZHvxuBe1qZ5uN0kK0+wRGFb0YjoCtw==",
+  "phone_key_id_hex": "f31edfb04306c4c2",
+  "other_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmOkyFWJsVaMU2est8mk16PgwAYOLYaVHm5aU0IUvbjeooWNnjb6dKnavmYe5JQRuPDwDZ0KTS6MXGlRoAB/L8w==",
+  "nonce_hex": "fadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d7",
+  "challenge_signed_bytes_hex": "666c61742d70726573656e63652d6368616c6c656e67652d7631fadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d7",
+  "challenge_hex": "01fadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d711c2bd86293c94df3b8f4b5f2217a2fcd1c85008b681b808fc316602ed456612339adcc015223e0da820ef84fe2350b637cd537eae14213253544dfcf15bbad8",
+  "response_signed_bytes_hex": "666c61742d70726573656e63652d76319d67cc32448aa5ac0afc38335505537bebb2c07ced54e4aa3de368efa1d1cbbdfadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d7",
+  "response_hex": "01f31edfb04306c4c2bb5c5af5820abd3fb40610d50c05a2b7730e7892e1a1d7ecbdcd2af7a28b4e71783d9cce26d87f9a817735deabac2d57c7d15d95d10f630aa4e46ed7873fddf7",
+  "enrol_code": "K7M2Q9XA",
+  "enrol_signed_bytes_hex": "666c61742d70726573656e63652d656e726f6c2d76319d67cc32448aa5ac0afc38335505537bebb2c07ced54e4aa3de368efa1d1cbbdf31edfb04306c4c24b374d3251395841",
+  "enrol_proof_hex": "d4803ad19e90c46422957ed02ece5060f7698286339a6246388481baf6ae1cc3e30b2f40df902c0a1c0b8e0ee865ba1af4e1374fafec60853694c113f3e76864",
+  "invalid_challenges": {
+    "flipped_signature_bit": "01fadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d711c2bd86293c94de3b8f4b5f2217a2fcd1c85008b681b808fc316602ed456612339adcc015223e0da820ef84fe2350b637cd537eae14213253544dfcf15bbad8",
+    "wrong_version": "02fadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d711c2bd86293c94df3b8f4b5f2217a2fcd1c85008b681b808fc316602ed456612339adcc015223e0da820ef84fe2350b637cd537eae14213253544dfcf15bbad8",
+    "signed_by_wrong_signer": "01fadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d7a11482c0d77b58f1e7804dc50b1b5609d5070e56a000cf10f255059548152c76f3a15480f2d2b821c124b64a8fc1e6aea4d5a5b3bd8bc1073cd0fa99a539d022",
+    "turn_off_prefix": "01fadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d77a3f550329b755f17f132afdfa7200b7effd55e9ad927d9f5a05cc6dda3b221398811031d596595b8f786efc9010174286d6169c1be813a3f436dcedd65105fc",
+    "short": "01fadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d711c2bd86293c94df3b8f4b5f2217a2fcd1c85008b681b808fc316602ed456612339adcc015223e0da820ef84fe2350b637cd537eae14213253544dfcf15bba",
+    "long": "01fadb64436d002b7072ce6ae00fd86dd59054bdfe79dfe68c0dfae838a5a0f4d711c2bd86293c94df3b8f4b5f2217a2fcd1c85008b681b808fc316602ed456612339adcc015223e0da820ef84fe2350b637cd537eae14213253544dfcf15bbad800"
+  }
+}

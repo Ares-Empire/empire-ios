@@ -12,6 +12,25 @@
 	     Security exception: nothing in this app speaks plain HTTP, the home network included. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- AccessorySetupKit matches only the advertised service. No name or manufacturer filter. -->
+	<key>NSAccessorySetupKitSupports</key>
+	<array>
+		<string>Bluetooth</string>
+	</array>
+	<key>NSAccessorySetupBluetoothServices</key>
+	<array>
+		<string>7240D4E5-53E4-493C-865B-036B161DE421</string>
+	</array>
+	<key>NSAccessorySetupBluetoothNames</key>
+	<array/>
+	<key>NSAccessorySetupBluetoothCompanyIdentifiers</key>
+	<array/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Arestia uses Bluetooth to let the presence board recognise this iPhone, even when locked.</string>
 	<!-- Finding flatd without an address: it advertises itself over Bonjour. -->
 	<key>NSBonjourServices</key>
 	<array>
@@ -24,7 +43,7 @@
 	<string>Arestia reads the flat service's QR code to connect. Nothing is recorded.</string>
 	<!-- Turning the flat's alarm off asks for Face ID or the passcode each time (Model/AlarmAuthentication.swift). German in InfoPlist.xcstrings. -->
 	<key>NSFaceIDUsageDescription</key>
-	<string>Face ID confirms it's you before the flat's alarm is switched off.</string>
+	<string>Face ID confirms it’s you when you set up phone recognition or turn off the alarm.</string>
 	<!-- arestia://home and arestia://flat. Never a link with flatd's key: another app may claim the same scheme. -->
 	<key>CFBundleURLTypes</key>
 	<array>

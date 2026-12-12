@@ -895,6 +895,46 @@
         }
       }
     },
+    "Bluetooth access denied" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth-Zugriff verweigert"
+          }
+        }
+      }
+    },
+    "Bluetooth is off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth ist aus"
+          }
+        }
+      }
+    },
+    "Bluetooth: connecting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth: Verbindung wird hergestellt"
+          }
+        }
+      }
+    },
+    "Bluetooth: verified %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth: bestätigt um %@"
+          }
+        }
+      }
+    },
     "Bright" : {
       "localizations" : {
         "de" : {
@@ -1317,6 +1357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Phase ändern"
+          }
+        }
+      }
+    },
+    "Enter a setup code and pair the board to record when this iPhone is home. The alarm stays unchanged." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib den Einrichtungscode ein und kopple das Modul. Es erfasst, wann dieses iPhone zu Hause ist. Der Alarm bleibt unverändert."
           }
         }
       }
@@ -2371,6 +2421,16 @@
         }
       }
     },
+    "Pair the board" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modul koppeln"
+          }
+        }
+      }
+    },
     "Pairing code" : {
       "localizations" : {
         "de" : {
@@ -2421,6 +2481,16 @@
         }
       }
     },
+    "Presence board" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anwesenheitsmodul"
+          }
+        }
+      }
+    },
     "Problem" : {
       "localizations" : {
         "de" : {
@@ -2461,6 +2531,16 @@
         }
       }
     },
+    "Recognise this iPhone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses iPhone erkennen"
+          }
+        }
+      }
+    },
     "Reconnecting…" : {
       "localizations" : {
         "de" : {
@@ -2477,6 +2557,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fernzugriff"
+          }
+        }
+      }
+    },
+    "Remove other boards" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Module entfernen"
           }
         }
       }
@@ -2651,6 +2741,16 @@
         }
       }
     },
+    "Set up recognition for this iPhone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erkennung für dieses iPhone einrichten."
+          }
+        }
+      }
+    },
     "Set up turning off the alarm from anywhere" : {
       "localizations" : {
         "de" : {
@@ -2767,6 +2867,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopp"
+          }
+        }
+      }
+    },
+    "Stopped: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestoppt: %@"
           }
         }
       }
@@ -2981,6 +3091,36 @@
         }
       }
     },
+    "This iPhone: here since %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses iPhone: hier seit %@"
+          }
+        }
+      }
+    },
+    "This iPhone: not here since %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses iPhone: nicht hier seit %@"
+          }
+        }
+      }
+    },
+    "This iPhone: unknown (board: %@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses iPhone: unbekannt (Modul: %@)"
+          }
+        }
+      }
+    },
     "This phase" : {
       "localizations" : {
         "de" : {
@@ -3191,6 +3331,36 @@
         }
       }
     },
+    "connection failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "data lost" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datenverlust"
+          }
+        }
+      }
+    },
+    "disconnected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "getrennt"
+          }
+        }
+      }
+    },
     "flatd has a new key. Pair again with a new code from flatd." : {
       "localizations" : {
         "de" : {
@@ -3231,6 +3401,36 @@
         }
       }
     },
+    "incompatible version" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "inkompatible Version"
+          }
+        }
+      }
+    },
+    "invalid signature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ungültige Signatur"
+          }
+        }
+      }
+    },
+    "keys unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel nicht verfügbar"
+          }
+        }
+      }
+    },
     "last seen %@" : {
       "localizations" : {
         "de" : {
@@ -3247,6 +3447,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nie gesehen"
+          }
+        }
+      }
+    },
+    "no response" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keine Antwort"
           }
         }
       }
@@ -3281,6 +3491,36 @@
         }
       }
     },
+    "reconnecting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verbindet sich neu"
+          }
+        }
+      }
+    },
+    "recording interrupted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufzeichnung unterbrochen"
+          }
+        }
+      }
+    },
+    "restarted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "neu gestartet"
+          }
+        }
+      }
+    },
     "since %@" : {
       "localizations" : {
         "de" : {
@@ -3291,12 +3531,62 @@
         }
       }
     },
+    "three failed attempts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "drei Fehlversuche"
+          }
+        }
+      }
+    },
+    "too many connections" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zu viele Verbindungen"
+          }
+        }
+      }
+    },
     "under 1 min" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "unter 1 Min."
+          }
+        }
+      }
+    },
+    "unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unbekannt"
+          }
+        }
+      }
+    },
+    "unknown key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unbekannter Schlüssel"
+          }
+        }
+      }
+    },
+    "unlock once after restarting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nach dem Neustart einmal entsperren"
           }
         }
       }

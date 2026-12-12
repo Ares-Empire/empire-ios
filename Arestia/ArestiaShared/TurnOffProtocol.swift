@@ -80,7 +80,10 @@ nonisolated struct TurnOffChallenge: Sendable {
     }
 }
 
-nonisolated struct TurnOffKeyID: Equatable, Sendable {
+typealias TurnOffKeyID = FlatKeyID
+
+/// Both flatd roles identify a public key by the first eight bytes of its SPKI digest.
+nonisolated struct FlatKeyID: Equatable, Sendable {
     let bytes: Data
 
     init(spki: Data) {
@@ -97,7 +100,7 @@ nonisolated struct TurnOffKeyID: Equatable, Sendable {
     var hex: String { bytes.map { String(format: "%02x", $0) }.joined() }
     var fingerprint: String { String(hex.prefix(8)) }
 
-    fileprivate static func decodeHex(_ hex: String) -> Data {
+    static func decodeHex(_ hex: String) -> Data {
         let digits = Array(hex.utf8)
         guard digits.count.isMultiple(of: 2), digits.allSatisfy({
             (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
