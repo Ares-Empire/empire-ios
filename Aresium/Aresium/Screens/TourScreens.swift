@@ -204,7 +204,7 @@ private struct TourSettingsSheet: View {
         }
         .tint(Ink.primary)
         // The pictures' switches as Settings draws them (`SettingsScreen` gives its own the same style).
-        .toggleStyle(EmpireSwitchStyle())
+        .toggleStyle(EmpireSwitchStyle(accent: Palette.appAccent))
         .presentationBackground(Ink.background)
     }
 

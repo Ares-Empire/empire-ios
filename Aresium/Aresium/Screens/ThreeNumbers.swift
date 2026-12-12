@@ -26,7 +26,9 @@ struct ThreeNumbersHead: View {
 }
 
 /// Income, expenses and what they make, from one result: two to choose from, with a line under the one shown, and a number.
-/// In columns while they fit, the amounts a little smaller before they become rows.
+/// In columns while they fit, the amounts a little smaller before they become rows. The calmer look (the owner,
+/// 2026-12-12): the names in the second ink and the amounts in ink; only the side shown has its colour, in the line under
+/// it and a soft light behind its sum (`SumLight`).
 struct ThreeNumbers: View {
     /// nil while nothing is loaded.
     let result: MonthResult?
@@ -44,6 +46,11 @@ struct ThreeNumbers: View {
             rows
         }
         .background(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }
+        .backgroundPreferenceValue(SumSpans.self) { spans in
+            GeometryReader { proxy in
+                SumLight(sums: Self.sides.compactMap { spans[$0].map { proxy[$0] } }, side: side, turn: turn, palette: palette)
+            }
+        }
         .overlayPreferenceValue(SideSpans.self) { spans in
             GeometryReader { proxy in
                 TurnLine(spans: Self.sides.compactMap { spans[$0].map { proxy[$0] } }, side: side, turn: turn, palette: palette)
@@ -58,7 +65,7 @@ struct ThreeNumbers: View {
         ThreeColumns(spacing: 14) {
             ForEach(Self.sides, id: \.self) { side in
                 choice(side) {
-                    number(side.title, color(side), amount(side), palette.ink, size: size)
+                    number(side.title, palette.secondary, amount(side), palette.ink, size: size, sum: side)
                         .padding(.bottom, 9)
                 }
             }
@@ -71,10 +78,13 @@ struct ThreeNumbers: View {
         }
     }
 
-    private func number(_ title: String, _ titleColor: Color, _ amount: String, _ ink: Color, size: CGFloat) -> some View {
+    /// `sum`: the side whose sum this is, for the light behind it; nil for the result.
+    private func number(_ title: String, _ titleColor: Color, _ amount: String, _ ink: Color, size: CGFloat,
+                        sum: DashboardSide? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: title).font(AppFont.text(12.5, weight: .semibold)).foregroundStyle(titleColor)
             Text(verbatim: amount).font(AppFont.number(size, weight: .bold)).tracking(-0.3).foregroundStyle(ink)
+                .sumSpan(sum)
         }
         .lineLimit(1).fixedSize()
     }
@@ -84,7 +94,7 @@ struct ThreeNumbers: View {
     private var rows: some View {
         VStack(spacing: 0) {
             ForEach(Self.sides, id: \.self) { side in
-                choice(side) { row(side.title, color(side), amount(side), palette.ink) }
+                choice(side) { row(side.title, palette.secondary, amount(side), palette.ink, sum: side) }
             }
             row(resultTitle, palette.secondary, resultAmount, resultInk)
                 .accessibilityElement(children: .ignore)
@@ -94,17 +104,19 @@ struct ThreeNumbers: View {
     }
 
     /// The name and its amount on one line while they fit, otherwise the amount below it at the right edge.
-    private func row(_ title: String, _ titleColor: Color, _ amount: String, _ ink: Color) -> some View {
+    private func row(_ title: String, _ titleColor: Color, _ amount: String, _ ink: Color,
+                     sum: DashboardSide? = nil) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(verbatim: title).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(titleColor)
                 Spacer(minLength: 0)
-                Text(verbatim: amount).font(AppFont.number(18, weight: .bold)).foregroundStyle(ink)
+                Text(verbatim: amount).font(AppFont.number(18, weight: .bold)).foregroundStyle(ink).sumSpan(sum)
             }
             .lineLimit(1)
             VStack(alignment: .leading, spacing: 0) {
                 WholeWords(title).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(titleColor)
                 WholeWords(amount).font(AppFont.number(18, weight: .bold)).foregroundStyle(ink)
+                    .sumSpan(sum)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -123,8 +135,6 @@ struct ThreeNumbers: View {
         .accessibilityAddTraits(side == self.side ? .isSelected : [])
         .accessibilityIdentifier("three-" + side.rawValue)
     }
-
-    private func color(_ side: DashboardSide) -> Color { side == .income ? palette.incomeText : palette.expenseText }
 
     private func amount(_ side: DashboardSide) -> String {
         result.map { Money.total(side == .income ? $0.income : $0.expense) } ?? " "
@@ -152,8 +162,7 @@ final class PageTurn {
     }
 }
 
-/// The line under the side shown, in ink (the calmer look: it marks a choice, not money): it goes along with the pages,
-/// finger or tap.
+/// The line under the side shown, in its colour: it goes along with the pages, finger or tap.
 private struct TurnLine: View {
     /// The two choices' places, in the sides' order.
     let spans: [CGRect]
@@ -169,11 +178,63 @@ private struct TurnLine: View {
             let between = { (edge: KeyPath<CGRect, CGFloat>) in
                 spans[0][keyPath: edge] + (spans[1][keyPath: edge] - spans[0][keyPath: edge]) * part
             }
-            Rectangle().fill(palette.ink)
+            Rectangle().fill(palette.incomeText)
+                .overlay { Rectangle().fill(palette.expenseText).opacity(part) }
                 .frame(width: between(\.width), height: Self.height)
                 .offset(x: between(\.minX), y: between(\.maxY) - Self.height)
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
+    }
+}
+
+/// The soft light behind the sum of the side shown, in its colour (the owner, 2026-12-12): an elliptical gradient on a
+/// rectangle around the amount, fading to nothing before the line under it, never a shadow or a blur (a pathless shadow
+/// behind a changing number came out as a black box on the owner's iPhone, `CLAUDE.md` → The look). It goes over from
+/// one sum to the other as the line does, with the pages, so it fades rather than moves (also with Reduce Motion).
+/// Only it reads the pages' place, as the line does, so a swipe draws nothing else again.
+private struct SumLight: View {
+    /// The two sums' places, in the sides' order.
+    let sums: [CGRect]
+    let side: DashboardSide
+    let turn: PageTurn?
+    let palette: Palette
+
+    var body: some View {
+        if sums.count == 2 {
+            let place = turn?.position ?? CGFloat(ThreeNumbers.sides.firstIndex(of: side) ?? 0)
+            let part = min(max(place, 0), 1)
+            ZStack(alignment: .topLeading) {
+                light(around: sums[0], color: palette.incomeLight).opacity(1 - part)
+                light(around: sums[1], color: palette.expenseLight).opacity(part)
+            }
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+
+    /// Wider than the amount and a little higher, its middle on the amount's.
+    private func light(around sum: CGRect, color: Color) -> some View {
+        let size = CGSize(width: sum.width + 56, height: sum.height + 22)
+        return Rectangle()
+            .fill(EllipticalGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0.55), location: 0.4),
+                                            .init(color: color.opacity(0), location: 1)],
+                                     center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
+            .frame(width: size.width, height: size.height)
+            .offset(x: sum.midX - size.width / 2, y: sum.midY - size.height / 2)
+    }
+}
+
+/// Where each side's sum stands, for its light.
+private struct SumSpans: PreferenceKey {
+    static let defaultValue: [DashboardSide: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [DashboardSide: Anchor<CGRect>], nextValue: () -> [DashboardSide: Anchor<CGRect>]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+private extension View {
+    /// A side's sum, for `SumLight`; nil (the result) has none.
+    @ViewBuilder func sumSpan(_ side: DashboardSide?) -> some View {
+        if let side { anchorPreference(key: SumSpans.self, value: .bounds) { [side: $0] } } else { self }
     }
 }
 

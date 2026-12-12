@@ -398,6 +398,9 @@ final class DashboardStore {
         }
     }
 
+    /// A month's point on a graph over every month: its index (`monthKey(atChartIndex:)` the other way).
+    func chartIndex(ofMonth key: String) -> Int? { dashboard?.months.firstIndex { $0.key == key } }
+
     /// The month a graph's point stands for, on a graph over every month (Overview's, a category's, a name's): its key.
     func monthKey(atChartIndex index: Int) -> String? {
         guard let months = dashboard?.months, months.indices.contains(index) else { return nil }

@@ -244,7 +244,7 @@ struct NameSumSwitch: View {
                     .foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .toggleStyle(EmpireSwitchStyle())
+        .toggleStyle(EmpireSwitchStyle(accent: Palette.appAccent))
         .padding(.horizontal, 12).padding(.vertical, 10)
         .background(palette.card, in: shape)
         .overlay(shape.stroke(palette.line))

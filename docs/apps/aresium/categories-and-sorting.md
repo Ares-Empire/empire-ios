@@ -118,8 +118,8 @@ category A is on expenses but also has incomes then it should be addable not jus
 where a category is offered, and since brief 71 every payment counts in the direction it went, so no screen explains
 any effect on totals). Words in one place, `Model/CategorySideWording.swift` (both languages, tested); the German uses
 the app's terms (money in = Einnahmen, money out = Ausgaben: "Geldeingänge" wrapped in the context menu). **The
-change window** (`RecategoriseSheet`): the grid ends with two quiet action tiles in brief 60's look (`ActionTile`: the
-tiles' size, the second ink, the line's thin outline, no category colour), for money in and money out alike, in
+change window** (`RecategoriseSheet`): the grid ends with two quiet action tiles (`ActionTile`: the
+tiles' size, the second ink, a dashed edge, no fill and no well, `dashboard-and-graph.md` → Calmer colours), for money in and money out alike, in
 Switch and Add: **Other category…** / "Andere Kategorie …" (`square.grid.2x2`; the two-arrow symbol
 looked like Own transfers' tile beside it), only while `otherSideChoices` is not empty
 (`TransactionDetailStore.offersOtherCategory`), then New category, last as before. Other category… is Apple's menu

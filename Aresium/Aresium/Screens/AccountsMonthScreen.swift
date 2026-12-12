@@ -56,7 +56,8 @@ struct AccountsMonthScreen: View {
             VStack(alignment: .leading, spacing: 4) {
                 CapsLabel(text: page.range, color: palette.muted)
                 let header = page.header
-                HeadingAmount(title: String(localized: "Accounts"), color: palette.balance, amount: header.amount,
+                // Ink: money kept is neither spent nor received, and this page has no side (the owner, 2026-12-12).
+                HeadingAmount(title: String(localized: "Accounts"), color: palette.ink, amount: header.amount,
                               caption: header.caption, palette: palette)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
@@ -86,10 +87,10 @@ struct AccountsMonthScreen: View {
         .padding(.bottom, 12)
     }
 
-    /// The graph, its line the accounts' colour: a tap on a month shows that month's card and accounts, and VoiceOver
-    /// steps through the months as an adjustable value.
+    /// The graph, its one line in the accent (the owner, 2026-12-12): a tap on a month shows that month's card and accounts,
+    /// and VoiceOver steps through the months as an adjustable value.
     private func chart(_ page: AccountsPage, shown: String) -> some View {
-        SeriesChart(points: page.chart, color: palette.balance, palette: palette, xTitle: String(localized: "Month"),
+        SeriesChart(points: page.chart, color: palette.accent, palette: palette, xTitle: String(localized: "Month"),
                     onPick: { index in if let key = page.key(at: index) { show(key) } },
                     axis: page.axis, marked: page.index(of: shown), signed: page.chartMode == .change,
                     showsXTitle: false)

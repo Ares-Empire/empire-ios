@@ -240,8 +240,8 @@ struct CategoryGrid<Window: CategoryWindow>: View {
     /// A category being made, or a tile's tap at work: the other tiles grey and still.
     private var busy: Bool { window.newCategory.isMaking || working }
 
-    /// The grid's last tile (brief 60): the category tiles' size, quiet ink and the line's thin outline, no category
-    /// colour, so it reads as an action. While the category is made it shows the busy sign; the others are greyed.
+    /// The grid's last tile (brief 60): the category tiles' size, quiet ink and a dashed edge (`ActionTile`), so it reads
+    /// as an action. While the category is made it shows the busy sign; the others are greyed.
     private var newCategoryTile: some View {
         let making = window.newCategory.isMaking
         return Button { window.beginNewCategory() } label: {
@@ -282,23 +282,29 @@ struct CategoryGrid<Window: CategoryWindow>: View {
 
     private func choice(_ category: Category, current: String?) -> some View {
         let selected = window.isPicked(category.name)
-        // The calmer look: every category in ink on the quiet tile colour (`Palette.categoryMark`); picked, a little more
-        // fill and an edge in ink. The action tiles (New category, Other category…) have the edge alone.
+        // The calmer look (the owner, 2026-12-12): every category's name in ink on the quiet tile, its symbol in a small grey
+        // well (as in iOS Settings), so the tile keeps a shape without a colour of its own; picked, a tint of the accent
+        // with an accent edge, symbol and tick. The action tiles (New category, Other category…) have no fill, no well
+        // and a dashed edge.
         return Button { (pick ?? window.select)(category.name) } label: {
             HStack(spacing: TileLook.spacing) {
-                TileSymbol(name: CategorySymbol.name(for: category.icon)).foregroundStyle(palette.categoryMark)
+                TileSymbol(name: CategorySymbol.name(for: category.icon), largest: TileLook.wellSymbol)
+                    .foregroundStyle(selected ? palette.accent : palette.categoryMark)
+                    .modifier(TileWell(fill: palette.categoryWell))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(category.shownName).font(AppFont.text(TileLook.name, weight: .semibold))
                     if category.name == current { Text("current").font(AppFont.text(9, weight: .semibold)) }
                     else if category.name == window.suggested { Text("Suggestion").font(AppFont.text(9, weight: .semibold)) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if selected { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
+                if selected {
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(palette.accent)
+                }
             }
             .dynamicTypeSize(...TileLook.largest)
             .foregroundStyle(palette.ink).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
                 .background(selected ? palette.pickedTile : palette.categoryTile, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? palette.ink : palette.line, lineWidth: selected ? 2 : 1))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1))
         }.buttonStyle(.plain)
             .disabled(window.mode == .add && category.name == current)
             // A category being made (brief 60), or the quick sort's tap at work: the others greyed and still, as the
@@ -328,20 +334,25 @@ enum TileLook {
 
     /// The symbols' column, as wide for each, so the names start at one line.
     static func symbol(_ typeSize: DynamicTypeSize) -> CGFloat { scaled(22, typeSize).rounded(.up) }
+    /// A category tile's well around its symbol (`TileWell`), and the largest symbol drawn in it.
+    static func well(_ typeSize: DynamicTypeSize) -> CGFloat { scaled(28, typeSize).rounded(.up) }
+    static let wellSymbol: CGFloat = 15
     static func check(_ typeSize: DynamicTypeSize) -> CGFloat { scaled(13, typeSize).rounded(.up) }
-    /// All of a tile's width that isn't its name's.
-    static func beside(_ typeSize: DynamicTypeSize) -> CGFloat { 2 * padding + symbol(typeSize) + spacing }
+    /// All of a category tile's width that isn't its name's.
+    static func beside(_ typeSize: DynamicTypeSize) -> CGFloat { 2 * padding + well(typeSize) + spacing }
 }
 
 /// A tile's symbol in its column: the few that are wider (a family, mountains) are drawn smaller instead of reaching into
 /// the name.
 private struct TileSymbol: View {
     let name: String
+    /// The size it is drawn at where it fits (a category's, in its well, a little smaller).
+    var largest: CGFloat = 17
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            ForEach([17, 16, 15, 14, 13, 12], id: \.self) { size in
+            ForEach(Array(stride(from: largest, through: 12, by: -1)), id: \.self) { size in
                 Image(systemName: name).font(.system(size: TileLook.scaled(size, typeSize)))
             }
         }
@@ -350,9 +361,22 @@ private struct TileSymbol: View {
     }
 }
 
-/// The grid's quiet action tile (New category, Other category…): the category tiles' size, the second ink and the line's
-/// thin outline, no category colour, so it reads as an action. While it works it shows the busy sign in its symbol's
-/// place.
+/// A category tile's symbol in its well: a small grey rounded square, as iOS Settings draws its rows' symbols, so the tile
+/// keeps a shape without a colour of its own.
+private struct TileWell: ViewModifier {
+    let fill: Color
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        let side = TileLook.well(typeSize)
+        content.frame(width: side, height: side)
+            .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
+/// The grid's quiet action tile (New category, Other category…): the category tiles' size, the second ink and a dashed
+/// edge, without the tiles' fill and well, so it reads as an action and never as a category. While it works it shows the
+/// busy sign in its symbol's place.
 private struct ActionTile: View {
     let symbol: String
     let title: Text
@@ -375,7 +399,7 @@ private struct ActionTile: View {
         }
         .dynamicTypeSize(...TileLook.largest)
         .foregroundStyle(palette.secondary).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
-        .overlay(shape.stroke(palette.line, lineWidth: 1))
+        .overlay(shape.strokeBorder(palette.actionTileEdge, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         .contentShape(shape)
     }
 }

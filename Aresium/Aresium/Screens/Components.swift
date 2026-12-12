@@ -210,31 +210,37 @@ struct HeaderLayout: Layout {
 
 struct ValueRow: View {
     let title: String
-    let category: Category
+    /// The category's symbol on its tile; nil on a category's and a name's months, where every row would show the same one
+    /// (the calmer look, 2026-12-12: a cleaner month list).
+    let icon: String?
     let total: Double
     let maximum: Double
     let palette: Palette
     /// The amount written in place of the total, where the bar does not count it: a name's month with only money the
     /// other way, such as a refund ("+€80", brief 55).
     var amount: Text? = nil
+    /// A month still running: its name and amount in the second ink, as Numbers' months and the graph's dashes say.
+    var quiet = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryTile(icon: category.icon, palette: palette)
+            if let icon { CategoryTile(icon: icon, palette: palette) }
             VStack(alignment: .leading, spacing: 7) {
                 WholeWords(title).font(AppFont.text(14.5, weight: .semibold))
                 if typeSize.isAccessibilitySize { number }
                 GeometryReader { geometry in
                     Capsule().fill(palette.grid).overlay(alignment: .leading) {
-                        Capsule().fill(palette.categoryBar)
+                        Capsule().fill(quiet ? palette.muted : palette.categoryBar)
                             .frame(width: geometry.size.width * (maximum > 0 ? min(1, total / maximum) : 0))
                     }
                 }.frame(height: 3).accessibilityHidden(true)
             }
             if !typeSize.isAccessibilitySize { number }
             Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
-        }.foregroundStyle(palette.ink).padding(.horizontal, 12).padding(.vertical, 11)
+        }.foregroundStyle(quiet ? palette.secondary : palette.ink)
+            // Without the tile the month's name lines up with the page's top and its graph, 18 pt in.
+            .padding(.horizontal, icon == nil ? 6 : 12).padding(.vertical, icon == nil ? 13 : 11)
             .contentShape(Rectangle())
     }
 

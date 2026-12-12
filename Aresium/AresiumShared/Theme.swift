@@ -2,6 +2,14 @@ import SwiftUI
 import CoreText
 
 struct Palette {
+    /// Aresium's one accent, a steel blue (the owner, 2026-12-12): a placeholder until the app's icon picks its own colour,
+    /// so it is set here alone. It lights the wall and marks what is chosen (switches, the picked tile) and the graphs of
+    /// one line (a category's page, a name's page, the Accounts page). Red and green stay for money out and in.
+    private static let lightAccent = Color(hex: "345D92")
+    private static let darkAccent = Color(hex: "8FAADD")
+    /// For the shared pieces (Settings' wall and switches, `EmpireSwitchStyle`).
+    static let appAccent = AppAccent(color: Color(light: lightAccent, dark: darkAccent), deep: lightAccent)
+
     let theme: AppTheme
     var dark: Bool { theme != .light }
     var red: Bool { theme == .red }
@@ -39,9 +47,6 @@ struct Palette {
     /// Text in the expense colour (headings, amounts, errors): in red mode the light ink, since black text on the red
     /// wall cannot be read (about 1.3:1).
     var expenseText: Color { red ? ink : expense }
-    /// The accounts' graph and heading: ink, since money kept is neither spent nor received (the calmer look: red and green
-    /// are only for money out and in, and the accounts' blue went with the category colours).
-    var balance: Color { ink }
     var income: Color { Color(hex: "34E27A") }
     /// Text in the income colour (headings, amounts): the bright green can't be read on the light wall (1.4 to 1), so there
     /// it is Settings' dark one (brief 387). Graph lines and bars keep the bright one.
@@ -58,8 +63,29 @@ struct Palette {
     /// A category's share of the list's largest, the bar under its name: one quiet ink for all, so its length and the
     /// amount beside it say how much.
     var categoryBar: Color { secondary }
-    /// The change window's choice while it is picked: a little more fill, with an edge and the tick in ink.
-    var pickedTile: Color { ink.opacity(red ? 0.14 : dark ? 0.12 : 0.07) }
+    /// The small rounded square a category's symbol sits in on the change window's tiles (a well, as in iOS Settings), so
+    /// a tile keeps its shape without a colour; the action tiles (New category, Other category…) have none.
+    var categoryWell: Color {
+        red ? Color(hex: "FFD2D8").opacity(0.13) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.09 : 0.065)
+    }
+
+    /// The dashed edge of the change window's action tiles (New category, Other category…), which have no fill.
+    var actionTileEdge: Color {
+        red ? Color(hex: "FFD2D8").opacity(0.34) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.24 : 0.26)
+    }
+
+    /// The accent (`Palette.appAccent`); in red mode its light ink, as the red wall's other marks.
+    var accent: Color { red ? ink : dark ? Self.darkAccent : Self.lightAccent }
+    /// The wall's light at the top and its faint second light at the bottom right, in the accent (red mode has its own wall).
+    var wallLight: Color { accent.opacity(dark ? 0.18 : 0.085) }
+    var wallCornerLight: Color { accent.opacity(dark ? 0.09 : 0.045) }
+    /// The change window's choice while it is picked: a tint of the accent, with an accent edge and tick.
+    var pickedTile: Color { accent.opacity(red ? 0.16 : dark ? 0.16 : 0.10) }
+
+    /// The soft light behind the sum of the side shown under Income and Expenses (`ThreeNumbers`), in that side's colour:
+    /// faint on the light wall, more visible on the dark. Drawn as a gradient, never as a shadow or a blur.
+    var incomeLight: Color { income.opacity(dark ? 0.24 : 0.20) }
+    var expenseLight: Color { expense.opacity(red ? 0.16 : dark ? 0.26 : 0.11) }
 
     func wordGradient(width: CGFloat, height: CGFloat) -> LinearGradient {
         let stops: [Gradient.Stop] = red ? [
@@ -150,9 +176,10 @@ struct Wall: View {
                          radius: CGSize(width: 0.58, height: 0.26), fade: 0.60)
             } else {
                 palette.background
-                WallGlow(color: Color(hex: "D81A34").opacity(palette.dark ? 0.36 : 0.13),
+                // The accent's faint light (the owner, 2026-12-12: no red glow at the top; red mode keeps its own wall).
+                WallGlow(color: palette.wallLight,
                          center: UnitPoint(x: 0.5, y: -0.12), radius: CGSize(width: 0.72, height: 0.52), fade: 0.6)
-                WallGlow(color: Color(hex: palette.dark ? "960E26" : "D81A34").opacity(palette.dark ? 0.24 : 0.07),
+                WallGlow(color: palette.wallCornerLight,
                          center: UnitPoint(x: 0.9, y: 1.2), radius: CGSize(width: 0.58, height: 0.5), fade: 0.56)
             }
         }.ignoresSafeArea()

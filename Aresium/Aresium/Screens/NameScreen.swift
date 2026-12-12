@@ -56,20 +56,21 @@ struct NameScreen: View {
             }
             // A name with nothing counted (brief 387) has no line to draw.
             if showsGraph && page.count > 0 {
-                // In the colour of the money it draws, as the start screen's graph.
-                SeriesChart(points: page.chart, color: page.spends ? palette.expense : palette.income, palette: palette,
-                            xTitle: String(localized: "Month")) { index in
-                    guard let months = store.dashboard?.months, months.indices.contains(index) else { return }
-                    open(months[index].key, page: page)
-                }
+                // Its one line in the accent, as a category's page (the owner, 2026-12-12).
+                SeriesChart(points: page.chart, color: palette.accent, palette: palette, xTitle: String(localized: "Month"),
+                            onPick: { index in
+                                guard let months = store.dashboard?.months, months.indices.contains(index) else { return }
+                                open(months[index].key, page: page)
+                            }, showsXTitle: false)
                 .frame(height: SeriesChart.dashboardHeight)
             }
             LazyVStack(spacing: 0) {
+                // Newest first and without the repeated tile, as a category's months.
                 let maximum = page.months.map(\.total).max() ?? 0
-                ForEach(page.months) { row in
+                ForEach(page.months.reversed()) { row in
                     Button { open(row.month.key, page: page) } label: {
-                        ValueRow(title: row.month.title(), category: page.category, total: row.total, maximum: maximum,
-                                 palette: palette, amount: otherSide(row, page: page))
+                        ValueRow(title: row.month.title(), icon: nil, total: row.total, maximum: maximum,
+                                 palette: palette, amount: otherSide(row, page: page), quiet: row.month.partial)
                     }
                     .buttonStyle(.plain)
                 }
@@ -105,17 +106,19 @@ struct NameScreen: View {
             if page.count == 0 {
                 EmptyView()
             } else if page.moneyOut > 0 || (page.moneyIn == 0 && page.spends) {
-                amount(String(localized: "Spent"), page.moneyOut, color: palette.expenseText, size: 21)
+                amount(String(localized: "Spent"), page.moneyOut, size: 21)
             }
             if page.count > 0, page.moneyIn > 0 || (page.moneyOut == 0 && !page.spends) {
-                amount(String(localized: "Received"), page.moneyIn, color: palette.incomeText, size: both ? 17 : 21)
+                amount(String(localized: "Received"), page.moneyIn, size: both ? 17 : 21)
             }
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func amount(_ title: String, _ value: Double, color: Color, size: CGFloat) -> some View {
-        HeadingAmount(title: title, color: color, amount: Money.precise(value), size: size, palette: palette)
+    /// "Spent €1,234.56": the word in ink, as its amount (the calmer look: the heading's word says the direction, so it
+    /// needs no red or green, as Income and Expenses on Numbers).
+    private func amount(_ title: String, _ value: Double, size: CGFloat) -> some View {
+        HeadingAmount(title: title, color: palette.ink, amount: Money.precise(value), size: size, palette: palette)
     }
 
     /// A month with only money the other way (a refund of a name that spends): its row writes that money, signed and

@@ -332,7 +332,7 @@ whose server keeps data per account passes its `DELETE …/me` as `SettingsApp(s
 `ArestemisAPI.accountDataURL`); leaving deletes it there first. Aresium and Arestia pass their identity to Settings. Their sheets end with About and open Contact & support
 without a session. **Switches** (brief 47, the owner's phone: in dark mode "on" was a pale ink track under the white knob, so on
 and off could not be told apart): `SettingsScreen` gives every switch inside it `EmpireSwitchStyle`
-(`Shared/Design/FormPieces.swift`): Apple's switch, on in the app's accent, or for the ink-only apps (Aresium, Empire)
+(`Shared/Design/FormPieces.swift`): Apple's switch, on in the app's accent, or for the ink-only app (Empire)
 in the Empire's green for on and running (`StatusTone.activeColor`, the colour iOS gives a switch that is on); never
 ink. A switch outside Settings takes it with `.toggleStyle(EmpireSwitchStyle(accent:))` (the tour's picture of the Lock).
 `AppearanceTests` pins it (a colour, not a grey; the knob shows on it as on iOS's own green). Screenshots: `-openSupport`. Links: `Shared/Settings/SettingsInfo.swift`. Every

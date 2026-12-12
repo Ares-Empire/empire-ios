@@ -645,6 +645,51 @@ struct SideTotal: View {
     }
 }
 
+/// The top of a category's page (the owner, 2026-12-12): the month Current shows with the category's total in it, beside
+/// its average month, as the three numbers stand (small capitals over each amount, a hairline before the second); one
+/// under the other where they don't fit side by side. The month's amount in ink, the average in the second ink.
+struct CategorySummaryView: View {
+    let summary: CategorySummary
+    let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            if let average = summary.average {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 14) { month; stat(CategorySummary.averageTitle(), average, palette.secondary) }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 0) {
+                            month.frame(maxWidth: .infinity, alignment: .leading)
+                            stat(CategorySummary.averageTitle(), average, palette.secondary)
+                                .padding(.leading, 16).frame(maxWidth: .infinity, alignment: .leading)
+                                .overlay(alignment: .leading) { Rectangle().fill(palette.line).frame(width: 1) }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 14) { month; stat(CategorySummary.averageTitle(), average, palette.secondary) }
+                    }
+                }
+            } else {
+                month
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: summary.spoken))
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var month: some View { stat(summary.month, summary.total, palette.ink) }
+
+    private func stat(_ title: String, _ amount: String, _ ink: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            CapsLabel(text: title, color: palette.muted)
+            WholeWords(amount).font(AppFont.number(28, weight: .bold)).tracking(-0.5).foregroundStyle(ink)
+        }
+    }
+}
+
 /// One page: the graph (at the top of the list while it moves away, else fixed above it), the range line and the side's
 /// total where the page names itself, the categories, and the Cash row.
 private struct StartPage<Head: View>: View {
@@ -780,7 +825,7 @@ private struct StartPage<Head: View>: View {
                     // A month (Current, a month's page): that month's payments of the category at once; Overview: its
                     // months.
                     Button { pick(store.route(category: row.category.name, side: side, scope: scope)) } label: {
-                        ValueRow(title: row.category.shownName, category: row.category, total: row.total,
+                        ValueRow(title: row.category.shownName, icon: row.category.icon, total: row.total,
                                  maximum: rows.map(\.total).max() ?? 0, palette: palette)
                     }.buttonStyle(.plain)
                         .tourAnchor(shown ? .category(row.category.name) : nil)
@@ -864,21 +909,26 @@ struct CategoryScreen: View {
         let category = category
         let months = months
         let showsChart = graph && category != nil && !months.isEmpty
+        // The top and the graph stand together: above the list while the graph stays, at the list's top while it moves.
+        let headStays = showsChart && !graphMoves
+        let summary = months.isEmpty ? nil : store.categorySummary(route.category, side: route.side)
         VStack(spacing: 0) {
             DashboardStatus(store: store, palette: palette)
-            if showsChart && !graphMoves, let category { chart(category) }
+            if headStays { head(summary, chart: true) }
             WordmarkScrollView {
-                if let category {
+                if category != nil {
                     VStack(spacing: 0) {
-                        if showsChart && graphMoves { chart(category) }
+                        if !headStays { head(summary, chart: showsChart) }
                         if let note = store.paybackNote(side: route.side, scope: .overview, category: route.category) {
                             PaybackNoteLine(note: note, palette: palette).padding(.horizontal, 18).padding(.top, 8)
                         }
                         LazyVStack(spacing: 0) {
-                            ForEach(months) { row in
+                            // Newest first, as Numbers' months, so the latest stand right under the top.
+                            let maximum = months.map(\.total).max() ?? 0
+                            ForEach(months.reversed()) { row in
                                 Button { open(row.month.key) } label: {
-                                    ValueRow(title: row.month.title(), category: category, total: row.total,
-                                             maximum: months.map(\.total).max() ?? 0, palette: palette)
+                                    ValueRow(title: row.month.title(), icon: nil, total: row.total, maximum: maximum,
+                                             palette: palette, quiet: row.month.partial)
                                 }.buttonStyle(.plain)
                             }
                             if months.isEmpty {
@@ -892,14 +942,25 @@ struct CategoryScreen: View {
         }
     }
 
-    /// Above the months, as on the start screen, at its height and in its side's colour: about eight months show below it
-    /// on an iPhone 17. A tap on a month's point opens that month, as its row does; VoiceOver reads the rows.
-    private func chart(_ category: Category) -> some View {
-        SeriesChart(points: store.categoryChart(route.category, side: route.side),
-                    color: route.side == .income ? palette.income : palette.expense, palette: palette,
-                    xTitle: String(localized: "Month")) { index in
-            if let month = store.monthKey(atChartIndex: index) { open(month) }
+    /// The page's top (the owner, 2026-12-12: more than a coloured graph): the month Current shows with this category's
+    /// total, its average month, then the graph.
+    @ViewBuilder private func head(_ summary: CategorySummary?, chart shows: Bool) -> some View {
+        if let summary {
+            CategorySummaryView(summary: summary, palette: palette).padding(.horizontal, 18).padding(.top, 14)
+                .padding(.bottom, shows ? 0 : 6)
         }
+        if shows { chart(marking: summary == nil ? nil : store.monthKey(.current)) }
+    }
+
+    /// Above the months, as on the start screen and at its height, its one line in the accent: about eight months show
+    /// below it on an iPhone 17. Calmer than the start screen's: no "Month" under it (its months name themselves, as on
+    /// the Accounts page) and the top's month marked. A tap on a month's point opens that month, as its row does;
+    /// VoiceOver reads the rows.
+    private func chart(marking month: String?) -> some View {
+        SeriesChart(points: store.categoryChart(route.category, side: route.side), color: palette.accent, palette: palette,
+                    xTitle: String(localized: "Month"),
+                    onPick: { index in if let month = store.monthKey(atChartIndex: index) { open(month) } },
+                    marked: month.flatMap(store.chartIndex(ofMonth:)), showsXTitle: false)
         .frame(height: SeriesChart.dashboardHeight)
     }
 

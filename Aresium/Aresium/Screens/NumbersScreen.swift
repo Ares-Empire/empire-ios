@@ -330,8 +330,10 @@ private struct SideCard: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
+                    // The calmer look (the owner, 2026-12-12): the name in the second ink, the amount in ink, as the three
+                    // numbers' names.
                     Text(verbatim: side.title).font(AppFont.text(14, weight: .semibold))
-                        .foregroundStyle(side == .income ? palette.incomeText : palette.expenseText)
+                        .foregroundStyle(palette.secondary)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.muted)
                 }

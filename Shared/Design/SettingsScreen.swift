@@ -4,7 +4,7 @@ import UIKit
 /// The app a Settings screen belongs to.
 struct SettingsApp {
     let name: String                    // "Arestoteles": also names the app in the iOS Settings path
-    var accent: AppAccent? = nil        // the wall's light and the one highlight; nil = ink only (Aresium, Empire)
+    var accent: AppAccent? = nil        // the wall's light and the one highlight; nil = ink only (Empire)
     var sendsNotifications = false      // a Notifications row, opening the app's notification page in iOS Settings
     /// The app's `DELETE …/me` when its server keeps data per account (today only Arestemis): leaving the app deletes it
     /// there first. nil: the server keeps nothing per account (Aresium, Aresus, Arestoteles hold only the owner's data).

@@ -403,7 +403,7 @@ struct ContentView: View {
             // says that letting go imports them (over the import's result too).
             .fileDrops(enabled: takesDrops, palette: palette, dropped: receiveDropped)
             .sheet(isPresented: $cover.showsSettings, onDismiss: importPickedInGuide) {
-                SettingsScreen(app: SettingsApp(name: "Aresium",
+                SettingsScreen(app: SettingsApp(name: "Aresium", accent: Palette.appAccent,
                                                 licences: [.shopList(), .localPlaces()] + BundledLicence.enginePackages()),
                                identity: .aresium, sample: sampleActive) {
                     if holder.phone != nil { PhoneSettingsSection(holder: holder, data: phoneData, palette: palette) }
