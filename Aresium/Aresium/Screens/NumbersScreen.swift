@@ -169,7 +169,7 @@ private struct AccountsRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             } amount: {
                 VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-                    Text(verbatim: row.total).font(AppFont.number(17, weight: .bold)).foregroundStyle(palette.ink).fixedSize()
+                    Text(verbatim: row.total).font(AppFont.amount(17, weight: .bold)).foregroundStyle(palette.ink).fixedSize()
                     if let caption = row.caption {
                         Text(verbatim: caption).font(AppFont.text(13)).foregroundStyle(palette.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -244,19 +244,20 @@ private struct BigNumber: View {
         func run(_ text: String, _ size: CGFloat, weight: Font.Weight = .bold, tracking: CGFloat = 0,
                  raised: CGFloat = 0) -> AttributedString {
             var piece = AttributedString(text)
-            piece.font = AppFont.number(size, weight: weight)
+            piece.font = AppFont.amount(size, weight: weight)
             piece.tracking = tracking
             piece.baselineOffset = raised
             return piece
         }
-        // The sign stands a little farther from what follows than the figures from each other (a small euro sign after
-        // it needs more room than a figure). The font's minus is narrower than its plus in the same width, so it moves
-        // closer by the difference, 0.08 of the size: "−315 €" read as "- 315 €".
-        let signTracking = (parts.leading.isEmpty ? -size / 72 : size / 24) - (parts.sign == "−" ? size * 0.08 : 0)
+        // The sign stands a little apart from what follows. Space Grotesk's plus and minus are equally wide and carry a
+        // tenth of the size free on each side (v3; JetBrains Mono's minus was narrower and moved closer), so they stand
+        // closer than the font sets them, a little less before a small euro sign than before the figures.
+        let signTracking = parts.leading.isEmpty ? -size / 30 : -size / 48
         var line = run(parts.sign, size, tracking: signTracking)
         if !parts.leading.isEmpty {
-            // JetBrains Mono's figures are 0.73 of its size high: raised by the difference, the euro's top meets theirs.
-            line += run(parts.leading, unit, weight: .semibold, tracking: size / 40, raised: (size - unit) * 0.73)
+            // The figures are 0.70 of the size high (Space Grotesk's cap height): raised by the difference, the euro's top
+            // meets theirs.
+            line += run(parts.leading, unit, weight: .semibold, tracking: size / 40, raised: (size - unit) * 0.70)
         }
         line += run(parts.figures, size, tracking: -size / 24)
         if !parts.trailing.isEmpty {
@@ -330,10 +331,9 @@ private struct SideCard: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    // The calmer look (the owner, 2026-12-12): the name in the second ink, the amount in ink, as the three
-                    // numbers' names.
+                    // The calmer look v3 (the owner's idea, 2026-12-12): the name in its side's colour, the amount in ink.
                     Text(verbatim: side.title).font(AppFont.text(14, weight: .semibold))
-                        .foregroundStyle(palette.secondary)
+                        .foregroundStyle(palette.sideName(income: side == .income))
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.muted)
                 }
@@ -354,7 +354,7 @@ private struct SideCard: View {
     }
 
     private func number(_ text: String) -> some View {
-        WholeWords(text).font(AppFont.number(25, weight: .bold)).tracking(-0.4).foregroundStyle(palette.ink)
+        WholeWords(text).font(AppFont.amount(25, weight: .bold)).tracking(-0.4).foregroundStyle(palette.ink)
     }
 }
 
@@ -463,7 +463,7 @@ struct ResultColumns: Equatable {
 
     init(width: CGFloat, names: [String], amounts: [String], typeSize: DynamicTypeSize) {
         let name = LongestWord.line(names, size: 14.5, at: typeSize)
-        self.amounts = LongestWord.line(amounts, name: AppFont.numberName, size: 13.5, at: typeSize)
+        self.amounts = LongestWord.amounts(amounts, size: 13.5, at: typeSize)
         let room = width - name - self.amounts - 2 * Self.spacing
         bars = typeSize.isAccessibilitySize || room < Self.least ? nil : min(room, Self.most)
     }
@@ -514,7 +514,7 @@ private struct ResultRow: View {
 
     @ViewBuilder private var amount: some View {
         if row.canSelect {
-            Text(verbatim: Money.signedTotal(row.result.value)).font(AppFont.number(13.5))
+            Text(verbatim: Money.signedTotal(row.result.value)).font(AppFont.amount(13.5))
                 .foregroundStyle(month.partial ? palette.secondary : palette.ink).lineLimit(1).fixedSize()
         }
     }
@@ -528,7 +528,7 @@ private struct ResultRow: View {
                 let length = scale.length(row.result.value, in: width), gain = row.result.value > 0
                 UnevenRoundedRectangle(topLeadingRadius: gain ? 0 : 3, bottomLeadingRadius: gain ? 0 : 3,
                                        bottomTrailingRadius: gain ? 3 : 0, topTrailingRadius: gain ? 3 : 0)
-                    .fill(gain ? palette.ink : palette.expense)
+                    .fill(gain ? palette.gainBar : palette.expense)
                     .frame(width: length, height: 6)
                     .offset(x: gain ? line : line - length, y: (proxy.size.height - 6) / 2)
             }

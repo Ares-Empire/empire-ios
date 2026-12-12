@@ -401,7 +401,7 @@ private struct NumberedStep: View {
     }
 
     private var tile: some View {
-        Text(verbatim: String(number)).font(AppFont.number(15)).foregroundStyle(Ink.secondary)
+        Text(verbatim: String(number)).font(AppFont.amount(15)).foregroundStyle(Ink.secondary)
             .frame(width: 38, height: 38)
             .background(Ink.card2, in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.line))
@@ -435,7 +435,7 @@ private struct WayBlock: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(way.steps().enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(verbatim: String(index + 1)).font(AppFont.number(12.5)).foregroundStyle(Ink.muted)
+                            Text(verbatim: String(index + 1)).font(AppFont.amount(12.5)).foregroundStyle(Ink.muted)
                                 .frame(minWidth: 14, alignment: .leading)
                             Text(verbatim: step).font(AppFont.text(13.5)).foregroundStyle(Ink.secondary).lineSpacing(2)
                                 .fixedSize(horizontal: false, vertical: true)

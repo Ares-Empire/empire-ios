@@ -3,12 +3,13 @@ import CoreText
 
 struct Palette {
     /// Aresium's one accent, a steel blue (the owner, 2026-12-12): a placeholder until the app's icon picks its own colour,
-    /// so it is set here alone. It lights the wall and marks what is chosen (switches, the picked tile) and the graphs of
-    /// one line (a category's page, a name's page, the Accounts page). Red and green stay for money out and in.
+    /// so it is set here alone. It marks what is chosen (switches, the picked tile) and the Accounts page's graph (a
+    /// category's graph takes the category's colour, v3). Red and green stay for money out and in.
     private static let lightAccent = Color(hex: "345D92")
     private static let darkAccent = Color(hex: "8FAADD")
-    /// For the shared pieces (Settings' wall and switches, `EmpireSwitchStyle`).
-    static let appAccent = AppAccent(color: Color(light: lightAccent, dark: darkAccent), deep: lightAccent)
+    /// For the shared pieces (Settings' switches, `EmpireSwitchStyle`). Settings' wall stays plain, as the app's (v3: no
+    /// light at the top, the owner, 2026-12-12).
+    static let appAccent = AppAccent(color: Color(light: lightAccent, dark: darkAccent), deep: lightAccent, lightsWall: false)
 
     let theme: AppTheme
     var dark: Bool { theme != .light }
@@ -16,24 +17,28 @@ struct Palette {
     var background: Color { Color(hex: red ? "34060F" : dark ? "050507" : "ECEDF2") }
     var ink: Color { Color(hex: red ? "FFF5F5" : dark ? "F6F7FB" : "0A0C12") }
     var secondary: Color { red ? Color(hex: "FFECEE").opacity(0.86) : Color(hex: dark ? "B3B9C6" : "525A69") }
-    var muted: Color { red ? Color(hex: "FFD6DA").opacity(0.6) : Color(hex: dark ? "6B7280" : "88919F") }
+    /// The dark one a step lighter than the website's 6B7280 since v3, as the cards it stands on are lighter (4.7 to 1 on
+    /// a card).
+    var muted: Color { red ? Color(hex: "FFD6DA").opacity(0.6) : Color(hex: dark ? "7A8291" : "88919F") }
     var line: Color { red ? Color(hex: "FFD2D8").opacity(0.16) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.08 : 0.10) }
     var grid: Color { red ? Color(hex: "FFD2D8").opacity(0.10) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.05 : 0.07) }
     /// The guide line under a finger reading a graph (the website's `--guide`, brief 56).
     var guide: Color { red ? Color(hex: "FFDCE1").opacity(0.45) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.22 : 0.28) }
-    var card: Color { red ? Color(hex: "2C050F").opacity(0.52) : dark ? Color(hex: "0F1015").opacity(0.55) : Color.white.opacity(0.74) }
-    var card2: Color { red ? Color(hex: "400915").opacity(0.56) : Color(hex: dark ? "1A1C23" : "F7F8FB").opacity(dark ? 0.62 : 0.82) }
+    /// The cards. In dark mode (v3, the owner found it too monotone) solid steps above the near-black wall, as iOS lifts
+    /// its grouped cells, so a card stands apart by its surface and not only by its thin edge.
+    var card: Color { red ? Color(hex: "2C050F").opacity(0.52) : dark ? Color(hex: "13151A") : Color.white.opacity(0.74) }
+    var card2: Color { red ? Color(hex: "400915").opacity(0.56) : dark ? Color(hex: "1B1D23") : Color(hex: "F7F8FB").opacity(0.82) }
     /// The two cards under the big number (brief 390): the card colour as it stands on the wall, without seeing through it,
     /// so a soft shadow under it shows only around it; in dark and red mode the card and its edge alone.
-    var raisedCard: Color { dark ? card : Color(hex: "FAFBFD") }
+    var raisedCard: Color { red ? card : dark ? Color(hex: "16181D") : Color(hex: "FAFBFD") }
     /// The light on their upper part, fading downwards, and their edge: bright at the top left, quiet at the bottom right
     /// (brief 401, the glass of `GlassCard`). On the light wall the card is lit already.
     var raisedSheen: Color { red ? Color(hex: "FFD2D8").opacity(0.07) : dark ? Color.white.opacity(0.045) : .clear }
-    var raisedEdge: Color { red ? Color(hex: "FFD2D8").opacity(0.30) : Color.white.opacity(dark ? 0.20 : 0.95) }
+    var raisedEdge: Color { red ? Color(hex: "FFD2D8").opacity(0.30) : Color.white.opacity(dark ? 0.13 : 0.95) }
     var raisedEdgeShade: Color { red ? Color(hex: "FFD2D8").opacity(0.09) : Color.white.opacity(dark ? 0.05 : 0.7) }
     var cardShadow: Color { dark ? .clear : Color(hex: "0F1628").opacity(0.16) }
     /// The month picked in its list: a card under its row with the line around it.
-    var pickedRow: Color { red ? card2 : dark ? Color(hex: "1A1C23").opacity(0.82) : card }
+    var pickedRow: Color { red ? card2 : dark ? Color(hex: "1B1D23") : card }
     var pickedEdge: Color { dark && !red ? Color.white.opacity(0.14) : line }
     /// The chooser of the layouts (brief 390): what its cards lie on, a step away from the wall they show, their edge and
     /// shadow, and Cancel's surface.
@@ -45,26 +50,45 @@ struct Palette {
     /// website's black (0A0A0A) all but vanished on the app's darker red wall (about 1.3:1, brief 46).
     var expense: Color { red ? ink : Color(hex: dark ? "FF2D4B" : "E11030") }
     /// Text in the expense colour (headings, amounts, errors): in red mode the light ink, since black text on the red
-    /// wall cannot be read (about 1.3:1).
-    var expenseText: Color { red ? ink : expense }
+    /// wall cannot be read (about 1.3:1). In light and dark a red that reads as text (v3): "Expenses" in its colour is 12.5
+    /// to 14 pt and also stands on its sum's light (`expenseLight`), where the graph's reds read at 4.2 to 1 (light mode on
+    /// the wall) and 4.3 (dark mode on its light); these read at 4.7 and 5 there.
+    var expenseText: Color { red ? ink : Color(hex: dark ? "FF5269" : "BA0D27") }
     var income: Color { Color(hex: "34E27A") }
     /// Text in the income colour (headings, amounts): the bright green can't be read on the light wall (1.4 to 1), so there
-    /// it is Settings' dark one (brief 387). Graph lines and bars keep the bright one.
-    var incomeText: Color { dark ? income : Color(hex: "12784A") }
+    /// it is a dark one (brief 387; v3 a little deeper than Settings' #12784A, so "Income" reads at 4.5 to 1 also on its
+    /// sum's light). Graph lines and bars keep the bright one.
+    var incomeText: Color { dark ? income : Color(hex: "0F7046") }
+    /// "Income" and "Expenses" over their sums (Numbers' cards, the three numbers; the owner's idea, 2026-12-12): each in
+    /// its side's colour, so the same word has the same colour on every screen. Red mode keeps its own look: its second
+    /// ink for both.
+    func sideName(income: Bool) -> Color { red ? secondary : income ? incomeText : expenseText }
+    /// Numbers' bar of a month that kept money (v3: a little colour where it carries meaning, the sums stay ink): the
+    /// category set's green, calmer than the income's bright one on the dark wall, where eight bars of it glared; red
+    /// mode's ink.
+    var gainBar: Color { red ? ink : CategoryHue.green.color(dark: dark) }
 
-    // Categories (the calmer look, the owner's idea of 2026-12-11): no category has a colour of its own on screen. They
-    // are told apart by their names and symbols, and red and green stay for money out and in. A category's mark is drawn
-    // as the Cash row's and the day tiles are: its symbol in the second ink on the second card colour, inside the line.
-    // The engine's colours stay in the data (the export, own categories' looks); nothing on screen reads them.
-    /// A category's symbol: on its tile, in a category page's header, in the widget.
-    var categoryMark: Color { secondary }
-    /// The fill of a category's tile, chip and the change window's choices.
+    // Categories (the calmer look v3, the owner, 2026-12-12): a category's colour shows only on its symbol, inside a small
+    // square tinted faintly with the same colour, and on its page's graph; tiles, rows, chips and bars stay neutral. The
+    // colour comes from the data (`Category.color`, the engine's or an own category's), drawn in the harmonised set
+    // (`CategoryHue`). Red mode keeps its own look: the symbols in its quiet ink.
+    /// A category's symbol: on its row's square, a category page's header, the change window's tiles, the widget.
+    func categoryMark(_ stored: String?) -> Color {
+        red ? secondary : CategoryHue.of(stored).color(dark: dark)
+    }
+    /// The small square under a category's symbol: its colour, faint (red mode: the quiet well).
+    func categorySquare(_ stored: String?) -> Color {
+        red ? categoryWell : CategoryHue.of(stored).color(dark: dark).opacity(dark ? 0.17 : 0.12)
+    }
+    /// A category's graph line (its page; a name's page whose payments are all in one category); red mode's ink.
+    func categoryLine(_ stored: String?) -> Color { red ? ink : categoryMark(stored) }
+    /// The fill of the change window's tiles and of a category's chip: neutral.
     var categoryTile: Color { card2 }
     /// A category's share of the list's largest, the bar under its name: one quiet ink for all, so its length and the
     /// amount beside it say how much.
     var categoryBar: Color { secondary }
-    /// The small rounded square a category's symbol sits in on the change window's tiles (a well, as in iOS Settings), so
-    /// a tile keeps its shape without a colour; the action tiles (New category, Other category…) have none.
+    /// Red mode's square under a category's symbol, where categories have no colour (a well, as in iOS Settings); the
+    /// action tiles (New category, Other category…) have none.
     var categoryWell: Color {
         red ? Color(hex: "FFD2D8").opacity(0.13) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.09 : 0.065)
     }
@@ -76,11 +100,9 @@ struct Palette {
 
     /// The accent (`Palette.appAccent`); in red mode its light ink, as the red wall's other marks.
     var accent: Color { red ? ink : dark ? Self.darkAccent : Self.lightAccent }
-    /// The wall's light at the top and its faint second light at the bottom right, in the accent (red mode has its own wall).
-    var wallLight: Color { accent.opacity(dark ? 0.18 : 0.085) }
-    var wallCornerLight: Color { accent.opacity(dark ? 0.09 : 0.045) }
-    /// The change window's choice while it is picked: a tint of the accent, with an accent edge and tick.
-    var pickedTile: Color { accent.opacity(red ? 0.16 : dark ? 0.16 : 0.10) }
+    /// The change window's choice while it is picked: a tint of the accent over the tile (`categoryTile`), with an accent
+    /// edge and tick. Over the tile, not the wall, so the category's symbol keeps 3 to 1 on its square there.
+    var pickedTile: Color { accent.opacity(red ? 0.16 : dark ? 0.16 : 0.08) }
 
     /// The soft light behind the sum of the side shown under Income and Expenses (`ThreeNumbers`), in that side's colour:
     /// faint on the light wall, more visible on the dark. Drawn as a gradient, never as a shadow or a blur.
@@ -125,6 +147,13 @@ private struct WallLinear: View {
             LinearGradient(cssAngle: angle, stops: stops, size: geometry.size)
         }
     }
+}
+
+extension CategoryHue {
+    /// The hue's tone in that mode.
+    func color(dark: Bool) -> Color { Color(hex: dark ? self.dark : light) }
+    /// Both tones, following the window's look: for the screens drawn in the shared ink (Settings' category list).
+    var color: Color { Color(light: Color(hex: light), dark: Color(hex: dark)) }
 }
 
 extension Color {
@@ -175,12 +204,8 @@ struct Wall: View {
                 WallGlow(color: Color(hex: "FF7887").opacity(0.15), center: UnitPoint(x: 0.5, y: 0.01),
                          radius: CGSize(width: 0.58, height: 0.26), fade: 0.60)
             } else {
+                // A plain wall (v3, the owner, 2026-12-12: no light at the top, in light and dark; red mode keeps its own).
                 palette.background
-                // The accent's faint light (the owner, 2026-12-12: no red glow at the top; red mode keeps its own wall).
-                WallGlow(color: palette.wallLight,
-                         center: UnitPoint(x: 0.5, y: -0.12), radius: CGSize(width: 0.72, height: 0.52), fade: 0.6)
-                WallGlow(color: palette.wallCornerLight,
-                         center: UnitPoint(x: 0.9, y: 1.2), radius: CGSize(width: 0.58, height: 0.5), fade: 0.56)
             }
         }.ignoresSafeArea()
     }

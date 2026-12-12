@@ -167,7 +167,7 @@ private struct QuickSortCardView: View {
                 .font(AppFont.text(11, weight: .semibold)).tracking(1.3).foregroundStyle(palette.muted)
             WholeWords(card.title).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
                 .padding(.top, 6)
-            WholeWords(Money.transaction(group.signedTotal)).font(AppFont.number(20, weight: .bold))
+            WholeWords(Money.transaction(group.signedTotal)).font(AppFont.amount(20, weight: .bold))
                 .foregroundStyle(group.side == .income ? palette.incomeText : palette.expenseText)
                 .padding(.top, 4)
             Text(verbatim: QuickSortWording.line(group)).font(AppFont.text(13.5)).foregroundStyle(palette.secondary)

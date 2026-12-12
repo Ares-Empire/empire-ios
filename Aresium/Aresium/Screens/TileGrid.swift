@@ -65,6 +65,17 @@ enum LongestWord {
                      at typeSize: DynamicTypeSize) -> CGFloat {
         let descriptor = UIFontDescriptor(name: name, size: size)
             .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight]])
+        return measure(texts, descriptor, size: size, at: typeSize)
+    }
+
+    /// The longest of a column of amounts as `AppFont.amount` sets them (even-width figures).
+    static func amounts(_ texts: [String], size: CGFloat, weight: UIFont.Weight = .semibold,
+                        at typeSize: DynamicTypeSize) -> CGFloat {
+        measure(texts, AppFont.amountDescriptor(size: size, weight: weight), size: size, at: typeSize)
+    }
+
+    private static func measure(_ texts: [String], _ descriptor: UIFontDescriptor, size: CGFloat,
+                                at typeSize: DynamicTypeSize) -> CGFloat {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
         let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: descriptor, size: size),
                                                                  compatibleWith: traits)

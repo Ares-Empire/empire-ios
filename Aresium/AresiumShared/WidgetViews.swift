@@ -22,7 +22,7 @@ struct SpendingWidgetView: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(snapshot.monthLabel).font(AppFont.text(14))
                         Spacer(minLength: 8)
-                        Text(Money.precise(snapshot.expense)).privacySensitive().font(AppFont.number(20))
+                        Text(Money.precise(snapshot.expense)).privacySensitive().font(AppFont.amount(20))
                             .minimumScaleFactor(0.7).lineLimit(1)
                     }.foregroundStyle(palette.ink)
                     Chart(Array(snapshot.dayExpenseRunning.enumerated()), id: \.offset) { point in
@@ -37,7 +37,7 @@ struct SpendingWidgetView: View {
                             AxisValueLabel(anchor: value.as(Int.self) == 1 ? .topLeading : .topTrailing,
                                            collisionResolution: .disabled) {
                                 if let day = value.as(Int.self) {
-                                    Text(String(day)).font(AppFont.number(9, weight: .regular))
+                                    Text(String(day)).font(AppFont.amount(9, weight: .regular))
                                         .foregroundStyle(palette.muted)
                                 }
                             }
@@ -99,13 +99,14 @@ struct CategoriesWidgetView: View {
     private func row(_ category: WidgetSnapshot.SpendCategory) -> some View {
         Link(destination: AresiumURL.category(category.name).url) {
             HStack(spacing: 8) {
-                // The calmer look: the category's symbol and name in the second ink, its amount in ink.
+                // The calmer look v3: the category's symbol in its colour, its name in the second ink, its amount in ink.
                 Image(systemName: CategorySymbol.name(for: category.icon))
-                    .font(.system(size: 17, weight: .medium)).frame(width: 21).foregroundStyle(palette.categoryMark)
+                    .font(.system(size: 17, weight: .medium)).frame(width: 21)
+                    .foregroundStyle(palette.categoryMark(category.color))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CategoryName.shown(category.name)).font(AppFont.text(11)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(palette.secondary)
-                    Text(Money.precise(category.total)).privacySensitive().font(AppFont.number(16)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(Money.precise(category.total)).privacySensitive().font(AppFont.amount(16)).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 Spacer(minLength: 0)
             }

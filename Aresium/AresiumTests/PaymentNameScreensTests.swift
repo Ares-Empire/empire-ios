@@ -344,6 +344,22 @@ struct PaymentNameScreensTests {
         #expect(page.category.name == "Groceries")
     }
 
+    /// v3: the name's graph takes its category's colour only while every payment of the name is in that one category.
+    @Test func theNamesPageKnowsWhetherItIsInOneCategory() async throws {
+        let (phone, dashboard) = try await store()
+        let penny = try row("PENNY Markt Berlin", amount: -30, in: dashboard)
+        func page() throws -> NamePage {
+            let group = try #require(dashboard.shownNameGroup(id: penny.id, key: penny.nameKey))
+            return NamePage(group: group, dashboard: try #require(dashboard.dashboard), language: .english)
+        }
+        let before = try page()
+        #expect(before.inOneCategory && before.category.name == "Groceries")
+        _ = try await phone.switchCategory(id: penny.id, to: "Eating out")
+        await dashboard.reloadAfterTransactionChange()
+        let after = try page()
+        #expect(after.count == before.count && !after.inOneCategory)
+    }
+
     @Test func thePageFollowsARenameOfItsWholeName() async throws {
         let (phone, dashboard) = try await store()
         let penny = try row("PENNY Markt Berlin", amount: -30, in: dashboard)

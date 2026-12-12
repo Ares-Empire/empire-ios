@@ -134,8 +134,8 @@ green, no arrow and no tap: it is a sum, not a judgement, and it leads nowhere.
 **Readable in light mode** (brief 387; `AresiumShared/Theme.swift`): the bright colours are for lines, bars, icons and
 fills. As text on the light wall they were hard to read: the income green 1.4 to 1, a category's name on its own tint 1.2
 to 3.4 to 1.
-- `Palette.incomeText` for the word Income and amounts received: #12784A in light mode (4.6 to 1 at its lowest), the
-  bright green in dark and red. The graph keeps `Palette.income`.
+- `Palette.incomeText` for the word Income and amounts received: #0F7046 in light mode (v3; it was #12784A, 4.6 to 1
+  at its lowest), the bright green in dark and red. The graph keeps `Palette.income`.
 - A category's name on its tile or chip is ink in every mode (it was `Palette.categoryText(_:)`, the category's colour in
   dark and red; the calmer look below).
 - Overview's average line takes the second ink in every mode, like the month's result, which stands in its place one swipe
@@ -145,33 +145,58 @@ to 3.4 to 1.
 
 ## Calmer colours (draft)
 
-**Categories have no colour of their own on screen; one accent** (the owner's idea, 2026-12-11; the combined draft v2
-of 2026-12-12, branch `claude/calm-colors`, for the owner's phone): red and green only for money out and in (amounts,
-results, the signs stay), errors stay red, everything else ink and greys, and one accent, the Empire's one-accent rule.
-`AresiumShared/Theme.swift` names the pieces:
+**A professional, clean finance tracker with a little Ares style** (the owner, 2026-12-11/12; draft v3 of 2026-12-12,
+branch `claude/calm-colors`, build 37 for the owner's phone, after v2 was "too little colour, dark mode too monotone,
+the glow still there"). Red and green for money out and in, errors red, sums in ink, one accent for what is chosen,
+and each category's colour on its symbol only. `AresiumShared/Theme.swift` names the pieces:
+- **A plain wall** in light and dark (no light at the top or in the corner); red mode keeps its own wall. Settings'
+  and Support's wall too (`AppAccent.lightsWall = false` in `Palette.appAccent`; the other apps keep their light).
 - **The accent** (the owner, 2026-12-12): steel blue, `0x345D92` light / `0x8FAADD` dark (`Palette.accent`,
   `Palette.appAccent` for the shared pieces; red mode's ink in red mode). A placeholder until Aresium's icon picks its
-  own colour, so it is set in that one place. It lights the wall (`wallLight`, `wallCornerLight`: no red glow at the
-  top any more; red mode keeps its own wall), Settings' wall and switches (`SettingsApp(accent:)`,
-  `EmpireSwitchStyle(accent:)`), the picked tile, and the graphs of one line: a category's page, a name's page, the
-  Accounts page. The start screen's graphs keep their side's red or green.
-- **Income and Expenses** (`ThreeNumbers`, the side cards on Numbers): the names in the second ink, the amounts in ink;
-  the line under the side shown in its colour, and a soft light behind its sum (`SumLight`, `incomeLight` /
-  `expenseLight`: faint on the light wall, more visible on the dark): an elliptical gradient on a rectangle, never a
-  shadow, blur or material. It fades from one sum to the other with the pages, as the line moves, so it fades with
-  Reduce Motion too. The Accounts page has no side: its heading and sum stay ink, no light.
-- **Category marks:** `categoryMark` (a category's symbol: the second ink), `categoryTile` (its tile's and chip's fill:
-  the second card colour, inside the line), `categoryBar` (its share bar in a list: the second ink). In the change
-  window and the quick sort each category tile has its symbol in a small grey well (`categoryWell`, `TileWell`, as iOS
-  Settings draws its rows' symbols), so a tile keeps a shape without colour; picked: `pickedTile` (a tint of the
-  accent) with an accent edge, symbol and tick. New category and Other category… have no fill and no well, and a dashed
-  edge (`actionTileEdge`), so they never read as categories.
+  own colour, so it is set in that one place. Settings' switches (`EmpireSwitchStyle(accent:)`), the picked tile, the
+  Accounts page's graph, and a name's graph when its payments are in several categories.
+- **Category colours, only on the symbol** (v3): a category's symbol in its colour inside a small square tinted faintly
+  with it (`CategoryTile`, the change window's and the quick sort's `TileWell`, Settings' category list; the header of a
+  category's page and the categories widget draw the symbol alone in it; Apple's Other category… menu too,
+  `CategoryMenuIcon`). Tiles, rows, chips and bars stay neutral: `categoryTile` (the change window's tiles, chips),
+  `categoryBar` (the share bars, the second ink); picked: `pickedTile` (a tint of the accent over the tile) with an accent edge and
+  tick, the square keeping its category's colour. New category and Other category… have no fill and no square, and a
+  dashed edge (`actionTileEdge`). Red mode keeps its own look: symbols in its quiet ink on `categoryWell`.
+- **The harmonised set** (`AresiumShared/CategoryHue.swift`): 13 hues and slate, each a light/dark pair of about the
+  same contrast to the wall (light about 3.7 to 1, so the symbol reads at 3 to 1 on its square; dark about 7.8 to 1, a
+  little stronger, as colour on near-black looks paler), toned down from the engine's neon. The colours stay in the
+  data (`Category.color`, `CategoryLook.color`, the export, `OwnCategoryLook.colors`); the screens draw a stored
+  `#RRGGBB` in the set's hue nearest to it on the OKLCH wheel (`CategoryHue.of`), greys (OKLCH chroma below 0.09: Not
+  sorted, Other, Own transfers, Fees, Work, Electronics) and anything unreadable as slate. `Palette.categoryMark(_:)`,
+  `categorySquare(_:)`, `categoryLine(_:)` take the stored colour.
+- **A category's graph in its colour** (its page; a name's page when every payment of the name is in one category,
+  `NamePage.inOneCategory`).
+- **Income and Expenses in their colours** (the owner's idea, 2026-12-12): on Numbers' cards and in the three numbers
+  above Categories' lists and on a month's and Overview's pages (`ThreeNumbers`), so the same word has the same colour
+  on every screen; the amounts in ink, "Result" in the second ink. The line under the side shown in its colour, and a
+  soft light behind its sum (`SumLight`, `incomeLight` / `expenseLight`): an elliptical gradient on a rectangle, never a
+  shadow, blur or material; it fades from one sum to the other with the pages, also with Reduce Motion. Expenses' text
+  red is a deeper one in light mode (`expenseText` `0xBA0D27`, 5.7 to 1 on the wall) than the graph's `0xE11030` (4.2),
+  and a lighter one in dark mode (`0xFF5269`) than the graph's `0xFF2D4B`, so "Income" and "Expenses" read at 4.5 to 1
+  also on their sum's light. The Accounts page has no side: its heading and sum stay ink, no light.
+- **Numbers' months:** a month that kept money has its bar in the set's green (`gainBar`), one that lost money in the
+  expense red; the amounts in ink.
+- **Amounts in Space Grotesk with even-width figures** (`AppFont.amount`, `AresiumShared/AmountFont.swift`; BRAND.md's
+  first point: monospace amounts read as "a developer made this"), the app and its widgets; the lock's keys too. JetBrains
+  Mono stays where something is shown as the bank or a file wrote it (an IBAN, the bank's own row, a file's columns, a
+  receipt's read lines). `LongestWord.amounts` measures a column of them. The big number raises a leading euro to the
+  figures' height (0.70 of the size, Space Grotesk's cap height). The other Empire apps keep `AppFont.number`.
+- **Dark mode surfaces:** the cards are solid steps above the near-black wall (`card` `0x13151A`, `card2` `0x1B1D23`,
+  the side cards `0x16181D`), so they stand apart by their surface; the dark `muted` is a step lighter (`0x7A8291`, 4.7
+  to 1 on a card).
+- A list's amounts (a page's categories, a category's months) stand in one column as wide as the widest
+  (`ValueRow.amountWidth`), so every bar ends at one line.
 - Money in is green wherever it stood blue (the payment's page, the change window's heading, the quick sort's card,
   money paid back's heading). An import's and a sent bank format's tick are ink.
-- The engine's colours stay in the data (the export, own categories' looks, `TransactionDetail.categoryColor`,
-  `CategoryWindowHeading.currentColor`); no view reads them.
-- Tests: `ReadableTextTests` (`categoriesReadWithoutColours`, `theAccentAndTheSumsLightRead`: the accent at 3 to 1 on
-  the wall, ink sums at 4.5 to 1 over their light, every mode).
+- Tests: `ReadableTextTests` (`categoryColoursRead`: every hue's symbol at 3 to 1 on its square on a row, a tile and a
+  picked tile, its graph line on the wall; `theCategoryHuesAreHarmonised`; `theAccentAndTheSumsLightRead`: the side
+  names at 4.5 to 1 on the wall, their light and their card), `CategoryHueTests` (the engine's and own categories'
+  hues, greys and nonsense as slate, the OKLCH maths).
 
 **A category's page** (the owner, 2026-12-12, unsure that colouring the graph alone is enough; `CategorySummary`,
 `CategorySummaryView`): at the top, as a finance app heads a category, the month Current shows with the category's
@@ -179,9 +204,9 @@ total in it ("NOVEMBER 2026 €422", running "DECEMBER SO FAR") beside "AVERAGE 
 after a hairline, as the three numbers stand; one under the other at the accessibility sizes. The average counts the
 months the side's average counts (`MonthlyAverage.over`: the engine picked them, finished months without a late first
 month; a month without payments counts as €0); none below two finished months. Then the graph, calmer: its one line
-in the accent, no "Month" under it, the top's month marked (`SeriesChart.marked`). The months are listed newest first,
-as Numbers' months, without the category's tile on every row (`ValueRow(icon: nil)`); a month still running stands in
-the second ink. A name's page shares the graph and the month list; its "Spent" and "Received" are ink, as their
+in the category's colour (v3), no "Month" under it, the top's month marked (`SeriesChart.marked`). The months are
+listed newest first, as Numbers' months, without the category's tile on every row (`ValueRow(category: nil)`); a month
+still running stands in the second ink. A name's page shares the graph and the month list; its "Spent" and "Received" are ink, as their
 amounts. Tests: `CategorySummaryTests`.
 
 ## Larger text

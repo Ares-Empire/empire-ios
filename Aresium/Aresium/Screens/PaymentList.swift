@@ -216,7 +216,7 @@ struct PaymentRowLabel: View {
     var body: some View {
         HStack(spacing: 12) {
             if let category {
-                CategoryTile(icon: category.icon, palette: palette)
+                CategoryTile(icon: category.icon, color: category.color, palette: palette)
             } else {
                 DayTile(palette: palette) { Text(verbatim: DayWording.alone(transaction.day)) }
             }
@@ -225,7 +225,7 @@ struct PaymentRowLabel: View {
             } amount: {
                 // What counts here (brief 203): with money paid back the counted amount, so a list's rows add up to its
                 // total; a payment that counts nothing any more reads "0.00" in the quiet ink.
-                Text(verbatim: PaybackWording.rowAmount(transaction)).font(AppFont.number(14))
+                Text(verbatim: PaybackWording.rowAmount(transaction)).font(AppFont.amount(14))
                     .foregroundStyle(amountColor).fixedSize()
             }
         }.padding(.horizontal, 12).padding(.vertical, 11).contentShape(Rectangle())

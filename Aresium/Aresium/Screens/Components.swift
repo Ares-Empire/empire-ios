@@ -110,7 +110,7 @@ struct ScreenHeader: View {
                 HStack(spacing: 7) {
                     if let category {
                         Image(systemName: CategorySymbol.name(for: category.icon))
-                            .foregroundStyle(palette.categoryMark).font(.system(size: 17))
+                            .foregroundStyle(palette.categoryMark(category.color)).font(.system(size: 17))
                     }
                     // Two lines where a name needs them (brief 387); on one line it was cut.
                     WholeWords(title).font(AppFont.text(17, weight: .bold)).lineLimit(2)
@@ -210,9 +210,9 @@ struct HeaderLayout: Layout {
 
 struct ValueRow: View {
     let title: String
-    /// The category's symbol on its tile; nil on a category's and a name's months, where every row would show the same one
-    /// (the calmer look, 2026-12-12: a cleaner month list).
-    let icon: String?
+    /// The category whose mark starts the row; nil on a category's and a name's months, where every row would show the same
+    /// one (the calmer look, 2026-12-12: a cleaner month list).
+    let category: Category?
     let total: Double
     let maximum: Double
     let palette: Palette
@@ -221,11 +221,18 @@ struct ValueRow: View {
     var amount: Text? = nil
     /// A month still running: its name and amount in the second ink, as Numbers' months and the graph's dashes say.
     var quiet = false
+    /// The list's widest amount (`ValueRow.amountWidth`), so every row's bar ends at one line (v3); nil: as wide as its own.
+    var amountWidth: CGFloat? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The room the widest of a list's totals takes, as `number` sets them.
+    static func amountWidth(_ totals: [Double], at typeSize: DynamicTypeSize) -> CGFloat {
+        LongestWord.amounts(totals.map { Money.total($0) }, size: 13.5, at: typeSize)
+    }
 
     var body: some View {
         HStack(spacing: 12) {
-            if let icon { CategoryTile(icon: icon, palette: palette) }
+            if let category { CategoryTile(icon: category.icon, color: category.color, palette: palette) }
             VStack(alignment: .leading, spacing: 7) {
                 WholeWords(title).font(AppFont.text(14.5, weight: .semibold))
                 if typeSize.isAccessibilitySize { number }
@@ -236,50 +243,53 @@ struct ValueRow: View {
                     }
                 }.frame(height: 3).accessibilityHidden(true)
             }
-            if !typeSize.isAccessibilitySize { number }
+            if !typeSize.isAccessibilitySize { number.frame(minWidth: amountWidth, alignment: .trailing) }
             Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
         }.foregroundStyle(quiet ? palette.secondary : palette.ink)
             // Without the tile the month's name lines up with the page's top and its graph, 18 pt in.
-            .padding(.horizontal, icon == nil ? 6 : 12).padding(.vertical, icon == nil ? 13 : 11)
+            .padding(.horizontal, category == nil ? 6 : 12).padding(.vertical, category == nil ? 13 : 11)
             .contentShape(Rectangle())
     }
 
     /// Beside the name and its bar, and at the accessibility sizes between them, so the name has the row's width.
-    private var number: some View { (amount ?? Text(Money.total(total))).font(AppFont.number(13.5)).fixedSize() }
+    private var number: some View { (amount ?? Text(Money.total(total))).font(AppFont.amount(13.5)).fixedSize() }
 }
 
-/// A category's mark as the dashboard's rows draw it (the website's `.cat-icon`): its symbol on a quiet tile, in the
-/// look of the Cash row's and the day tiles (the calmer look: no category has a colour of its own, `Palette.categoryMark`).
-/// The category picker and the untick question, drawn in the shared ink, use it too.
+/// A category's mark as the dashboard's rows draw it (the website's `.cat-icon`; the calmer look v3, the owner,
+/// 2026-12-12): its symbol in its colour inside a small square tinted faintly with the same colour, the one place a
+/// category's colour shows in a list (`Palette.categoryMark(_:)`; red mode: its quiet ink). The category picker and the
+/// untick question, drawn in the shared ink, use it too. The Cash row and the day tiles stay neutral, as they are no
+/// categories.
 struct CategoryTile: View {
     let icon: String
     let mark: Color
     let fill: Color
-    let edge: Color
 
-    /// On the dashboard, in the palette's colours (red mode has its own).
-    init(icon: String, palette: Palette) {
-        self.init(icon: icon, mark: palette.categoryMark, fill: palette.categoryTile, edge: palette.line)
+    /// On the dashboard, in the palette's colours; `color` as stored (nil: none known, drawn grey).
+    init(icon: String, color: String?, palette: Palette) {
+        self.init(icon: icon, mark: palette.categoryMark(color), fill: palette.categorySquare(color))
     }
 
-    /// In Settings' screens, which are drawn in the shared ink.
-    init(icon: String) { self.init(icon: icon, mark: Ink.secondary, fill: Ink.card2, edge: Ink.line) }
+    /// In Settings' screens, which are drawn in the shared ink and follow the window's look.
+    init(icon: String, color: String) {
+        let hue = CategoryHue.of(color).color
+        self.init(icon: icon, mark: hue, fill: hue.opacity(0.15))
+    }
 
-    private init(icon: String, mark: Color, fill: Color, edge: Color) {
-        (self.icon, self.mark, self.fill, self.edge) = (icon, mark, fill, edge)
+    private init(icon: String, mark: Color, fill: Color) {
+        (self.icon, self.mark, self.fill) = (icon, mark, fill)
     }
 
     var body: some View {
         Image(systemName: CategorySymbol.name(for: icon))
-            .font(.system(size: 19, weight: .medium))
+            .font(.system(size: 18, weight: .medium))
             .foregroundStyle(mark)
             .frame(width: 38, height: 38)
-            .background(fill, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(edge))
+            .background(fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
-/// The square that starts a payment row (the website's `.txn-day`): the day of the month in mono on the second card
+/// The square that starts a payment row (the website's `.txn-day`): the day of the month in figures on the second card
 /// colour (`DayWording`: "4." in German), or a summed row's count. The column check's first payments and the guide's
 /// numbered steps use it too. The tile keeps its size at every text size: at the largest ones its words shrink into it
 /// ("31." too) rather than turning into "…", clear of its edges (briefs 53 and 55).
@@ -288,7 +298,7 @@ struct DayTile<Label: View>: View {
     @ViewBuilder let label: Label
 
     var body: some View {
-        label.font(AppFont.number(15)).foregroundStyle(palette.secondary)
+        label.font(AppFont.amount(15)).foregroundStyle(palette.secondary)
             .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 3)
             .frame(width: 38, height: 38)
             .background(palette.card2, in: RoundedRectangle(cornerRadius: 9))
@@ -441,7 +451,7 @@ struct SeriesChart: View {
             AxisMarks(preset: .aligned, values: ChartAxis.ticks(places, width: pointsWidth, label: labelWidth)) { value in
                 AxisValueLabel(centered: false, anchor: .top, offsetsMarks: false) {
                     if let index = value.as(Int.self), let point = places.first(where: { $0.index == index }) {
-                        Text(point.label).font(AppFont.number(10, weight: index == marked ? .bold : .semibold))
+                        Text(point.label).font(AppFont.amount(10, weight: index == marked ? .bold : .semibold))
                             .foregroundStyle(index == marked ? palette.ink : palette.muted)
                     }
                 }
@@ -452,7 +462,7 @@ struct SeriesChart: View {
                 AxisGridLine().foregroundStyle(palette.grid)
                 AxisValueLabel {
                     if let number = value.as(Double.self) {
-                        Text(signed ? Money.signedTotal(number) : Money.total(number)).font(AppFont.number(10))
+                        Text(signed ? Money.signedTotal(number) : Money.total(number)).font(AppFont.amount(10))
                             .foregroundStyle(palette.muted)
                     }
                 }
@@ -615,7 +625,7 @@ private nonisolated struct ChartLayout: Equatable, Sendable {
 }
 
 /// The chip of a graph read by a finger (the website's `.chart-tip`, one line on the phone): the day or month in muted
-/// mono, a dot in the line's colour and the amount to the cent in ink, on the second card over the wall with its
+/// figures, a dot in the line's colour and the amount to the cent in ink, on the second card over the wall with its
 /// hairline and the cards' shadow (`ChartReading.chip`).
 private struct ChartChip: View {
     let point: ChartPoint
@@ -627,9 +637,9 @@ private struct ChartChip: View {
         let chip = ChartReading.chip(point, signed: signed)
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         HStack(spacing: 7) {
-            Text(verbatim: chip.title).font(AppFont.number(11, weight: .bold)).foregroundStyle(palette.muted)
+            Text(verbatim: chip.title).font(AppFont.amount(11, weight: .bold)).foregroundStyle(palette.muted)
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(verbatim: chip.amount).font(AppFont.number(12.5, weight: .semibold)).foregroundStyle(palette.ink)
+            Text(verbatim: chip.amount).font(AppFont.amount(12.5, weight: .semibold)).foregroundStyle(palette.ink)
         }
         .lineLimit(1)
         .padding(.horizontal, 10).padding(.vertical, 6)

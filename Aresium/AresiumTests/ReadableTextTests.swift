@@ -4,9 +4,9 @@ import UIKit
 @testable import Aresium
 
 /// Brief 387, part 6: what the light mode writes in ink, the dark green and the second ink reads at 4.5 to 1 at least, on
-/// the wall and the cards; dark and red mode keep their colours. Computed from the palette. Since the calmer look no
-/// category has a colour on screen: its name is ink and its symbol the second ink on the quiet tile (in its well on the
-/// change window's tiles), in every mode; the wall's light, the picked tile and the one-line graphs take the accent.
+/// the wall and the cards; dark and red mode keep their colours. Computed from the palette. The calmer look v3: a plain
+/// wall; a category's colour (`CategoryHue`) only on its symbol, inside a square tinted with it, and on its page's graph,
+/// its name ink on the neutral tile; the picked tile and the Accounts graph take the accent.
 struct ReadableTextTests {
     private typealias RGB = (r: Double, g: Double, b: Double)
 
@@ -35,26 +35,11 @@ struct ReadableTextTests {
         return (lights[1] + 0.05) / (lights[0] + 0.05)
     }
 
-    /// How much of the wall's two faint lights reaches a place (`Wall`: centre, radii, how far they reach), so that every
-    /// place a text can stand is checked: from under the header, 0.15 of the height, to the foot.
-    private func light(x: Double, y: Double) -> (top: Double, corner: Double) {
-        func one(_ centre: (Double, Double), _ radius: (Double, Double), _ fade: Double) -> Double {
-            let distance = hypot((x - centre.0) / radius.0, (y - centre.1) / radius.1)
-            return max(0, 1 - distance / fade)
-        }
-        return (one((0.5, -0.12), (0.72, 0.52), 0.6), one((0.9, 1.2), (0.58, 0.5), 0.56))
-    }
-
-    /// The wall as it is drawn where its lights are strongest for text (the accent's light at the top and in the corner).
+    /// Where a text can stand: the plain wall (v3: no light at the top any more) and the cards on it.
     private func walls(_ palette: Palette) -> [(String, [Color])] {
-        let places = stride(from: 0.03, through: 0.97, by: 0.02).flatMap { x in stride(from: 0.15, through: 1, by: 0.01).map { (x, $0) } }
-        let reach = places.map { light(x: $0.0, y: $0.1) }
-        let top = reach.map(\.top).max() ?? 0, corner = reach.map(\.corner).max() ?? 0
-        return [("the wall", [palette.background]),
-                ("the wall's light", [palette.background, palette.wallLight.opacity(top)]),
-                ("the wall's corner light", [palette.background, palette.wallCornerLight.opacity(corner)]),
-                ("a card", [palette.background, palette.card]),
-                ("a second card", [palette.background, palette.card2])]
+        [("the wall", [palette.background]),
+         ("a card", [palette.background, palette.card]),
+         ("a second card", [palette.background, palette.card2])]
     }
 
     @Test func lightModesChangedTextsReadAtLeastFourAndAHalfToOne() async throws {
@@ -70,9 +55,10 @@ struct ReadableTextTests {
             table.append(String(format: "CONTRAST %@: %.1f -> %.1f (lowest, on %@)", name, before, least.0, least.1))
         }
         check("income heading and amounts", light.income, light.incomeText, walls(light))
-        check("Overview's average line", light.muted, light.secondary, Array(walls(light).prefix(2)))
-        check("the month's result", light.secondary, light.secondary, Array(walls(light).prefix(2)))
-        check("Not counted's amounts", light.secondary, light.secondary, Array(walls(light).prefix(2)))
+        check("Expenses' name and amounts in its colour", light.expense, light.expenseText, walls(light))
+        check("Overview's average line", light.muted, light.secondary, Array(walls(light).prefix(1)))
+        check("the month's result", light.secondary, light.secondary, Array(walls(light).prefix(1)))
+        check("Not counted's amounts", light.secondary, light.secondary, Array(walls(light).prefix(1)))
         // A category's name: each colour's own text on its tint before, ink on the quiet tile now (the calmer look).
         for (name, tint, tile) in [("tile names", 0.08, light.categoryTile), ("picked tile's name", 0.17, light.pickedTile),
                                    ("chip names", 0.12, light.categoryTile)] {
@@ -85,45 +71,73 @@ struct ReadableTextTests {
         for line in table { print(line) }
     }
 
-    /// The calmer look: a category's name (ink) reads at 4.5 to 1 and its symbol and bar (the second ink) at 3 to 1, as
-    /// WCAG asks of graphics, on its tile, in its well and on the wall, in every mode. Picked, the name stays ink on the
-    /// accent's tint, and the accent's edge, symbol and tick reach 3 to 1 there.
-    @Test func categoriesReadWithoutColours() {
+    /// The calmer look v3: every hue of the category set, as a symbol, reads at 3 to 1 (WCAG's graphics) on the square
+    /// tinted with it, where that square stands on the wall (a list's row) and on the change window's tile, and as its page's
+    /// graph line on the wall; in every mode (red mode: its quiet ink). A category's name (ink) reads at 4.5 to 1 on its
+    /// tile; picked, the name stays ink on the accent's tint, and the accent's edge and tick reach 3 to 1 there.
+    @Test func categoryColoursRead() {
         for theme in AppTheme.allCases {
             let palette = Palette(theme: theme)
-            let tile = [palette.background, palette.categoryTile]
-            for (place, layers) in [("the tile", tile), ("its well", tile + [palette.categoryWell]),
-                                    ("the wall", [palette.background])] {
-                let name = contrast(palette.ink, on: layers), mark = contrast(palette.categoryMark, on: layers)
-                #expect(name >= 4.5, "\(theme) name on \(place): \(name)")
-                #expect(mark >= 3, "\(theme) symbol on \(place): \(mark)")
+            let tile = [palette.background, palette.categoryTile], picked = tile + [palette.pickedTile]
+            for hue in CategoryHue.allCases {
+                let stored = "#" + hue.light, mark = palette.categoryMark(stored), square = palette.categorySquare(stored)
+                for (place, layers) in [("a row", [palette.background, square]), ("a tile", tile + [square]),
+                                        ("a picked tile", picked + [square])] {
+                    let seen = contrast(mark, on: layers)
+                    #expect(seen >= 3, "\(theme) \(hue) symbol on its square on \(place): \(seen)")
+                }
+                let line = contrast(palette.categoryLine(stored), on: [palette.background])
+                #expect(line >= 3, "\(theme) \(hue) graph line: \(line)")
             }
-            let picked = [palette.background, palette.pickedTile]
+            #expect(contrast(palette.ink, on: tile) >= 4.5, "\(theme) name on its tile")
             #expect(contrast(palette.ink, on: picked) >= 4.5, "\(theme) picked name")
             #expect(contrast(palette.accent, on: picked) >= 3, "\(theme) picked edge and tick")
-            #expect(contrast(palette.accent, on: picked + [palette.categoryWell]) >= 3, "\(theme) picked symbol")
             // New category and Other category…: their dashed edge is seen against the sheet, and their words read.
             #expect(contrast(palette.actionTileEdge, on: [palette.background]) >= 1.5, "\(theme) action tile edge")
             #expect(contrast(palette.secondary, on: [palette.background]) >= 4.5, "\(theme) action tile words")
             let bar = contrast(palette.categoryBar, on: [palette.background, palette.grid])
             #expect(bar >= 3, "\(theme) bar: \(bar)")
         }
+        // Red mode keeps its own look: no category colours there.
+        let red = Palette(theme: .red)
+        #expect(parts(red.categoryMark("#26E07A")) == parts(red.secondary))
     }
 
-    /// The accent (the owner, 2026-12-12): the one-line graphs and the switches' track reach 3 to 1 on the wall in light and
+    /// The set is one set: in each mode its tones stand at about the same contrast to the wall (similar lightness), the
+    /// light ones within 3.4 to 4.1 to 1, the dark ones within 7 to 8.6 to 1; and no two hues share a tone.
+    @Test func theCategoryHuesAreHarmonised() {
+        for (theme, range) in [(AppTheme.light, 3.4...4.1), (.dark, 7.0...8.6)] {
+            let palette = Palette(theme: theme)
+            for hue in CategoryHue.allCases {
+                let seen = contrast(palette.categoryMark("#" + hue.light), on: [palette.background])
+                #expect(range.contains(seen), "\(theme) \(hue): \(seen)")
+            }
+        }
+        #expect(Set(CategoryHue.allCases.map(\.light)).count == CategoryHue.allCases.count)
+        #expect(Set(CategoryHue.allCases.map(\.dark)).count == CategoryHue.allCases.count)
+    }
+
+    /// The accent (the owner, 2026-12-12): the Accounts graph and the switches' track reach 3 to 1 on the wall in light and
     /// dark (red mode draws them in its ink); the sums under Income and Expenses stay ink at 4.5 to 1 over the soft light
-    /// behind the one shown, and their names in the second ink beside it.
+    /// behind the one shown, and "Income" and "Expenses" in their colours (v3) read beside them and on Numbers' cards.
     @Test func theAccentAndTheSumsLightRead() {
         for theme in AppTheme.allCases {
             let palette = Palette(theme: theme)
-            for (place, wall) in walls(palette).prefix(3) {
-                #expect(contrast(palette.accent, on: wall) >= 3, "\(theme) accent on \(place)")
-                for (side, light) in [("income", palette.incomeLight), ("expenses", palette.expenseLight)] {
-                    let sum = contrast(palette.ink, on: wall + [light])
-                    #expect(sum >= 4.5, "\(theme) \(side) sum on its light on \(place): \(sum)")
+            let wall = [palette.background]
+            #expect(contrast(palette.accent, on: wall) >= 3, "\(theme) accent on the wall")
+            for (side, light, name) in [("income", palette.incomeLight, palette.sideName(income: true)),
+                                        ("expenses", palette.expenseLight, palette.sideName(income: false))] {
+                let sum = contrast(palette.ink, on: wall + [light])
+                #expect(sum >= 4.5, "\(theme) \(side) sum on its light: \(sum)")
+                for (place, layers) in [("the wall", wall), ("its light", wall + [light]),
+                                        ("its card", [palette.background, palette.raisedCard])] {
+                    let seen = contrast(name, on: layers)
+                    #expect(seen >= 4.5, "\(theme) \(side)'s name on \(place): \(seen)")
                 }
-                #expect(contrast(palette.secondary, on: wall) >= 4.5, "\(theme) side names on \(place)")
             }
+            #expect(contrast(palette.secondary, on: wall) >= 4.5, "\(theme) the result's name")
+            // Numbers' bar of a month that kept money: seen at 3 to 1.
+            #expect(contrast(palette.gainBar, on: wall) >= 3, "\(theme) gain bar")
         }
         #expect(parts(Palette(theme: .red).accent) == parts(Palette(theme: .red).ink))
     }

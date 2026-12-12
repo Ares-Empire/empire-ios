@@ -172,7 +172,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 WholeWords(heading.title).font(AppFont.text(22, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                 if let amount = heading.amount {
-                    WholeWords(Money.transaction(amount)).font(AppFont.number(20, weight: .bold))
+                    WholeWords(Money.transaction(amount)).font(AppFont.amount(20, weight: .bold))
                         .foregroundStyle(window.countsOnNoSide ? palette.ink
                                          : amount < 0 ? palette.expenseText : palette.incomeText)
                         .accessibilityIdentifier("selectionTotal")
@@ -263,7 +263,7 @@ struct CategoryGrid<Window: CategoryWindow>: View {
             Section {
                 ForEach(window.otherSideChoices) { category in
                     Button { (pickFromOtherSide ?? window.pickFromOtherSide)(category.name) } label: {
-                        Label { Text(verbatim: category.shownName) } icon: { CategoryMenuIcon(category: category) }
+                        Label { Text(verbatim: category.shownName) } icon: { CategoryMenuIcon(category: category, palette: palette) }
                     }
                 }
             } header: {
@@ -282,15 +282,15 @@ struct CategoryGrid<Window: CategoryWindow>: View {
 
     private func choice(_ category: Category, current: String?) -> some View {
         let selected = window.isPicked(category.name)
-        // The calmer look (the owner, 2026-12-12): every category's name in ink on the quiet tile, its symbol in a small grey
-        // well (as in iOS Settings), so the tile keeps a shape without a colour of its own; picked, a tint of the accent
-        // with an accent edge, symbol and tick. The action tiles (New category, Other category…) have no fill, no well
-        // and a dashed edge.
+        // The calmer look v3 (the owner, 2026-12-12): every category's name in ink on the neutral tile, its symbol in its
+        // colour inside a small square tinted with it, as on the lists' rows; picked, a tint of the accent over the tile
+        // with an accent edge and tick (the square keeps the category's colour). The action tiles (New category, Other category…) have
+        // no fill, no square and a dashed edge.
         return Button { (pick ?? window.select)(category.name) } label: {
             HStack(spacing: TileLook.spacing) {
                 TileSymbol(name: CategorySymbol.name(for: category.icon), largest: TileLook.wellSymbol)
-                    .foregroundStyle(selected ? palette.accent : palette.categoryMark)
-                    .modifier(TileWell(fill: palette.categoryWell))
+                    .foregroundStyle(palette.categoryMark(category.color))
+                    .modifier(TileWell(fill: palette.categorySquare(category.color)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(category.shownName).font(AppFont.text(TileLook.name, weight: .semibold))
                     if category.name == current { Text("current").font(AppFont.text(9, weight: .semibold)) }
@@ -303,7 +303,8 @@ struct CategoryGrid<Window: CategoryWindow>: View {
             }
             .dynamicTypeSize(...TileLook.largest)
             .foregroundStyle(palette.ink).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
-                .background(selected ? palette.pickedTile : palette.categoryTile, in: RoundedRectangle(cornerRadius: 10))
+                .background(selected ? palette.pickedTile : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .background(palette.categoryTile, in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1))
         }.buttonStyle(.plain)
             .disabled(window.mode == .add && category.name == current)
@@ -361,8 +362,8 @@ private struct TileSymbol: View {
     }
 }
 
-/// A category tile's symbol in its well: a small grey rounded square, as iOS Settings draws its rows' symbols, so the tile
-/// keeps a shape without a colour of its own.
+/// A category tile's symbol in its square, tinted faintly with the category's colour, as the lists' rows draw it
+/// (`CategoryTile`); in red mode a quiet well.
 private struct TileWell: ViewModifier {
     let fill: Color
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -404,11 +405,21 @@ private struct ActionTile: View {
     }
 }
 
-/// A category's symbol inside Apple's menu, in the menu's own ink (the calmer look: no category has a colour of its own).
+/// A category's symbol inside Apple's menu in its colour (v3), as on the tiles: Apple's menu draws plain symbols in its
+/// own ink, so the symbol is an image drawn as it is, in the tone of the look the menu opens in.
 struct CategoryMenuIcon: View {
     let category: Category
+    let palette: Palette
 
-    var body: some View { Image(systemName: CategorySymbol.name(for: category.icon)) }
+    var body: some View {
+        let symbol = CategorySymbol.name(for: category.icon)
+        if let image = UIImage(systemName: symbol)?
+            .withTintColor(UIColor(palette.categoryMark(category.color)), renderingMode: .alwaysOriginal) {
+            Image(uiImage: image)
+        } else {
+            Image(systemName: symbol)
+        }
+    }
 }
 
 private extension View {

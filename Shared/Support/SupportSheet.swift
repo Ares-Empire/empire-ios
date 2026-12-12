@@ -244,7 +244,7 @@ struct SupportSheet: View {
     private var highlight: Color { accent?.color ?? Ink.secondary }
 
     @ViewBuilder private var wall: some View {
-        if let accent { ProvinceWall(accent: accent) } else { Ink.background.ignoresSafeArea() }
+        if let accent, accent.lightsWall { ProvinceWall(accent: accent) } else { Ink.background.ignoresSafeArea() }
     }
 }
 

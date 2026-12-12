@@ -538,7 +538,7 @@ private struct CategoryPickerRow: View, Equatable {
 
     private var content: some View {
         HStack(spacing: 12) {
-            CategoryTile(icon: item.look.icon)
+            CategoryTile(icon: item.look.icon, color: item.look.color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: item.name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
                 sideLine
@@ -576,7 +576,7 @@ private struct CategoryPickerRow: View, Equatable {
 
     /// How many payments a category has (or would get): a quiet number, read out as "34 payments".
     private func countLabel(_ count: Int) -> some View {
-        Text(count, format: .number).font(AppFont.number(12.5, weight: .medium)).foregroundStyle(Ink.muted)
+        Text(count, format: .number).font(AppFont.amount(12.5, weight: .medium)).foregroundStyle(Ink.muted)
             .lineLimit(1).fixedSize()
             .accessibilityLabel(Text("\(count) payments"))
     }
@@ -629,7 +629,7 @@ private struct UntickSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 12) {
-                        CategoryTile(icon: untick.look.icon)
+                        CategoryTile(icon: untick.look.icon, color: untick.look.color)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: untick.name).font(AppFont.text(17, weight: .semibold))
                                 .foregroundStyle(Ink.primary)
@@ -665,7 +665,7 @@ private struct UntickSheet: View {
     private func target(_ name: String, look: CategoryLook, id: String?, detail: Text? = nil) -> some View {
         Button { resolve(id) } label: {
             HStack(spacing: 12) {
-                CategoryTile(icon: look.icon)
+                CategoryTile(icon: look.icon, color: look.color)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
                     if let detail { detail.font(AppFont.text(12.5)).foregroundStyle(Ink.muted) }

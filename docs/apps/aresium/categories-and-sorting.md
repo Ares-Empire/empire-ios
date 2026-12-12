@@ -126,8 +126,8 @@ looked like Own transfers' tile beside it), only while `otherSideChoices` is not
 (not a sheet: tried with every default ticked, 30 spending categories for money in, it scrolls as iOS's menus do and
 stays readable, and it spares a third sheet over the payment's page and the window): one quiet header line, "From
 spending" / "Aus den Ausgaben" for money in, "From income" / "Aus den Einnahmen" for money out (`otherSideListLine`),
-then the categories in the engine's order, each with its symbol in the menu's own ink (`CategoryMenuIcon`; the calmer
-look, `dashboard-and-graph.md` → Calmer colours), `menuOrder(.fixed)` so the header stays on top when
+then the categories in the engine's order, each with its symbol in its category's colour (`CategoryMenuIcon`; the
+calmer look v3, `dashboard-and-graph.md` → Calmer colours), `menuOrder(.fixed)` so the header stays on top when
 it opens upwards. Picking one closes it and shows the category before the action tiles, picked
 (`pickFromOtherSide`); Save stores it as offered here (brief 69). **Taking one back:** a tile offered here only from
 the other side (stored, or picked in this opening; never this side's own, a transfer or the payment's current

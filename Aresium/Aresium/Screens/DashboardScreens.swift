@@ -685,7 +685,7 @@ struct CategorySummaryView: View {
     private func stat(_ title: String, _ amount: String, _ ink: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             CapsLabel(text: title, color: palette.muted)
-            WholeWords(amount).font(AppFont.number(28, weight: .bold)).tracking(-0.5).foregroundStyle(ink)
+            WholeWords(amount).font(AppFont.amount(28, weight: .bold)).tracking(-0.5).foregroundStyle(ink)
         }
     }
 }
@@ -717,6 +717,7 @@ private struct StartPage<Head: View>: View {
     @State private var restingAt: CGFloat = 0
     /// The list's visible height: with the graph moving, a short list still scrolls far enough to take it away.
     @State private var visibleHeight: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var rows: [DisplayRow] { store.rows(side: side, scope: scope) }
     private var moves: Bool { graph && graphMoves }
 
@@ -821,12 +822,13 @@ private struct StartPage<Head: View>: View {
                     CategoriesCard(palette: palette, open: openCategories).padding(.bottom, 8)
                 }
                 let rows = rows
+                let amountWidth = ValueRow.amountWidth(rows.map(\.total), at: typeSize)
                 ForEach(rows) { row in
                     // A month (Current, a month's page): that month's payments of the category at once; Overview: its
                     // months.
                     Button { pick(store.route(category: row.category.name, side: side, scope: scope)) } label: {
-                        ValueRow(title: row.category.shownName, icon: row.category.icon, total: row.total,
-                                 maximum: rows.map(\.total).max() ?? 0, palette: palette)
+                        ValueRow(title: row.category.shownName, category: row.category, total: row.total,
+                                 maximum: rows.map(\.total).max() ?? 0, palette: palette, amountWidth: amountWidth)
                     }.buttonStyle(.plain)
                         .tourAnchor(shown ? .category(row.category.name) : nil)
                 }
@@ -902,6 +904,7 @@ struct CategoryScreen: View {
     let graphMoves: Bool
     let band: AresiumBand
     let pick: (DashboardRoute) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var category: Category? { store.category(route.category, side: route.side) }
     private var months: [MonthRow] { store.months(category: route.category, side: route.side) }
 
@@ -925,10 +928,11 @@ struct CategoryScreen: View {
                         LazyVStack(spacing: 0) {
                             // Newest first, as Numbers' months, so the latest stand right under the top.
                             let maximum = months.map(\.total).max() ?? 0
+                            let amountWidth = ValueRow.amountWidth(months.map(\.total), at: typeSize)
                             ForEach(months.reversed()) { row in
                                 Button { open(row.month.key) } label: {
-                                    ValueRow(title: row.month.title(), icon: nil, total: row.total, maximum: maximum,
-                                             palette: palette, quiet: row.month.partial)
+                                    ValueRow(title: row.month.title(), category: nil, total: row.total, maximum: maximum,
+                                             palette: palette, quiet: row.month.partial, amountWidth: amountWidth)
                                 }.buttonStyle(.plain)
                             }
                             if months.isEmpty {
@@ -952,12 +956,13 @@ struct CategoryScreen: View {
         if shows { chart(marking: summary == nil ? nil : store.monthKey(.current)) }
     }
 
-    /// Above the months, as on the start screen and at its height, its one line in the accent: about eight months show
-    /// below it on an iPhone 17. Calmer than the start screen's: no "Month" under it (its months name themselves, as on
+    /// Above the months, as on the start screen and at its height, its one line in the category's colour (v3, the owner,
+    /// 2026-12-12; the steel-blue accent stays for selection): about eight months show below it on an iPhone 17. Calmer than the start screen's: no "Month" under it (its months name themselves, as on
     /// the Accounts page) and the top's month marked. A tap on a month's point opens that month, as its row does;
     /// VoiceOver reads the rows.
     private func chart(marking month: String?) -> some View {
-        SeriesChart(points: store.categoryChart(route.category, side: route.side), color: palette.accent, palette: palette,
+        SeriesChart(points: store.categoryChart(route.category, side: route.side),
+                    color: palette.categoryLine(category?.color), palette: palette,
                     xTitle: String(localized: "Month"),
                     onPick: { index in if let month = store.monthKey(atChartIndex: index) { open(month) } },
                     marked: month.flatMap(store.chartIndex(ofMonth:)), showsXTitle: false)

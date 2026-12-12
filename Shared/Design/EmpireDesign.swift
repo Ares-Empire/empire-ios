@@ -28,6 +28,9 @@ extension Color {
 struct AppAccent: Sendable {
     let color: Color        // controls, selected tab, highlights
     let deep: Color         // the wall's light and the glass edge tint
+    /// Whether Settings' and Support's wall carries the accent's faint light (false: the plain wall, Aresium since its
+    /// calmer look v3, the owner, 2026-12-12).
+    var lightsWall = true
     /// Words and marks on a fill of `color` (a main button): dark on the bright dark-mode accent, white on the deeper
     /// light-mode one.
     static let onColor = Color(light: .white, dark: Color(hex: 0x141617))

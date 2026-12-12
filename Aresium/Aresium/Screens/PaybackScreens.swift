@@ -112,7 +112,7 @@ struct PaybackLinkCard: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: Money.precise(link.linkedAmount)).font(AppFont.number(14, weight: .semibold)).fixedSize()
+            Text(verbatim: Money.precise(link.linkedAmount)).font(AppFont.amount(14, weight: .semibold)).fixedSize()
             if link.dormant != true {
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
             }
@@ -222,7 +222,7 @@ private struct PaybackChoice: View {
             Text(verbatim: window.heading.title).font(AppFont.text(20, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: window.heading.amount).font(AppFont.number(17, weight: .bold))
+            Text(verbatim: window.heading.amount).font(AppFont.amount(17, weight: .bold))
                 .foregroundStyle(window.heading.isExpense ? palette.expenseText : palette.incomeText)
             if let leftOut = window.heading.leftOut {
                 Text(verbatim: leftOut).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
@@ -351,13 +351,13 @@ private struct PaybackChoiceRow: View {
         let transaction = suggestion.transaction
         let category = store.categoryLook(named: transaction.categoryName)
         HStack(spacing: 12) {
-            CategoryTile(icon: category?.icon ?? "Tag", palette: palette)
+            CategoryTile(icon: category?.icon ?? "Tag", color: category?.color, palette: palette)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: transaction.place).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
                 line.font(AppFont.text(12.5)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: Money.transaction(transaction.amount)).font(AppFont.number(14))
+            Text(verbatim: Money.transaction(transaction.amount)).font(AppFont.amount(14))
                 .foregroundStyle(transaction.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
         }
         .foregroundStyle(palette.ink)
@@ -428,7 +428,7 @@ private struct PaybackPlanPanel: View {
                         Text(verbatim: row.line).font(AppFont.text(12)).foregroundStyle(palette.muted).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(verbatim: Money.precise(row.amount)).font(AppFont.number(13.5, weight: .semibold))
+                    Text(verbatim: Money.precise(row.amount)).font(AppFont.amount(13.5, weight: .semibold))
                         .foregroundStyle(Paybacks.cents(row.amount) ?? 0 > 0 ? palette.ink : palette.muted)
                         .fixedSize()
                 }
@@ -553,10 +553,10 @@ private struct PaybackAmountStep: View {
                 Text("Amount")
             }
             .keyboardType(.decimalPad)
-            .font(AppFont.number(20, weight: .semibold)).foregroundStyle(palette.ink)
+            .font(AppFont.amount(20, weight: .semibold)).foregroundStyle(palette.ink)
             .focused($typing)
             .accessibilityIdentifier("paybackAmount")
-            Text(verbatim: "€").font(AppFont.number(17, weight: .medium)).foregroundStyle(palette.muted)
+            Text(verbatim: "€").font(AppFont.amount(17, weight: .medium)).foregroundStyle(palette.muted)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 14).frame(minHeight: 48)
@@ -596,13 +596,13 @@ private struct PaybackPartyRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryTile(icon: party.category?.icon ?? "Tag", palette: palette)
+            CategoryTile(icon: party.category?.icon ?? "Tag", color: party.category?.color, palette: palette)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: party.name).font(AppFont.text(14.5, weight: .semibold)).lineLimit(1)
                 Text(verbatim: PaybackWording.day(party.date)).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: Money.transaction(party.amount)).font(AppFont.number(14))
+            Text(verbatim: Money.transaction(party.amount)).font(AppFont.amount(14))
                 .foregroundStyle(party.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
         }
         .foregroundStyle(palette.ink)

@@ -42,12 +42,12 @@ struct CashEntryView: View {
                             HStack(spacing: 8) {
                                 TextField("", text: $model.amountText,
                                           prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(Ink.muted))
-                                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(AppFont.number(15))
+                                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(AppFont.amount(15))
                                     .accessibilityLabel(Text("Amount"))
                                     .focused($typing, equals: .amount)
                                     .fieldBox { typing = .amount }
                                     .frame(maxWidth: 150)
-                                Text(verbatim: ReceiptAmount.euro).font(AppFont.number(13, weight: .medium))
+                                Text(verbatim: ReceiptAmount.euro).font(AppFont.amount(13, weight: .medium))
                                     .foregroundStyle(Ink.muted)
                             }
                         }
@@ -231,7 +231,7 @@ struct PaidFromList: View {
                                     HStack {
                                         Text("Show older").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.secondary)
                                         Spacer()
-                                        Text(verbatim: "\(groups.older.count)").font(AppFont.number(13)).foregroundStyle(Ink.muted)
+                                        Text(verbatim: "\(groups.older.count)").font(AppFont.amount(13)).foregroundStyle(Ink.muted)
                                     }
                                     .frame(minHeight: 50).padding(.horizontal, 16).contentShape(Rectangle())
                                 }
@@ -417,7 +417,7 @@ struct CashScreen: View {
                 Text(verbatim: CashWording.unaccounted()).font(AppFont.text(19, weight: .bold))
                     .fixedSize(horizontal: false, vertical: true)
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
-                Text(verbatim: Money.precise(tally.unaccounted)).font(AppFont.number(19, weight: .bold))
+                Text(verbatim: Money.precise(tally.unaccounted)).font(AppFont.amount(19, weight: .bold))
                     .minimumScaleFactor(0.7).lineLimit(1)
             }
             Text("In your wallet still, or spent without a receipt.")
@@ -442,7 +442,7 @@ struct CashScreen: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: label.uppercased()).font(AppFont.text(10.5, weight: .semibold)).tracking(1.1)
                 .foregroundStyle(palette.muted).lineLimit(1).minimumScaleFactor(0.8)
-            Text(verbatim: Money.precise(value)).font(AppFont.number(14.5)).foregroundStyle(palette.ink)
+            Text(verbatim: Money.precise(value)).font(AppFont.amount(14.5)).foregroundStyle(palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -534,7 +534,7 @@ struct CashMovementRow: View {
     }
 
     private var amount: some View {
-        Text(Money.transaction(movement.amount)).font(AppFont.number(14))
+        Text(Money.transaction(movement.amount)).font(AppFont.amount(14))
             .foregroundStyle(movement.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
     }
 }

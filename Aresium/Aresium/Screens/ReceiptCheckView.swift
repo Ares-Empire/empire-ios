@@ -148,7 +148,7 @@ struct ReceiptCheckView: View {
                     TextField("", text: $model.totalText,
                               prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(Ink.muted))
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                        .font(AppFont.number(15))
+                        .font(AppFont.amount(15))
                         .accessibilityLabel(Text("Total"))
                         .focused($typing, equals: .total)
                         .fieldBox { typing = .total }
@@ -189,12 +189,12 @@ struct ReceiptCheckView: View {
                 HStack(spacing: 8) {
                     TextField("", text: $model.euroText,
                               prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(Ink.muted))
-                        .keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(AppFont.number(15))
+                        .keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(AppFont.amount(15))
                         .accessibilityLabel(Text("Amount in euros"))
                         .focused($typing, equals: .euros)
                         .fieldBox { typing = .euros }
                         .frame(maxWidth: 150)
-                    Text(verbatim: ReceiptAmount.euro).font(AppFont.number(13, weight: .medium)).foregroundStyle(Ink.muted)
+                    Text(verbatim: ReceiptAmount.euro).font(AppFont.amount(13, weight: .medium)).foregroundStyle(Ink.muted)
                 }
             }
         }
@@ -451,7 +451,7 @@ struct ReceiptSummaryRow: View {
     }
 
     private var amount: some View {
-        Text(verbatim: ReceiptPageWording.amount(receipt)).font(AppFont.number(14))
+        Text(verbatim: ReceiptPageWording.amount(receipt)).font(AppFont.amount(14))
             .foregroundStyle(receipt.direction == .in ? palette.incomeText : palette.expenseText).fixedSize()
     }
 }

@@ -237,7 +237,7 @@ struct FileCheckPaymentRow: View {
     }
 
     private var amount: some View {
-        Text(verbatim: ForeignMoney.payment(payment.amount, currency: payment.currency)).font(AppFont.number(14))
+        Text(verbatim: ForeignMoney.payment(payment.amount, currency: payment.currency)).font(AppFont.amount(14))
             .foregroundStyle(payment.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
             .opacity(busy ? 0 : 1)
             .overlay(alignment: .trailing) {

@@ -27,8 +27,9 @@ struct ThreeNumbersHead: View {
 
 /// Income, expenses and what they make, from one result: two to choose from, with a line under the one shown, and a number.
 /// In columns while they fit, the amounts a little smaller before they become rows. The calmer look (the owner,
-/// 2026-12-12): the names in the second ink and the amounts in ink; only the side shown has its colour, in the line under
-/// it and a soft light behind its sum (`SumLight`).
+/// 2026-12-12): the amounts in ink; "Income" and "Expenses" in their colours, as on Numbers' cards (v3: the same word in
+/// the same colour on every screen; the line under the side shown and a soft light behind its sum say which is shown,
+/// `SumLight`); the result's name in the second ink.
 struct ThreeNumbers: View {
     /// nil while nothing is loaded.
     let result: MonthResult?
@@ -65,7 +66,7 @@ struct ThreeNumbers: View {
         ThreeColumns(spacing: 14) {
             ForEach(Self.sides, id: \.self) { side in
                 choice(side) {
-                    number(side.title, palette.secondary, amount(side), palette.ink, size: size, sum: side)
+                    number(side.title, sideInk(side), amount(side), palette.ink, size: size, sum: side)
                         .padding(.bottom, 9)
                 }
             }
@@ -83,7 +84,7 @@ struct ThreeNumbers: View {
                         sum: DashboardSide? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: title).font(AppFont.text(12.5, weight: .semibold)).foregroundStyle(titleColor)
-            Text(verbatim: amount).font(AppFont.number(size, weight: .bold)).tracking(-0.3).foregroundStyle(ink)
+            Text(verbatim: amount).font(AppFont.amount(size, weight: .bold)).tracking(-0.3).foregroundStyle(ink)
                 .sumSpan(sum)
         }
         .lineLimit(1).fixedSize()
@@ -94,7 +95,7 @@ struct ThreeNumbers: View {
     private var rows: some View {
         VStack(spacing: 0) {
             ForEach(Self.sides, id: \.self) { side in
-                choice(side) { row(side.title, palette.secondary, amount(side), palette.ink, sum: side) }
+                choice(side) { row(side.title, sideInk(side), amount(side), palette.ink, sum: side) }
             }
             row(resultTitle, palette.secondary, resultAmount, resultInk)
                 .accessibilityElement(children: .ignore)
@@ -110,12 +111,12 @@ struct ThreeNumbers: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(verbatim: title).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(titleColor)
                 Spacer(minLength: 0)
-                Text(verbatim: amount).font(AppFont.number(18, weight: .bold)).foregroundStyle(ink).sumSpan(sum)
+                Text(verbatim: amount).font(AppFont.amount(18, weight: .bold)).foregroundStyle(ink).sumSpan(sum)
             }
             .lineLimit(1)
             VStack(alignment: .leading, spacing: 0) {
                 WholeWords(title).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(titleColor)
-                WholeWords(amount).font(AppFont.number(18, weight: .bold)).foregroundStyle(ink)
+                WholeWords(amount).font(AppFont.amount(18, weight: .bold)).foregroundStyle(ink)
                     .sumSpan(sum)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -135,6 +136,8 @@ struct ThreeNumbers: View {
         .accessibilityAddTraits(side == self.side ? .isSelected : [])
         .accessibilityIdentifier("three-" + side.rawValue)
     }
+
+    private func sideInk(_ side: DashboardSide) -> Color { palette.sideName(income: side == .income) }
 
     private func amount(_ side: DashboardSide) -> String {
         result.map { Money.total(side == .income ? $0.income : $0.expense) } ?? " "

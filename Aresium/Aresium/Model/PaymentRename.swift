@@ -270,6 +270,8 @@ nonisolated struct NamePage {
     let chart: [ChartPoint]
     /// The category most of the payments are in: the rows' icon.
     let category: Category
+    /// Every counted payment of the name is in `category`: the graph takes its colour (v3).
+    let inOneCategory: Bool
     /// "Feb 2026 – Oct 2026", or one month: the counted payments' (a name without any: the others').
     let range: String
     /// Its payments in Own transfers and Savings & investing (brief 387), newest first, below the months: in none of the
@@ -304,6 +306,7 @@ nonisolated struct NamePage {
         }
         let titles = Dictionary(dashboard.months.map { ($0.key, $0.title(language)) }, uniquingKeysWith: { first, _ in first })
         category = Self.mostCommonCategory(group.rows, spends: spends, dashboard: dashboard)
+        inOneCategory = !group.rows.isEmpty && Set(group.rows.map { Self.categoryName($0, spends: spends) }).count == 1
         let dated = group.rows.isEmpty ? group.notCounted : group.rows
         let first = dated.last.map(\.month), last = dated.first.map(\.month)
         range = [first, last].compactMap { $0 }.map { titles[$0] ?? $0 }.reduce(into: [String]()) {
@@ -320,13 +323,18 @@ nonisolated struct NamePage {
 
     /// The category most of the rows are in (ties: the newest row's), as the dashboard knows it.
     private static func mostCommonCategory(_ rows: [Transaction], spends: Bool, dashboard: Dashboard) -> Category {
-        let names = rows.map { spends ? $0.categoryName : $0.incomeBuckets.first ?? $0.categoryName }
+        let names = rows.map { categoryName($0, spends: spends) }
         var counts: [String: Int] = [:]
         for name in names { counts[name, default: 0] += 1 }
         let top = counts.values.max() ?? 0
         let chosen = names.first { counts[$0] == top }        // the rows are newest first: a tie goes to the newest
         let known = (dashboard.categories + dashboard.incomeBuckets).first { $0.name == chosen }
         return known ?? Category(name: chosen ?? "", icon: "Tag", color: "#9ca3af", kind: spends ? .spend : .income)
+    }
+
+    /// The category a payment of the name counts in, on the side the name's page shows.
+    private static func categoryName(_ row: Transaction, spends: Bool) -> String {
+        spends ? row.categoryName : row.incomeBuckets.first ?? row.categoryName
     }
 }
 

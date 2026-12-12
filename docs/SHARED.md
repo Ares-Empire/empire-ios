@@ -352,7 +352,8 @@ it, no restart.
 - **Colours are light/dark pairs.** `Color(light:dark:)` (`Shared/Design/EmpireDesign.swift`) resolves as it draws
   (nonisolated: SwiftUI resolves some colours on its render thread during animations, 2026-10-27).
   `Ink` (background, primary, secondary, muted, line, grid, card, card2, press, field, edge, shadow), `AppAccent.color`
-  (a deeper shade on the light wall, at least 4.5:1; `AppAccent.onColor` for words on an accent fill),
+  (a deeper shade on the light wall, at least 4.5:1; `AppAccent.onColor` for words on an accent fill;
+  `AppAccent.lightsWall = false` keeps Settings' and Support's wall plain, Aresium since its calmer look v3),
   `StatusTone.activeColor`/`issueColor`, `FormButtonStyle`, `LoginStyle.standard`. The light values are Aresium's
   website light theme (`aresium/web/public/index.html`, `html[data-theme="light"]`), except `Ink.muted` (darker, for
   small text). A screen built from them needs nothing else; a colour no token covers gets its own pair, named for its

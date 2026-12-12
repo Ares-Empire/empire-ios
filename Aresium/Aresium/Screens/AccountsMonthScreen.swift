@@ -154,7 +154,7 @@ private struct CardLine: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         } amount: {
-            Text(verbatim: line.amount).font(AppFont.number(strong ? 17 : 15, weight: strong ? .bold : .semibold))
+            Text(verbatim: line.amount).font(AppFont.amount(strong ? 17 : 15, weight: strong ? .bold : .semibold))
                 .fixedSize()
         }
         .foregroundStyle(palette.ink)
@@ -198,7 +198,7 @@ private struct AccountRow: View {
         } amount: {
             VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 4) {
                 if let balance = row.balance {
-                    Text(verbatim: balance).font(AppFont.number(15.5, weight: .semibold)).foregroundStyle(palette.ink)
+                    Text(verbatim: balance).font(AppFont.amount(15.5, weight: .semibold)).foregroundStyle(palette.ink)
                         .fixedSize()
                 } else {
                     Button(action: typeBalance) {
@@ -213,7 +213,7 @@ private struct AccountRow: View {
                     .accessibilityLabel(Text(verbatim: [row.name, String(localized: "Type balance")].joined(separator: ", ")))
                     .accessibilityIdentifier("typeBalance-\(row.id)")
                 }
-                Text(verbatim: row.change).font(AppFont.number(12.5, weight: .medium)).foregroundStyle(palette.secondary)
+                Text(verbatim: row.change).font(AppFont.amount(12.5, weight: .medium)).foregroundStyle(palette.secondary)
                     .fixedSize()
                     .accessibilityLabel(Text(verbatim: row.spokenChange))
             }

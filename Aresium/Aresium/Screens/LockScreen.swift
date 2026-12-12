@@ -3,7 +3,7 @@ import UIKit
 
 // The lock's screens (the logic is `AppLock`): the lock screen in a window of its own above everything, and the code
 // pad that the lock screen and Settings → Lock → Own code share. Aresium's look: the app switcher cover's wall and band
-// (`PrivacyCover`), keys in the header buttons' quiet look (card and line), digits in JetBrains Mono, ink only.
+// (`PrivacyCover`), keys in the header buttons' quiet look (card and line), digits in the text face with even-width figures (v3), ink only.
 
 // MARK: - the code pad
 
@@ -78,7 +78,7 @@ struct CodeKeypad<Corner: View>: View {
     private func key(_ digit: Character) -> some View {
         Button { type(digit) } label: {
             Text(verbatim: String(digit))
-                .font(.custom(AppFont.numberName, fixedSize: 24).weight(.semibold))
+                .font(.custom(AppFont.textName, fixedSize: 24).weight(.semibold).monospacedDigit())
                 .foregroundStyle(Ink.primary)
                 .frame(width: Self.keyWidth, height: Self.keyHeight)
         }

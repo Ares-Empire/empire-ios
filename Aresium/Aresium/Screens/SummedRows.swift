@@ -169,7 +169,7 @@ struct SummedRowLabel: View {
                     Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(typeSize.lines(1))
                 }
             } amount: {
-                Text(verbatim: Money.transaction(sum.total)).font(AppFont.number(14))
+                Text(verbatim: Money.transaction(sum.total)).font(AppFont.amount(14))
                     .foregroundStyle(sum.newest.countsOnNoSide ? palette.ink
                                      : sum.cents < 0 ? palette.expenseText : palette.incomeText).fixedSize()
             }

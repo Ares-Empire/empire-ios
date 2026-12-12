@@ -219,14 +219,14 @@ private struct FixedCostRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryTile(icon: row.entry.category.icon, palette: palette)
+            CategoryTile(icon: row.entry.category.icon, color: row.entry.category.color, palette: palette)
                 .opacity(row.quiet ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 RowColumns(alignment: .firstTextBaseline, spacing: 8) {
                     WholeWords(row.name).font(AppFont.text(14.5, weight: .semibold))
                         .foregroundStyle(row.quiet ? palette.secondary : palette.ink).lineLimit(typeSize.lines(1))
                 } amount: {
-                    Text(verbatim: row.amount).font(AppFont.number(14))
+                    Text(verbatim: row.amount).font(AppFont.amount(14))
                         .foregroundStyle(row.quiet ? palette.muted : side == .income ? palette.incomeText : palette.expenseText)
                         .fixedSize()
                 }

@@ -79,7 +79,7 @@ struct HeadingAmount: View {
                 heading.lineLimit(1)
                 Spacer(minLength: 10)
                 if let amount {
-                    Text(verbatim: amount).font(AppFont.number(size, weight: .bold)).lineLimit(1)
+                    Text(verbatim: amount).font(AppFont.amount(size, weight: .bold)).lineLimit(1)
                     small.lineLimit(1)
                 }
             }
@@ -88,11 +88,11 @@ struct HeadingAmount: View {
                 if let amount {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(verbatim: amount).font(AppFont.number(size, weight: .bold)).lineLimit(1)
+                            Text(verbatim: amount).font(AppFont.amount(size, weight: .bold)).lineLimit(1)
                             small.lineLimit(1)
                         }
                         VStack(alignment: .trailing, spacing: 0) {
-                            WholeWords(amount).font(AppFont.number(size, weight: .bold))
+                            WholeWords(amount).font(AppFont.amount(size, weight: .bold))
                             small
                         }
                     }

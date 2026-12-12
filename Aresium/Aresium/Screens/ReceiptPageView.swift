@@ -115,7 +115,7 @@ struct ReceiptPageView: View {
     @ViewBuilder private func page(_ receipt: LedgerReceipt) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(verbatim: ReceiptPageWording.title(receipt)).font(AppFont.text(22, weight: .bold)).foregroundStyle(Ink.primary)
-            Text(verbatim: ReceiptPageWording.amount(receipt)).font(AppFont.number(28, weight: .bold))
+            Text(verbatim: ReceiptPageWording.amount(receipt)).font(AppFont.amount(28, weight: .bold))
                 .foregroundStyle(receipt.direction == .in ? palette.incomeText : palette.expenseText)
             Text(verbatim: PaymentWording.date(receipt.date) ?? receipt.date).font(AppFont.text(13.5))
                 .foregroundStyle(Ink.secondary)

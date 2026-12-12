@@ -56,8 +56,10 @@ struct NameScreen: View {
             }
             // A name with nothing counted (brief 387) has no line to draw.
             if showsGraph && page.count > 0 {
-                // Its one line in the accent, as a category's page (the owner, 2026-12-12).
-                SeriesChart(points: page.chart, color: palette.accent, palette: palette, xTitle: String(localized: "Month"),
+                // Its one line in its category's colour where all its payments are in one, as a category's page (v3, the
+                // owner, 2026-12-12); a name in several categories keeps the accent.
+                SeriesChart(points: page.chart, color: page.inOneCategory ? palette.categoryLine(page.category.color) : palette.accent,
+                            palette: palette, xTitle: String(localized: "Month"),
                             onPick: { index in
                                 guard let months = store.dashboard?.months, months.indices.contains(index) else { return }
                                 open(months[index].key, page: page)
@@ -69,7 +71,7 @@ struct NameScreen: View {
                 let maximum = page.months.map(\.total).max() ?? 0
                 ForEach(page.months.reversed()) { row in
                     Button { open(row.month.key, page: page) } label: {
-                        ValueRow(title: row.month.title(), icon: nil, total: row.total, maximum: maximum,
+                        ValueRow(title: row.month.title(), category: nil, total: row.total, maximum: maximum,
                                  palette: palette, amount: otherSide(row, page: page), quiet: row.month.partial)
                     }
                     .buttonStyle(.plain)

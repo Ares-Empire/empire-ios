@@ -398,11 +398,11 @@ struct SettingsRowStyle: ButtonStyle {
     }
 }
 
-/// The wall, with the app's accent as a faint light when it has one.
+/// The wall, with the app's accent as a faint light when it has one that lights it (`AppAccent.lightsWall`).
 struct SettingsWall: View {
     let accent: AppAccent?
     var body: some View {
-        if let accent { ProvinceWall(accent: accent) } else { Ink.background.ignoresSafeArea() }
+        if let accent, accent.lightsWall { ProvinceWall(accent: accent) } else { Ink.background.ignoresSafeArea() }
     }
 }
 

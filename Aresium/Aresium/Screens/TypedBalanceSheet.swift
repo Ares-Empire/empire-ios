@@ -76,13 +76,13 @@ struct TypedBalanceSheet: View {
                     TextField("", text: $model.amountText,
                               prompt: Text(verbatim: TypedBalanceAmount.field(0)).foregroundStyle(Ink.muted))
                         .keyboardType(.numbersAndPunctuation).submitLabel(.done).onSubmit { typing = false }
-                        .multilineTextAlignment(.trailing).font(AppFont.number(15))
+                        .multilineTextAlignment(.trailing).font(AppFont.amount(15))
                         .autocorrectionDisabled()
                         .accessibilityLabel(Text("Balance"))
                         .focused($typing)
                         .fieldBox { typing = true }
                         .frame(maxWidth: 170)
-                    Text(verbatim: ReceiptAmount.euro).font(AppFont.number(13, weight: .medium)).foregroundStyle(Ink.muted)
+                    Text(verbatim: ReceiptAmount.euro).font(AppFont.amount(13, weight: .medium)).foregroundStyle(Ink.muted)
                 }
             }
             SettingsDivider()
