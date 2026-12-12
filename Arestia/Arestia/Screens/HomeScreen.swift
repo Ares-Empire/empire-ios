@@ -11,6 +11,8 @@ struct HomeScreen: View {
     var visible = true
     @Environment(PresenceController.self) private var presence
     @Environment(\.scenePhase) private var scenePhase
+    /// Lifts the presence dot to the middle of its first line at every text size.
+    @ScaledMetric(relativeTo: .body) private var dotLift: CGFloat = 5
     let openSettings: () -> Void
     let reconnect: () -> Void
     @State private var editor = RenameEditor()
@@ -135,7 +137,7 @@ struct HomeScreen: View {
         if let line = presence.line {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Circle().fill(line.tone.color(.arestia)).frame(width: 7, height: 7)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotLift }
                     .accessibilityHidden(true)
                 Text(verbatim: line.text())
                     .font(AppFont.text(14))
