@@ -1234,6 +1234,13 @@ class FakePresence:
             return self.invalid
         if len(spki) != 91 or not spki.startswith(self.header):
             return self.invalid
+        # Load the point and require canonical P-256 DER before charging a proof attempt.
+        public = subprocess.run(
+            ["openssl", "pkey", "-pubin", "-inform", "DER", "-outform", "DER"],
+            input=spki, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        if public.returncode or public.stdout != spki:
+            return self.invalid
         proof = body["proof"]
         if not re.fullmatch(r"[a-zA-Z0-9_-]{86}", proof):
             return self.wrong_try()

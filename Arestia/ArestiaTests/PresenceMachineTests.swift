@@ -24,9 +24,82 @@ struct PresenceMachineTests {
     }
 
     func answer(_ link: inout Machine, nonce: UInt8 = 1) {
-        let event = Machine.Event.challenge(Data(repeating: nonce, count: 97))
+        let event = Machine.Event.challenge(Data([1]) + Data(repeating: nonce, count: 96))
         let commands = link.receive(event, respond: { _ in response })
         #expect(commands == [.write(response)])
+    }
+
+    @Test func willRestoreStateBeforePowerOn() {
+        var link = Machine(enrolledAt: now)
+        #expect(link.receive(.willRestoreState).isEmpty)
+        #expect(link.receive(.result(Data([1, 0]))).isEmpty)
+        let challenge = Data(repeating: 1, count: 97)
+        #expect(link.receive(.challenge(challenge)).isEmpty)
+        #expect(link.receive(.poweredOn) == start)
+        #expect(link.receive(.retrieved(.connected)) == [.discover])
+        let commands = link.receive(.discovered(.init(result: true, challenge: true), mtu: 97), respond: { frame in
+            #expect(frame == challenge)
+            return response
+        })
+        #expect(commands == [.ignoredResult, .write(response)])
+        #expect(link.receive(.result(Data([1, 0])), now: now) == [.record(now)])
+    }
+
+    @Test func invalidChallengeWhileOutstanding() {
+        var link = waiting()
+        answer(&link)
+        let valid = Data(repeating: 1, count: 97)
+        let ignored = link.receive(.challenge(valid), verify: { _ in }, respond: { _ in
+            Issue.record("Signed twice")
+            return response
+        })
+        #expect(ignored == [.ignoredChallenge])
+        #expect(link.failures == 0)
+        var badSignature = link
+        let rejected = badSignature.receive(.challenge(valid), verify: { _ in throw FlatdError.invalidAnswer },
+                                             respond: { _ in
+            Issue.record("Signed a challenge with a bad signature")
+            return response
+        })
+        #expect(rejected == [.cancel])
+        #expect(badSignature.failures == 1)
+        #expect(link.receive(.challenge(Data())) == [.cancel])
+        #expect(link.receive(.challenge(Data())).isEmpty)
+        #expect(link.receive(.disconnected) == start)
+        #expect(link.failures == 1)
+    }
+
+    @Test func unverifiedStreakSurvivesRelaunch() {
+        let key = "Presence.\(UUID())"
+        let history = PresenceHistory(key: key)
+        defer {
+            UserDefaults.standard.removeObject(forKey: key + ".failures")
+            UserDefaults.standard.removeObject(forKey: key + ".stop")
+        }
+        var link = history.restore(enrolledAt: now)
+        _ = link.receive(.poweredOn)
+        for _ in 0..<2 {
+            _ = link.receive(.retrieved(.disconnected))
+            #expect(link.receive(.failedToConnect) == start)
+        }
+        #expect(link.failures == 2)
+        history.save(link.progress)
+        var restored = history.restore(enrolledAt: now)
+        #expect(restored.failures == 2)
+        _ = restored.receive(.poweredOn)
+        _ = restored.receive(.retrieved(.connecting))
+        #expect(restored.receive(.failedToConnect) == [.stop(.failures)])
+        history.save(restored.progress)
+        #expect(history.restore(enrolledAt: now).stopped == .failures)
+        _ = restored.receive(.foreground)
+        _ = restored.receive(.failedToConnect)
+        _ = restored.receive(.retrieved(.connected))
+        _ = restored.receive(.discovered(.init(result: true, challenge: true), mtu: 97))
+        answer(&restored)
+        _ = restored.receive(.result(Data([1, 0])))
+        history.save(restored.progress)
+        let verified = history.restore(enrolledAt: now)
+        #expect(verified.failures == 0 && verified.stopped == nil)
     }
 
     @Test func restoresExistingWork() {
@@ -50,7 +123,9 @@ struct PresenceMachineTests {
         #expect(link.receive(.discovered(.init(), mtu: 20)) == [.waitForMTU])
         #expect(link.receive(.mtu(96, expired: false)).isEmpty)
         #expect(link.receive(.mtu(97, expired: false)) == [.subscribeResult])
-        #expect(link.receive(.challenge(response)).isEmpty)
+        var early = link
+        #expect(early.receive(.challenge(response)) == [.cancel])
+        #expect(early.failures == 1)
         #expect(link.receive(.resultSubscribed) == [.subscribeChallenge])
         // The challenge can arrive before iOS confirms its subscription.
         answer(&link)
@@ -80,10 +155,10 @@ struct PresenceMachineTests {
         var link = waiting()
         answer(&link)
         _ = link.receive(.result(Data([1, 3])))
-        let commands = link.receive(.challenge(Data(repeating: 1, count: 97))) { _ in
+        let commands = link.receive(.challenge(Data(repeating: 1, count: 97)), respond: { _ in
             Issue.record("Repeated the signature")
             return response
-        }
+        })
         #expect(commands == [.cancel])
     }
 

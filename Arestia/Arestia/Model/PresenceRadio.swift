@@ -11,7 +11,11 @@ nonisolated final class PresenceRadio: @unchecked Sendable {
     private let signer: any PresenceKey
     private let keyID: FlatKeyID
     private let wire: PresenceProtocol
-    private let report: @Sendable (PresenceLine) -> Void
+    enum Update: Sendable {
+        case line(PresenceLine)
+        case progress(PresenceMachine.Progress)
+    }
+    private let report: @Sendable (Update) -> Void
     private var machine: PresenceMachine
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -24,15 +28,15 @@ nonisolated final class PresenceRadio: @unchecked Sendable {
     private let result = CBUUID(string: "539BE23D-C932-4591-9933-B2768BF22A12")
 
     init(id: UUID, signer: any PresenceKey, keyID: FlatKeyID, wire: PresenceProtocol,
-         enrolledAt: Date, stopped: PresenceStop?, report: @escaping @Sendable (PresenceLine) -> Void) {
+         machine: PresenceMachine, report: @escaping @Sendable (Update) -> Void) {
         self.id = id
         self.signer = signer
         self.keyID = keyID
         self.wire = wire
         self.report = report
-        machine = PresenceMachine(enrolledAt: enrolledAt, stopped: stopped)
+        self.machine = machine
         Self.queue.async { [self] in
-            delegate = AttemptDelegate(self, generation: machine.generation)
+            delegate = AttemptDelegate(self, generation: self.machine.generation)
             central = CBCentralManager(delegate: delegate, queue: Self.queue, options: [
                 CBCentralManagerOptionRestoreIdentifierKey: "de.ares-empire.arestia.presence",
                 CBCentralManagerOptionShowPowerAlertKey: false,
@@ -61,9 +65,11 @@ nonisolated final class PresenceRadio: @unchecked Sendable {
 
     private func handle(_ event: PresenceMachine.Event, generation: Int? = nil) {
         guard central != nil else { return }
-        let commands = machine.receive(event, generation: generation) { [wire, keyID, signer] in
+        let previous = machine.progress
+        let commands = machine.receive(event, generation: generation, verify: wire.verify) { [wire, keyID, signer] in
             try wire.response(to: $0, id: keyID, sign: signer.sign)
         }
+        if machine.progress != previous { report(.progress(machine.progress)) }
         for command in commands {
             switch command {
             case .retrieve: retrieve()
@@ -90,10 +96,11 @@ nonisolated final class PresenceRadio: @unchecked Sendable {
                 }
             case let .stop(reason):
                 presenceLog.notice("stop: \(reason.rawValue, privacy: .public)")
-                report(.stopped(reason))
-            case .connecting: report(.connecting)
-            case .off: report(.off)
-            case let .record(date): report(.verified(date))
+                report(.line(.stopped(reason)))
+            case .connecting: report(.line(.connecting))
+            case .off: report(.line(.off))
+            case let .record(date): report(.line(.verified(date)))
+            case .ignoredChallenge: presenceLog.notice("ignored challenge while not waiting for one")
             case .ignoredResult: presenceLog.notice("ignored result without an outstanding response")
             }
         }
@@ -164,7 +171,7 @@ nonisolated final class PresenceRadio: @unchecked Sendable {
     }
 
     /// Keep a distinct delegate per attempt. A cancelled connection cannot be reused until its
-    /// terminal callback. Old GATT objects and completions cannot advance another attempt.
+    /// terminal callback. Core Bluetooth can reuse the same characteristic with the new delegate.
     private final class AttemptDelegate: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         weak var owner: PresenceRadio?
         let generation: Int
@@ -186,6 +193,7 @@ nonisolated final class PresenceRadio: @unchecked Sendable {
             let restored = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral]
             owner.peripheral = restored?.first { $0.identifier == owner.id }
             owner.peripheral?.delegate = self
+            if owner.peripheral?.state == .connected { owner.handle(.willRestoreState, generation: generation) }
         }
 
         func centralManagerDidUpdateState(_ central: CBCentralManager) {

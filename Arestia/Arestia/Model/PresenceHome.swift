@@ -23,6 +23,12 @@ nonisolated struct PresenceHome {
         }
     }
 
+    struct Confirmation {
+        let spki: Data
+        // A registry read cannot tell when the POST succeeded.
+        let enrolledAt: Date?
+    }
+
     private struct Reply: Decodable {
         let key_id: String
         let flatd_spki: Data
@@ -43,7 +49,7 @@ nonisolated struct PresenceHome {
     }
 
     /// Only an uncertain write or a duplicate merits a read. Never retry a POST with a single-use code.
-    func enrol(code: String, spki: Data, signer: any PresenceKey) async throws -> Data {
+    func enrol(code: String, spki: Data, signer: any PresenceKey) async throws -> Confirmation {
         guard client.route == .home else { throw Failure.homeRequired }
         let id = FlatKeyID(spki: spki)
         let proof = try signer.sign(PresenceProtocol.enrolment(pin: client.pin, id: id, code: code))
@@ -60,7 +66,7 @@ nonisolated struct PresenceHome {
                 guard accepted.key_id == id.hex, client.pin.matches(spki: accepted.flatd_spki) else {
                     throw Failure.failed
                 }
-                return accepted.flatd_spki
+                return Confirmation(spki: accepted.flatd_spki, enrolledAt: .now)
             case 403: throw message == "setup code invalid" ? Failure.wrongCode : Failure.homeRequired
             case 409 where message == "already enrolled": break
             default: throw Failure.failed
@@ -70,6 +76,6 @@ nonisolated struct PresenceHome {
         catch { try Task.checkCancellation() }
         let snapshot = try await read()
         guard snapshot.keys.contains(where: { $0.id == id.hex }) else { throw Failure.failed }
-        return snapshot.flatd_spki
+        return Confirmation(spki: snapshot.flatd_spki, enrolledAt: nil)
     }
 }

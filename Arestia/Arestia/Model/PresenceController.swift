@@ -2,6 +2,28 @@ import Foundation
 import Observation
 import os
 
+struct PresenceHistory {
+    let key: String
+
+    func restore(enrolledAt: Date?) -> PresenceMachine {
+        let stop = UserDefaults.standard.string(forKey: key + ".stop").flatMap(PresenceStop.init(rawValue:))
+        let failures = UserDefaults.standard.integer(forKey: key + ".failures")
+        return PresenceMachine(enrolledAt: enrolledAt, stopped: stop, failures: failures)
+    }
+
+    func save(_ progress: PresenceMachine.Progress) {
+        UserDefaults.standard.set(progress.failures, forKey: key + ".failures")
+        UserDefaults.standard.set(progress.stopped?.rawValue, forKey: key + ".stop")
+    }
+}
+
+protocol PresenceLink: AnyObject {
+    func send(_ event: PresenceMachine.Event)
+    func close()
+}
+
+extension PresenceRadio: PresenceLink {}
+
 /// Owned by the application delegate. Only the foreground UI supplies a home client. Radio
 /// restoration and signing do not depend on creating a scene, the event stream or a network.
 @MainActor @Observable
@@ -15,15 +37,16 @@ final class PresenceController {
     private var pin: FlatdPin?
     private var vault: PresenceVault?
     private var record: PresenceRecord?
-    private var radio: PresenceRadio?
+    var radio: (any PresenceLink)?
     private var picker: (any PresenceAccessories)?
     private var session = UUID()
     private var link = UUID()
     private var reading: Task<Void, Never>?
+    private var checkingUnknownKey = false
     private var foreground = OSAllocatedUnfairLock(initialState: false)
     private var active = false
     private var forgetting = false
-    private var checkedUnknownKey = false
+    private var pendingUnknownCheck = false
     private var wantsPairing = false
     private var home: PresenceLine?
     private var local: PresenceLine = .connecting
@@ -109,7 +132,6 @@ final class PresenceController {
         home = nil
         guard active else { return }
         if becameActive {
-            checkedUnknownKey = false
             if radio == nil { startRadio() }
             radio?.send(.foreground)
         }
@@ -129,17 +151,29 @@ final class PresenceController {
     private func cancelRead() {
         reading?.cancel()
         reading = nil
+        checkingUnknownKey = false
     }
 
     func refresh() {
         guard !busy, record?.active != nil || record?.candidateID != nil,
               let api = client() else { return }
+        // A poll must not replace the only read allowed to restart this stop.
+        guard !checkingUnknownKey else { return }
         cancelRead()
-        reading = Task { [weak self, session] in
+        checkingUnknownKey = pendingUnknownCheck
+        pendingUnknownCheck = false
+        reading = Task { [weak self, session, link, checkingUnknownKey] in
             let snapshot = try? await api.read()
-            guard let self, self.session == session, !Task.isCancelled, client() != nil else { return }
+            guard let self, self.session == session, !Task.isCancelled else { return }
+            reading = nil
+            self.checkingUnknownKey = false
+            guard client() != nil else { return }
             guard let snapshot else { home = nil; return }
             apply(snapshot)
+            if checkingUnknownKey, self.link == link, local == .stopped(.unknownKey),
+               snapshot.keys.contains(where: { $0.id == record?.active?.keyID }) {
+                radio?.send(.confirmedAtHome)
+            }
         }
     }
 
@@ -159,10 +193,6 @@ final class PresenceController {
             self.record = record
             try? vault.save(record)
         }
-        if !missing, local == .stopped(.unknownKey), !checkedUnknownKey {
-            checkedUnknownKey = true
-            radio?.send(.confirmedAtHome)
-        }
     }
 
     private func ownerCheck() async -> OwnerCheck {
@@ -181,7 +211,12 @@ final class PresenceController {
         busy = true
         cancelRead()
         let current = session
-        defer { if session == current { busy = false } }
+        defer {
+            if session == current {
+                busy = false
+                if pendingUnknownCheck { refresh() }
+            }
+        }
         radio?.send(.setup)
         let check = await ownerCheck()
         guard check == .confirmed else { return check == .cancelled ? .cancelled : .failed }
@@ -194,10 +229,11 @@ final class PresenceController {
         do {
             let spki = try vault.candidate(&pending)
             record = pending
-            let flatd = try await api.enrol(code: code, spki: spki, signer: vault.key(pending.candidateSlot))
+            let confirmation = try await api.enrol(code: code, spki: spki, signer: vault.key(pending.candidateSlot))
             guard current == session, !Task.isCancelled, sessionStore === store, client() != nil,
                   var latest = record else { return .homeRequired }
-            try vault.confirm(&latest, id: FlatKeyID(spki: spki).hex, flatd: flatd, pin: pin)
+            try vault.confirm(&latest, id: FlatKeyID(spki: spki).hex, flatd: confirmation.spki,
+                              pin: pin, enrolledAt: confirmation.enrolledAt)
             installed(latest)
             if latest.accessory == nil { pair() }
             return nil
@@ -210,7 +246,6 @@ final class PresenceController {
         clearHistory()
         record = confirmed
         home = nil
-        checkedUnknownKey = false
         startRadio()
         activatePicker()
     }
@@ -221,14 +256,19 @@ final class PresenceController {
         if LaunchArguments.value("-fakePresenceLink") != nil { return }
         #endif
         picker = makePicker()
-        var firstReport = restoring
-        picker?.activate { [weak self, pairingID] ids, added in
-            guard let self, self.pairingID == pairingID, !forgetting, var record, let vault else { return }
+        var firstReport = true
+        picker?.activate { [weak self, pairingID] authorized, added in
+            guard let self, self.pairingID == pairingID, !forgetting, var record, let vault, let picker else { return }
+            let pending = ForgottenBoards.ids
+            let remaining = pending.intersection(picker.boardIDs)
+            if pending != remaining { ForgottenBoards.ids = remaining }
+            if firstReport, !remaining.isEmpty { picker.retryRemoval(remaining) }
+            let ids = authorized.subtracting(remaining)
             // Recover a choice completed just before process death. Never silently adopt a board
             // left over from a previous flat, or the last of several after the selected one goes.
             defer { firstReport = false }
             let choice = wantsPairing ? added : nil
-            let reconcile = record.accessory != nil || (firstReport && !record.requiresChoice) || choice != nil
+            let reconcile = record.accessory != nil || (firstReport && restoring && !record.requiresChoice) || choice != nil
             let selected = reconcile ? Self.selection(saved: record.accessory, ids: ids, added: choice) : nil
             let requiresChoice = selected == nil && (record.accessory != nil || record.requiresChoice || !ids.isEmpty)
             if selected != nil { wantsPairing = false }
@@ -262,6 +302,7 @@ final class PresenceController {
     }
 
     private func stopRadio() {
+        pendingUnknownCheck = false
         link = UUID()
         radio?.close()
         radio = nil
@@ -270,7 +311,7 @@ final class PresenceController {
     private func startRadio() {
         stopRadio()
         guard let record, let enrolled = record.active, let board = record.accessory,
-              let pin, let vault, let id = FlatKeyID(hex: enrolled.keyID),
+              !ForgottenBoards.ids.contains(board), let pin, let vault, let id = FlatKeyID(hex: enrolled.keyID),
               let wire = try? PresenceProtocol(spki: enrolled.flatdSPKI, pin: pin) else { return }
         let key = vault.key(enrolled.slot)
         guard let spki = try? key.publicKey(), FlatKeyID(spki: spki) == id else {
@@ -278,17 +319,21 @@ final class PresenceController {
             presenceLog.notice("stop: presence key unavailable")
             return
         }
-        let stop = defaultsKey.flatMap { UserDefaults.standard.string(forKey: $0 + ".stop") }
-            .flatMap(PresenceStop.init(rawValue:))
-        local = stop.map(PresenceLine.stopped) ?? lastVerification ?? .connecting
+        guard let defaultsKey else { return }
+        let history = PresenceHistory(key: defaultsKey)
+        let machine = history.restore(enrolledAt: enrolled.enrolledAt)
+        local = machine.stopped.map(PresenceLine.stopped) ?? lastVerification ?? .connecting
         #if targetEnvironment(simulator)
         return
         #else
-        radio = PresenceRadio(id: board, signer: key, keyID: id, wire: wire, enrolledAt: enrolled.enrolledAt,
-                              stopped: stop) { [weak self, link] update in
+        radio = PresenceRadio(id: board, signer: key, keyID: id, wire: wire,
+                              machine: machine) { [weak self, link] update in
             DispatchQueue.main.async {
                 guard let self, self.link == link else { return }
-                self.received(update)
+                switch update {
+                case let .progress(progress): history.save(progress)
+                case let .line(line): self.received(line)
+                }
             }
         }
         #endif
@@ -304,6 +349,7 @@ final class PresenceController {
     private func clearHistory() {
         guard let defaultsKey else { return }
         local = .connecting
+        UserDefaults.standard.removeObject(forKey: defaultsKey + ".failures")
         UserDefaults.standard.removeObject(forKey: defaultsKey + ".stop")
         UserDefaults.standard.removeObject(forKey: defaultsKey + ".verified")
     }
@@ -311,18 +357,18 @@ final class PresenceController {
     func received(_ update: PresenceLine) {
         guard let defaultsKey, !forgetting else { return }
         local = update
+        pendingUnknownCheck = update == .stopped(.unknownKey)
         let defaults = UserDefaults.standard
         switch update {
         case let .verified(date):
-            checkedUnknownKey = false
             defaults.set(date, forKey: defaultsKey + ".verified")
-            defaults.removeObject(forKey: defaultsKey + ".stop")
             refresh()
-        case let .stopped(reason):
-            defaults.set(reason.rawValue, forKey: defaultsKey + ".stop")
-            if reason == .unknownKey, !checkedUnknownKey { refresh() }
+        case .stopped:
+            if pendingUnknownCheck {
+                cancelRead()
+                refresh()
+            }
         case .connecting:
-            defaults.removeObject(forKey: defaultsKey + ".stop")
             local = lastVerification ?? .connecting
         default: break
         }
@@ -334,11 +380,13 @@ final class PresenceController {
         session = UUID()
         foreground.withLock { $0 = false }
         cancelRead()
+        var boards = picker?.boardIDs ?? []
+        if let saved = record?.accessory { boards.insert(saved) }
         stopRadio()
         record = nil
         home = nil
         busy = false
-        return vault.map { PresenceRemoval(pairing: pairing, vault: $0) }
+        return vault.map { PresenceRemoval(pairing: pairing, vault: $0, boards: boards) }
     }
 
     func endForget(success: Bool) {

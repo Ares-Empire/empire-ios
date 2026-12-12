@@ -21,13 +21,17 @@ nonisolated struct PresenceProtocol: Sendable {
         Data("flat-presence-challenge-v1".utf8) + frame.dropFirst().prefix(32)
     }
 
-    func response(to challenge: Data, id: FlatKeyID, sign: (Data) throws -> Data) throws -> Data {
+    func verify(_ challenge: Data) throws {
         guard challenge.count == 97, challenge.first == 1 else { throw FlatdError.invalidAnswer }
-        let nonce = challenge.dropFirst().prefix(32)
         let signature = try P256.Signing.ECDSASignature(rawRepresentation: challenge.suffix(64))
         guard flatd.isValidSignature(signature, for: Self.challengeSignedBytes(challenge)) else {
             throw FlatdError.invalidAnswer
         }
+    }
+
+    func response(to challenge: Data, id: FlatKeyID, sign: (Data) throws -> Data) throws -> Data {
+        try verify(challenge)
+        let nonce = challenge.dropFirst().prefix(32)
         let raw = try sign(Data("flat-presence-v1".utf8) + digest + nonce)
         guard raw.count == 64 else { throw FlatdError.invalidAnswer }
         return Data([1]) + id.bytes + raw

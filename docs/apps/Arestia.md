@@ -359,25 +359,40 @@ key stays in use until the pinned reply or a pinned home read confirms the candi
 therefore be recovered after relaunch. The pairing's Keychain record holds flatd's DER public key, checked
 against the home pin, and the Bluetooth identifier for its current revision. A new address keeps the
 pairing ID. Forget retires callbacks, cancels the link, clears both key slots, the record and local history,
-and requests accessory removal asynchronously. A refusal or a remote response never deletes a key.
+and requests accessory removal asynchronously. Arestia keeps the IDs awaiting removal in its own defaults,
+outside the pairing. Each picker session retries removal for IDs still listed by AccessorySetupKit. They
+cannot be selected or connected until they disappear from that list. A refusal or a remote response
+never deletes a key.
 
 The system picker uses the service UUID alone. With several boards, keep the saved selection or ask the
 owner to pair again. The owner can remove extra boards. The app never scans, advertises or requests bonding.
 The app delegate recreates the central from the saved ID before waiting for AccessorySetupKit. It adopts
-restored subscriptions and pending connects. A fresh connection subscribes to the result first. A signed
+restored subscriptions and pending connects, holding early notifications until the link is ready.
+A fresh connection subscribes to the result first. A signed
 97-byte challenge from flatd permits one 73-byte response. The key works after the first unlock, including
 while locked, and cannot turn the alarm off. There is no background HTTP for presence.
 
 Home reads this key's state over pinned home TLS. Away or after a failed read it shows the local link and
 the time of the last verification. Three consecutive unverified attempts, a bad signature result or an
-unknown key stop reconnects. An unknown key in the first minute after enrolment counts as a failed attempt.
-A foreground home check can resume a listed key once. Reopening the app, setup and cycling Bluetooth can
-restart the link. The `presence` log category records timing, write limits and stop reasons without payloads.
+unknown key stop reconnects. The failure count survives relaunch and resets on verification or a restart
+of a stopped link. Only a 201 from this phone starts the minute when an unknown key counts as a failed
+attempt. Recovering a key by reading the registry gives it no grace period. Each unknown-key stop gets
+one foreground home check as soon as setup finishes, even if cancelled. Only that answer can restart
+the link for a listed key. Reopening the app, setup and cycling Bluetooth can also restart the link.
+The `presence` log category records timing, write limits and stop reasons without payloads.
 
 **Limits.** This trial only records. A phone left at home and a radio relay can look like the owner's
 presence. Copying the board address can stop the link until the app opens again. Replaying a genuine
 challenge produces a response for a nonce flatd has spent. No state changes the alarm or delays alerts.
 There is no enrolment report yet. Add one before presence affects the alarm or skips Face ID.
+
+- If the iPhone rejects discovery by service UUID alone, the picker finds no board and setup cannot
+  finish. Test this on day 1 and add the second discriminator Apple requires if the picker rejects it.
+- Core Bluetooth callbacks carry no attempt number. The adapter tags them with the current attempt.
+  If a late GATT result from an old connection reaches a reused characteristic while a new response is
+  outstanding, it could set the local verified time. That time is for display only.
+- If the app enters the background just after admitting a foreground request, that request may still
+  go out, including an enrolment POST. No new presence requests are admitted in the background.
 
 **Day 1 on a phone.** After verifying the fingerprint, pair via the picker, check for no broad Bluetooth
 prompt and confirm `here` on the home route. Check the advertised service and MTU against the board trace.

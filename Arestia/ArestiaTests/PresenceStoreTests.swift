@@ -18,11 +18,27 @@ nonisolated private final class TestPresenceKey: PresenceKey {
     }
 }
 
+private final class TestLink: PresenceLink {
+    var confirmations = 0
+    func send(_ event: PresenceMachine.Event) {
+        if case .confirmedAtHome = event { confirmations += 1 }
+    }
+    func close() {}
+}
+
 private final class TestPicker: PresenceAccessories {
     var changed: ((Set<UUID>, UUID?) -> Void)?
+    var boardIDs = Set<UUID>()
     var presentations = 0
     var removed = false
-    func activate(_ changed: @escaping (Set<UUID>, UUID?) -> Void) { self.changed = changed }
+    var retries = [Set<UUID>]()
+    func retryRemoval(_ ids: Set<UUID>) { retries.append(ids) }
+    func activate(_ changed: @escaping (Set<UUID>, UUID?) -> Void) {
+        self.changed = { [weak self] ids, added in
+            self?.boardIDs = ids
+            changed(ids, added)
+        }
+    }
     func pick() { presentations += 1 }
     func remove(except saved: UUID?) { removed = saved == nil }
 }
@@ -95,6 +111,84 @@ struct PresenceStoreTests {
         let bytes = PresenceProtocol.enrolment(pin: try #require(f.flat.store.pin),
                                                 id: FlatKeyID(spki: key.spki), code: f.code)
         #expect(key.signer.publicKey.isValidSignature(signature, for: bytes))
+    }
+
+    @Test(arguments: [201, 409, 0])
+    func onlyCreatedStartsGrace(status: Int) async throws {
+        let f = try PresenceFixture()
+        defer { f.flat.store.retire() }
+        try await f.start()
+        if status == 201 { f.accept(f.first) }
+        else {
+            f.flat.transport.answer(f.enrol, status: 409, body: ["error": "already enrolled"], fails: status == 0)
+            f.list([f.first])
+        }
+        #expect(await f.controller.setup(code: f.code) == nil)
+        let active = try #require(f.vault.load(revision: UUID()).active)
+        #expect((active.enrolledAt != nil) == (status == 201))
+        var link = PresenceMachine(enrolledAt: active.enrolledAt)
+        _ = link.receive(.poweredOn)
+        _ = link.receive(.retrieved(.connected))
+        _ = link.receive(.discovered(.init(result: true, challenge: true), mtu: 97))
+        _ = link.receive(.challenge(Data(repeating: 1, count: 97)), respond: { _ in Data(repeating: 1, count: 73) })
+        let commands = link.receive(.result(Data([1, 1])))
+        #expect(commands == (status == 201 ? [.cancel] : [.cancel, .stop(.unknownKey)]))
+    }
+
+    @Test(arguments: [200, 503])
+    func unknownKeyPollCannotResumeAfterFirstRead(status: Int) async throws {
+        let f = try PresenceFixture()
+        defer { f.flat.store.retire() }
+        try await f.start()
+        f.accept(f.first)
+        #expect(await f.controller.setup(code: f.code) == nil)
+        let board = UUID()
+        f.picker.changed?([board], board)
+        let link = TestLink()
+        f.controller.radio = link
+        f.list([f.first])
+        f.controller.refresh()
+        try #require(await eventually { if case .here = f.controller.line { true } else { false } })
+        f.list([], status: status)
+        f.controller.received(.stopped(.unknownKey))
+        let expected: PresenceLine = status == 200 ? .missing : .stopped(.unknownKey)
+        try #require(await eventually { f.controller.line == expected })
+        f.list([f.first])
+        f.controller.refresh()
+        try #require(await eventually { if case .here = f.controller.line { true } else { false } })
+        #expect(link.confirmations == 0)
+        f.controller.received(.connecting)
+        f.list([f.first])
+        f.controller.received(.stopped(.unknownKey))
+        #expect(await eventually { link.confirmations == 1 })
+        f.controller.received(.connecting)
+    }
+
+    @Test func unknownKeyDuringCancelledSetup() async throws {
+        let f = try PresenceFixture()
+        defer { f.flat.store.retire() }
+        try await f.start()
+        f.accept(f.first)
+        #expect(await f.controller.setup(code: f.code) == nil)
+        let board = UUID()
+        f.picker.changed?([board], board)
+        let link = TestLink()
+        weak var checking: PresenceController?
+        let controller = PresenceController(connection: f.flat.store.connection, vault: { _ in f.vault },
+                                            makePicker: { f.picker }, authenticate: {
+            checking?.received(.stopped(.unknownKey))
+            return .cancelled
+        })
+        checking = controller
+        f.list([])
+        controller.update(store: f.flat.store, active: true)
+        try #require(await eventually { controller.row == .missing })
+        controller.radio = link
+        f.list([f.first])
+        #expect(await controller.setup(code: f.code) == .cancelled)
+        #expect(await eventually { link.confirmations == 1 })
+        #expect(f.flat.transport.sent.filter { $0.url?.path() == "/api/presence" }.count == 2)
+        controller.received(.connecting)
     }
 
     @Test func ownerAndHomeRequired() async throws {
@@ -186,18 +280,64 @@ struct PresenceStoreTests {
         f.picker.changed?([board], board)
         f.flat.transport.answer(f.enrol, status: 403, body: ["error": "setup code invalid"])
         #expect(await f.controller.setup(code: f.code) == .wrongCode)
+        let history = PresenceHistory(key: "Presence.\(Flat.id)")
+        history.save(.init(failures: 3, stopped: .failures))
         f.controller.received(.stopped(.failures))
         let (session, _, _, _) = Flat.session(connection: f.flat.store.connection)
         session.presence = f.controller
         #expect(await session.forget())
         #expect(f.picker.removed)
+        defer { ForgottenBoards.ids.remove(board) }
         f.picker.changed?([board], board)
         #expect(f.controller.line == nil && f.controller.row == .notSetUp)
         #expect(f.first.publicKey() == nil && f.second.publicKey() == nil)
         #expect(try f.vault.storage.read() == nil)
         #expect(UserDefaults.standard.object(forKey: "Presence.\(Flat.id).stop") == nil)
+        #expect(history.restore(enrolledAt: nil).failures == 0)
         #expect(f.flat.store.connection.pairing == nil)
         session.end()
+    }
+
+    @Test func failedRemovalCannotFollowToNextFlat() async throws {
+        let old = try PresenceFixture()
+        defer { old.flat.store.retire() }
+        try await old.start()
+        old.accept(old.first)
+        #expect(await old.controller.setup(code: old.code) == nil)
+        let board = UUID()
+        old.picker.changed?([board], board)
+        let (session, _, _, _) = Flat.session(connection: old.flat.store.connection)
+        session.presence = old.controller
+        defer { session.end() }
+        try #require(await session.forget())
+        #expect(old.picker.removed)
+        #expect(ForgottenBoards.ids.contains(board))
+        // Removal failed. ASK still lists the board when another flat enrols and on relaunch.
+        let next = try PresenceFixture()
+        defer { next.flat.store.retire() }
+        try await next.start()
+        next.accept(next.first)
+        #expect(await next.controller.setup(code: next.code) == nil)
+        // The app exits before the picker reports any choice.
+        let firstLaunch = PresenceController(connection: next.flat.store.connection, vault: { _ in next.vault },
+                                             makePicker: { next.picker })
+        firstLaunch.launch()
+        next.picker.changed?([board], nil)
+        #expect(firstLaunch.row == .pair && firstLaunch.line == nil)
+        #expect(next.picker.retries == [[board]])
+        let restored = PresenceController(connection: next.flat.store.connection, vault: { _ in next.vault },
+                                          makePicker: { next.picker })
+        restored.launch()
+        next.picker.changed?([board], nil)
+        #expect(next.picker.retries == [[board], [board]])
+        #expect(restored.row == .pair && restored.line == nil)
+        restored.pair()
+        next.picker.changed?([board], board)
+        #expect(try next.vault.load(revision: UUID()).accessory == nil)
+        next.picker.changed?([], nil)
+        #expect(!ForgottenBoards.ids.contains(board))
+        next.picker.changed?([board], board)
+        #expect(restored.row == .on)
     }
 
     @Test func refusedForgetKeepsTheWorkingKeyAndPicker() async throws {
@@ -233,6 +373,7 @@ struct PresenceStoreTests {
         f.list([f.first])
         restored.update(store: f.flat.store, active: true)
         try #require(await eventually { restored.row == .pair })
+        #expect(try f.vault.load(revision: UUID()).active?.enrolledAt == nil)
         #expect(f.flat.transport.bodies(for: f.enrol).count == 1)
         #expect(f.picker.presentations == 0)
     }
@@ -289,6 +430,29 @@ struct PresenceStoreTests {
 }
 
 extension LiveFlatdTests {
+    @Test func invalidPresencePointCostsNoTry() async throws {
+        struct Grant: Decodable { let code: String }
+        let pairing = FlatdPairing(baseURL: base, token: code.token, pin: code.pin)
+        let connection = Flat.connection(linked: false)
+        try connection.save(pairing)
+        let client = liveClient(pairing).gated(by: connection)
+        let (body, _) = try await client.homeResponse("fake/presence-grant", body: Data())
+        let grant = try JSONDecoder().decode(Grant.self, from: body)
+        let key = TestPresenceKey()
+        let spki = key.create()
+        let invalid = spki.dropLast(64) + Data(repeating: 0, count: 64)
+        let request = try JSONEncoder().encode([
+            "name": "Phone", "code": grant.code, "spki": invalid.base64EncodedString(),
+            "proof": TurnOffChallenge.base64URL(Data(repeating: 0, count: 64)),
+        ])
+        for _ in 0..<5 {
+            let (data, reply) = try await client.homeResponse("api/presence/key", body: request)
+            #expect(reply.statusCode == 403)
+            #expect(try JSONDecoder().decode([String: String].self, from: data) == ["error": "setup code invalid"])
+        }
+        _ = try await PresenceHome(client: client).enrol(code: grant.code, spki: spki, signer: key)
+    }
+
     @Test func presenceOverPinnedTLS() async throws {
         struct Grant: Decodable { let code: String }
         let pairing = FlatdPairing(baseURL: base, token: code.token, pin: code.pin)
@@ -301,7 +465,7 @@ extension LiveFlatdTests {
         let grant = try JSONDecoder().decode(Grant.self, from: body)
         let key = TestPresenceKey()
         let flatd = try await api.enrol(code: grant.code, spki: key.create(), signer: key)
-        #expect(code.pin.matches(spki: flatd))
+        #expect(code.pin.matches(spki: flatd.spki))
         let listed = try await api.read()
         #expect(listed.keys.contains(where: { $0.id == key.id && $0.state == "not here" }))
         _ = try await client.homeResponse("fake/presence?state=here&id=\(key.id)", body: Data())

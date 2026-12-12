@@ -6,8 +6,23 @@ import UIKit
 @MainActor
 protocol PresenceAccessories: AnyObject {
     func activate(_ changed: @escaping (Set<UUID>, UUID?) -> Void)
+    var boardIDs: Set<UUID> { get }
+    func retryRemoval(_ ids: Set<UUID>)
     func pick()
     func remove(except saved: UUID?)
+}
+
+/// ASK can retain an authorization beyond the lifetime of the pairing that requested removal.
+nonisolated enum ForgottenBoards {
+    private static let key = "Presence.pendingRemovals"
+
+    static var ids: Set<UUID> {
+        get { Set((UserDefaults.standard.stringArray(forKey: key) ?? []).compactMap(UUID.init(uuidString:))) }
+        set {
+            if newValue.isEmpty { UserDefaults.standard.removeObject(forKey: key) }
+            else { UserDefaults.standard.set(newValue.map(\.uuidString), forKey: key) }
+        }
+    }
 }
 
 /// The session is specific to one pairing. Forget cuts off callbacks synchronously and lets
@@ -48,7 +63,15 @@ final class PresencePicker: PresenceAccessories {
         session.accessories.filter { $0.descriptor.bluetoothServiceUUID == service }
     }
 
+    // A board can still be listed without being authorized.
+    var boardIDs: Set<UUID> { ready ? Set(boards.compactMap(\.bluetoothIdentifier)) : [] }
+
+    func retryRemoval(_ ids: Set<UUID>) {
+        remove(boards.filter { board in board.bluetoothIdentifier.map(ids.contains) == true })
+    }
+
     private func publish(added: UUID? = nil) {
+        guard ready else { return }
         let ids = Set(boards.filter { $0.state == .authorized }.compactMap(\.bluetoothIdentifier))
         changed?(ids, added)
     }
@@ -81,7 +104,11 @@ final class PresencePicker: PresenceAccessories {
             endPrompt()
         }
         guard ready else { return }
-        let targets = boards.filter { $0.bluetoothIdentifier != saved }
+        if forgetting { ForgottenBoards.ids.formUnion(boardIDs) }
+        remove(boards.filter { $0.bluetoothIdentifier != saved })
+    }
+
+    private func remove(_ targets: [ASAccessory]) {
         Task {
             for board in targets {
                 do { try await session.removeAccessory(board) }

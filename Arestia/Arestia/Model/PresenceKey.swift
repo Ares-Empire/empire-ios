@@ -79,7 +79,7 @@ nonisolated struct PresenceRecord: Codable, Equatable, Sendable {
         let slot: Bool
         let keyID: String
         let flatdSPKI: Data
-        let enrolledAt: Date
+        let enrolledAt: Date?
     }
 
     var revision: UUID
@@ -139,13 +139,14 @@ nonisolated struct PresenceVault: Sendable {
         return spki
     }
 
-    func confirm(_ record: inout PresenceRecord, id: String, flatd: Data, pin: FlatdPin) throws {
+    func confirm(_ record: inout PresenceRecord, id: String, flatd: Data, pin: FlatdPin,
+                 enrolledAt: Date? = nil) throws {
         _ = try PresenceProtocol(spki: flatd, pin: pin)
         let slot = record.candidateSlot
         guard id == record.candidateID, let spki = try key(slot).publicKey(),
               FlatKeyID(spki: spki).hex == id else { throw FlatdError.invalidAnswer }
         var confirmed = record
-        confirmed.active = .init(slot: slot, keyID: id, flatdSPKI: flatd, enrolledAt: .now)
+        confirmed.active = .init(slot: slot, keyID: id, flatdSPKI: flatd, enrolledAt: enrolledAt)
         confirmed.candidateID = nil
         confirmed.missing = false
         try save(confirmed)
@@ -165,12 +166,15 @@ nonisolated struct PresenceVault: Sendable {
 nonisolated struct PresenceRemoval: Sendable {
     let pairing: UUID
     let vault: PresenceVault
+    let boards: Set<UUID>
 
     func finish() {
+        if !boards.isEmpty { ForgottenBoards.ids.formUnion(boards) }
         let defaults = UserDefaults.standard
         let key = "Presence.cleanup.\(pairing)"
         defaults.set(true, forKey: key)
         defaults.removeObject(forKey: "Presence.\(pairing).verified")
+        defaults.removeObject(forKey: "Presence.\(pairing).failures")
         defaults.removeObject(forKey: "Presence.\(pairing).stop")
         do {
             try vault.delete()
@@ -182,7 +186,7 @@ nonisolated struct PresenceRemoval: Sendable {
         let prefix = "Presence.cleanup."
         for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
             if let id = UUID(uuidString: String(key.dropFirst(prefix.count))) {
-                PresenceRemoval(pairing: id, vault: .live(id)).finish()
+                PresenceRemoval(pairing: id, vault: .live(id), boards: []).finish()
             }
         }
     }

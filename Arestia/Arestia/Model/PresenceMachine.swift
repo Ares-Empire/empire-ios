@@ -9,7 +9,7 @@ nonisolated enum PresenceStop: String, Codable, Sendable {
 /// generation they were issued for. A cancellation drains through disconnect before the next attempt.
 nonisolated struct PresenceMachine {
     enum Event {
-        case poweredOn, poweredOff, unauthorized, foreground, setup, confirmedAtHome, removed
+        case willRestoreState, poweredOn, poweredOff, unauthorized, foreground, setup, confirmedAtHome, removed
         case retrieved(Connection), connected, failedToConnect, disconnected
         case discovered(Subscriptions, mtu: Int), mtu(Int, expired: Bool)
         case resultSubscribed, challengeSubscribed, challenge(Data), result(Data), failed
@@ -24,7 +24,7 @@ nonisolated struct PresenceMachine {
 
     enum Command: Equatable {
         case retrieve, connect, discover, waitForMTU, subscribeResult, subscribeChallenge
-        case write(Data), cancel, record(Date), stop(PresenceStop), connecting, off, ignoredResult
+        case write(Data), cancel, record(Date), stop(PresenceStop), connecting, off, ignoredResult, ignoredChallenge
     }
 
     private enum Phase: Equatable {
@@ -33,25 +33,69 @@ nonisolated struct PresenceMachine {
 
     private var phase = Phase.idle
     private var subscriptions = Subscriptions()
+    // Only the restored connection may supply notifications before power-on. Keep them
+    // through discovery and the MTU gate, then release them before issuing any writes.
+    private var restored: [Event]?
     private var powered = false
     private var wasOff = false
     private var answered = Set<SHA256.Digest>()
     private(set) var generation = 0
     private(set) var failures = 0
     private(set) var stopped: PresenceStop?
-    private let enrolledAt: Date
+    private let enrolledAt: Date?
 
-    init(enrolledAt: Date, stopped: PresenceStop? = nil) {
+    init(enrolledAt: Date?, stopped: PresenceStop? = nil, failures: Int = 0) {
         self.enrolledAt = enrolledAt
         self.stopped = stopped
+        self.failures = failures
     }
 
+    struct Progress: Equatable, Sendable {
+        let failures: Int
+        let stopped: PresenceStop?
+    }
+
+    var progress: Progress { Progress(failures: failures, stopped: stopped) }
     var waitingForMTU: Bool { phase == .mtu }
 
     mutating func receive(_ event: Event, generation source: Int? = nil, now: Date = .now,
+                          verify: (Data) throws -> Void = { _ in throw FlatdError.invalidAnswer },
                           respond: (Data) throws -> Data = { _ in throw FlatdError.invalidAnswer }) -> [Command] {
         guard phase != .removed, source == nil || generation == source else { return [] }
+        if restored != nil {
+            switch event {
+            case .challenge, .result:
+                // The board can send one challenge and one retry. Bound the queue even
+                // for a misbehaving board and fail the attempt on overflow.
+                if let count = restored?.count, count < 4 { restored?.append(event) }
+                else { restored = [.failed] }
+                return []
+            case .retrieved(.connected): break
+            case .retrieved, .disconnected, .failedToConnect, .failed, .removed, .poweredOff, .unauthorized:
+                restored = nil
+            default: break
+            }
+        }
+        var commands = transition(event, now: now, verify: verify, respond: respond)
+        if phase == .ending { restored = nil }
+        if phase == .listening, let pending = restored {
+            restored = nil
+            for value in pending {
+                // A result received before our first write has no outstanding response.
+                if case .result = value { commands.append(.ignoredResult); continue }
+                commands += transition(value, now: now, verify: verify, respond: respond)
+                if phase == .ending { break }
+            }
+        }
+        return commands
+    }
+
+    private mutating func transition(_ event: Event, now: Date, verify: (Data) throws -> Void,
+                                     respond: (Data) throws -> Data) -> [Command] {
         switch event {
+        case .willRestoreState:
+            if phase == .idle, stopped == nil { restored = [] }
+            return []
         case .removed:
             phase = .removed
             generation += 1
@@ -117,8 +161,14 @@ nonisolated struct PresenceMachine {
             return []
         case let .challenge(frame):
             // A notification may beat the challenge CCC callback. Never save a nonce.
-            guard phase == .listening else { return [] }
-            guard frame.count == 97, answered.count < 2,
+            guard phase != .ending, phase != .idle else { return [] }
+            guard frame.count == 97, frame.first == 1 else { return fail(invalidChallenge: true) }
+            guard phase == .listening else {
+                do { try verify(frame) }
+                catch { return fail(invalidChallenge: true) }
+                return [.ignoredChallenge]
+            }
+            guard answered.count < 2,
                   answered.insert(SHA256.hash(data: frame.dropFirst().prefix(32))).inserted,
                   let response = try? respond(frame), response.count == 73 else { return fail() }
             phase = .outstanding
@@ -132,7 +182,8 @@ nonisolated struct PresenceMachine {
                 phase = .verified
                 return [.record(now)]
             case 1:
-                return fail(reason: (0..<60).contains(now.timeIntervalSince(enrolledAt)) ? nil : .unknownKey)
+                let recent = enrolledAt.map { (0..<60).contains(now.timeIntervalSince($0)) } ?? false
+                return fail(reason: recent ? nil : .unknownKey)
             case 2: return fail(reason: .badSignature)
             case 3: phase = .listening; return []
             default: return fail()
@@ -165,8 +216,9 @@ nonisolated struct PresenceMachine {
         return [.connecting, .retrieve]
     }
 
-    private mutating func fail(disconnected: Bool = false, reason: PresenceStop? = nil) -> [Command] {
-        if phase != .verified { failures += 1 }
+    private mutating func fail(disconnected: Bool = false, reason: PresenceStop? = nil,
+                               invalidChallenge: Bool = false) -> [Command] {
+        if phase != .verified || invalidChallenge { failures += 1 }
         phase = disconnected ? .idle : .ending
         var commands: [Command] = disconnected ? [] : [.cancel]
         if let stop = reason ?? (failures >= 3 ? .failures : nil) {
