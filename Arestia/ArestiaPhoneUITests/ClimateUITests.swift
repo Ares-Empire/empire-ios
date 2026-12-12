@@ -46,13 +46,13 @@ nonisolated final class ClimateUITests: XCTestCase {
         XCTAssertTrue(startingStatus.exists)
         XCTAssertEqual(slider.normalizedSliderPosition, minimumPosition, accuracy: 0.02)
 
-        drag(slider, from: minimumThumb, to: 0.99)
+        drag(in: app, slider, from: minimumThumb, to: 0.99)
         let maximumStatus = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Heating · valve 100")).firstMatch
         XCTAssertTrue(maximumStatus.waitForExistence(timeout: 8))
         XCTAssertEqual(slider.normalizedSliderPosition, 1, accuracy: 0.02)
         XCTAssertFalse(raise.isEnabled)
 
-        drag(slider, from: 0.92, to: 0.01)
+        drag(in: app, slider, from: 0.92, to: 0.01)
         XCTAssertTrue(app.staticTexts["Off · frost protection"].waitForExistence(timeout: 8))
         XCTAssertEqual(slider.normalizedSliderPosition, 0, accuracy: 0.02)
         XCTAssertFalse(lower.isEnabled)
@@ -83,10 +83,12 @@ nonisolated final class ClimateUITests: XCTestCase {
         return app
     }
 
-    @MainActor private func drag(_ slider: XCUIElement, from start: CGFloat, to end: CGFloat) {
-        let thumb = slider.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5))
-        let destination = slider.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5))
-        thumb.press(forDuration: 0.1, thenDragTo: destination)
+    @MainActor private func drag(in app: XCUIApplication, _ slider: XCUIElement, from start: CGFloat, to end: CGFloat) {
+        let frame = slider.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let thumb = origin.withOffset(CGVector(dx: frame.minX + frame.width * start, dy: frame.midY))
+        let destination = origin.withOffset(CGVector(dx: frame.minX + frame.width * end, dy: frame.midY))
+        thumb.press(forDuration: 0.05, thenDragTo: destination, withVelocity: .fast, thenHoldForDuration: 0.1)
     }
 }
 #endif
