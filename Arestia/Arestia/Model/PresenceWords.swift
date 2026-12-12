@@ -26,9 +26,10 @@ nonisolated enum PresenceLine: Equatable {
 
     var tone: StatusTone {
         switch self {
+        // Only what needs the owner's action is an issue; unknown and Bluetooth off are states, not faults.
         case .here: .active
-        case .unknown, .missing, .stopped, .off: .issue
-        case .away, .verified, .connecting: .inactive
+        case .missing, .stopped: .issue
+        case .away, .unknown, .verified, .connecting, .off: .inactive
         }
     }
 

@@ -131,14 +131,22 @@ struct HomeScreen: View {
     }
 
     @ViewBuilder private var presenceLine: some View {
+        // The state's colour is the dot only, as Home's Live light; the words stay in secondary ink.
         if let line = presence.line {
-            Text(verbatim: line.text())
-                .font(AppFont.text(14))
-                .foregroundStyle(line.tone.color(.arestia))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
-                .accessibilityIdentifier("arestia.presence")
-                .id("presence")
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Circle().fill(line.tone.color(.arestia)).frame(width: 7, height: 7)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                    .accessibilityHidden(true)
+                Text(verbatim: line.text())
+                    .font(AppFont.text(14))
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 8)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("arestia.presence")
+            .id("presence")
         }
     }
 
